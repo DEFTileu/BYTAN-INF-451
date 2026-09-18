@@ -1,31 +1,40 @@
-# AGENTS.md — team BYTAN & agent playbooks
+# AGENTS.md — team BYTAN, human roles and project subagents
 
 Vendor-neutral entry point. The working rules are in [CLAUDE.md](CLAUDE.md) — read that first;
-this file covers **who is who** and **how an agent should behave in each role**.
+this file covers **who is who**, **which GitHub/Jira account belongs to whom**, and **which
+subagent to use for which kind of work**.
+
+Claude subagents do not replace Scrum roles. A subagent is a way of splitting *implementation*
+work; the Product Owner, Scrum Master and Development Team are people, and they own the decisions.
 
 ## 1. Team roster (INF 451, lecture 04-N / practice 15-P)
 
-| # | Student ID | Name | Short name in the sheet | Scrum role | Trello MCP |
-|---|---|---|---|---|---|
-| 1 | 240103158 | Bakdaulet Omirzak | `Bakosh` | Development Team — recommendation system | ⬜ |
-| 2 | 240103107 | Nurdaulet Berdikul | `Nurda` | **Product Owner** — backlog, priorities, contact with lecturer | ⬜ |
-| 3 | 240103130 | Toleubek Yerassyl | — | **Scrum Master** — sprint ceremonies, board hygiene, deliverable assembly | ⬜ |
-| 4 | 240103111 | Alpamys Naukan | — | Development Team — schedule conflict detection + eligibility checking | ⬜ |
-| 5 | 240103112 | Tileuzhan Sairanbek | `Tikow` | Development Team — registration chatbot + repo owner (GitHub `DEFTileu`) | ✅ |
+| # | Student ID | Name | Short name in the sheet | Scrum role | GitHub | Jira |
+|---|---|---|---|---|---|---|
+| 1 | 240103158 | Bakdaulet Omirzak | `Bakosh` | Development Team — recommendation system | `240103158` | Бақдәулет Өмірзақ |
+| 2 | 240103107 | Nurdaulet Berdikul | `Nurda` | **Product Owner** — backlog, priorities, contact with lecturer | `nurberdikul` | ⬜ not invited yet (BYTAN-38) |
+| 3 | 240103130 | Toleubek Yerassyl | — | **Scrum Master** — sprint ceremonies, board hygiene, deliverable assembly | ⬜ TODO(team) | Yerassyl Toleubek |
+| 4 | 240103111 | Alpamys Naukan | — | Development Team — schedule conflict detection + eligibility checking | `Alpam-tech` | Naukan Alpamys |
+| 5 | 240103112 | Tileuzhan Sairanbek | `Tikow` | Development Team — registration chatbot + repo owner | `DEFTileu` | Тілеужан Сайранбек |
 
 PO and Scrum Master are agreed by the team (2026-09-10). The capability split inside the
-Development Team can still move — change the table if it does. Update the "Trello MCP" column to ✅ when that member has the Trello MCP server
-connected in their Claude client; **all five must be ✅** before sprint 1 is handed in.
+Development Team can still move — change the table if it does.
 
-### Connecting the Trello MCP (each member, once)
+Two rows still need filling in: Toleubek's GitHub login (he is not a collaborator on the repo yet)
+and Nurdaulet's Jira account (tracked as BYTAN-38). Do not guess either — ask the person.
 
-1. Get a Trello API key + token for your own account.
-2. Add the Trello MCP server to your Claude client (desktop connector settings, or
-   `claude mcp add` in the CLI) with those credentials.
-3. Verify: ask the agent to list boards — the **BYTAN** board
-   (https://trello.com/b/6Ga8sBtp/bytan) must appear.
-4. Tick your row above and commit.
+### Tool access checklist (each member, once)
 
+| Tool | Why | How |
+|---|---|---|
+| **Jira** (`bytan.atlassian.net`) | execution tracker — status, assignee, blockers | site invite from the repo owner |
+| **GitHub** (`DEFTileu/BYTAN-INF-451`) | code, PRs, CI | collaborator invite |
+| **Trello MCP** | the board is a graded artifact | Trello API key + token, then `claude mcp add` (CLI) or connector settings (desktop) |
+| **Atlassian MCP** | lets your agent read/write BYTAN issues | Atlassian connector in your Claude client |
+
+Verify the Trello MCP by asking the agent to list boards — the **BYTAN** board
+(https://trello.com/b/6Ga8sBtp/bytan) must appear. Verify the Atlassian MCP by asking it to read
+`BYTAN-1`.
 
 ## 2. What roles a Scrum project actually needs
 
@@ -60,35 +69,50 @@ column. For *Intelligent Course Registration Assistant*:
 
 | User role | Typical stories |
 |---|---|
-| **Student** (primary) | register/login, browse courses, get recommendations, see conflicts, ask the chatbot, submit registration |
+| **Student** (primary) | register/login, browse courses, get recommendations, see conflicts, ask the assistant, submit registration |
 | **Academic advisor** | review a student's plan, approve/reject an override, see why a course was recommended |
 | **Administrator / Registrar** | manage the catalog, sections and timetable, set prerequisites and credit limits, open/close the registration period |
 | *(optional)* **Instructor** | see the roster and capacity of their section |
-
-Right now every row in the sheet says `Student` — advisor and administrator stories are missing.
 
 ## 3. Project split
 
 | Capability | Owner | Notes |
 |---|---|---|
-| Recommendation system | Bakdaulet Omirzak | suggests courses fitting the student's program, completed courses and interests |
+| Recommendation system | Bakdaulet Omirzak | ranks courses against the study plan, completed courses and interests |
 | Data model & catalog | Toleubek Yerassyl | courses, sections, timetable, transcripts, prerequisite graph — the foundation |
 | Schedule conflict detection | Alpamys Naukan | detects timetable overlaps between selected sections |
 | Eligibility checking | Alpamys Naukan | prerequisites, co-requisites, credit limits, program rules |
-| Registration chatbot | Tileuzhan Sairanbek | conversational entry point over the three engines above |
+| Registration assistant (chatbot) | Tileuzhan Sairanbek | conversational entry point over the three engines above |
 | Backlog & documentation | Nurdaulet Berdikul (PO) | goal → EPIC → story → feature, per week 01 template |
-| Board, sprints, hand-ins | Toleubek Yerassyl (SM) | Trello ↔ `weeks/sprint-XX/` stay in sync |
+| Board, sprints, hand-ins | Toleubek Yerassyl (SM) | Jira ↔ Trello ↔ `weeks/sprint-XX/` stay in sync |
 
-## 4. Backlog sheet
+## 4. Backlog
 
-The user-story sheet is at
-<https://docs.google.com/spreadsheets/d/1ESr--O2f3eqb9-60THlUHsBDp0n42Z8FidnnsC8jBNQ/edit?gid=0#gid=0>;
-its Markdown snapshot and the list of gaps to close is `docs/backlog.md`.
+- **Engineering execution:** Jira project `BYTAN` — https://bytan.atlassian.net/browse/BYTAN
+- **Graded course backlog:** the user-story sheet
+  <https://docs.google.com/spreadsheets/d/1ESr--O2f3eqb9-60THlUHsBDp0n42Z8FidnnsC8jBNQ/edit?gid=0#gid=0>;
+  its Markdown snapshot and the list of gaps to close is [docs/backlog.md](docs/backlog.md).
 
-## 5. Agent playbooks
+## 5. Project subagents
 
-An agent working in this repo takes one of these hats. State which one you are using when the
-task spans more than a couple of steps.
+Defined in `.claude/agents/`. Each one preloads the skills it needs from `.claude/skills/`.
+Pick one agent per unit of work; do not run three of them at the same file.
+
+| Agent | Owns | Never |
+|---|---|---|
+| [`bytan-frontend-engineer`](.claude/agents/bytan-frontend-engineer.md) | React/TypeScript, routing, forms, responsive UI, generated API client, frontend tests, accessibility | change the backend contract, invent backend fields, or decide eligibility/timetable rules in UI code |
+| [`bytan-backend-engineer`](.claude/agents/bytan-backend-engineer.md) | FastAPI routes, Pydantic schemas, services, repositories, migrations, backend tests, OpenAPI quality | put business logic in routers, or let a prompt become the source of a business rule |
+| [`bytan-ai-ml-engineer`](.claude/agents/bytan-ai-ml-engineer.md) | LLM orchestration, context engineering, prompts, tool calling, structured output, conversation state, grounding, evals | let the model decide eligibility, conflicts or scores; those come from `backend/app/domain/` |
+| [`bytan-product-designer`](.claude/agents/bytan-product-designer.md) | user flows, information hierarchy, UX states, responsive behaviour, accessibility, design tokens, implementation-ready specs | ship generic marketing aesthetics into an application flow |
+| [`bytan-code-reviewer`](.claude/agents/bytan-code-reviewer.md) | reviewing a diff against the Jira acceptance criteria — architecture fit, contract compatibility, tests, privacy, scope creep | approve its own implementation work |
+
+**Rule:** the agent that wrote the code does not review it. Run `bytan-code-reviewer` on the diff
+before the PR is marked ready, and a human still merges.
+
+## 6. Course playbooks
+
+These are course-artifact hats, not code subagents. State which one you are using when the task
+spans more than a couple of steps.
 
 ### Lecture processor
 Trigger: a new `.pptx`/`.pdf` lands in `docs/raw_lectures/`.
@@ -96,32 +120,30 @@ Trigger: a new `.pptx`/`.pdf` lands in `docs/raw_lectures/`.
 2. Write `docs/lectures/week-XX-<lecture|practice>-NN.md` in the week 01 structure.
 3. Update `docs/lectures/README.md`.
 4. Report what was image-only and therefore not captured.
+
 Never summarise away a template, deadline, link or grading rule.
 
 ### Backlog agent
-Works with the Product Owner. Turns the project goal into EPICs → user stories → features,
-keeps `docs/project-brief.md` authoritative, and fills every column of the week 01 user story
-template. Estimations and HC/HV classification are proposed by the agent, **decided** by the team.
+Works with the Product Owner. Turns the project goal into EPICs → user stories → features, keeps
+`docs/project-brief.md` authoritative, and fills every column of the week 01 user story template.
+Estimations and HC/HV classification are proposed by the agent, **decided** by the team. Mirrors
+the result into Jira and Trello — it does not invent items that exist in neither.
 
 ### Trello agent
-Reads the board before writing to it, mirrors backlog items as cards (title `#<id> <title>`,
-full template in the description, member + due date set), and never moves, archives or deletes a
-card without an explicit instruction. If the Trello MCP is unavailable, it reports that and stops.
+Reads the board before writing to it, mirrors backlog items as cards (title `#<id> <title>`, full
+template in the description, member + due date set), and never moves, archives or deletes a card
+without an explicit instruction. If the Trello MCP is unavailable, it reports that and stops.
 
 ### Sprint deliverable agent
-Assembles `weeks/sprint-XX/` from the board state and the sprint's stories: sprint goal,
-backlog snapshot, what was done, demo notes, retrospective, next sprint plan. Cross-checks the
-grading sheet before writing any date. Marks anything unverified as `TODO(team)` rather than
-inventing it.
+Assembles `weeks/sprint-XX/` from Jira, the board and the sprint's stories: sprint goal, backlog
+snapshot, what was done, demo notes, retrospective, next sprint plan. Cross-checks the grading
+sheet before writing any date. Marks anything unverified as `TODO(team)` rather than inventing it.
 
-### Implementation agent
-Writes the actual service code for one capability area, on a `story/<id>-<short-title>` branch,
-matching the surrounding code style. Keeps the story's `QA Test` column honest: if the described
-test does not pass, say so with the output.
-
-## 6. Ground rules for all agents
+## 7. Ground rules for all agents
 
 - Course facts come from `docs/lectures/*.md` and `docs/syllabus.md` only.
 - Deliverables in English; team chat can be in any language.
-- No fabricated deadlines, grades, instructor statements or board state.
+- No fabricated deadlines, grades, instructor statements, board state or Jira state.
+- No direct change to `main` — branch, PR, human merge. See
+  [`.claude/skills/git-pr-workflow/SKILL.md`](.claude/skills/git-pr-workflow/SKILL.md).
 - Nothing is sent outward (email, Trello card, Google form) without a human saying go.
