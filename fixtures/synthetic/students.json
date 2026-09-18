@@ -1,0 +1,18 @@
+[
+  {
+    "id": "student-0001",
+    "program": "Information Systems",
+    "year": 3,
+    "credit_limit": 21,
+    "interests": ["Computer Science"],
+    "study_plan": ["INF271", "INF351", "MAT271", "INF372"],
+    "completed": [
+      {"code": "MAT161", "grade": "B",  "passed": true},
+      {"code": "INF151", "grade": "A",  "passed": true},
+      {"code": "INF161", "grade": "B+", "passed": true},
+      {"code": "INF251", "grade": "B",  "passed": true},
+      {"code": "INF264", "grade": "A-", "passed": true},
+      {"code": "INF271", "grade": "F",  "passed": false}
+    ]
+  }
+]
