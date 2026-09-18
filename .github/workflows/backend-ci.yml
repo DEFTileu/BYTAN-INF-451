@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # paths-filter reads the PR's changed-file list through the API.
+  pull-requests: read
 
 concurrency:
   group: backend-${{ github.ref }}
