@@ -1,0 +1,79 @@
+"""BYTAN API — Intelligent Course Registration Assistant.
+
+The HTTP layer is thin on purpose: routes parse input, call one service, and map the result.
+Academic rules live in ``app.domain``; see ``docs/architecture.md``.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.routes import api_router
+from app.core.config import get_settings
+from app.core.errors import BytanError
+from app.schemas.common import ErrorDetail, ErrorResponse, HealthResponse
+
+VERSION = "0.1.0"
+
+DESCRIPTION = """
+BYTAN helps an SDU student through course registration: it explains why a course is locked,
+detects timetable conflicts, builds conflict-free timetables and ranks recommendations.
+
+Every verdict comes with the reasons that produced it. BYTAN never submits a registration to the
+live SDU portal.
+""".strip()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title="BYTAN API",
+        description=DESCRIPTION,
+        version=VERSION,
+        # Interactive docs are a development aid, not something to expose in production.
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(BytanError)
+    async def handle_bytan_error(_: Request, exc: BytanError) -> JSONResponse:
+        """One place translates domain errors to HTTP, so routes stay free of error plumbing."""
+
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=ErrorResponse(
+                error=ErrorDetail(code=exc.code, message=exc.message, details=exc.details)
+            ).model_dump(),
+        )
+
+    @app.get(
+        "/health",
+        response_model=HealthResponse,
+        operation_id="health",
+        tags=["meta"],
+        summary="Liveness and configuration probe",
+    )
+    def health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            environment=settings.bytan_env,
+            data_source=settings.bytan_data_source,
+            version=VERSION,
+        )
+
+    app.include_router(api_router)
+    return app
+
+
+app = create_app()

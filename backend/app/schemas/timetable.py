@@ -1,0 +1,145 @@
+"""Timetable API models."""
+
+from __future__ import annotations
+
+from datetime import time
+from typing import List, Optional
+
+from pydantic import BaseModel, Field
+
+from app.domain.models import Preferences, Weekday
+from app.domain.timetable import BlockingPair, Conflict, ScoredTimetable, TimetableSearchResult
+from app.domain.timetable.solver import PreferenceScore
+from app.schemas.catalog import SectionRead, TimeSlotRead
+
+
+class ConflictRead(BaseModel):
+    first_section_id: str
+    second_section_id: str
+    first_slot: TimeSlotRead
+    second_slot: TimeSlotRead
+    description: str
+
+    @classmethod
+    def from_domain(cls, conflict: Conflict) -> ConflictRead:
+        return cls(
+            first_section_id=conflict.first_section_id,
+            second_section_id=conflict.second_section_id,
+            first_slot=TimeSlotRead.from_domain(conflict.first_slot),
+            second_slot=TimeSlotRead.from_domain(conflict.second_slot),
+            description=conflict.describe(),
+        )
+
+
+class ConflictCheckRequest(BaseModel):
+    section_ids: List[str] = Field(min_length=1)
+
+
+class ConflictCheckResponse(BaseModel):
+    has_conflict: bool
+    conflicts: List[ConflictRead] = []
+
+
+class PreferencesRequest(BaseModel):
+    """Soft preferences. They order feasible timetables; they never make an infeasible one work."""
+
+    earliest_start: Optional[time] = Field(default=None, description='e.g. "10:00"')
+    latest_end: Optional[time] = None
+    preferred_free_days: List[str] = Field(
+        default_factory=list, description='Weekday names, e.g. ["friday"]'
+    )
+    preferred_instructors: List[str] = Field(default_factory=list)
+
+    def to_domain(self) -> Preferences:
+        return Preferences(
+            earliest_start=self.earliest_start,
+            latest_end=self.latest_end,
+            preferred_free_days=tuple(Weekday(day) for day in self.preferred_free_days),
+            preferred_instructors=tuple(self.preferred_instructors),
+        )
+
+
+class PreferenceScoreRead(BaseModel):
+    signal: str
+    satisfied: bool
+    weight: float
+    contribution: float
+    detail: str
+
+    @classmethod
+    def from_domain(cls, score: PreferenceScore) -> PreferenceScoreRead:
+        return cls(
+            signal=score.signal,
+            satisfied=score.satisfied,
+            weight=score.weight,
+            contribution=score.contribution,
+            detail=score.detail,
+        )
+
+
+class TimetableRead(BaseModel):
+    score: float
+    sections: List[SectionRead]
+    scores: List[PreferenceScoreRead] = Field(
+        default_factory=list,
+        description="Per-preference breakdown. This is what the UI renders as "
+        '"why this one ranked first" — do not build a second explanation.',
+    )
+
+    @classmethod
+    def from_domain(cls, timetable: ScoredTimetable) -> TimetableRead:
+        return cls(
+            score=timetable.score,
+            sections=[SectionRead.from_domain(s) for s in timetable.sections],
+            scores=[PreferenceScoreRead.from_domain(s) for s in timetable.scores],
+        )
+
+
+class BlockingPairRead(BaseModel):
+    first_section_id: str
+    second_section_id: str
+    first_course: str
+    second_course: str
+    explanation: str
+
+    @classmethod
+    def from_domain(cls, pair: BlockingPair) -> BlockingPairRead:
+        return cls(
+            first_section_id=pair.first_section_id,
+            second_section_id=pair.second_section_id,
+            first_course=pair.first_course,
+            second_course=pair.second_course,
+            explanation=pair.explanation,
+        )
+
+
+class BuildTimetableRequest(BaseModel):
+    course_codes: List[str] = Field(min_length=1)
+    preferences: Optional[PreferencesRequest] = None
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class BuildTimetableResponse(BaseModel):
+    """Zero timetables is a successful answer, not an error — read ``blocking_pairs``."""
+
+    found: bool
+    timetables: List[TimetableRead] = []
+    blocking_pairs: List[BlockingPairRead] = Field(
+        default_factory=list,
+        description="Why no timetable exists: section groups where every option of one clashes "
+        "with every option of the other.",
+    )
+    unavailable_courses: List[str] = Field(
+        default_factory=list, description="Requested courses with no open section this semester."
+    )
+    combinations_examined: int
+
+    @classmethod
+    def from_domain(cls, result: TimetableSearchResult) -> BuildTimetableResponse:
+        return cls(
+            found=result.found,
+            timetables=[TimetableRead.from_domain(t) for t in result.timetables],
+            blocking_pairs=[BlockingPairRead.from_domain(p) for p in result.blocking_pairs],
+            unavailable_courses=list(result.unavailable_courses),
+            combinations_examined=result.combinations_examined,
+        )
