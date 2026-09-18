@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+/* BYTAN design tokens — docs/design-system.md.
+   Semantic names only. A component never writes a hex value and never branches on theme. */
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* surfaces */
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f6f7f9;
+
+  /* lines */
+  --color-border: #e3e6ea;
+  --color-border-strong: #c3c9d1;
+
+  /* text */
+  --color-fg: #14181d;
+  --color-fg-muted: #4e5764;
+  --color-fg-subtle: #6d7786;
+
+  /* actions */
+  --color-primary: #1f5fd6;
+  --color-primary-fg: #ffffff;
+
+  /* status — each pairs a foreground with a tinted background */
+  --color-success: #12694a;
+  --color-success-bg: #e6f4ee;
+  --color-warning: #8a5300;
+  --color-warning-bg: #fdf1dd;
+  --color-danger: #b0231f;
+  --color-danger-bg: #fdeceb;
+  --color-info: #17548a;
+  --color-info-bg: #e8f1f9;
+
+  --shadow-sm: 0 1px 2px rgb(20 24 29 / 0.06);
+  --shadow-md: 0 4px 12px rgb(20 24 29 / 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #10141a;
+    --color-surface: #171c24;
+    --color-surface-muted: #1e242e;
+
+    --color-border: #2c333e;
+    --color-border-strong: #454e5c;
+
+    --color-fg: #eef1f5;
+    --color-fg-muted: #b3bcc9;
+    --color-fg-subtle: #8b95a4;
+
+    --color-primary: #74a5f5;
+    --color-primary-fg: #0b1018;
+
+    --color-success: #6cd3a6;
+    --color-success-bg: #12291f;
+    --color-warning: #e3b467;
+    --color-warning-bg: #2c2214;
+    --color-danger: #f08a86;
+    --color-danger-bg: #2e1817;
+    --color-info: #85b9e8;
+    --color-info-bg: #14232f;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 4px 12px rgb(0 0 0 / 0.5);
+  }
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Never remove a focus ring without replacing it — keyboard users lose their place entirely. */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
