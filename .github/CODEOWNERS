@@ -1,0 +1,39 @@
+# Code owners — BYTAN
+#
+# A path here means: that person is requested for review automatically on any PR touching it.
+# It does not replace the human merge; it decides who is asked.
+#
+# Only accounts confirmed as collaborators on DEFTileu/BYTAN-INF-451 are listed. Toleubek Yerassyl
+# (Scrum Master, data & catalog) does not have a GitHub account on this repository yet — add
+# @<his-login> to the backend, docs and fixtures lines once he does. Do not guess a username.
+#
+# Name → account:
+#   @DEFTileu     Tileuzhan Sairanbek  — repo owner, SDU adapter, assistant
+#   @Alpam-tech   Alpamys Naukan       — eligibility, timetable conflicts
+#   @240103158    Bakdaulet Omirzak    — recommendations, platform/auth
+#   @nurberdikul  Nurdaulet Berdikul   — Product Owner, backlog and documentation
+
+# Default: the repo owner sees everything that has no more specific owner.
+*                           @DEFTileu
+
+# Frontend
+/frontend/                  @DEFTileu @240103158
+
+# Backend
+/backend/                   @DEFTileu @Alpam-tech
+/backend/app/domain/        @Alpam-tech @240103158
+/backend/app/ai/            @DEFTileu
+/backend/app/repositories/sdu/  @DEFTileu
+
+# Fixtures carry (anonymized) data — review them for privacy, always.
+/fixtures/                  @DEFTileu @Alpam-tech
+
+# Course and architecture documentation
+/docs/                      @nurberdikul @DEFTileu
+/weeks/                     @nurberdikul
+
+# Process: agent rules, CI, repository configuration
+/.claude/                   @DEFTileu @Alpam-tech
+/.github/                   @DEFTileu @Alpam-tech
+/CLAUDE.md                  @DEFTileu @Alpam-tech
+/AGENTS.md                  @DEFTileu @Alpam-tech

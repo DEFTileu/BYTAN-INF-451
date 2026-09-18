@@ -1,0 +1,133 @@
+name: backend
+
+# Path-filtered: a frontend-only pull request does not run these jobs. `main` is protected and
+# requires the `backend` and `api-contract` checks, so each job ends in a `result` gate that
+# succeeds when the work was correctly skipped — otherwise a docs-only PR would wait forever for a
+# check that never starts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'fixtures/**'
+              - '.github/workflows/backend-ci.yml'
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the floor (one team machine has only the macOS system Python) and 3.12 is what
+        # most of us run. Testing both is what catches divergence before someone's laptop does.
+        # See docs/adr/0006-python-version-floor.md.
+        python-version: ['3.9', '3.12']
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Format check
+        run: ruff format --check .
+
+      - name: Tests
+        run: pytest --cov=app --cov-report=term-missing
+
+      - name: AI evals (no live model call)
+        run: pytest app/ai/evals -m "not live_llm"
+
+      - name: Migrations apply and roll back
+        env:
+          DATABASE_URL: sqlite:///./ci-check.sqlite3
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+
+  # Named `backend` so branch protection has one stable check to require regardless of the matrix.
+  backend:
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        run: |
+          if [ "${{ needs.changes.outputs.backend }}" != "true" ]; then
+            echo "No backend changes — nothing to check."
+            exit 0
+          fi
+          [ "${{ needs.test.result }}" = "success" ] || exit 1
+
+  api-contract:
+    needs: changes
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip when the backend is untouched
+        if: needs.changes.outputs.backend != 'true'
+        run: echo "No backend changes — the committed schema cannot have drifted."
+
+      - uses: actions/setup-python@v5
+        if: needs.changes.outputs.backend == 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        if: needs.changes.outputs.backend == 'true'
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Re-export the OpenAPI schema
+        if: needs.changes.outputs.backend == 'true'
+        working-directory: backend
+        run: python -m app.scripts.export_openapi
+
+      - name: Fail if the committed schema is stale
+        if: needs.changes.outputs.backend == 'true'
+        run: |
+          if ! git diff --exit-code -- backend/openapi.json; then
+            echo "::error::backend/openapi.json is out of date. Run 'make api' and commit the result."
+            exit 1
+          fi
