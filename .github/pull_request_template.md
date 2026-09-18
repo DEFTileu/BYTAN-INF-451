@@ -1,0 +1,41 @@
+## Jira
+
+BYTAN-XXX
+
+## What changed
+
+<!-- concise implementation summary -->
+
+## Acceptance Criteria
+
+- [ ] AC 1
+- [ ] AC 2
+
+## Verification
+
+<!-- Check a box ONLY if you actually ran it. If you did not, leave it unchecked and say why
+     under Notes. A checked box for an unrun check is worse than a red build. -->
+
+- [ ] Frontend checks pass / N/A
+- [ ] Backend checks pass / N/A
+- [ ] Unit tests pass / N/A
+- [ ] Integration tests pass / N/A
+- [ ] AI evals pass / N/A
+- [ ] Manual QA completed / N/A
+- [ ] Given/When/Then scenarios pass / N/A
+
+## API / Data Contract
+
+- [ ] No API contract change
+- [ ] API client regenerated (`make api`, generated output committed)
+- [ ] Migration included if needed
+- [ ] Breaking change — described under Notes
+
+## Documentation
+
+- [ ] Updated
+- [ ] Not required
+
+## Notes
+
+<!-- risks, known limitations, follow-up work, anything left unchecked above and why -->
