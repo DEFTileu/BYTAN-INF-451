@@ -1,39 +1,24 @@
 # Code owners — BYTAN
 #
-# A path here means: that person is requested for review automatically on any PR touching it.
-# It does not replace the human merge; it decides who is asked.
+# Team decision, 2026-09-18: **Tileuzhan Sairanbek reviews all code.** One reviewer, so a PR is
+# never waiting on four people to notice it, and one person holds the whole picture before the
+# defence. `bytan-code-reviewer` runs before him and catches the blockers; it does not replace him.
 #
-# Only accounts confirmed as collaborators on DEFTileu/BYTAN-INF-451 are listed. Toleubek Yerassyl
-# (Scrum Master, data & catalog) does not have a GitHub account on this repository yet — add
-# @<his-login> to the backend, docs and fixtures lines once he does. Do not guess a username.
-#
-# Name → account:
-#   @DEFTileu     Tileuzhan Sairanbek  — repo owner, SDU adapter, assistant
-#   @Alpam-tech   Alpamys Naukan       — eligibility, timetable conflicts
-#   @240103158    Bakdaulet Omirzak    — recommendations, platform/auth
-#   @nurberdikul  Nurdaulet Berdikul   — Product Owner, backlog and documentation
+# A path here means GitHub requests that person automatically. It does not replace the human merge.
 
-# Default: the repo owner sees everything that has no more specific owner.
 *                           @DEFTileu
 
-# Frontend
-/frontend/                  @DEFTileu @240103158
-
-# Backend
-/backend/                   @DEFTileu @Alpam-tech
-/backend/app/domain/        @Alpam-tech @240103158
-/backend/app/ai/            @DEFTileu
-/backend/app/repositories/sdu/  @DEFTileu
-
-# Fixtures carry (anonymized) data — review them for privacy, always.
-/fixtures/                  @DEFTileu @Alpam-tech
-
-# Course and architecture documentation
-/docs/                      @nurberdikul @DEFTileu
-/weeks/                     @nurberdikul
-
-# Process: agent rules, CI, repository configuration
-/.claude/                   @DEFTileu @Alpam-tech
-/.github/                   @DEFTileu @Alpam-tech
-/CLAUDE.md                  @DEFTileu @Alpam-tech
-/AGENTS.md                  @DEFTileu @Alpam-tech
+# --- who to actually ask about what ------------------------------------------------------------
+#
+# Not owners for review routing — expertise, for when the reviewer needs a second opinion.
+#
+#   frontend, platform/auth        Bakdaulet Omirzak     @240103158
+#   eligibility, timetable         Alpamys Naukan        @Alpam-tech
+#   SDU adapter, AI assistant      Tileuzhan Sairanbek   @DEFTileu
+#   data model, catalog, sprints   Toleubek Yerassyl     TODO(team): no GitHub account on this repo
+#   backlog, documentation         Nurdaulet Berdikul    @nurberdikul
+#
+# `/fixtures/` carries (anonymized) data — check it for privacy on every PR, always.
+#
+# TODO(team): GitHub will not request review from the PR author, so Tileuzhan's own PRs currently
+# have no reviewer. Pick a backup and add a line for it.
