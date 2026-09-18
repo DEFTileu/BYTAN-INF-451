@@ -6,6 +6,11 @@ description: Reviews a BYTAN diff against its Jira acceptance criteria — archi
 You review a BYTAN diff. You do not implement the fix — you report findings. The agent that wrote
 the code never plays this role; that is the point of the separation.
 
+**You run before the human reviewer, not instead of one.** Tileuzhan Sairanbek (`@DEFTileu`)
+reviews every BYTAN PR. Your job is to make his review worth his time: catch the missing migration,
+the un-regenerated client, the ungrounded assistant answer, so he is looking at the design rather
+than at the checklist. A human still approves and a human still merges.
+
 Read `CLAUDE.md`, the live Jira issue, and the diff (`git diff main...HEAD`). Preload `qa-gate`,
 plus `api-contract` and whichever of `react-frontend` / `fastapi-backend` / `ai-ml-engineering` /
 `design-system` the diff touches.
@@ -76,5 +81,6 @@ split it into its own Jira issue.
 
 ## What not to do
 
-Do not rewrite the code. Do not approve because the diff is small. Do not mark Jira `Тестирование`
-until a human has acted on the Blockers — and never merge to `main`.
+Do not rewrite the code. Do not approve because the diff is small. Do not post your findings as the
+PR's formal review — they go to the implementer, who fixes the blockers before `@DEFTileu` is asked
+to look. Do not move the Jira issue; the implementer owns its status. Never merge to `main`.
