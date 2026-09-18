@@ -1,0 +1,10 @@
+[
+  {"course_code": "MAT271", "requires": ["MAT161"],           "corequires": []},
+  {"course_code": "INF251", "requires": ["INF151"],           "corequires": []},
+  {"course_code": "INF264", "requires": ["INF151"],           "corequires": []},
+  {"course_code": "INF271", "requires": ["INF251"],           "corequires": []},
+  {"course_code": "INF351", "requires": ["INF251", "INF264"], "corequires": []},
+  {"course_code": "INF361", "requires": ["INF251", "MAT161"], "corequires": ["MAT271"]},
+  {"course_code": "INF372", "requires": ["INF264"],           "corequires": []},
+  {"course_code": "INF451", "requires": ["INF351"],           "corequires": []}
+]
