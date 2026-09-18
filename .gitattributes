@@ -1,0 +1,9 @@
+# Generated API client — collapse in GitHub diffs and keep it out of language stats.
+frontend/src/api/generated/** linguist-generated=true
+backend/openapi.json          linguist-generated=true
+
+# Lockfiles are generated too.
+frontend/package-lock.json    linguist-generated=true
+
+# Course source materials are archives, not code.
+docs/raw_lectures/**          linguist-vendored=true

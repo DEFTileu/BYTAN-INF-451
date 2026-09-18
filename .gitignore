@@ -1,5 +1,38 @@
-.idea/
-.DS_Store
+# --- secrets -----------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- python ------------------------------------------------------------------
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- node --------------------------------------------------------------------
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- local data ---------------------------------------------------------------
+# Real, un-anonymized SDU exports never enter git. Only fixtures/synthetic/ is committed.
+fixtures/local/
+*.sqlite3
+*.db
+
+# --- editors / os -------------------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+
+# --- claude -------------------------------------------------------------------
+.claude/settings.local.json
