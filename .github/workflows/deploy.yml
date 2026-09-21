@@ -42,14 +42,15 @@ jobs:
             echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin >/dev/null
             unset GHCR_TOKEN
 
-            previous_api=$(docker inspect bytan_api --format '{{.Config.Image}}' 2>/dev/null | awk -F: '{print $NF}' || true)
-            previous_web=$(docker inspect bytan_web --format '{{.Config.Image}}' 2>/dev/null | awk -F: '{print $NF}' || true)
+            previous_api=$(docker inspect bytan_api --format '{{.Config.Image}}' 2>/dev/null || true)
+            previous_web=$(docker inspect bytan_web --format '{{.Config.Image}}' 2>/dev/null || true)
 
             rollback() {
               echo 'Deployment failed; restoring previous images.'
-              if [ -n "$previous_api" ] && [ -n "$previous_web" ]; then
-                IMAGE_TAG="$previous_api" docker compose -f docker-compose.production.yml up -d --no-deps api || true
-                IMAGE_TAG="$previous_web" docker compose -f docker-compose.production.yml up -d --no-deps web || true
+              if [[ "$previous_api" == ghcr.io/deftileu/bytan-api:* ]] && \
+                 [[ "$previous_web" == ghcr.io/deftileu/bytan-web:* ]]; then
+                IMAGE_TAG="${previous_api##*:}" docker compose -f docker-compose.production.yml up -d --no-deps api || true
+                IMAGE_TAG="${previous_web##*:}" docker compose -f docker-compose.production.yml up -d --no-deps web || true
               fi
               exit 1
             }
@@ -59,8 +60,17 @@ jobs:
             git reset --hard "$HEAD_SHA"
 
             IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml pull api web
-            IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d db
+
+            # The first deployment adopts the manually-created PostgreSQL container.
+            # Later deployments leave the Compose-managed database untouched.
+            if ! docker inspect bytan_db >/dev/null 2>&1; then
+              docker volume create bytan-db-data >/dev/null
+              IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d db
+            fi
             IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml run --rm --no-deps api alembic upgrade head
+            # Bootstrap replaces the initial manually-run API/web containers only
+            # after the new images and migration are ready.
+            docker rm -f bytan_api bytan_web >/dev/null 2>&1 || true
             IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d --no-deps api web
 
             for attempt in $(seq 1 18); do
