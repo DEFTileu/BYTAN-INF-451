@@ -1,23 +1,29 @@
 """Account use cases.
 
-Registration only (BYTAN-12): create an account in our own database from an email and a password.
-No SDU credential is ever requested or stored, and nothing is written to the live SDU portal
-(CLAUDE.md §4, §6).
+Registration (BYTAN-12) and login (BYTAN-13) against our own ``accounts`` table. No SDU credential
+is ever requested or stored, and nothing is written to the live SDU portal (CLAUDE.md §4, §6).
 """
 
 from __future__ import annotations
+
+from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import EmailAlreadyRegisteredError
-from app.core.security import hash_password
+from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError
+from app.core.security import hash_password, verify_password
 from app.models.account import AccountModel, new_account_id
+
+#: Computed once, at import time, from a password nobody's account can ever hash to. Verifying
+#: against this on an unknown email keeps the login code path doing the same bcrypt work whether
+#: or not the account exists, so response timing does not reveal which one it was (BYTAN-13).
+_DUMMY_PASSWORD_HASH = hash_password("bytan-dummy-password-for-constant-time-compare")
 
 
 class AccountService:
-    """Orchestrates account creation. The transaction lives here, not in the route."""
+    """Orchestrates account creation and login. The transaction lives here, not in the route."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -51,3 +57,27 @@ class AccountService:
 
         self._session.refresh(account)
         return account
+
+    def authenticate(self, email: str, password: str) -> AccountModel:
+        """Return the account for ``email``/``password``, or raise the one generic failure.
+
+        Never distinguishes "no such email" from "wrong password" in what it raises, and always
+        runs ``verify_password`` — against a dummy hash when the account does not exist — so a
+        client cannot infer account existence from either the response or its timing.
+        """
+
+        normalized_email = email.strip().lower()
+        account = self._session.execute(
+            select(AccountModel).where(AccountModel.email == normalized_email)
+        ).scalar_one_or_none()
+
+        password_hash = account.password_hash if account is not None else _DUMMY_PASSWORD_HASH
+        password_ok = verify_password(password, password_hash)
+
+        if account is None or not password_ok:
+            raise InvalidCredentialsError("Incorrect email or password.")
+
+        return account
+
+    def get_by_id(self, account_id: str) -> Optional[AccountModel]:
+        return self._session.get(AccountModel, account_id)

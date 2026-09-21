@@ -20,6 +20,80 @@ application flows, a card around every paragraph, inconsistent radii, decorative
 delays a task, and emoji as UI iconography. If a screen would look at home on a startup landing
 page, it is wrong for this product.
 
+## Public landing direction
+
+The public landing page is allowed to feel more like a polished AI/SaaS product than the logged-in
+student workspace. Current direction, agreed on 2026-09-21: **purple is the primary brand colour**.
+Earlier blue-only landing ideas are deprecated.
+
+Use this mood for the landing page:
+
+- dark academic SaaS base: deep navy / near-black background
+- primary brand accent: violet / purple
+- secondary accents: indigo, blue-violet, cyan only as a small supporting highlight
+- product-first hero: chat interface visible in the first viewport
+- strong "one chat → useful action" story: ask, check, recommend, generate timetable
+- interface mockups that look like BYTAN product screens, not abstract illustrations
+- concise copy and compact product cards
+
+Do not copy another site's exact layout, assets, text, motion or component shapes. References such
+as Postmine can be used for pacing and product-demo energy only.
+
+### Reference shopping list
+
+When collecting visual references from the internet, look for these pieces separately:
+
+| Need | What to search for |
+|---|---|
+| Hero composition | AI SaaS landing hero with chat demo, dark purple SaaS hero, product UI hero section |
+| Chat surface | AI assistant chat UI, command chat interface, chat with result cards |
+| Action/result cards | status cards, AI workflow cards, generated result cards |
+| Timetable preview | weekly schedule UI, calendar grid dashboard, university timetable design |
+| Course cards | course catalog card UI, LMS course card, student portal catalog card |
+| Conflict state | warning panel UI, schedule conflict card, prerequisite locked state |
+| Workflow section | how it works SaaS section, four-step product workflow |
+| Team/project section | compact team section SaaS, university project team block |
+| Final CTA | dark SaaS call to action, purple gradient CTA section |
+
+### Landing components to design
+
+The landing page should be built from these reusable pieces:
+
+| Component | Purpose |
+|---|---|
+| `LandingNav` | logo, short links, primary CTA |
+| `HeroChatDemo` | first-screen chat where a student asks for registration help |
+| `PromptInputBar` | input-style CTA: "Ask BYTAN to build my schedule" |
+| `AssistantMessage` | grounded assistant response with linked UI results |
+| `ActionStatusCard` | generated, checked, warning, locked, available states |
+| `CoursePreviewCard` | course code, title, teacher, section, ECTS, quota, status |
+| `TimetablePreview` | weekly schedule with lectures, practices and conflict highlights |
+| `FeatureGrid` | recommendation, eligibility, conflict detection, timetable generation |
+| `WorkflowSteps` | ask → analyze catalog → check rules → produce schedule |
+| `ScenarioBlock` | realistic example using CSS 216 and schedule constraints |
+| `TeamStrip` | BYTAN roles and names |
+| `FinalCTA` | closing action to try the assistant |
+
+### Landing palette draft
+
+These are draft tokens for exploration, not final implementation values:
+
+| Role | Draft colour |
+|---|---|
+| Background | `#090812` |
+| Surface | `#121026` |
+| Surface raised | `#1A1634` |
+| Primary violet | `#8B5CF6` |
+| Primary strong | `#A855F7` |
+| Accent indigo | `#6366F1` |
+| Accent cyan | `#22D3EE` |
+| Text | `#F8FAFC` |
+| Muted text | `#A7A3B8` |
+| Border | `#2D254D` |
+| Success | `#22C55E` |
+| Warning | `#F59E0B` |
+| Danger | `#EF4444` |
+
 ## Tokens
 
 Defined once as CSS custom properties in `frontend/src/index.css` and consumed through Tailwind's

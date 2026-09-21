@@ -1,6 +1,6 @@
 """Auth API models.
 
-Registration only (BYTAN-12). Login, sessions and tokens are BYTAN-13 and are not modeled here.
+Registration (BYTAN-12) and login/session (BYTAN-13).
 """
 
 from __future__ import annotations
@@ -17,6 +17,15 @@ class RegisterRequest(BaseModel):
         max_length=128,
         description="At least 8 characters. Checked as-is — BYTAN never sees an SDU password, "
         "so there is no portal policy to match.",
+    )
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr = Field(description="Matched case-insensitively against the stored account.")
+    password: str = Field(
+        max_length=128,
+        description="Checked as-is against the stored hash. No length policy is enforced here — "
+        "a wrong password of any length fails the same generic way.",
     )
 
 

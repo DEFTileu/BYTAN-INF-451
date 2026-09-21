@@ -17,7 +17,12 @@ export function AuthLayout({
   footer,
 }: {
   title: string
-  subtitle: string
+  /**
+   * `ReactNode`, not `string` — the login screen adds a second line ("You need to log in to see
+   * this.") when arriving via a protected-route redirect (docs/design/auth-register-login.md
+   * §6.3). A plain string, as every other caller passes, is still valid `ReactNode`.
+   */
+  subtitle: ReactNode
   children: ReactNode
   footer: ReactNode
 }) {
@@ -33,7 +38,7 @@ export function AuthLayout({
         <Card className="space-y-6">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold text-[var(--color-fg)]">{title}</h1>
-            <p className="text-[var(--color-fg-muted)]">{subtitle}</p>
+            <div className="space-y-1 text-[var(--color-fg-muted)]">{subtitle}</div>
           </div>
           {children}
         </Card>

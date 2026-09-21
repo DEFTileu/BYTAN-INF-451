@@ -2,20 +2,31 @@ import { Navigate, type RouteObject } from 'react-router-dom'
 
 import { AppLayout } from '@/components/AppLayout'
 import { CoursesPage } from '@/pages/CoursesPage'
+import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RegisterPage } from '@/pages/RegisterPage'
-import { REGISTER_PATH } from '@/routes/paths'
+import { ProtectedRoute } from '@/routes/ProtectedRoute'
+import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
 
 export const routes: RouteObject[] = [
   // Auth screens use `AuthLayout`, not `AppLayout` — they sit outside the authenticated shell.
   { path: REGISTER_PATH, element: <RegisterPage /> },
+  { path: LOGIN_PATH, element: <LoginPage /> },
   {
     path: '/',
-    element: <AppLayout />,
+    // Every route below requires a resolved session — ProtectedRoute redirects an anonymous
+    // visitor to /login?next=… and shows the app-shell skeleton while the session check is in
+    // flight (docs/design/auth-register-login.md §6.3).
+    element: <ProtectedRoute />,
     children: [
-      { index: true, element: <Navigate to="/courses" replace /> },
-      { path: 'courses', element: <CoursesPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <Navigate to="/courses" replace /> },
+          { path: 'courses', element: <CoursesPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]
