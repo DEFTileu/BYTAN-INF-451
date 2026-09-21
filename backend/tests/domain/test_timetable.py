@@ -324,6 +324,91 @@ def test_required_and_preferred_free_days_are_independent():
     assert all("A-01N" not in t.section_ids for t in result.timetables)
 
 
+def test_hard_day_off_eliminating_only_the_lab_still_makes_the_whole_course_unavailable():
+    """A 3-kind course where the hard day-off only knocks out the lab's sole option.
+
+    Lecture and practice each remain viable on their own, but ``_required_groups`` must still
+    report the whole course as unavailable rather than silently building a timetable that drops
+    the lab — this is the ``course_unavailable=True; break`` plus "strip already-added groups"
+    behaviour, not just the single-group case the earlier tests cover.
+    """
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(TUE, "09:00", "10:00")),
+        section("A-01L", "A", SectionKind.LAB, slot(Weekday.WEDNESDAY, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["A"], catalog, Preferences(required_free_days=(Weekday.WEDNESDAY,)))
+
+    assert not result.found
+    assert result.timetables == ()
+    assert result.unavailable_courses == ("A",)
+
+
+def test_a_section_with_a_slot_on_the_required_day_is_excluded_entirely():
+    """A multi-slot section is an all-or-nothing candidate.
+
+    ``A-01N`` meets on both Monday (the hard day-off) and Wednesday. Only the Monday slot
+    touches the required-free day, but the whole section must still be dropped — not "kept, with
+    the Monday meeting quietly ignored". ``A-02N`` never touches Monday, so it is the only
+    section left standing.
+    """
+
+    catalog = tiny_catalog(
+        section(
+            "A-01N",
+            "A",
+            SectionKind.LECTURE,
+            slot(MON, "09:00", "10:00"),
+            slot(Weekday.WEDNESDAY, "09:00", "10:00"),
+        ),
+        section("A-02N", "A", SectionKind.LECTURE, slot(TUE, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["A"], catalog, Preferences(required_free_days=(MON,)))
+
+    assert result.found
+    assert result.timetables[0].section_ids == ("A-02N",)
+    assert all("A-01N" not in t.section_ids for t in result.timetables)
+
+
+def test_multiple_required_free_days_exclude_sections_on_either_and_a_spanning_section():
+    """More than one hard day-off at once: a section is excluded if it meets on *any* of them,
+    and a course whose only section spans both required days has nothing viable at all."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-02N", "A", SectionKind.LECTURE, slot(Weekday.WEDNESDAY, "09:00", "10:00")),
+        section("A-03N", "A", SectionKind.LECTURE, slot(Weekday.FRIDAY, "09:00", "10:00")),
+        section(
+            "B-01N",
+            "B",
+            SectionKind.LECTURE,
+            slot(MON, "09:00", "10:00"),
+            slot(Weekday.WEDNESDAY, "11:00", "12:00"),
+        ),
+    )
+
+    result = build_timetables(
+        ["A", "B"],
+        catalog,
+        Preferences(required_free_days=(MON, Weekday.WEDNESDAY)),
+    )
+
+    # A still has a Friday-only alternative, so it stays schedulable.
+    assert result.found
+    assert result.timetables[0].section_ids == ("A-03N",)
+    for timetable in result.timetables:
+        assert all(
+            slot.weekday not in (MON, Weekday.WEDNESDAY)
+            for s in timetable.sections
+            for slot in s.slots
+        )
+    # B's only section spans both required-free days, so B has nothing viable at all.
+    assert result.unavailable_courses == ("B",)
+
+
 # --- against the committed fixture -----------------------------------------------
 
 
