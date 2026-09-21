@@ -351,6 +351,24 @@ export type HealthResponse = {
 }
 
 /**
+ * LoginRequest
+ */
+export type LoginRequest = {
+  /**
+   * Email
+   *
+   * Matched case-insensitively against the stored account.
+   */
+  email: string
+  /**
+   * Password
+   *
+   * Checked as-is against the stored hash. No length policy is enforced here — a wrong password of any length fails the same generic way.
+   */
+  password: string
+}
+
+/**
  * PreferenceScoreRead
  */
 export type PreferenceScoreRead = {
@@ -643,6 +661,76 @@ export type ValidationError = {
    */
   type: string
 }
+
+export type LoginData = {
+  body: LoginRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/login'
+}
+
+export type LoginErrors = {
+  /**
+   * The email or password is wrong (code: invalid_credentials). The response is identical whether the email is unknown or the password is wrong.
+   */
+  401: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type LoginError = LoginErrors[keyof LoginErrors]
+
+export type LoginResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type LoginResponse = LoginResponses[keyof LoginResponses]
+
+export type LogoutData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/auth/logout'
+}
+
+export type LogoutResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses]
+
+export type GetCurrentAccountData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/auth/me'
+}
+
+export type GetCurrentAccountErrors = {
+  /**
+   * No valid session — the cookie is missing, malformed or expired (code: not_authenticated).
+   */
+  401: ErrorResponse
+}
+
+export type GetCurrentAccountError = GetCurrentAccountErrors[keyof GetCurrentAccountErrors]
+
+export type GetCurrentAccountResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type GetCurrentAccountResponse = GetCurrentAccountResponses[keyof GetCurrentAccountResponses]
 
 export type RegisterAccountData = {
   body: RegisterRequest
