@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     secret_key: str = "CHANGEME"
     cors_origins: List[str] = ["http://localhost:5173"]
 
+    #: How long a session cookie (app.core.session) stays valid. Two weeks is long enough that a
+    #: student is not dropped mid-registration-window, short enough that a stolen cookie expires.
+    session_token_expire_minutes: int = 60 * 24 * 14
+
     #: "fixture" reads fixtures/synthetic/; "live" uses the SDU adapter.
     #: Fixture is the default so a fresh clone works with no database and no credentials.
     bytan_data_source: str = "fixture"
