@@ -141,6 +141,24 @@ def test_infeasible_timetable_is_a_200_naming_the_blocking_pair(client):
         assert body["blocking_pairs"], "no timetable and no explanation is not an answer"
 
 
+def test_required_free_day_hard_constraint_excludes_sections_on_that_day(client):
+    """INF372's only lecture meets on Wednesday, so a hard Wednesday day-off must make it
+    unavailable — the request-level wiring of ``required_free_days`` into the domain."""
+
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={
+            "course_codes": ["INF372"],
+            "preferences": {"required_free_days": ["wednesday"]},
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["found"] is False
+    assert body["unavailable_courses"] == ["INF372"]
+
+
 def test_recommendations_carry_their_reasons(client):
     body = client.get("/api/v1/recommendations", params={"limit": 5}).json()
 

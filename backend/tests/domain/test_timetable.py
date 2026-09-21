@@ -203,6 +203,127 @@ def test_gaps_between_classes_reduce_the_score():
     assert score_timetable(tight).score > score_timetable(loose).score
 
 
+# --- lab sections ---------------------------------------------------------------
+
+
+def test_a_course_with_a_lab_gets_lecture_practice_and_lab():
+    """A course that offers a lab must contribute all three groups, not just N and P."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(MON, "10:00", "11:00")),
+        section("A-01L", "A", SectionKind.LAB, slot(TUE, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["A"], catalog)
+
+    assert result.found
+    best = result.timetables[0]
+    assert len(best.sections) == 3
+    assert {s.kind for s in best.sections} == {
+        SectionKind.LECTURE,
+        SectionKind.PRACTICE,
+        SectionKind.LAB,
+    }
+    assert find_conflicts(best.sections) == ()
+
+
+def test_a_course_without_a_lab_is_unaffected():
+    """Courses that never offered a lab keep working exactly as before."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(MON, "10:00", "11:00")),
+    )
+
+    result = build_timetables(["A"], catalog)
+
+    assert result.found
+    assert len(result.timetables[0].sections) == 2
+
+
+def test_a_full_lab_section_makes_the_course_unavailable():
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(MON, "10:00", "11:00")),
+        section(
+            "A-01L", "A", SectionKind.LAB, slot(TUE, "09:00", "10:00"), capacity=10, enrolled=10
+        ),
+    )
+
+    result = build_timetables(["A"], catalog)
+
+    assert not result.found
+    assert result.unavailable_courses == ("A",)
+
+
+# --- hard day-off (required_free_days) -------------------------------------------
+
+
+def test_required_free_day_eliminates_the_only_section_and_the_course_becomes_unavailable():
+    """A hard day-off is not a ranking signal — it removes the section from consideration
+    entirely, and a course left with nothing usable surfaces via ``unavailable_courses``, exactly
+    like a full section."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["A"], catalog, Preferences(required_free_days=(MON,)))
+
+    assert not result.found
+    assert result.unavailable_courses == ("A",)
+
+
+def test_required_free_day_still_finds_a_timetable_when_an_alternative_exists():
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-02N", "A", SectionKind.LECTURE, slot(TUE, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["A"], catalog, Preferences(required_free_days=(MON,)))
+
+    assert result.found
+    assert result.timetables[0].section_ids == ("A-02N",)
+    for timetable in result.timetables:
+        assert all(slot.weekday != MON for s in timetable.sections for slot in s.slots)
+
+
+def test_required_free_day_is_hard_not_soft_it_never_appears_as_a_ranking_reason():
+    """The hard constraint is enforced in section selection, not in ``score_timetable`` — it must
+    not show up as a satisfied/unsatisfied preference signal alongside the soft ones."""
+
+    scored = score_timetable(
+        [section("A-01N", "A", SectionKind.LECTURE, slot(TUE, "09:00", "10:00"))],
+        Preferences(required_free_days=(MON,)),
+    )
+
+    assert all("required" not in s.signal and "mon" not in s.signal for s in scored.scores)
+
+
+def test_required_and_preferred_free_days_are_independent():
+    """Preferred (soft) and required (hard) free days can both be set and do not interfere."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section("A-02N", "A", SectionKind.LECTURE, slot(TUE, "09:00", "10:00")),
+        section("A-03N", "A", SectionKind.LECTURE, slot(Weekday.WEDNESDAY, "09:00", "10:00")),
+    )
+
+    result = build_timetables(
+        ["A"],
+        catalog,
+        Preferences(required_free_days=(MON,), preferred_free_days=(TUE,)),
+    )
+
+    assert result.found
+    # Monday is excluded outright by the hard constraint, so only Tuesday's and Wednesday's
+    # sections are even candidates. Of those, Wednesday's leaves Tuesday free, satisfying the
+    # soft preference, so it ranks first.
+    assert result.timetables[0].section_ids == ("A-03N",)
+    assert all("A-01N" not in t.section_ids for t in result.timetables)
+
+
 # --- against the committed fixture -----------------------------------------------
 
 
@@ -213,3 +334,15 @@ def test_the_fixture_study_plan_has_a_feasible_timetable(student, catalog):
 
     assert result.found
     assert find_conflicts(result.timetables[0].sections) == ()
+
+
+def test_the_fixture_study_plan_includes_the_lab_course(student, catalog):
+    """INF372 offers a lab in the committed fixture; the winning timetable must include it."""
+
+    result = build_timetables(list(student.study_plan), catalog, limit=3)
+
+    assert result.found
+    assert any(
+        s.course_code == "INF372" and s.kind == SectionKind.LAB
+        for s in result.timetables[0].sections
+    )
