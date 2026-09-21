@@ -3,11 +3,8 @@ import { CircleAlert, CircleCheck } from 'lucide-react'
 import type { ReasonRead } from '@/api/generated'
 
 /**
- * Why a course is locked, or why it is open.
- *
- * The reasons come from the API — the same structure that produced the verdict. The frontend never
- * writes its own explanation: two explanation paths eventually disagree, and the wrong one is the
- * one on screen.
+ * Why a course is locked, or why it is open. The reasons come from the API, from the same
+ * structure that produced the verdict; the frontend never writes its own.
  */
 export function ReasonList({ reasons }: { reasons: ReasonRead[] }) {
   if (reasons.length === 0) return null

@@ -7,10 +7,8 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { CourseCard } from '@/features/courses/CourseCard'
 
 /**
- * The reference implementation of the eight required states.
- *
- * Every list screen in BYTAN handles default, loading, empty and error the way this one does —
- * docs/design-system.md. Copy the shape, not the copy.
+ * The reference implementation of the required UI states — docs/design-system.md.
+ * Copy the shape, not the copy.
  */
 export function CourseList({
   courses,

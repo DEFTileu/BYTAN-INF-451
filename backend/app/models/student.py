@@ -1,7 +1,7 @@
 """Student tables.
 
-``StudentModel.id`` is a **pseudonymous handle**, never a real SDU student number, and no name,
-email or national id is stored. See CLAUDE.md §11 and docs/project-brief.md.
+``StudentModel.id`` is a pseudonymous handle, never a real SDU student number; no name, email or
+national id is stored.
 """
 
 from __future__ import annotations
@@ -49,8 +49,7 @@ class CompletedCourseModel(Base):
 class RegistrationCartItemModel(Base):
     """A section the student intends to register for.
 
-    BYTAN's own cart — it is never submitted to the live SDU portal. The student registers there
-    themselves; see docs/project-brief.md, "Product boundaries".
+    BYTAN's own cart; never submitted to the live SDU portal.
     """
 
     __tablename__ = "registration_cart_items"

@@ -1,7 +1,7 @@
 """SQLAlchemy declarative base.
 
-Every model must be imported before ``Base.metadata`` is used, or Alembic autogenerate will
-happily propose dropping the tables it cannot see. ``app.models`` does that importing.
+``app.models`` imports every model, without which Alembic autogenerate proposes dropping the
+tables it cannot see.
 """
 
 from __future__ import annotations

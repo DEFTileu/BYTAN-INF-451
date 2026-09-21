@@ -69,7 +69,7 @@
         "type": "object"
       },
       "BuildTimetableResponse": {
-        "description": "Zero timetables is a successful answer, not an error \u2014 read ``blocking_pairs``.",
+        "description": "Zero timetables is a successful answer; read ``blocking_pairs``.",
         "properties": {
           "blocking_pairs": {
             "description": "Why no timetable exists: section groups where every option of one clashes with every option of the other.",
@@ -471,7 +471,7 @@
         "type": "object"
       },
       "PreferencesRequest": {
-        "description": "Soft preferences. They order feasible timetables; they never make an infeasible one work.",
+        "description": "Soft preferences: they order feasible timetables, never rescue an infeasible one.",
         "properties": {
           "earliest_start": {
             "anyOf": [
@@ -622,7 +622,7 @@
         "type": "object"
       },
       "SectionKind": {
-        "description": "At SDU a course is taken as one lecture section plus one practice section.",
+        "description": "A course is taken as one lecture section plus one practice section.",
         "enum": [
           "N",
           "P"

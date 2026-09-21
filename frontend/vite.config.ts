@@ -12,8 +12,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // The API runs on 8000. Proxying in dev means one origin, so CORS and cookies behave the
-    // same locally as they would behind a reverse proxy.
+    // One origin in dev, so CORS and cookies behave as they would behind a reverse proxy.
     proxy: {
       '/api': { target: 'http://localhost:8000', changeOrigin: true },
     },

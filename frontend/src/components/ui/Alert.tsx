@@ -28,12 +28,7 @@ const TONES: Record<Tone, { className: string; Icon: typeof Info; label: string 
   },
 }
 
-/**
- * An inline message.
- *
- * The icon and the visually-hidden label carry the meaning alongside the colour, so the message
- * survives a greyscale screen and a screen reader.
- */
+/** An inline message. Icon and visually-hidden label carry the meaning alongside the colour. */
 export function Alert({
   tone = 'info',
   title,

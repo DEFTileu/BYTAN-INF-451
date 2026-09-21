@@ -12,12 +12,7 @@ const TONES: Record<BadgeTone, string> = {
   info: 'bg-[var(--color-info-bg)] text-[var(--color-info)]',
 }
 
-/**
- * A short status label.
- *
- * Always give it text — a tone on its own is colour-as-meaning, which fails WCAG 1.4.1 and fails
- * anyone reading a phone in sunlight.
- */
+/** A short status label. Always give it text: a tone on its own fails WCAG 1.4.1. */
 export function Badge({
   tone = 'neutral',
   icon,

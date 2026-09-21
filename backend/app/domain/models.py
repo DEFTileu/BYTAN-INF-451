@@ -1,11 +1,6 @@
-"""Domain model for BYTAN.
+"""Domain model: frozen dataclasses, no I/O and no framework.
 
-Plain, frozen dataclasses. No SQLAlchemy, no Pydantic, no I/O. Everything the engines in
-``app.domain`` reason about is defined here, so the graded algorithms can be tested in
-milliseconds without a database, a web server or a model call.
-
-Persistence models live in ``app.models``; API models live in ``app.schemas``. Three layers,
-three types, and an explicit mapping between them — that boredom is the point.
+Persistence models live in ``app.models``, API models in ``app.schemas``.
 """
 
 from __future__ import annotations
@@ -26,7 +21,7 @@ class Weekday(str, Enum):
 
 
 class SectionKind(str, Enum):
-    """At SDU a course is taken as one lecture section plus one practice section."""
+    """A course is taken as one lecture section plus one practice section."""
 
     LECTURE = "N"
     PRACTICE = "P"
@@ -39,7 +34,7 @@ class CourseKind(str, Enum):
 
 @dataclass(frozen=True)
 class TimeSlot:
-    """One meeting of a section. ``end`` is exclusive: 10:00–11:00 and 11:00–12:00 do not clash."""
+    """One meeting of a section. ``end`` is exclusive: 10:00-11:00 and 11:00-12:00 do not clash."""
 
     weekday: Weekday
     start: time
@@ -101,7 +96,7 @@ class CompletedCourse:
 
 @dataclass(frozen=True)
 class Student:
-    """Anonymized. ``id`` is a pseudonymous handle, never a real SDU student number."""
+    """``id`` is a pseudonymous handle, never a real SDU student number."""
 
     id: str
     program: str
@@ -135,7 +130,7 @@ class PrerequisiteRule:
 
 @dataclass(frozen=True)
 class Preferences:
-    """What the student *wants*. Never evidence about what they are allowed to take."""
+    """What the student wants. Never evidence about what they are allowed to take."""
 
     earliest_start: Optional[time] = None
     latest_end: Optional[time] = None

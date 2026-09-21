@@ -1,8 +1,4 @@
-"""FastAPI dependency providers.
-
-Services are injected rather than constructed inside routes, so a test can swap in a service
-backed by a different fixture directory without touching the route.
-"""
+"""FastAPI dependency providers, so tests can swap a service without touching the route."""
 
 from __future__ import annotations
 

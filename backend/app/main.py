@@ -1,7 +1,6 @@
 """BYTAN API — Intelligent Course Registration Assistant.
 
-The HTTP layer is thin on purpose: routes parse input, call one service, and map the result.
-Academic rules live in ``app.domain``; see ``docs/architecture.md``.
+Routes parse input, call one service and map the result; academic rules live in ``app.domain``.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ def create_app() -> FastAPI:
         title="BYTAN API",
         description=DESCRIPTION,
         version=VERSION,
-        # Interactive docs are a development aid, not something to expose in production.
+        # A development aid, not something to expose in production.
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None,
     )

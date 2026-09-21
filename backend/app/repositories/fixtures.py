@@ -1,10 +1,7 @@
 """Loads the committed synthetic dataset into domain objects.
 
-This is the offline data source — `BYTAN_DATA_SOURCE=fixture`, the default. It is what makes the
-demo runnable after the SDU registration window closes, and what the domain tests read.
-
-Parsing lives here, not in the domain: the engines take domain objects and never know where they
-came from.
+The offline data source (``BYTAN_DATA_SOURCE=fixture``, the default) that keeps the demo running
+after the registration window closes. Parsing lives here, never in the domain.
 """
 
 from __future__ import annotations
@@ -113,11 +110,7 @@ def _build_students(directory: Path) -> Dict[str, Student]:
 
 
 class FixtureRepository:
-    """Read-only access to the synthetic dataset.
-
-    Cached per directory: the fixture does not change while the process runs, and re-reading it on
-    every request would show up immediately in the timetable endpoints.
-    """
+    """Read-only access to the synthetic dataset, cached per directory."""
 
     def __init__(self, directory: Optional[Path] = None) -> None:
         self.directory = Path(directory) if directory else get_settings().fixtures_dir

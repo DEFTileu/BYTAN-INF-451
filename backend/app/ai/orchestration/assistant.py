@@ -1,16 +1,7 @@
-"""The turn loop.
+"""The turn loop: state -> extraction -> tool selection -> engine -> grounded explanation.
 
-    user message
-        -> conversation state
-        -> intent + preference extraction   (model, structured)
-        -> tool selection                   (model)
-        -> deterministic BYTAN engine       (tool -> service -> domain)
-        -> structured result
-        -> grounded explanation             (model, may only restate the result)
-
-The model is never the authority. If the grounding check fails, the turn returns a safe fallback
-rather than an ungrounded sentence — an assistant that says "I can't confirm that" is worth more
-than one that is usually right.
+The model is never the authority. A failed grounding check returns a safe fallback rather than an
+ungrounded sentence.
 """
 
 from __future__ import annotations
@@ -29,8 +20,7 @@ from app.ai.tools.registry import TOOL_SPECS, ToolRegistry
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "system.md"
 
-#: Returned when the model produced something we cannot vouch for. Deliberately dull: the failure
-#: mode of an academic assistant must be "I don't know", never a confident guess.
+#: The failure mode of an academic assistant must be "I don't know", never a confident guess.
 UNGROUNDED_FALLBACK = (
     "I can't confirm that from the registration data I have. Ask me again and I'll re-check, "
     "or tell me which course you mean."
@@ -41,7 +31,7 @@ MAX_TOOL_CALLS = 3
 
 @dataclass
 class TurnResult:
-    """One turn, with everything an eval or a trace needs to judge it."""
+    """One turn, with what an eval or a trace needs to judge it."""
 
     text: str
     intent: Optional[Intent] = None
@@ -74,7 +64,7 @@ def _tool_definitions() -> List[Dict[str, Any]]:
 
 
 class Assistant:
-    """Orchestrates one turn. Stateless between turns — state is passed in and returned."""
+    """Orchestrates one turn. Stateless: state is passed in and returned."""
 
     def __init__(
         self,
@@ -128,7 +118,7 @@ class Assistant:
             tool_results.append(result)
 
             if result.status is not ToolStatus.OK:
-                # A non-ok status is an answer in itself. Report it instead of retrying around it.
+                # A non-ok status is an answer in itself.
                 return TurnResult(
                     text=self._describe_failure(result),
                     intent=extraction.intent if extraction else None,
@@ -165,8 +155,8 @@ class Assistant:
     def _parse_extraction(response: ModelResponse) -> Optional[IntentExtraction]:
         """Validate the model's structured output.
 
-        A malformed extraction is surfaced as "no extraction", never hand-repaired: patching it
-        with a regex would encode a plausible wrong value that never shows up again.
+        Malformed output becomes "no extraction", never a regex repair that would encode a
+        plausible wrong value.
         """
 
         if response.structured is None:
@@ -187,7 +177,7 @@ class Assistant:
 
 
 def entities_mentioned(results: Sequence[ToolResult]) -> List[str]:
-    """Course codes present in tool results — used by traces and evals."""
+    """Course codes present in tool results. Used by traces and evals."""
 
     from app.ai.orchestration.grounding import _tool_text, entities_in
 

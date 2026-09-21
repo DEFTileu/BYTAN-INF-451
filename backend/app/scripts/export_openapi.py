@@ -18,8 +18,8 @@ OUTPUT = Path(__file__).resolve().parents[2] / "openapi.json"
 
 def main() -> None:
     schema = app.openapi()
-    # sort_keys so the file is stable between runs — otherwise CI's "is it dirty?" check
-    # would fail on dictionary ordering rather than on a real contract change.
+    # sort_keys keeps the file stable between runs, so CI's drift check fails only on a real
+    # contract change.
     OUTPUT.write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {OUTPUT.relative_to(Path.cwd())} ({len(schema.get('paths', {}))} paths)")
 
