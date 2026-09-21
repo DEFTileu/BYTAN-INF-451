@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
+import { client } from '@/api/generated/client.gen'
+
 import { ApiError, unwrap } from '@/api/client'
 
 function response(status: number): Response {
   return new Response(null, { status })
 }
+
+describe('client configuration', () => {
+  it('sends credentials, so the session cookie survives a cross-origin API', () => {
+    // In production the app and the API are separate origins. `fetch` defaults to
+    // `credentials: 'same-origin'`, which drops the httpOnly session cookie and leaves every
+    // request after login anonymous — see BYTAN-50. This asserts the fix cannot regress.
+    expect(client.getConfig().credentials).toBe('include')
+  })
+})
 
 describe('ApiError', () => {
   it('reads code and message out of the BYTAN error envelope', () => {
