@@ -1,7 +1,6 @@
 """Database engine and session factory.
 
-Only the stories that write need this — accounts, the registration cart, advisor review. Reads run
-from ``fixtures/synthetic/`` by default, which is why a fresh clone works with no database.
+Only the write-side stories need this; reads run from ``fixtures/synthetic/`` by default.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 
 def get_session() -> Iterator[Session]:
-    """FastAPI dependency. One session per request, always closed."""
+    """One session per request, always closed."""
 
     session = SessionLocal()
     try:

@@ -24,7 +24,7 @@ from app.repositories.fixtures import FixtureRepository
 
 @pytest.fixture(scope="session")
 def repository() -> FixtureRepository:
-    """The committed synthetic dataset — no database, no network."""
+    """The committed synthetic dataset: no database, no network."""
 
     return FixtureRepository()
 
@@ -46,8 +46,7 @@ def client() -> Iterator[TestClient]:
 
 
 # --- small hand-built catalogs -----------------------------------------------
-# The fixture is a realistic semester. These are minimal worlds where one behaviour is the only
-# thing that can explain a failure.
+# Minimal worlds where one behaviour is the only thing that can explain a failure.
 
 
 def slot(day: Weekday, start: str, end: str) -> TimeSlot:

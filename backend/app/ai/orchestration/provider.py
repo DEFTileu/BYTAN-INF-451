@@ -1,8 +1,6 @@
-"""Model provider boundary.
+"""Model provider boundary: the only place a vendor SDK may be imported.
 
-This is the **only** place a vendor SDK may be imported. Everything else talks to
-``ModelProvider``, so swapping model or provider is a change in one file — and so the whole eval
-suite can run against a scripted fake with no network and no cost.
+Everything else talks to ``ModelProvider``, so the eval suite runs against a scripted fake.
 """
 
 from __future__ import annotations
@@ -23,10 +21,9 @@ class ModelCall:
 
 @dataclass
 class ModelResponse:
-    """What a model returned: either a tool call, or text.
+    """Either a tool call or text, never both.
 
-    Never both. A turn that wants to call a tool and also assert something is a turn where the
-    assertion was not grounded in that tool's result.
+    Asserting something while still asking for a tool means the assertion was ungrounded.
     """
 
     text: Optional[str] = None
@@ -53,8 +50,7 @@ class ModelProvider(Protocol):
 class ScriptedProvider:
     """A deterministic fake model.
 
-    Evals script exactly what the "model" returns, so a failing eval points at *our* logic — tool
-    dispatch, state merging, the grounding check — rather than at a model's mood that afternoon.
+    Evals script what the model returns, so a failure points at our logic rather than the model's.
     Live-model behaviour is tested separately under the ``live_llm`` marker.
     """
 

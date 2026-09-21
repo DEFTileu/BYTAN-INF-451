@@ -1,7 +1,6 @@
 """Shared API models: the error envelope and pagination.
 
-These are the contract's types. Field names are snake_case and the generated TypeScript client
-keeps them — one name per field, end to end.
+Field names stay snake_case; the generated TypeScript client keeps them.
 """
 
 from __future__ import annotations

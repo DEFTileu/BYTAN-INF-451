@@ -1,8 +1,4 @@
-"""Typed contracts for the AI layer.
-
-Everything the model emits and everything a tool returns is a Pydantic model. Free-form strings
-crossing this boundary are how an assistant starts inventing facts.
-"""
+"""Typed contracts for the AI layer: everything the model emits or a tool returns is a model."""
 
 from app.ai.schemas.conversation import ConversationState, PreferencesDelta
 from app.ai.schemas.intents import Intent, IntentExtraction

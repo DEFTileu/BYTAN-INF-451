@@ -18,7 +18,7 @@ const VARIANTS: Record<Variant, string> = {
 }
 
 const SIZES: Record<Size, string> = {
-  // 44px minimum touch target on md — docs/design-system.md, mobile.
+  // 44px minimum touch target on md, for mobile.
   sm: 'h-8 px-3 text-sm',
   md: 'h-11 px-4 text-base',
 }

@@ -1,11 +1,7 @@
-"""Recommendation scoring.
+"""Recommendation scoring: a weighted sum of named signals.
 
-Score = weighted sum of named signals. Every signal that fired is returned with its weight and
-value, so "why was this recommended?" is answered from the structure that decided the rank rather
-than from a second explanation path that could drift away from it.
-
-The weights are a **product decision** owned by the Product Owner. They are constants here, not a
-tuning surface, and changing one is a scope conversation, not a commit.
+Every signal that fired is returned with its weight, so "why was this recommended?" comes from the
+structure that produced the rank. The weights are a product decision owned by the Product Owner.
 """
 
 from __future__ import annotations
@@ -71,7 +67,7 @@ def score_course(
     *,
     remaining_credits: Optional[int] = None,
 ) -> Recommendation:
-    """Score one course for one student. Deterministic: same inputs, same score, every time."""
+    """Score one course for one student. Deterministic."""
 
     course = catalog.course(course_code)
     if course is None:
@@ -175,9 +171,8 @@ def recommend_courses(
 ) -> Tuple[Recommendation, ...]:
     """Rank courses for this student, best first.
 
-    Ineligible courses are excluded by default: recommending a course the student cannot register
-    for is worse than recommending nothing. ``include_ineligible=True`` is for the "what should I
-    work towards?" view, where the locked ones are the point.
+    Ineligible courses are excluded by default; ``include_ineligible`` is for the
+    "what should I work towards?" view.
     """
 
     codes = list(candidates) if candidates is not None else sorted(catalog.courses)
@@ -188,6 +183,6 @@ def recommend_courses(
     if not include_ineligible:
         scored = [r for r in scored if r.eligible]
 
-    # Sort by score, then by code: a stable order the tests and the demo can rely on.
+    # Stable order for tests and the demo.
     scored.sort(key=lambda r: (-r.score, r.course_code))
     return tuple(scored[:limit])

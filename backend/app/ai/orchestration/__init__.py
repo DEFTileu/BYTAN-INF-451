@@ -1,4 +1,4 @@
-"""LLM orchestration — the only package that may import a model provider SDK."""
+"""LLM orchestration: the only package that may import a model provider SDK."""
 
 from app.ai.orchestration.assistant import Assistant, TurnResult, load_system_prompt
 from app.ai.orchestration.grounding import GroundingReport, check_grounding
