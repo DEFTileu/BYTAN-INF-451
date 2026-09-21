@@ -41,7 +41,7 @@ class ConflictCheckResponse(BaseModel):
 
 
 class PreferencesRequest(BaseModel):
-    """Soft preferences. They order feasible timetables; they never make an infeasible one work."""
+    """Soft preferences: they order feasible timetables, never rescue an infeasible one."""
 
     earliest_start: Optional[time] = Field(default=None, description='e.g. "10:00"')
     latest_end: Optional[time] = None
@@ -120,7 +120,7 @@ class BuildTimetableRequest(BaseModel):
 
 
 class BuildTimetableResponse(BaseModel):
-    """Zero timetables is a successful answer, not an error — read ``blocking_pairs``."""
+    """Zero timetables is a successful answer; read ``blocking_pairs``."""
 
     found: bool
     timetables: List[TimetableRead] = []

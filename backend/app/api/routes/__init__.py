@@ -1,7 +1,4 @@
-"""API v1 router.
-
-All application endpoints live under ``/api/v1``. ``/health`` and ``/openapi.json`` sit outside it.
-"""
+"""API v1 router. ``/health`` and ``/openapi.json`` sit outside ``/api/v1``."""
 
 from fastapi import APIRouter
 

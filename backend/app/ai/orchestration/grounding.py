@@ -1,12 +1,7 @@
-"""The grounding check.
+"""Mechanical enforcement of "no fact without a tool result".
 
-Mechanical enforcement of the one rule: **no fact without a tool result**. Every course code and
-section id an answer mentions must appear in this turn's tool results.
-
-It catches the regression that matters — a prompt edit that makes the model helpfully add an
-example course — and it catches it in CI, without a model call.
-
-It is a floor, not a proof: it checks entities, not claims. A reviewer still reads AI diffs.
+Every course code and section id in an answer must appear in this turn's tool results. A floor,
+not a proof: it checks entities, not claims.
 """
 
 from __future__ import annotations

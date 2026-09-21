@@ -1,8 +1,7 @@
 """Tool registry and implementations.
 
-The registry is what the orchestration layer dispatches through and what an eval swaps out. Each
-spec carries the description the model sees — that text is the model's entire instruction manual
-for the tool, so it is written for the model, not for us.
+Each spec carries the description the model sees; that text is its only instruction manual for the
+tool, so it is written for the model, not for us.
 """
 
 from __future__ import annotations
@@ -102,8 +101,7 @@ TOOL_SPECS: List[ToolSpec] = [
 class ToolRegistry:
     """Dispatches a tool call into the application services.
 
-    Domain exceptions are translated into the four statuses here, so no tool has to remember the
-    mapping and no tool can accidentally raise into the model loop.
+    Domain exceptions become the four statuses here, so no tool can raise into the model loop.
     """
 
     def __init__(
@@ -281,11 +279,7 @@ class ToolRegistry:
     # --- preferences ---------------------------------------------------------
 
     def update_preferences(self, **preferences: Any) -> ToolResult:
-        """Echo back the accepted preference change.
-
-        Persisting it is the orchestrator's job — the tool stays a pure translation so an eval can
-        assert what the model asked for without a store in the way.
-        """
+        """Echo back the accepted preference change; the orchestrator persists it."""
 
         return ToolResult.success("update_preferences", {"preferences": preferences})
 

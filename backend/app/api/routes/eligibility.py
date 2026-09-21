@@ -1,7 +1,4 @@
-"""Eligibility endpoints.
-
-A negative verdict is a 200. Whether a student may take a course is a *result*, not an error.
-"""
+"""Eligibility endpoints. A negative verdict is a 200, not an error."""
 
 from __future__ import annotations
 

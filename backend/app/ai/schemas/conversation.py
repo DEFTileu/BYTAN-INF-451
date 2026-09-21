@@ -1,7 +1,7 @@
 """Conversation state.
 
-Preferences are kept apart from academic truth on purpose. A student saying "I'm sure I passed
-INF 251" is a preference-level claim; it can never justify an eligibility statement.
+Preferences are kept apart from academic truth: "I'm sure I passed INF 251" is a claim, not
+evidence, and can never justify an eligibility statement.
 """
 
 from __future__ import annotations
@@ -15,9 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class PreferencesDelta(BaseModel):
     """A change to the stored preferences, not the whole set.
 
-    ``None`` means "the student said nothing about this" and leaves the stored value alone.
-    To *remove* a preference the model emits ``clear_*`` — without that, a preference could never
-    be withdrawn and the assistant would keep honouring a constraint dropped three turns ago.
+    ``None`` leaves the stored value alone; ``clear_*`` removes it. Without the explicit clear a
+    preference could never be withdrawn.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -40,11 +39,7 @@ class StoredPreferences(BaseModel):
 
 
 class ConversationState(BaseModel):
-    """Small, typed, and the same shape every turn.
-
-    The whole conversation is never replayed into a model call — see
-    ``.claude/skills/ai-ml-engineering/context-engineering.md``.
-    """
+    """Small, typed, the same shape every turn. The conversation is never replayed wholesale."""
 
     conversation_id: str
     student_id: Optional[str] = None
@@ -52,7 +47,7 @@ class ConversationState(BaseModel):
     cart_section_ids: List[str] = Field(default_factory=list)
 
     def apply(self, delta: Optional[PreferencesDelta]) -> ConversationState:
-        """Merge a delta, returning a new state. Absent leaves alone; ``clear_*`` removes."""
+        """Merge a delta into a new state. Absent leaves alone; ``clear_*`` removes."""
 
         if delta is None:
             return self
@@ -72,7 +67,7 @@ class ConversationState(BaseModel):
         if delta.clear_free_days:
             prefs.preferred_free_days = []
         elif delta.preferred_free_days is not None:
-            # Accumulate: "and keep Tuesday free too" adds rather than replaces.
+            # "and keep Tuesday free too" adds rather than replaces.
             merged = list(prefs.preferred_free_days)
             for day in delta.preferred_free_days:
                 if day not in merged:

@@ -1,12 +1,6 @@
 import { cn } from '@/lib/cn'
 
-/**
- * Loading placeholder.
- *
- * Shape it like the content that is coming: a skeleton that matches the final layout means no
- * layout shift when data arrives. A spinner on a blank page tells the user nothing about what to
- * expect.
- */
+/** Loading placeholder. Shape it like the content that is coming, so nothing shifts on arrival. */
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div

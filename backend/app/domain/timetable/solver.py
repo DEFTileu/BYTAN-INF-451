@@ -1,16 +1,11 @@
 """Timetable construction.
 
-Pick exactly one lecture (``N``) and one practice (``P``) section per course such that no two
-chosen sections overlap and none is full, then rank the results by how well they match the
-student's soft preferences.
+Pick one lecture (``N``) and one practice (``P``) per course with no overlap and no full section,
+then rank by soft preferences. Backtracking with early cut-off: the space is roughly five courses
+times a handful of sections, so a solver library would be unjustifiable.
 
-Backtracking with early cut-off. The search space is small — roughly five courses with a handful
-of sections each — so exhaustive search with pruning is enough and a solver library would be a
-dependency we could not justify at the defence.
-
-When nothing fits, the result names the **blocking pair**: the two section groups that cannot
-coexist. "No timetable found" is not an answer a student can act on; "the only INF 451 lecture
-overlaps the only MAT 271 practice" is.
+When nothing fits the result names the blocking pair, because "no timetable found" is not
+something a student can act on.
 """
 
 from __future__ import annotations
@@ -24,8 +19,7 @@ from typing import Dict, List, Optional, Tuple
 from app.domain.models import Catalog, Preferences, Section, SectionKind, TimeSlot, Weekday
 from app.domain.timetable.conflicts import first_overlap
 
-#: Soft-preference weights. Product decision, owned by the Product Owner — not a tuning knob.
-#: They only order feasible timetables; they can never make an infeasible one acceptable.
+#: Product decision, owned by the Product Owner. These only order feasible timetables.
 PREFERENCE_WEIGHTS: Dict[str, float] = {
     "earliest_start": 3.0,
     "latest_end": 2.0,
@@ -37,7 +31,7 @@ PREFERENCE_WEIGHTS: Dict[str, float] = {
 
 @dataclass(frozen=True)
 class PreferenceScore:
-    """One satisfied-or-not soft preference, with the weight it contributed."""
+    """One soft preference and the weight it contributed."""
 
     signal: str
     satisfied: bool
@@ -70,7 +64,7 @@ class ScoredTimetable:
 
 @dataclass(frozen=True)
 class BlockingPair:
-    """Two sections that cannot coexist, where each is the *only* option for its course."""
+    """Two sections that cannot coexist, each the only option for its course."""
 
     first_section_id: str
     second_section_id: str
@@ -99,10 +93,9 @@ def _required_groups(
     course_codes: Sequence[str],
     catalog: Catalog,
 ) -> Tuple[List[Tuple[str, SectionKind, Tuple[Section, ...]]], List[str]]:
-    """One group per (course, section kind) that the student must choose from.
+    """One group per (course, section kind) to choose from.
 
-    A course with no practice sections contributes only a lecture group — some courses genuinely
-    have none, and demanding one would make every timetable infeasible.
+    A course with no practice sections contributes only a lecture group.
     """
 
     groups: List[Tuple[str, SectionKind, Tuple[Section, ...]]] = []
@@ -133,10 +126,9 @@ def _required_groups(
 def _find_blocking_pairs(
     groups: Sequence[Tuple[str, SectionKind, Tuple[Section, ...]]],
 ) -> Tuple[BlockingPair, ...]:
-    """Groups where *every* option of one clashes with *every* option of the other.
+    """Groups where every option of one clashes with every option of the other.
 
-    That is the smallest honest explanation of infeasibility. A pair that merely clashes sometimes
-    is not the reason the search failed.
+    A pair that only sometimes clashes is not why the search failed.
     """
 
     pairs: List[BlockingPair] = []
@@ -188,9 +180,8 @@ def build_timetables(
 ) -> TimetableSearchResult:
     """Build conflict-free timetables for ``course_codes``, best first.
 
-    ``limit`` caps how many are returned; ``max_combinations`` caps the search itself so a
-    pathological catalog cannot hang a request. Hitting either cap still returns valid timetables —
-    just not provably the best ones.
+    ``max_combinations`` caps the search so a pathological catalog cannot hang a request; hitting
+    it still returns valid timetables, just not provably the best.
     """
 
     preferences = preferences or Preferences()
@@ -232,7 +223,7 @@ def build_timetables(
         )
 
     scored = [score_timetable(sections, preferences) for sections in solutions]
-    # Stable order: score first, then section ids, so the same input always yields the same output.
+    # Stable order, so the same input always yields the same output.
     scored.sort(key=lambda t: (-t.score, t.section_ids))
     return TimetableSearchResult(
         timetables=tuple(scored[:limit]),
@@ -245,10 +236,9 @@ def score_timetable(
     sections: Sequence[Section],
     preferences: Optional[Preferences] = None,
 ) -> ScoredTimetable:
-    """Score a feasible timetable against soft preferences, keeping the per-signal breakdown.
+    """Score a feasible timetable, keeping the per-signal breakdown.
 
-    The breakdown is what the UI renders as "why this one ranked first" — the same structure that
-    decided the order, so the explanation cannot drift from it.
+    The UI renders that breakdown, so the explanation cannot drift from the ranking.
     """
 
     preferences = preferences or Preferences()
@@ -321,7 +311,6 @@ def score_timetable(
     scores.append(
         PreferenceScore(
             signal="compactness",
-            # A day with no dead time between classes. Fewer trips, fewer hours on campus.
             satisfied=gap == 0,
             weight=PREFERENCE_WEIGHTS["compactness"],
             detail=f"{gap} minute(s) of gaps between classes",

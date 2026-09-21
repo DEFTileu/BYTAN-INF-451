@@ -1,8 +1,4 @@
-"""The committed fixture must stay internally consistent and free of personal data.
-
-`fixtures/README.md` promises these properties; this is what keeps the promise true after someone
-edits the JSON.
-"""
+"""The committed fixture must stay internally consistent and free of personal data."""
 
 from __future__ import annotations
 
@@ -51,7 +47,7 @@ def test_every_slot_ends_after_it_starts():
 
 
 def test_student_ids_are_pseudonymous():
-    """A real SDU student number is nine digits. None may appear in a committed fixture."""
+    """A real SDU student number is nine digits; none may appear in a committed fixture."""
 
     raw = (FIXTURES / "students.json").read_text(encoding="utf-8")
 

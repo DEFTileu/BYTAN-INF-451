@@ -1,9 +1,6 @@
-"""Deterministic course recommendation.
+"""Deterministic course recommendation: a transparent weighted score, not a learned model.
 
-A transparent weighted score, not a learned model — see
-``docs/adr/0004-transparent-weighted-recommendation-scoring.md``. Every recommendation carries the
-signals that produced it, and that same structure is what the UI and the assistant render, so the
-explanation cannot disagree with the ranking.
+See ``docs/adr/0004-transparent-weighted-recommendation-scoring.md``.
 """
 
 from app.domain.recommendations.scoring import (

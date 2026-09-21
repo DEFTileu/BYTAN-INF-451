@@ -48,7 +48,7 @@ export type BuildTimetableRequest = {
 /**
  * BuildTimetableResponse
  *
- * Zero timetables is a successful answer, not an error — read ``blocking_pairs``.
+ * Zero timetables is a successful answer; read ``blocking_pairs``.
  */
 export type BuildTimetableResponse = {
   /**
@@ -324,7 +324,7 @@ export type PreferenceScoreRead = {
 /**
  * PreferencesRequest
  *
- * Soft preferences. They order feasible timetables; they never make an infeasible one work.
+ * Soft preferences: they order feasible timetables, never rescue an infeasible one.
  */
 export type PreferencesRequest = {
   /**
@@ -425,7 +425,7 @@ export type RecommendationResponse = {
 /**
  * SectionKind
  *
- * At SDU a course is taken as one lecture section plus one practice section.
+ * A course is taken as one lecture section plus one practice section.
  */
 export type SectionKind = 'N' | 'P'
 

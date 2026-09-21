@@ -1,8 +1,7 @@
-"""Eligibility rules.
+"""Eligibility rules. Pure functions.
 
-Pure functions. A verdict is ``eligible`` plus the list of reasons that produced it — blocking
-reasons when locked, supporting reasons when open. Never return a bare boolean: "locked" alone is
-what the portal already does.
+A verdict is ``eligible`` plus the reasons that produced it. Never a bare boolean: "locked" with no
+reason is what the SDU portal already does.
 """
 
 from __future__ import annotations
@@ -72,8 +71,7 @@ def check_eligibility(
 ) -> EligibilityResult:
     """Decide whether ``student`` may register for ``course_code`` this semester.
 
-    ``selected_credits`` is what the student has already put in the cart, so the credit limit is
-    checked across the whole selection rather than one course at a time.
+    ``selected_credits`` makes the credit limit apply across the whole cart, not per course;
     ``selected_codes`` lets a co-requisite be satisfied by another course in the same cart.
     """
 
@@ -188,10 +186,9 @@ def check_selection(
     student: Student,
     catalog: Catalog,
 ) -> Tuple[EligibilityResult, ...]:
-    """Check a whole cart, accumulating credits in the given order.
+    """Check a whole cart, accumulating credits in order.
 
-    Order matters and that is deliberate: the course that pushes the student over the limit is the
-    one that gets the blocking reason, which is what a student expects when they add a fifth course.
+    Order is deliberate: the course that crosses the limit is the one blocked.
     """
 
     results: List[EligibilityResult] = []
@@ -216,11 +213,9 @@ def unlocked_by(
     student: Student,
     catalog: Catalog,
 ) -> Tuple[str, ...]:
-    """Courses that become reachable once ``course_code`` is passed.
+    """Courses whose every prerequisite is satisfied once ``course_code`` is passed.
 
-    "Reachable" means every prerequisite is then satisfied — the forward-planning answer the
-    portal does not give. Traversal is over the direct successors only; a course two levels away
-    is unlocked by the intermediate one, not by this.
+    Direct successors only: a course two levels away is unlocked by the intermediate one.
     """
 
     passed: Set[str] = set(student.passed_codes) | {course_code}
@@ -236,8 +231,7 @@ def unlocked_by(
 def unlocking_power(course_code: str, catalog: Catalog) -> int:
     """How many catalog courses list ``course_code`` as a prerequisite.
 
-    Used as a recommendation signal: taking a bottleneck course early is worth more than taking a
-    leaf course early.
+    A recommendation signal: a bottleneck course is worth more early than a leaf course.
     """
 
     return sum(1 for rule in catalog.prerequisites.values() if course_code in rule.requires)
@@ -246,9 +240,8 @@ def unlocking_power(course_code: str, catalog: Catalog) -> int:
 def detect_prerequisite_cycles(catalog: Catalog) -> Tuple[Tuple[str, ...], ...]:
     """Find cycles in the prerequisite graph.
 
-    A cycle is a data error — it makes a course permanently unreachable and would make any
-    "what should I take first" answer nonsense. Surfaced so the fixture or the import can be fixed,
-    rather than silently producing an empty recommendation list.
+    A cycle is a data error: it makes a course permanently unreachable. Surfaced so the import can
+    be fixed rather than silently returning an empty recommendation list.
     """
 
     cycles: List[Tuple[str, ...]] = []

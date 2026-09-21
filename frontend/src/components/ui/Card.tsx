@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react'
 
 import { cn } from '@/lib/cn'
 
-/** A surface. Not every group of text needs one — see docs/design-system.md, "What to reject". */
+/** A surface. Not every group of text needs one. */
 export function Card({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div

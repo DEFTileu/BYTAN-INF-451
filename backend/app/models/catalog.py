@@ -56,7 +56,7 @@ class TimeSlotModel(Base):
     )
     weekday: Mapped[str] = mapped_column(String(16), nullable=False)
     start: Mapped[time] = mapped_column(Time, nullable=False)
-    #: Exclusive — 10:00-11:00 and 11:00-12:00 are back to back, not a conflict.
+    #: Exclusive: 10:00-11:00 and 11:00-12:00 are back to back, not a conflict.
     end: Mapped[time] = mapped_column(Time, nullable=False)
     room: Mapped[Optional[str]] = mapped_column(String(32))
 
@@ -64,10 +64,9 @@ class TimeSlotModel(Base):
 
 
 class PrerequisiteEdgeModel(Base):
-    """One edge of the prerequisite graph.
+    """One edge of the prerequisite graph: ``requires`` or ``corequires``.
 
-    ``kind`` is ``requires`` (must already be passed) or ``corequires`` (may be taken together).
-    An adjacency list, not a graph database — see docs/architecture.md §7.
+    An adjacency list, not a graph database.
     """
 
     __tablename__ = "prerequisite_edges"
