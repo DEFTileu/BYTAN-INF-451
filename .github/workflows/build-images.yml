@@ -13,6 +13,17 @@ on:
       - '.env.production.example'
       - '.github/workflows/build-images.yml'
       - '.github/workflows/deploy.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'fixtures/**'
+      - 'Dockerfile.api'
+      - 'Dockerfile.web'
+      - 'docker-compose.production.yml'
+      - '.env.production.example'
+      - '.github/workflows/build-images.yml'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -63,7 +74,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: true
+          push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
