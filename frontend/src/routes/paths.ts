@@ -8,6 +8,9 @@
 export const REGISTER_PATH = '/register'
 export const LOGIN_PATH = '/login'
 
+/** Query param `ProtectedRoute` writes and `LoginForm`/`LoginPage` read for the redirect-back target. */
+export const NEXT_PARAM = 'next'
+
 /**
  * Where a student lands after logging in, absent a `next` redirect target.
  *
