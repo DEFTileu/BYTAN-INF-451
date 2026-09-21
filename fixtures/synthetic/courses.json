@@ -1,0 +1,13 @@
+[
+  {"code": "MAT161", "title": "Calculus I",                    "credits": 6, "kind": "mandatory", "department": "Mathematics"},
+  {"code": "MAT271", "title": "Probability and Statistics",    "credits": 5, "kind": "mandatory", "department": "Mathematics"},
+  {"code": "INF151", "title": "Programming I",                 "credits": 6, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF161", "title": "Discrete Mathematics",          "credits": 5, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF251", "title": "Data Structures and Algorithms","credits": 6, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF264", "title": "Databases",                     "credits": 5, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF271", "title": "Operating Systems",             "credits": 5, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF351", "title": "Software Engineering",          "credits": 6, "kind": "mandatory", "department": "Computer Science"},
+  {"code": "INF361", "title": "Machine Learning",              "credits": 6, "kind": "elective",  "department": "Computer Science"},
+  {"code": "INF372", "title": "Web Development",               "credits": 5, "kind": "elective",  "department": "Computer Science"},
+  {"code": "INF451", "title": "Project Management Information System", "credits": 5, "kind": "mandatory", "department": "Computer Science"}
+]

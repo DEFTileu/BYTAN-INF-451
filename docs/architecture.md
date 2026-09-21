@@ -1,9 +1,10 @@
-# Architecture — Intelligent Course Registration Assistant
+# Architecture — BYTAN
 
-Design decisions, 2026-09-10. Update this file when a decision changes; it feeds the sprint
-hand-ins and the final defence.
+*Intelligent Course Registration Assistant.* Design decisions, last revised 2026-09-18. Update
+this file when a decision changes; it feeds the sprint hand-ins and the final defence. Individual
+decisions with alternatives and consequences are recorded as ADRs in [adr/](adr/).
 
-## Key domain insight
+## 1. Key domain insight
 
 At SDU the portal already tells a student **which courses** they must take this semester (the
 individual study plan). Each course is then split into sections — a lecture section (`04-N`) and a
@@ -14,40 +15,86 @@ preferences and the seats still free.
 That is where our service earns its grade: the portal shows the options, it does not assemble a
 timetable for you and does not explain why a combination fails.
 
-## Pipeline
+## 2. Repository shape
 
+One monorepo. Frontend and backend are not split into separate repositories for the MVP.
+
+```text
+bytan/
+├── frontend/          React + TypeScript + Vite
+│   └── src/api/generated/   ← generated from the backend's OpenAPI schema, never hand-edited
+├── backend/           FastAPI + Pydantic + SQLAlchemy + Alembic
+│   └── app/
+│       ├── api/       HTTP layer only
+│       ├── services/  application layer / use cases
+│       ├── domain/    deterministic engines (eligibility, timetable, recommendations)
+│       ├── repositories/  persistence + the SDU adapter
+│       └── ai/        LLM orchestration, tools, prompts, evals
+├── fixtures/synthetic/   the offline dataset the demo runs on
+├── docs/
+├── weeks/             course sprint deliverables
+├── .claude/           project subagents, skills, hooks
+└── .github/           CI, PR template, CODEOWNERS
 ```
+
+## 3. Layering
+
+```text
+   HTTP            app/api/routes        request/response only, no business rules
+     │
+     ▼
+ application        app/services         orchestration, transactions, use cases
+     │
+     ▼
+   domain           app/domain           pure deterministic rules, no I/O, no framework
+     │
+     ▼
+ adapters           app/repositories     database, SDU adapter, fixtures
+```
+
+Dependencies point downward only. `app/domain/` imports nothing from `app/api/`, `app/db/` or
+`app/ai/`; it takes plain dataclasses in and returns plain dataclasses out. That is what makes the
+grading-critical algorithms testable without a database, a web server or a model call.
+
+`app/ai/` sits *beside* the application layer, not above the domain: it calls services, it never
+re-implements a rule.
+
+## 4. Data pipeline
+
+```text
 SDU portal
    │  (read-only, own account)
    ▼
-[1] SDU adapter ──────► fixtures/*.json   (normalized snapshot, anonymized)
+[1] SDU adapter ──────► fixtures/synthetic/*.json   (normalized snapshot, anonymized)
    ▼
 [2] Domain model: courses · sections (N/P) · time slots · transcript · prerequisites
    ▼
-[3] Eligibility checker ──► eligible / not eligible + reason
+[3] Eligibility checker ──► eligible / locked + reason
    ▼
 [4] Course recommender ──► ranked list of courses to take this semester
    ▼
 [5] Timetable builder ───► conflict-free (lecture + practice) combinations, scored by preference
    ▼
-[6] Chatbot ─────────────► natural-language front end over 3–5
+[6] AI assistant ────────► natural-language front end over 3–5
 ```
 
 Every stage reads the stage above through a fixed data contract, never through the portal.
 **Only [1] talks to SDU.** This is what lets the demo run after the registration window closes.
 
-## [1] SDU integration
+## 5. [1] SDU integration
 
-- Read-only. One module, owned by Tileuzhan.
+- Read-only. One module (`backend/app/repositories/sdu/`), owned by Tileuzhan.
 - Output is a **normalized JSON snapshot** committed as a fixture (anonymized), not a live call
-  inside the app. Everything else in the project is developed against that snapshot.
-- Re-export the snapshot when the portal data changes; keep the fixture format stable.
+  inside the app. Everything else is developed against that snapshot.
+- Only this module understands SDU HTML/JSON response shapes. If the portal changes, only the
+  adapter breaks.
+- Re-export the snapshot when portal data changes; keep the fixture format stable.
 - **Out of scope: no automatic submission of a real registration to the live portal.** The
-  assistant produces a plan; a human presses the button in the portal. Auto-registering into a
-  live university system is an irreversible action against a shared production service and is not
+  assistant produces a plan; a human presses the button in the portal. Auto-registering into a live
+  university system is an irreversible action against a shared production service and is not
   something a course project should do. Our own "register" story writes to **our** database only.
 
-## [2] Data model (minimum)
+## 6. [2] Data model (minimum)
 
 | Entity | Fields that matter |
 |---|---|
@@ -59,7 +106,11 @@ Every stage reads the stage above through a fixed data contract, never through t
 
 Sections are the atomic unit — conflicts, capacity and preferences all live at section level.
 
-## [3] Eligibility & the prerequisite graph — do we need it?
+Persistence: PostgreSQL via SQLAlchemy 2.x, migrations with Alembic
+([ADR-0002](adr/0002-persistence-postgresql-sqlalchemy-alembic.md)). Tests run against SQLite where
+the schema allows it and against the fixtures otherwise.
+
+## 7. [3] Eligibility & the prerequisite graph — do we need it?
 
 **Yes, but a small one.** Argument for cutting it: the portal already hides courses you cannot
 take, so a checker looks redundant. Argument for keeping it — three things the portal does not do:
@@ -69,11 +120,13 @@ take, so a checker looks redundant. Argument for keeping it — three things the
    reason a graph beats a flat list, and it is the strongest demo moment.
 3. **Credit limit and co-requisites** across the whole selection, not per course.
 
-Scope it as: an **adjacency list over our own program's ~40–60 courses**, not the university
+Scope it as an **adjacency list over our own program's ~40–60 courses**, not the university
 catalog, not a graph database. `{course: [prerequisites]}` in JSON plus a traversal function is
-enough. Eligibility = `prerequisites ⊆ completed ∧ credits + course.credits ≤ limit`.
+enough. Eligibility = `prerequisites ⊆ passed ∧ credits + course.credits ≤ limit`.
 
-## [4] Recommendation — how it works
+Implementation: `backend/app/domain/eligibility/`.
+
+## 8. [4] Recommendation — how it works
 
 Two layers. Do not mix them up: they answer different questions.
 
@@ -87,18 +140,21 @@ Score = weighted sum of:
 | Signal | Why |
 |---|---|
 | Mandatory this semester in the study plan | highest weight — these are not optional |
+| Retake needed (failed / low grade) | must be scheduled first |
 | Unlocking power (how many future courses this one opens) | takes a bottleneck course early |
 | Fits the remaining credit budget | a course that overflows the limit is useless |
 | Student's stated interest / department | the "preference" part |
-| Retake needed (failed / low grade) | must be scheduled first |
 
 Since the portal hands us the required list, Layer A is mostly **ordering and elective choice**,
-not free-form discovery. Keep it explainable — every recommendation shows its reason (story 15).
-A transparent weighted score beats an opaque model here: on the defence you must justify it.
+not free-form discovery. Keep it explainable — every recommendation carries the reasons that
+produced its score. A transparent weighted score beats an opaque model here: on the defence you
+must justify it ([ADR-0004](adr/0004-transparent-weighted-recommendation-scoring.md)).
+
+Implementation: `backend/app/domain/recommendations/`.
 
 ### Layer B — which sections (timetable level)
 
-This is the "расписание по хотелке студента" part and the real algorithm of the project.
+This is the real algorithm of the project.
 
 Input: chosen courses, all their `N` and `P` sections with time slots, student preferences.
 Output: complete conflict-free timetables, ranked.
@@ -108,26 +164,64 @@ Output: complete conflict-free timetables, ranked.
 - **Search:** backtracking with pruning. The search space is small (≈ 5 courses × a handful of
   sections), so exhaustive search with early conflict cut-off is enough — no solver library needed.
 - **Hard constraints:** time overlap, section capacity, one lecture + one practice per course.
-- **Soft preferences (scored, not enforced):** no classes before 9:00, minimum gaps between
-  classes, a free day, preferred instructor, campus/building continuity.
+- **Soft preferences (scored, not enforced):** earliest start, minimum gaps, a free day, preferred
+  instructor, campus/building continuity.
 - **When no solution exists:** report *which pair of sections* makes it impossible and propose the
-  smallest change (swap one section, drop one course) — story 13.
+  smallest change (swap one section, drop one course).
 
 Conflict detection is not a separate feature here; it is the hard constraint inside this search.
-It is still demoed on its own for the grade (story 12).
+It is still exposed and demoed on its own for the grade.
 
-## [6] Chatbot
+Implementation: `backend/app/domain/timetable/`.
 
-A thin natural-language layer: intent recognition → call the engines above → render the answer.
-It must never invent course data — every answer comes from the pipeline. Typical intents:
-"what can I take?", "why is X locked?", "build me a schedule with no morning classes",
-"what conflicts with Y?".
+## 9. [6] AI assistant
 
-## Risks
+The assistant is an **interface and orchestration layer**. It is not the source of truth for
+prerequisites, eligibility, section availability, conflicts, scores, catalog facts or registration
+state — all of those come from section 7–8 engines through typed tools.
+
+```text
+user message
+    ↓
+conversation state (preferences, current cart)
+    ↓
+intent + preference extraction        ← LLM, structured output
+    ↓
+tool selection / structured call      ← LLM
+    ↓
+BYTAN deterministic engine            ← app/services → app/domain
+    ↓
+structured result
+    ↓
+grounded explanation                  ← LLM, may only restate the structured result
+```
+
+The model may not invent a schedule, a course code, a prerequisite or an eligibility verdict. If a
+tool returns `insufficient_data`, the assistant says so.
+
+Provider access is behind one interface (`app/ai/orchestration/`), so the rest of the backend never
+imports a vendor SDK ([ADR-0005](adr/0005-llm-as-interface-not-authority.md)).
+
+No vector database for the catalog, prerequisites or timetable — those are structured data and
+belong behind tools. Retrieval is reconsidered only for genuinely large unstructured policy text;
+see `.claude/skills/ai-ml-engineering/rag.md`.
+
+Evals live in `backend/app/ai/evals/` and run without calling a live model.
+
+## 10. API contract
+
+FastAPI's OpenAPI schema is the single contract between backend and frontend. The TypeScript
+client and types under `frontend/src/api/generated/` are generated from it and never hand-edited.
+Details and the regeneration command: [api-contract.md](api-contract.md),
+[ADR-0003](adr/0003-openapi-generated-typescript-client.md).
+
+## 11. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Registration window closes, portal access is gone | fixture snapshot taken early (sprint 2) |
-| Portal HTML/API changes | only the adapter breaks, the rest reads JSON |
-| Real student data leaks into git | anonymize in the adapter, own account only |
-| Timetable search explodes on large inputs | prune on first conflict, cap at N solutions |
+| Portal HTML/API changes | only the adapter breaks, the rest reads normalized JSON |
+| Real student data leaks into git | anonymize in the adapter, own account only, secret scanning in CI |
+| Timetable search explodes on large inputs | prune on first conflict, cap the number of solutions |
+| The assistant states something the engines never said | tool-only grounding + eval suite on every PR that touches `app/ai/` |
+| Frontend and backend drift apart | generated client + CI check that the committed client matches the schema |

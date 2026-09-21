@@ -1,0 +1,185 @@
+"""API layer: status codes, validation, the error envelope, and the contract's shape."""
+
+from __future__ import annotations
+
+
+def test_health_reports_the_data_source(client):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["data_source"] in {"fixture", "live"}
+
+
+def test_list_courses_is_paginated(client):
+    response = client.get("/api/v1/courses", params={"limit": 3})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["items"]) == 3
+    assert body["total"] > 3
+    assert body["limit"] == 3
+
+
+def test_search_filters_by_code_or_title(client):
+    by_code = client.get("/api/v1/courses", params={"search": "INF451"}).json()
+    by_title = client.get("/api/v1/courses", params={"search": "databases"}).json()
+
+    assert [c["code"] for c in by_code["items"]] == ["INF451"]
+    assert [c["code"] for c in by_title["items"]] == ["INF264"]
+
+
+def test_unknown_course_returns_the_error_envelope(client):
+    response = client.get("/api/v1/courses/NOPE404")
+
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "not_found"
+    assert "NOPE404" in error["message"]
+
+
+def test_course_detail_includes_sections_and_prerequisites(client):
+    body = client.get("/api/v1/courses/INF451").json()
+
+    assert body["code"] == "INF451"
+    assert body["requires"] == ["INF351"]
+    assert {s["kind"] for s in body["sections"]} == {"N", "P"}
+    assert all("free_seats" in s for s in body["sections"])
+
+
+def test_a_negative_eligibility_verdict_is_a_200_not_an_error(client):
+    """ "You may not take this" is a result. Returning it as an HTTP error would make it
+    indistinguishable from a broken request."""
+
+    response = client.get("/api/v1/eligibility/INF451")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["eligible"] is False
+    assert body["missing_prerequisites"] == ["INF351"]
+    assert any(reason["blocking"] for reason in body["reasons"])
+
+
+def test_eligibility_reasons_carry_stable_codes(client):
+    body = client.get("/api/v1/eligibility/INF451").json()
+
+    codes = {reason["code"] for reason in body["reasons"]}
+    assert "missing_prerequisite" in codes
+
+
+def test_selection_check_accumulates_credits(client):
+    response = client.post(
+        "/api/v1/eligibility/check",
+        json={"course_codes": ["INF271", "INF351", "MAT271", "INF372"]},
+    )
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    # The fixture study plan is exactly 21 credits — the student's limit.
+    assert all(r["eligible"] for r in results)
+
+
+def test_empty_selection_is_rejected_by_validation(client):
+    response = client.post("/api/v1/eligibility/check", json={"course_codes": []})
+
+    assert response.status_code == 422
+
+
+def test_conflict_detection_finds_overlaps(client):
+    response = client.post(
+        "/api/v1/timetable/conflicts",
+        json={"section_ids": ["INF271-01N", "INF451-01N"]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["has_conflict"] is True
+    assert body["conflicts"][0]["description"]
+
+
+def test_conflict_detection_on_a_clean_selection(client):
+    body = client.post(
+        "/api/v1/timetable/conflicts", json={"section_ids": ["INF351-01N", "INF372-01N"]}
+    ).json()
+
+    assert body["has_conflict"] is False
+    assert body["conflicts"] == []
+
+
+def test_unknown_section_is_not_found(client):
+    response = client.post("/api/v1/timetable/conflicts", json={"section_ids": ["NOPE-01N"]})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_build_timetable_returns_ranked_options_with_their_scores(client):
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={
+            "course_codes": ["INF271", "INF351", "MAT271", "INF372"],
+            "preferences": {"earliest_start": "10:00", "preferred_free_days": ["friday"]},
+            "limit": 3,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["found"] is True
+    scores = [t["score"] for t in body["timetables"]]
+    assert scores == sorted(scores, reverse=True)
+    assert body["timetables"][0]["scores"], "a timetable must explain its own score"
+
+
+def test_infeasible_timetable_is_a_200_naming_the_blocking_pair(client):
+    response = client.post("/api/v1/timetable/build", json={"course_codes": ["INF271", "INF451"]})
+
+    assert response.status_code == 200
+    body = response.json()
+    if not body["found"]:
+        assert body["blocking_pairs"], "no timetable and no explanation is not an answer"
+
+
+def test_recommendations_carry_their_reasons(client):
+    body = client.get("/api/v1/recommendations", params={"limit": 5}).json()
+
+    assert body["items"]
+    for item in body["items"]:
+        assert item["reasons"], f"{item['course_code']} has no reason"
+        assert item["signals"]
+
+
+def test_recommendation_limit_is_validated(client):
+    assert client.get("/api/v1/recommendations", params={"limit": 0}).status_code == 422
+    assert client.get("/api/v1/recommendations", params={"limit": 500}).status_code == 422
+
+
+def test_every_route_declares_an_explicit_operation_id(client):
+    """The generated TypeScript client is named from these. FastAPI's default would produce
+    list_courses_api_v1_courses_get."""
+
+    schema = client.get("/openapi.json").json()
+
+    for path, operations in schema["paths"].items():
+        for method, operation in operations.items():
+            operation_id = operation.get("operationId", "")
+            assert operation_id, f"{method.upper()} {path} has no operationId"
+            assert "__" not in operation_id and not operation_id.endswith(("_get", "_post")), (
+                f"{method.upper()} {path} looks like a FastAPI default operationId: {operation_id}"
+            )
+
+
+def test_the_committed_schema_matches_the_running_app():
+    """If this fails, run `make api` — the committed client is stale."""
+
+    import json
+    from pathlib import Path
+
+    from app.main import app
+
+    committed = json.loads(
+        (Path(__file__).resolve().parents[2] / "openapi.json").read_text(encoding="utf-8")
+    )
+
+    assert committed == json.loads(json.dumps(app.openapi()))

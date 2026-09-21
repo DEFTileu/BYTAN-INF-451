@@ -1,0 +1,44 @@
+[
+  {"id": "INF271-01N", "course_code": "INF271", "kind": "N", "number": "01", "instructor": "A. Serik",   "capacity": 60, "enrolled": 41,
+   "slots": [{"weekday": "monday",    "start": "09:00", "end": "10:50", "room": "C-201"},
+             {"weekday": "wednesday", "start": "09:00", "end": "09:50", "room": "C-201"}]},
+  {"id": "INF271-02N", "course_code": "INF271", "kind": "N", "number": "02", "instructor": "A. Serik",   "capacity": 60, "enrolled": 12,
+   "slots": [{"weekday": "tuesday",   "start": "14:00", "end": "15:50", "room": "C-201"}]},
+  {"id": "INF271-01P", "course_code": "INF271", "kind": "P", "number": "01", "instructor": "D. Kanat",   "capacity": 30, "enrolled": 18,
+   "slots": [{"weekday": "thursday",  "start": "09:00", "end": "10:50", "room": "B-115"}]},
+  {"id": "INF271-02P", "course_code": "INF271", "kind": "P", "number": "02", "instructor": "D. Kanat",   "capacity": 30, "enrolled": 27,
+   "slots": [{"weekday": "friday",    "start": "11:00", "end": "12:50", "room": "B-115"}]},
+
+  {"id": "INF351-01N", "course_code": "INF351", "kind": "N", "number": "01", "instructor": "M. Aliyeva", "capacity": 80, "enrolled": 55,
+   "slots": [{"weekday": "monday",    "start": "11:00", "end": "12:50", "room": "A-301"}]},
+  {"id": "INF351-02N", "course_code": "INF351", "kind": "N", "number": "02", "instructor": "M. Aliyeva", "capacity": 80, "enrolled": 33,
+   "slots": [{"weekday": "wednesday", "start": "11:00", "end": "12:50", "room": "A-301"}]},
+  {"id": "INF351-01P", "course_code": "INF351", "kind": "P", "number": "01", "instructor": "R. Zhaksy",  "capacity": 25, "enrolled": 25,
+   "slots": [{"weekday": "tuesday",   "start": "09:00", "end": "10:50", "room": "B-204"}]},
+  {"id": "INF351-02P", "course_code": "INF351", "kind": "P", "number": "02", "instructor": "R. Zhaksy",  "capacity": 25, "enrolled": 14,
+   "slots": [{"weekday": "thursday",  "start": "14:00", "end": "15:50", "room": "B-204"}]},
+
+  {"id": "MAT271-01N", "course_code": "MAT271", "kind": "N", "number": "01", "instructor": "S. Nurlan",  "capacity": 90, "enrolled": 61,
+   "slots": [{"weekday": "tuesday",   "start": "11:00", "end": "12:50", "room": "A-105"}]},
+  {"id": "MAT271-01P", "course_code": "MAT271", "kind": "P", "number": "01", "instructor": "S. Nurlan",  "capacity": 30, "enrolled": 29,
+   "slots": [{"weekday": "wednesday", "start": "14:00", "end": "15:50", "room": "A-108"}]},
+  {"id": "MAT271-02P", "course_code": "MAT271", "kind": "P", "number": "02", "instructor": "G. Aida",    "capacity": 30, "enrolled": 11,
+   "slots": [{"weekday": "friday",    "start": "09:00", "end": "10:50", "room": "A-108"}]},
+
+  {"id": "INF361-01N", "course_code": "INF361", "kind": "N", "number": "01", "instructor": "T. Bekzat",  "capacity": 50, "enrolled": 44,
+   "slots": [{"weekday": "monday",    "start": "14:00", "end": "15:50", "room": "C-310"}]},
+  {"id": "INF361-01P", "course_code": "INF361", "kind": "P", "number": "01", "instructor": "T. Bekzat",  "capacity": 25, "enrolled": 25,
+   "slots": [{"weekday": "friday",    "start": "14:00", "end": "15:50", "room": "C-311"}]},
+  {"id": "INF361-02P", "course_code": "INF361", "kind": "P", "number": "02", "instructor": "T. Bekzat",  "capacity": 25, "enrolled": 9,
+   "slots": [{"weekday": "tuesday",   "start": "16:00", "end": "17:50", "room": "C-311"}]},
+
+  {"id": "INF372-01N", "course_code": "INF372", "kind": "N", "number": "01", "instructor": "K. Dana",    "capacity": 45, "enrolled": 30,
+   "slots": [{"weekday": "wednesday", "start": "16:00", "end": "17:50", "room": "C-105"}]},
+  {"id": "INF372-01P", "course_code": "INF372", "kind": "P", "number": "01", "instructor": "K. Dana",    "capacity": 22, "enrolled": 16,
+   "slots": [{"weekday": "thursday",  "start": "16:00", "end": "17:50", "room": "C-106"}]},
+
+  {"id": "INF451-01N", "course_code": "INF451", "kind": "N", "number": "04", "instructor": "E. Sultan",  "capacity": 70, "enrolled": 52,
+   "slots": [{"weekday": "monday",    "start": "09:00", "end": "10:50", "room": "A-202"}]},
+  {"id": "INF451-01P", "course_code": "INF451", "kind": "P", "number": "15", "instructor": "E. Sultan",  "capacity": 25, "enrolled": 21,
+   "slots": [{"weekday": "thursday",  "start": "11:00", "end": "12:50", "room": "B-301"}]}
+]
