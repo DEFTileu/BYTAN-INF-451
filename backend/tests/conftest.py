@@ -64,8 +64,19 @@ def test_db_engine() -> Engine:
     return engine
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 def client(test_db_engine: Engine) -> Iterator[TestClient]:
+    """A fresh ``TestClient`` per test function.
+
+    ``test_db_engine`` (the in-memory SQLite database) is session-scoped and shared, which is why
+    account tests use distinct emails per test — that part is fine, rows never need to disappear
+    between tests. But ``TestClient`` wraps an ``httpx`` client with its own cookie jar, and
+    BYTAN-13's session cookie is exactly the kind of state that jar was never meant to carry
+    across unrelated tests: a session-scoped client would let a login in one test leak a valid
+    cookie into the next test's "no session" assertions. Function scope gives every test a clean
+    cookie jar while still sharing the underlying database.
+    """
+
     test_session_factory = sessionmaker(
         bind=test_db_engine, autoflush=False, expire_on_commit=False, future=True
     )
