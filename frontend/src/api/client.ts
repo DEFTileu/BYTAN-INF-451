@@ -8,7 +8,16 @@ import { client } from './generated/client.gen'
 /** Vite only exposes `VITE_*` to the browser. Anything here is public. */
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 
-client.setConfig({ baseUrl })
+/**
+ * The session lives in an httpOnly cookie, and `fetch` defaults to `credentials: 'same-origin'`.
+ * In production the app and the API are two origins (`bytan.javazhan.tech` and
+ * `api-bytan.javazhan.tech`), so without this the cookie is never sent back and every request
+ * after login is anonymous. Both hosts share the registrable domain, so the request stays
+ * same-site and the cookie's `SameSite=Lax` still permits it.
+ *
+ * `include` is also correct for the development setup, where Vite proxies `/api` onto one origin.
+ */
+client.setConfig({ baseUrl, credentials: 'include' })
 
 /** The error envelope every deliberate BYTAN error uses. */
 export interface ApiErrorBody {
