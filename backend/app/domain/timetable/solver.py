@@ -1,8 +1,13 @@
 """Timetable construction.
 
-Pick exactly one lecture (``N``) and one practice (``P``) section per course such that no two
-chosen sections overlap and none is full, then rank the results by how well they match the
-student's soft preferences.
+Pick exactly one lecture (``N``) and one practice (``P``) section per course — and one lab
+(``L``) section for the courses that offer one — such that no two chosen sections overlap and
+none is full, then rank the results by how well they match the student's soft preferences.
+
+A student may also declare a *hard* day-off (``Preferences.required_free_days``): any section
+meeting on one of those weekdays is never a candidate, full stop. That is distinct from the
+existing soft ``preferred_free_days``, which only ranks feasible timetables and never removes an
+option.
 
 Backtracking with early cut-off. The search space is small — roughly five courses with a handful
 of sections each — so exhaustive search with pruning is enough and a solver library would be a
@@ -19,7 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import time
 from itertools import combinations
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Tuple
 
 from app.domain.models import Catalog, Preferences, Section, SectionKind, TimeSlot, Weekday
 from app.domain.timetable.conflicts import first_overlap
@@ -98,11 +103,17 @@ def _minutes(value: time) -> int:
 def _required_groups(
     course_codes: Sequence[str],
     catalog: Catalog,
+    required_free_days: FrozenSet[Weekday] = frozenset(),
 ) -> Tuple[List[Tuple[str, SectionKind, Tuple[Section, ...]]], List[str]]:
     """One group per (course, section kind) that the student must choose from.
 
-    A course with no practice sections contributes only a lecture group — some courses genuinely
-    have none, and demanding one would make every timetable infeasible.
+    A course with no practice or lab sections contributes only the groups it actually offers —
+    some courses genuinely have none, and demanding one would make every timetable infeasible.
+
+    ``required_free_days`` is applied here, before the "any open sections?" check: a section
+    meeting on a hard day-off is removed from the candidate pool exactly like a full section, so a
+    course left with nothing viable surfaces through ``unavailable_courses`` rather than being
+    silently dropped or silently ignoring the day-off.
     """
 
     groups: List[Tuple[str, SectionKind, Tuple[Section, ...]]] = []
@@ -111,12 +122,17 @@ def _required_groups(
     for code in course_codes:
         kinds_present = False
         course_unavailable = False
-        for kind in (SectionKind.LECTURE, SectionKind.PRACTICE):
+        for kind in (SectionKind.LECTURE, SectionKind.PRACTICE, SectionKind.LAB):
             offered = catalog.sections_for(code, kind)
             if not offered:
                 continue
             kinds_present = True
-            open_sections = tuple(s for s in offered if not s.is_full)
+            eligible = tuple(
+                s
+                for s in offered
+                if not any(slot.weekday in required_free_days for slot in s.slots)
+            )
+            open_sections = tuple(s for s in eligible if not s.is_full)
             if not open_sections:
                 course_unavailable = True
                 break
@@ -194,7 +210,9 @@ def build_timetables(
     """
 
     preferences = preferences or Preferences()
-    groups, unavailable = _required_groups(course_codes, catalog)
+    groups, unavailable = _required_groups(
+        course_codes, catalog, frozenset(preferences.required_free_days)
+    )
 
     if not groups:
         return TimetableSearchResult(unavailable_courses=tuple(unavailable))

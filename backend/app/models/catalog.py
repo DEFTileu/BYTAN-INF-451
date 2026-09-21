@@ -32,7 +32,7 @@ class SectionModel(Base):
     course_code: Mapped[str] = mapped_column(
         ForeignKey("courses.code", ondelete="CASCADE"), nullable=False, index=True
     )
-    #: "N" lecture, "P" practice.
+    #: "N" lecture, "P" practice, "L" lab.
     kind: Mapped[str] = mapped_column(String(1), nullable=False)
     number: Mapped[str] = mapped_column(String(8), nullable=False)
     instructor: Mapped[Optional[str]] = mapped_column(String(120))
