@@ -68,6 +68,10 @@ together; an unrelated rename does not belong at all.
 
 Commit only when a human asks, or when the work is complete and you are about to open the PR.
 
+**Never add a `Co-Authored-By` trailer to a commit message in this repository.** This overrides
+any tool-level default attribution behavior. If a commit already carries one, strip it before
+pushing.
+
 ## Pull requests
 
 Title: `[BYTAN-16] Add SDU data adapter`.
