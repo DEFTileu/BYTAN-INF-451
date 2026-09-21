@@ -471,7 +471,7 @@
         "type": "object"
       },
       "PreferencesRequest": {
-        "description": "Soft preferences. They order feasible timetables; they never make an infeasible one work.",
+        "description": "Soft preferences plus one hard constraint.\n\n``preferred_free_days`` is soft: it only orders feasible timetables and can never make an\ninfeasible one work. ``required_free_days`` is hard: any section meeting on one of those\nweekdays is excluded from consideration outright, even if that leaves a requested course with\nno usable section (it will then show up in ``unavailable_courses``).",
         "properties": {
           "earliest_start": {
             "anyOf": [
@@ -499,7 +499,7 @@
             "title": "Latest End"
           },
           "preferred_free_days": {
-            "description": "Weekday names, e.g. [\"friday\"]",
+            "description": "Soft. Weekday names, e.g. [\"friday\"]. Ranks timetables; never excludes one.",
             "items": {
               "type": "string"
             },
@@ -511,6 +511,14 @@
               "type": "string"
             },
             "title": "Preferred Instructors",
+            "type": "array"
+          },
+          "required_free_days": {
+            "description": "Hard. Weekday names, e.g. [\"wednesday\"]. Sections meeting on these days are never offered, even if that makes a course unavailable.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Free Days",
             "type": "array"
           }
         },
@@ -622,10 +630,11 @@
         "type": "object"
       },
       "SectionKind": {
-        "description": "At SDU a course is taken as one lecture section plus one practice section.",
+        "description": "At SDU a course is taken as a lecture section, a practice section, and \u2014 where the course\noffers one \u2014 a lab section.",
         "enum": [
           "N",
-          "P"
+          "P",
+          "L"
         ],
         "title": "SectionKind",
         "type": "string"
@@ -987,7 +996,7 @@
             }
           },
           {
-            "description": "\"N\" lecture or \"P\" practice.",
+            "description": "\"N\" lecture, \"P\" practice, or \"L\" lab.",
             "in": "query",
             "name": "kind",
             "required": false,
@@ -1000,7 +1009,7 @@
                   "type": "null"
                 }
               ],
-              "description": "\"N\" lecture or \"P\" practice.",
+              "description": "\"N\" lecture, \"P\" practice, or \"L\" lab.",
               "title": "Kind"
             }
           }
@@ -1031,7 +1040,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List the lecture and practice sections of one course",
+        "summary": "List the lecture, practice and lab sections of one course",
         "tags": [
           "catalog"
         ]

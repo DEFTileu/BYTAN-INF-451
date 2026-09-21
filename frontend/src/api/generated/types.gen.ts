@@ -324,7 +324,12 @@ export type PreferenceScoreRead = {
 /**
  * PreferencesRequest
  *
- * Soft preferences. They order feasible timetables; they never make an infeasible one work.
+ * Soft preferences plus one hard constraint.
+ *
+ * ``preferred_free_days`` is soft: it only orders feasible timetables and can never make an
+ * infeasible one work. ``required_free_days`` is hard: any section meeting on one of those
+ * weekdays is excluded from consideration outright, even if that leaves a requested course with
+ * no usable section (it will then show up in ``unavailable_courses``).
  */
 export type PreferencesRequest = {
   /**
@@ -340,13 +345,19 @@ export type PreferencesRequest = {
   /**
    * Preferred Free Days
    *
-   * Weekday names, e.g. ["friday"]
+   * Soft. Weekday names, e.g. ["friday"]. Ranks timetables; never excludes one.
    */
   preferred_free_days?: Array<string>
   /**
    * Preferred Instructors
    */
   preferred_instructors?: Array<string>
+  /**
+   * Required Free Days
+   *
+   * Hard. Weekday names, e.g. ["wednesday"]. Sections meeting on these days are never offered, even if that makes a course unavailable.
+   */
+  required_free_days?: Array<string>
 }
 
 /**
@@ -425,9 +436,10 @@ export type RecommendationResponse = {
 /**
  * SectionKind
  *
- * At SDU a course is taken as one lecture section plus one practice section.
+ * At SDU a course is taken as a lecture section, a practice section, and — where the course
+ * offers one — a lab section.
  */
-export type SectionKind = 'N' | 'P'
+export type SectionKind = 'N' | 'P' | 'L'
 
 /**
  * SectionRead
@@ -657,7 +669,7 @@ export type ListCourseSectionsData = {
     /**
      * Kind
      *
-     * "N" lecture or "P" practice.
+     * "N" lecture, "P" practice, or "L" lab.
      */
     kind?: SectionKind | null
   }
