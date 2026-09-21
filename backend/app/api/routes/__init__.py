@@ -5,9 +5,10 @@ All application endpoints live under ``/api/v1``. ``/health`` and ``/openapi.jso
 
 from fastapi import APIRouter
 
-from app.api.routes import catalog, eligibility, recommendations, timetable
+from app.api.routes import auth, catalog, eligibility, recommendations, timetable
 
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(auth.router)
 api_router.include_router(catalog.router)
 api_router.include_router(eligibility.router)
 api_router.include_router(timetable.router)

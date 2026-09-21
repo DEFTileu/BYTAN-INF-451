@@ -39,6 +39,12 @@ class ConflictError(BytanError):
     status_code = 409
 
 
+class EmailAlreadyRegisteredError(ConflictError):
+    """Registration was attempted for an email that already has an account."""
+
+    code = "email_already_registered"
+
+
 class DataUnavailableError(BytanError):
     """We do not have the data needed to answer.
 

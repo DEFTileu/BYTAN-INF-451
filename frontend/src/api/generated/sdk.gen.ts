@@ -32,6 +32,9 @@ import type {
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
+  RegisterAccountData,
+  RegisterAccountErrors,
+  RegisterAccountResponses,
 } from './types.gen'
 
 export type Options<
@@ -51,6 +54,21 @@ export type Options<
    */
   meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta
 }
+
+/**
+ * Create an account from an email and a password
+ */
+export const registerAccount = <ThrowOnError extends boolean = false>(
+  options: Options<RegisterAccountData, ThrowOnError>,
+): RequestResult<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError> =>
+  (options.client ?? client).post<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError>({
+    url: '/api/v1/auth/register',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * List courses offered this semester

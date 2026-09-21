@@ -5,6 +5,26 @@ export type ClientOptions = {
 }
 
 /**
+ * AccountRead
+ *
+ * The account, minus anything secret. Never the password, never the hash.
+ */
+export type AccountRead = {
+  /**
+   * Created At
+   */
+  created_at: string
+  /**
+   * Email
+   */
+  email: string
+  /**
+   * Id
+   */
+  id: string
+}
+
+/**
  * BlockingPairRead
  */
 export type BlockingPairRead = {
@@ -262,6 +282,41 @@ export type EligibilityRead = {
 }
 
 /**
+ * ErrorDetail
+ */
+export type ErrorDetail = {
+  /**
+   * Code
+   *
+   * Stable snake_case identifier. Safe for the client to branch on.
+   */
+  code: string
+  /**
+   * Details
+   *
+   * Optional structured context.
+   */
+  details?: {
+    [key: string]: unknown
+  }
+  /**
+   * Message
+   *
+   * Human-readable English. May change between releases.
+   */
+  message: string
+}
+
+/**
+ * ErrorResponse
+ *
+ * The envelope for every error BYTAN raises deliberately.
+ */
+export type ErrorResponse = {
+  error: ErrorDetail
+}
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -423,6 +478,24 @@ export type RecommendationResponse = {
 }
 
 /**
+ * RegisterRequest
+ */
+export type RegisterRequest = {
+  /**
+   * Email
+   *
+   * Normalized (lower-cased) and stored as the account key.
+   */
+  email: string
+  /**
+   * Password
+   *
+   * At least 8 characters. Checked as-is — BYTAN never sees an SDU password, so there is no portal policy to match.
+   */
+  password: string
+}
+
+/**
  * SectionKind
  *
  * At SDU a course is taken as one lecture section plus one practice section.
@@ -570,6 +643,35 @@ export type ValidationError = {
    */
   type: string
 }
+
+export type RegisterAccountData = {
+  body: RegisterRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/register'
+}
+
+export type RegisterAccountErrors = {
+  /**
+   * The email is already registered (code: email_already_registered).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type RegisterAccountError = RegisterAccountErrors[keyof RegisterAccountErrors]
+
+export type RegisterAccountResponses = {
+  /**
+   * Successful Response
+   */
+  201: AccountRead
+}
+
+export type RegisterAccountResponse = RegisterAccountResponses[keyof RegisterAccountResponses]
 
 export type ListCoursesData = {
   body?: never
