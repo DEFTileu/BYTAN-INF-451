@@ -1,6 +1,9 @@
 ## Jira
 
-BYTAN-XXX
+https://bytan.atlassian.net/browse/BYTAN-XXX
+
+<!-- Paste the real link. The key also belongs in the branch name, every commit and this title,
+     so the tracker and the code stay joined after the squash merge. -->
 
 ## What changed
 
@@ -39,3 +42,7 @@ BYTAN-XXX
 ## Notes
 
 <!-- risks, known limitations, follow-up work, anything left unchecked above and why -->
+
+---
+
+Reviewer: @DEFTileu. When this merges, run `/done BYTAN-XXX` — nothing marks itself done.

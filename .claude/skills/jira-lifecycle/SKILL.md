@@ -5,8 +5,18 @@ description: How BYTAN issues move through Jira — the live workflow, when to t
 
 # Jira lifecycle — BYTAN
 
-Jira is the **execution tracker**: status, assignee, blockers, progress, implementation notes.
-It is not the graded course backlog (that is the Google Sheet) and not the graded board (Trello).
+Jira is **the** board: status, assignee, blockers, progress, implementation notes. Trello was
+dropped on 2026-09-18 — there is one board now, and it is this one. The graded course backlog is
+still the Google user-story sheet; Jira does not replace it.
+
+## If the Atlassian MCP is not connected
+
+Say so and **stop**. Do not infer issue state from the repository, from a branch name, from an
+earlier message, or from what "should" be there. A wrong board state is worse than no board state:
+the team schedules against it.
+
+Tell the developer to add the Atlassian connector in their Claude client, and verify it by reading
+`BYTAN-1`.
 
 - Site: `https://bytan.atlassian.net` — cloud id `4cbfa635-0f07-4de9-aa89-6d8df8f60120`
 - Project: `BYTAN`, key `BYTAN`
