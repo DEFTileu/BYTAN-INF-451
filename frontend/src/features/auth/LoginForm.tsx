@@ -116,7 +116,11 @@ export function LoginForm() {
   // information about which field was the problem (§3, "The generic-error rule").
   const emailInvalid = Boolean(emailError) || invalidCredentials
   const passwordInvalid = Boolean(passwordError) || invalidCredentials
-  const emailDescribedBy = emailError ? 'email-error' : invalidCredentials ? LOGIN_ERROR_ID : undefined
+  const emailDescribedBy = emailError
+    ? 'email-error'
+    : invalidCredentials
+      ? LOGIN_ERROR_ID
+      : undefined
   const passwordDescribedBy = passwordError
     ? 'password-error'
     : invalidCredentials
