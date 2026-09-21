@@ -1,9 +1,8 @@
 /**
  * Presentation helpers for times and weekdays.
  *
- * Formatting a time for display is presentation. Deciding whether two times overlap is a domain
- * decision and lives in `backend/app/domain/timetable/` — two implementations of that rule would
- * eventually disagree, and the wrong one would be the one on screen.
+ * Formatting is presentation; deciding whether two times overlap is a domain rule and lives in
+ * `backend/app/domain/timetable/`.
  */
 
 const WEEKDAY_LABELS: Record<string, string> = {
@@ -15,7 +14,7 @@ const WEEKDAY_LABELS: Record<string, string> = {
   saturday: 'Sat',
 }
 
-/** `"09:00:00"` → `"09:00"`. The API sends ISO times; only hours and minutes matter to a student. */
+/** `"09:00:00"` → `"09:00"`. */
 export function formatTime(value: string): string {
   return value.slice(0, 5)
 }

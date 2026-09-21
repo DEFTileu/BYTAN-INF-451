@@ -14,8 +14,7 @@ from app.domain.timetable import (
 )
 from app.services.catalog import CatalogService
 
-#: Upper bound on returned timetables. More than this is noise a student will not read, and the
-#: response size starts to matter for the assistant's context budget.
+#: More than this is noise, and the response size starts to matter for the model's context.
 MAX_TIMETABLES = 20
 
 

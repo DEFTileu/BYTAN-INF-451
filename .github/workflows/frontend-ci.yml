@@ -5,8 +5,9 @@ name: frontend
 on:
   push:
     branches: [main]
+  # No base-branch filter on purpose: a stacked PR (one whose base is another feature branch)
+  # must be checked too, or it lands unverified the moment its parent merges.
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read

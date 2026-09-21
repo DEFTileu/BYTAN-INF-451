@@ -1,8 +1,7 @@
 """Eligibility API models.
 
-A negative verdict is a **successful** response: 200 with ``eligible: false`` and the reasons.
-Returning it as an HTTP error would make "you are not allowed to take this" indistinguishable from
-"the request was broken".
+A negative verdict is a successful 200 with reasons; an HTTP error would make "not allowed"
+indistinguishable from "request broken".
 """
 
 from __future__ import annotations

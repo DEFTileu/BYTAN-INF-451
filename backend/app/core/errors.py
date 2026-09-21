@@ -1,8 +1,7 @@
 """Domain errors and the single HTTP error envelope.
 
-A domain refusal is **not** an error. "Locked, you have not passed INF 251" is a successful
-eligibility check with a negative verdict — 200 with reasons. The exceptions here are for requests
-that cannot be carried out at all.
+A domain refusal is not an error: "locked, you have not passed INF 251" is a 200 with reasons.
+These exceptions are for requests that cannot be carried out at all.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from typing import Any, Dict, Optional
 
 
 class BytanError(Exception):
-    """Base class. ``code`` is stable and snake_case; the frontend may branch on it."""
+    """``code`` is stable and snake_case; the frontend may branch on it."""
 
     code = "internal_error"
     status_code = 500
@@ -33,17 +32,16 @@ class ValidationError(BytanError):
 
 
 class ConflictError(BytanError):
-    """The request conflicts with current state — a full section, a closed registration window."""
+    """The request conflicts with current state: a full section, a closed window."""
 
     code = "conflict"
     status_code = 409
 
 
 class DataUnavailableError(BytanError):
-    """We do not have the data needed to answer.
+    """We lack the data to answer.
 
-    Distinct from "not found" on purpose: the assistant must be able to say "I don't have your
-    transcript" rather than "no such student", and must never estimate instead.
+    Distinct from "not found": the assistant says "I don't have your transcript", never estimates.
     """
 
     code = "data_unavailable"

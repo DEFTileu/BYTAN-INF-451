@@ -1,8 +1,7 @@
-"""Tool result envelope.
+"""Tool result envelope: four statuses, never collapsed into one "error".
 
-Four statuses, never collapsed into one "error". The assistant must be able to tell "you gave me a
-bad argument" from "we have no transcript for you" — a single error status makes both look like a
-failure to paper over, and papering over is exactly how an ungrounded answer appears.
+"Bad argument" and "no transcript on file" need different answers; one status makes both look like
+something to paper over.
 """
 
 from __future__ import annotations
@@ -21,11 +20,7 @@ class ToolStatus(str, Enum):
 
 
 class ToolResult(BaseModel):
-    """What every BYTAN tool returns.
-
-    ``data`` is present only for ``ok``. ``message`` explains any other status in terms the
-    assistant can repeat to the student.
-    """
+    """What every BYTAN tool returns. ``data`` only for ``ok``."""
 
     status: ToolStatus
     tool: str

@@ -1,9 +1,7 @@
 """Deterministic eligibility checking.
 
-The SDU portal already hides courses a student cannot take. What it does not do is say *why*, or
-say what taking a course would unlock. That explanation is the feature, so every result here
-carries its reasons, and the API and the assistant both render those same reasons rather than
-rebuilding an explanation that could disagree with the verdict.
+Every result carries its reasons: explaining *why* a course is locked is the feature, and the API
+and the assistant render those same reasons rather than rebuilding an explanation of their own.
 """
 
 from app.domain.eligibility.rules import (

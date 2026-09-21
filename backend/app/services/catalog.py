@@ -1,8 +1,4 @@
-"""Catalog use cases.
-
-The application layer: it loads data through a repository and hands domain objects to the domain
-engines. No academic rules live here — those are in ``app.domain``.
-"""
+"""Catalog use cases. Loads data and hands it to the domain; no academic rules here."""
 
 from __future__ import annotations
 
