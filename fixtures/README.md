@@ -18,7 +18,7 @@ It exists so that:
 | File | Contents |
 |---|---|
 | `courses.json` | code, title, credits, mandatory/elective, department |
-| `sections.json` | lecture (`N`) and practice (`P`) sections with time slots, instructor, capacity, enrolment |
+| `sections.json` | lecture (`N`), practice (`P`) and, where a course offers one, lab (`L`) sections with time slots, instructor, capacity, enrolment |
 | `prerequisites.json` | `requires` (must be passed first) and `corequires` (may be taken together) |
 | `students.json` | one anonymized student: program, year, credit limit, completed courses, study plan, interests |
 
@@ -36,6 +36,8 @@ Deliberate, not accidental — change these and tests will tell you:
   student's limit — the boundary, where off-by-one errors live.
 - Several courses have two lecture and two practice sections, so timetable search has something to
   search.
+- `INF372` also has a lab (`INF372-01L`), so the solver's lecture+practice+lab case and a hard
+  day-off that must clear all three kinds both have something real to exercise.
 
 ### Changing it
 

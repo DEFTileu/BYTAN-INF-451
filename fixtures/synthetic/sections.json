@@ -36,6 +36,8 @@
    "slots": [{"weekday": "wednesday", "start": "16:00", "end": "17:50", "room": "C-105"}]},
   {"id": "INF372-01P", "course_code": "INF372", "kind": "P", "number": "01", "instructor": "K. Dana",    "capacity": 22, "enrolled": 16,
    "slots": [{"weekday": "thursday",  "start": "16:00", "end": "17:50", "room": "C-106"}]},
+  {"id": "INF372-01L", "course_code": "INF372", "kind": "L", "number": "01", "instructor": "K. Dana",    "capacity": 20, "enrolled": 9,
+   "slots": [{"weekday": "friday",    "start": "14:00", "end": "15:50", "room": "C-107"}]},
 
   {"id": "INF451-01N", "course_code": "INF451", "kind": "N", "number": "04", "instructor": "E. Sultan",  "capacity": 70, "enrolled": 52,
    "slots": [{"weekday": "monday",    "start": "09:00", "end": "10:50", "room": "A-202"}]},
