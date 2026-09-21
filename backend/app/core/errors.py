@@ -44,6 +44,22 @@ class EmailAlreadyRegisteredError(ConflictError):
     code = "email_already_registered"
 
 
+class InvalidCredentialsError(BytanError):
+    """Login failed. Deliberately the same for "no such email" and "wrong password" — the API
+    must never reveal which one it was (CLAUDE.md §11, BYTAN-13).
+    """
+
+    code = "invalid_credentials"
+    status_code = 401
+
+
+class NotAuthenticatedError(BytanError):
+    """The request has no valid session — the cookie is missing, malformed, or expired."""
+
+    code = "not_authenticated"
+    status_code = 401
+
+
 class DataUnavailableError(BytanError):
     """We lack the data to answer.
 

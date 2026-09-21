@@ -18,6 +18,9 @@ import type {
   GetCourseData,
   GetCourseErrors,
   GetCourseResponses,
+  GetCurrentAccountData,
+  GetCurrentAccountErrors,
+  GetCurrentAccountResponses,
   HealthData,
   HealthResponses,
   ListCoursesData,
@@ -29,6 +32,11 @@ import type {
   ListUnlockedCoursesData,
   ListUnlockedCoursesErrors,
   ListUnlockedCoursesResponses,
+  LoginData,
+  LoginErrors,
+  LoginResponses,
+  LogoutData,
+  LogoutResponses,
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
@@ -54,6 +62,44 @@ export type Options<
    */
   meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta
 }
+
+/**
+ * Authenticate with an email and a password and start a session
+ */
+export const login = <ThrowOnError extends boolean = false>(
+  options: Options<LoginData, ThrowOnError>,
+): RequestResult<LoginResponses, LoginErrors, ThrowOnError> =>
+  (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/v1/auth/login',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Clear the session cookie
+ */
+export const logout = <ThrowOnError extends boolean = false>(
+  options?: Options<LogoutData, ThrowOnError>,
+): RequestResult<LogoutResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).post<LogoutResponses, unknown, ThrowOnError>({
+    url: '/api/v1/auth/logout',
+    ...options,
+  })
+
+/**
+ * Return the account for the current session
+ */
+export const getCurrentAccount = <ThrowOnError extends boolean = false>(
+  options?: Options<GetCurrentAccountData, ThrowOnError>,
+): RequestResult<GetCurrentAccountResponses, GetCurrentAccountErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetCurrentAccountResponses,
+    GetCurrentAccountErrors,
+    ThrowOnError
+  >({ url: '/api/v1/auth/me', ...options })
 
 /**
  * Create an account from an email and a password
