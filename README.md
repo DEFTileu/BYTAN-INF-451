@@ -102,11 +102,27 @@ Rules: [docs/api-contract.md](docs/api-contract.md), [ADR-0003](docs/adr/0003-op
 
 | Owns | Source of truth |
 |---|---|
-| Issue status, assignee, blockers | **Jira** — [`BYTAN`](https://bytan.atlassian.net/browse/BYTAN) |
+| Issue status, assignee, blockers — **the** board | **Jira** — [`BYTAN`](https://bytan.atlassian.net/browse/BYTAN) |
 | Code, branches, PRs, CI | **GitHub** — this repository |
 | The graded course backlog | the user-story Google Sheet; snapshot in [docs/backlog.md](docs/backlog.md) |
-| The graded PM board | [Trello](https://trello.com/b/6Ga8sBtp/bytan) |
 | Architecture and conventions | this repository's Markdown |
+
+### Picking up a task
+
+```text
+/task BYTAN-21          # or: /task "what a developer asked for"
+```
+
+The agent resolves the issue, checks Definition of Ready, moves it to `В работе`, branches, routes
+the work to the right subagent, runs the same checks CI runs, opens the PR with `@DEFTileu` as
+reviewer, and stops. After a human merges, `/done BYTAN-21` verifies the Definition of Done and
+moves the issue to `Готово`.
+
+Both need the **Atlassian MCP connector**; without it every agent is required to stop rather than
+guess board state.
+
+Code review is Tileuzhan Sairanbek (`@DEFTileu`). `bytan-code-reviewer` runs before him, not
+instead of him.
 
 ### Contributing — the one hard rule
 

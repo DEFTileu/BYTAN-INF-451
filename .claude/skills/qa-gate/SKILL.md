@@ -13,15 +13,47 @@ Before implementing a normal story, all of these must hold:
 
 - [ ] the Jira issue exists;
 - [ ] summary and description are understandable;
-- [ ] acceptance criteria exist, or follow from the authoritative story artifacts (the user-story
-      sheet's Given/When/Then tab, `docs/backlog.md`) **without inventing scope**;
+- [ ] acceptance criteria exist **or can be derived** — see the ladder below;
 - [ ] ownership is known;
 - [ ] dependencies and blockers are known;
 - [ ] required design and API assumptions are known.
 
-If implementing would mean guessing a product decision, **expose the ambiguity** — comment on the
-issue naming the specific choice and who should make it — rather than picking one and hoping. A
-guessed product decision that survives into the demo is worse than a day of delay.
+### The acceptance-criteria ladder
+
+Most BYTAN issues from sprint 3 onward carry `QA test: TODO(team) — create the "User Story N" /
+"USNQATest" tabs` instead of criteria. Treating that as a hard stop would block nearly every task,
+so work down this ladder and use the first rung that applies:
+
+1. **Given/When/Then in the issue or the user-story sheet.** Sprint 1–2 stories have these in
+   full. Use them verbatim — they are the graded artifact.
+2. **The story description plus its stated pre-requirements.** "As a student I want overlapping
+   sections flagged so I do not register into a clash" already fixes the behaviour; the
+   `Pre-Requirements` row fixes the starting state.
+3. **The success criteria in `docs/project-brief.md`.** Several issues point at them directly —
+   "every course correctly marked eligible or locked, with the missing prerequisite named" is an
+   acceptance criterion.
+4. **The engine's existing contract.** If the domain function and its tests already exist, the
+   criteria are what they guarantee.
+
+Derived criteria are **written down before implementation starts**: post them as a Jira comment,
+say plainly that they were derived and from which rung, and proceed. That gives the Product Owner
+something concrete to correct instead of a silent assumption, and it leaves a record for the QA
+tab the team still owes.
+
+### What still blocks
+
+The ladder covers gaps in *documentation*. It does not cover gaps in *decisions*. Stop and ask
+when implementing would mean inventing:
+
+- what a screen should do, when no rung says;
+- a rule with a number in it that no source states — a credit limit, a weight, a threshold,
+  a retention period;
+- which of two incompatible behaviours is wanted;
+- anything that changes product scope or a published contract.
+
+Comment on the issue naming the specific choice and who should make it, then stop. A guessed
+product decision that survives into the demo is worse than a day of delay — and at a defence, "the
+agent chose it" is not an answer anyone on the team can give.
 
 ## Definition of Done
 

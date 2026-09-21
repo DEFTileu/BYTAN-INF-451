@@ -54,18 +54,19 @@ Mirrored in Jira as issue type *Эпик*.
 | E3. Eligibility checking | BYTAN-7 | Verify prerequisites, co-requisites, credit limits and program rules before registration | Alpamys Naukan |
 | E4. Registration assistant | BYTAN-8 | Conversational interface over E1–E3 that answers registration questions | Tileuzhan Sairanbek |
 | E5. Data & catalog | BYTAN-9 | Course catalog, sections, timetable and student transcript data model | Toleubek Yerassyl |
-| E6. Project management artifacts | BYTAN-10 | Backlog, sprint deliverables, Trello board, final presentation | Nurdaulet Berdikul (PO), Toleubek Yerassyl (SM) |
+| E6. Project management artifacts | BYTAN-10 | Backlog, sprint deliverables, board hygiene, final presentation | Nurdaulet Berdikul (PO), Toleubek Yerassyl (SM) |
 | E7. Platform, accounts and registration flow | BYTAN-11 | Auth, application skeleton, registration cart and confirmation | Bakdaulet Omirzak |
 
 ## User stories
 
-Stories exist in three places and must agree:
+Stories exist in two places and must agree:
 
 | Where | What it is |
 |---|---|
 | Google Sheets user-story sheet | the graded course artifact — all 14 template columns |
-| Trello board | the graded project-management board |
-| Jira `BYTAN` | engineering execution — status, assignee, branches, PRs |
+| Jira `BYTAN` | the board — status, assignee, branches, PRs |
+
+Trello was dropped on 2026-09-18 by team decision; Jira is the only board.
 
 Every story carries all 14 columns of the lecturer's template: `#story`, `story_title`,
 `story description`, `story_estimation / range`, HC&HV / LC&HV / HC&LV / LC&LV, `User_role`,
