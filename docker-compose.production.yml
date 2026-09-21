@@ -42,4 +42,5 @@ networks:
 
 volumes:
   bytan-db-data:
+    external: true
     name: bytan-db-data
