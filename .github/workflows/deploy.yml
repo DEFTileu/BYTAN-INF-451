@@ -1,0 +1,74 @@
+name: Deploy BYTAN
+
+on:
+  workflow_run:
+    workflows: ["Build & publish BYTAN images"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: bytan-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Compute immutable image tag
+        id: tag
+        run: |
+          sha='${{ github.event.workflow_run.head_sha }}'
+          echo "image_tag=sha-${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_TAG: ${{ steps.tag.outputs.image_tag }}
+          HEAD_SHA: ${{ steps.tag.outputs.head_sha }}
+          GHCR_USER: ${{ secrets.GHCR_USER }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        with:
+          host: ${{ secrets.AWS_EC2_HOST }}
+          username: ${{ secrets.AWS_EC2_USER }}
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          envs: IMAGE_TAG,HEAD_SHA,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            cd /home/ubuntu/projects/bytan
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin >/dev/null
+            unset GHCR_TOKEN
+
+            previous_api=$(docker inspect bytan_api --format '{{.Config.Image}}' 2>/dev/null | awk -F: '{print $NF}' || true)
+            previous_web=$(docker inspect bytan_web --format '{{.Config.Image}}' 2>/dev/null | awk -F: '{print $NF}' || true)
+
+            rollback() {
+              echo 'Deployment failed; restoring previous images.'
+              if [ -n "$previous_api" ] && [ -n "$previous_web" ]; then
+                IMAGE_TAG="$previous_api" docker compose -f docker-compose.production.yml up -d --no-deps api || true
+                IMAGE_TAG="$previous_web" docker compose -f docker-compose.production.yml up -d --no-deps web || true
+              fi
+              exit 1
+            }
+            trap rollback ERR
+
+            git fetch origin main
+            git reset --hard "$HEAD_SHA"
+
+            IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml pull api web
+            IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d db
+            IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml run --rm --no-deps api alembic upgrade head
+            IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d --no-deps api web
+
+            for attempt in $(seq 1 18); do
+              if docker run --rm --network shared_net curlimages/curl:8.10.1 -fsS http://bytan-api:8000/health >/dev/null; then
+                echo "BYTAN deployed: $IMAGE_TAG"
+                exit 0
+              fi
+              sleep 5
+            done
+            echo 'API health check failed.'
+            rollback
