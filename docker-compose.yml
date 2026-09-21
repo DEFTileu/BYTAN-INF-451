@@ -1,0 +1,28 @@
+# Local infrastructure for BYTAN. Application processes run on the host (uvicorn, vite);
+# only stateful services live here.
+#
+#   docker compose up -d
+#   docker compose down        # keeps data
+#   docker compose down -v     # drops the volume — you will re-run migrations
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: bytan-db
+    environment:
+      POSTGRES_USER: bytan
+      POSTGRES_PASSWORD: bytan
+      POSTGRES_DB: bytan
+    ports:
+      - "5432:5432"
+    volumes:
+      - bytan-db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Migrations and tests should wait for this rather than sleeping.
+      test: ["CMD-SHELL", "pg_isready -U bytan -d bytan"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  bytan-db-data:

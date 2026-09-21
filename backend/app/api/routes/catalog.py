@@ -1,0 +1,73 @@
+"""Course catalog endpoints."""
+
+from __future__ import annotations
+
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.dependencies.services import get_catalog_service
+from app.domain.models import SectionKind
+from app.schemas.catalog import CourseDetailRead, CourseListResponse, CourseRead, SectionRead
+from app.services.catalog import CatalogService
+
+router = APIRouter(prefix="/courses", tags=["catalog"])
+
+
+@router.get(
+    "",
+    response_model=CourseListResponse,
+    operation_id="list_courses",
+    summary="List courses offered this semester",
+)
+def list_courses(
+    department: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None, description="Matches course code or title."),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    service: CatalogService = Depends(get_catalog_service),
+) -> CourseListResponse:
+    courses, total = service.list_courses(
+        department=department, search=search, limit=limit, offset=offset
+    )
+    return CourseListResponse(
+        items=[CourseRead.from_domain(c) for c in courses],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{code}",
+    response_model=CourseDetailRead,
+    operation_id="get_course",
+    summary="Get one course with its sections and prerequisites",
+)
+def get_course(
+    code: str,
+    service: CatalogService = Depends(get_catalog_service),
+) -> CourseDetailRead:
+    course = service.get_course(code)
+    rule = service.catalog().rule(code)
+    base = CourseRead.from_domain(course)
+    return CourseDetailRead(
+        **base.model_dump(),
+        sections=[SectionRead.from_domain(s) for s in service.sections_for(code)],
+        requires=list(rule.requires),
+        corequires=list(rule.corequires),
+    )
+
+
+@router.get(
+    "/{code}/sections",
+    response_model=List[SectionRead],
+    operation_id="list_course_sections",
+    summary="List the lecture and practice sections of one course",
+)
+def list_course_sections(
+    code: str,
+    kind: Optional[SectionKind] = Query(default=None, description='"N" lecture or "P" practice.'),
+    service: CatalogService = Depends(get_catalog_service),
+) -> List[SectionRead]:
+    return [SectionRead.from_domain(s) for s in service.sections_for(code, kind)]

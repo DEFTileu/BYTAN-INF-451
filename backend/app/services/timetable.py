@@ -1,0 +1,44 @@
+"""Conflict detection and timetable construction use cases."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import List, Optional, Tuple
+
+from app.domain.models import Preferences
+from app.domain.timetable import (
+    Conflict,
+    TimetableSearchResult,
+    build_timetables,
+    find_conflicts,
+)
+from app.services.catalog import CatalogService
+
+#: Upper bound on returned timetables. More than this is noise a student will not read, and the
+#: response size starts to matter for the assistant's context budget.
+MAX_TIMETABLES = 20
+
+
+class TimetableService:
+    def __init__(self, catalog_service: Optional[CatalogService] = None) -> None:
+        self._catalog = catalog_service or CatalogService()
+
+    def detect_conflicts(self, section_ids: List[str]) -> Tuple[Conflict, ...]:
+        sections = self._catalog.get_sections(section_ids)
+        return find_conflicts(sections)
+
+    def build(
+        self,
+        course_codes: Sequence[str],
+        preferences: Optional[Preferences] = None,
+        *,
+        limit: int = 5,
+    ) -> TimetableSearchResult:
+        for code in course_codes:
+            self._catalog.get_course(code)  # 404 early rather than "no timetable found"
+        return build_timetables(
+            course_codes,
+            self._catalog.catalog(),
+            preferences,
+            limit=min(limit, MAX_TIMETABLES),
+        )
