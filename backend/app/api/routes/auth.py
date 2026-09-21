@@ -1,18 +1,28 @@
-"""Account registration endpoints.
+"""Account registration and session endpoints.
 
-Registration only (BYTAN-12). Login, sessions and tokens are BYTAN-13.
+Registration (BYTAN-12) and login/session (BYTAN-13). Authentication is against our own
+``accounts`` table only — there is no SDU single sign-on (CLAUDE.md §4, §6). The session itself is
+a signed JWT carried in an httpOnly cookie (``app.core.session``); routes only set, clear or read
+it, they never contain the signing or verification logic.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
+from app.api.dependencies.auth import get_current_account
 from app.api.dependencies.services import get_account_service
-from app.schemas.auth import AccountRead, RegisterRequest
+from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
+from app.models.account import AccountModel
+from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest
 from app.schemas.common import ErrorResponse
 from app.services.auth import AccountService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _to_account_read(account: AccountModel) -> AccountRead:
+    return AccountRead(id=account.id, email=account.email, created_at=account.created_at)
 
 
 @router.post(
@@ -33,4 +43,59 @@ def register_account(
     service: AccountService = Depends(get_account_service),
 ) -> AccountRead:
     account = service.register(body.email, body.password)
-    return AccountRead(id=account.id, email=account.email, created_at=account.created_at)
+    return _to_account_read(account)
+
+
+@router.post(
+    "/login",
+    response_model=AccountRead,
+    operation_id="login",
+    summary="Authenticate with an email and a password and start a session",
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "The email or password is wrong (code: invalid_credentials). The "
+            "response is identical whether the email is unknown or the password is wrong.",
+        }
+    },
+)
+def login(
+    body: LoginRequest,
+    response: Response,
+    service: AccountService = Depends(get_account_service),
+) -> AccountRead:
+    account = service.authenticate(body.email, body.password)
+    token = create_session_token(account.id)
+    set_session_cookie(response, token)
+    return _to_account_read(account)
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="logout",
+    summary="Clear the session cookie",
+)
+def logout(response: Response) -> None:
+    # Idempotent by design: clearing a cookie that was never set is not an error, so this never
+    # requires (or checks) an existing session.
+    clear_session_cookie(response)
+
+
+@router.get(
+    "/me",
+    response_model=AccountRead,
+    operation_id="get_current_account",
+    summary="Return the account for the current session",
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "No valid session — the cookie is missing, malformed or expired "
+            "(code: not_authenticated).",
+        }
+    },
+)
+def read_current_account(
+    account: AccountModel = Depends(get_current_account),
+) -> AccountRead:
+    return _to_account_read(account)

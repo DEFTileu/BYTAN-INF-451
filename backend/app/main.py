@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import api_router
 from app.core.config import get_settings
 from app.core.errors import BytanError
+from app.core.session import assert_can_issue_sessions
 from app.schemas.common import ErrorDetail, ErrorResponse, HealthResponse
 
 VERSION = "0.1.0"
@@ -27,6 +28,9 @@ live SDU portal.
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Refuse to start production on the placeholder secret key rather than silently issuing
+    # forgeable session cookies (app.core.session, CLAUDE.md §11).
+    assert_can_issue_sessions(settings)
 
     app = FastAPI(
         title="BYTAN API",
