@@ -5,7 +5,14 @@ from datetime import time
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
+import app.models  # noqa: F401 - importing registers every table on Base.metadata
+from app.db.base import Base
+from app.db.session import get_session
 from app.domain.models import (
     Catalog,
     CompletedCourse,
@@ -40,9 +47,43 @@ def student(repository: FixtureRepository) -> Student:
 
 
 @pytest.fixture(scope="session")
-def client() -> Iterator[TestClient]:
-    with TestClient(fastapi_app) as test_client:
-        yield test_client
+def test_db_engine() -> Engine:
+    """An in-memory SQLite database for the story that write — accounts, for now.
+
+    A single shared connection (``StaticPool``) so every session in the process sees the same
+    in-memory database; a fresh ``:memory:`` database per connection would look empty to anyone
+    but the connection that created it.
+    """
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    return engine
+
+
+@pytest.fixture(scope="session")
+def client(test_db_engine: Engine) -> Iterator[TestClient]:
+    test_session_factory = sessionmaker(
+        bind=test_db_engine, autoflush=False, expire_on_commit=False, future=True
+    )
+
+    def _override_get_session() -> Iterator[Session]:
+        session = test_session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    # Every other endpoint reads fixtures/synthetic/ and never touches this override.
+    fastapi_app.dependency_overrides[get_session] = _override_get_session
+    try:
+        with TestClient(fastapi_app) as test_client:
+            yield test_client
+    finally:
+        fastapi_app.dependency_overrides.pop(get_session, None)
 
 
 # --- small hand-built catalogs -----------------------------------------------
