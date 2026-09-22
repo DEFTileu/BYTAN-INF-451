@@ -1,0 +1,122 @@
+/* Three layouts, not one that shrinks:
+   ≥1024px  history rail + conversation + schedule, side by side;
+   640–1023 history collapses to an icon rail, and one of conversation/schedule is on screen;
+   <640px   no rail at all — history becomes a drawer over the conversation.
+
+   The load-bearing rule is that the conversation is never the pane that disappears. It holds the
+   composer and the open question, so hiding it would leave a phone with no way to answer. */
+
+.registration-workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  height: calc(100dvh - 24px);
+}
+.registration-workspace.sidebar-collapsed {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+.history-island,
+.conversation-island {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-surface) 75%, transparent);
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow: var(--shadow-sm);
+}
+.history-island {
+  display: flex;
+  flex-direction: column;
+}
+.conversation-island {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.conversation-island.canvas-open {
+  grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1.4fr);
+}
+.conversation-island.canvas-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.canvas-expanded .chat-pane {
+  display: none;
+}
+.chat-pane,
+.schedule-pane {
+  min-height: 0;
+}
+.schedule-pane {
+  border-left: 1px solid var(--color-border);
+}
+.workspace-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.workspace-icon:hover {
+  background: var(--color-surface-muted);
+}
+
+/* Under 1024px there is no longer room for two panes at once. `canvasOpen` starts false below
+   this width (see the page), so the conversation — not the schedule — is what opens. */
+@media (max-width: 1023px) {
+  .conversation-island.canvas-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .canvas-open .chat-pane {
+    display: none;
+  }
+  .schedule-pane {
+    border-left: 0;
+  }
+}
+
+/* Tablet only: the history island narrows to an icon rail. Scoped to a range rather than
+   `max-width` so the phone rules below never have to undo it. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .registration-workspace,
+  .registration-workspace.sidebar-collapsed {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .history-island nav > p,
+  .history-island button > span:not(:first-child),
+  .history-island nav button > span,
+  .history-island > div:first-child > span {
+    display: none;
+  }
+  .history-island > button {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* Phone: a 68px rail is 19% of a 360px screen. History becomes a full drawer instead, opened from
+   the conversation's own header and closed by the backdrop behind it. */
+@media (max-width: 639px) {
+  .registration-workspace,
+  .registration-workspace.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(100dvh - 16px);
+    gap: 6px;
+  }
+  .history-island {
+    position: fixed;
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 30;
+    width: min(17rem, calc(100vw - 4rem));
+  }
+  .registration-workspace.sidebar-collapsed .history-island {
+    display: none;
+  }
+  .history-island,
+  .conversation-island {
+    border-radius: 20px;
+  }
+}

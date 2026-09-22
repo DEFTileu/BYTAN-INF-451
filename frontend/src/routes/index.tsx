@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
@@ -19,6 +20,7 @@ export const routes: RouteObject[] = [
     // flight (docs/design/auth-register-login.md §6.3).
     element: <ProtectedRoute />,
     children: [
+      { path: 'assistant', element: <RegistrationAssistantPage /> },
       {
         element: <AppLayout />,
         children: [
