@@ -166,7 +166,13 @@ export function RegistrationAssistantPage() {
   function snapshotActiveChat(items: typeof chats) {
     return items.map((item) =>
       item.id === activeChat
-        ? { ...item, sections: selected, requiredAnswer, electiveAnswer, messages: composerMessages }
+        ? {
+            ...item,
+            sections: selected,
+            requiredAnswer,
+            electiveAnswer,
+            messages: composerMessages,
+          }
         : item,
     )
   }
@@ -536,7 +542,9 @@ export function RegistrationAssistantPage() {
                   const message = input.value.trim()
                   if (!message) return
                   setComposerMessages((current) => [...current, message])
-                  setLastAnnouncement('Message sent. Live assistant responses are not connected yet.')
+                  setLastAnnouncement(
+                    'Message sent. Live assistant responses are not connected yet.',
+                  )
                   event.currentTarget.reset()
                 }}
                 className="flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"

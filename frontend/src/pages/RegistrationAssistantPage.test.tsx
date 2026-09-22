@@ -61,9 +61,7 @@ describe('RegistrationAssistantPage', () => {
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
     // Nothing to echo, and the assistant's scripted first message is unaffected.
-    expect(
-      screen.getByText(/I found/, { selector: 'p' }),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/I found/, { selector: 'p' })).toBeInTheDocument()
   })
 
   it('keeps a completed chat answered after switching away and back', async () => {
