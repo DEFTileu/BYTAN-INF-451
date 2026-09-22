@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from 'react'
+import { useMemo, useRef, useState, type ComponentProps } from 'react'
 import {
   Bot,
   CalendarDays,
@@ -135,7 +135,12 @@ export function RegistrationAssistantPage() {
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
   const [requiredAnswer, setRequiredAnswer] = useState<QuestionAnswer>()
   const [electiveAnswer, setElectiveAnswer] = useState<QuestionAnswer>()
-  const [messageSent, setMessageSent] = useState(false)
+  // Freeform composer messages the student typed, echoed back so Send visibly does something —
+  // the assistant reply stays canned (there is no backend yet), but the student's own words must
+  // still show up in the thread. Chat-scoped, same as the sections and question answers above.
+  const [composerMessages, setComposerMessages] = useState<string[]>([])
+  const [lastAnnouncement, setLastAnnouncement] = useState('')
+  const composerFormRef = useRef<HTMLFormElement>(null)
   // Below 1024px only one pane fits, and the conversation is the one that must be there: it holds
   // the composer and the open question. The schedule is then opened on demand.
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
@@ -143,32 +148,57 @@ export function RegistrationAssistantPage() {
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
   const [profileOpen, setProfileOpen] = useState(false)
   const [chats, setChats] = useState([
-    { id: 1, title: 'Fall semester plan', sections: [] as string[] },
+    {
+      id: 1,
+      title: 'Fall semester plan',
+      sections: [] as string[],
+      requiredAnswer: undefined as QuestionAnswer | undefined,
+      electiveAnswer: undefined as QuestionAnswer | undefined,
+      messages: [] as string[],
+    },
   ])
   const [activeChat, setActiveChat] = useState(1)
 
-  function switchChat(id: number) {
-    setChats((items) =>
-      items.map((item) => (item.id === activeChat ? { ...item, sections: selected } : item)),
+  // Each question's answered/open state (and any freeform messages) is carried per-chat, not just
+  // its sections — otherwise switching away and back would re-derive "answered" from scratch and
+  // reopen a question the student already submitted, even though the schedule pane still shows the
+  // committed sections.
+  function snapshotActiveChat(items: typeof chats) {
+    return items.map((item) =>
+      item.id === activeChat
+        ? { ...item, sections: selected, requiredAnswer, electiveAnswer, messages: composerMessages }
+        : item,
     )
-    setSelected(chats.find((item) => item.id === id)?.sections ?? [])
+  }
+
+  function switchChat(id: number) {
+    setChats((items) => snapshotActiveChat(items))
+    const target = chats.find((item) => item.id === id)
+    setSelected(target?.sections ?? [])
+    setRequiredAnswer(target?.requiredAnswer)
+    setElectiveAnswer(target?.electiveAnswer)
+    setComposerMessages(target?.messages ?? [])
     setActiveChat(id)
-    setRequiredAnswer(undefined)
-    setElectiveAnswer(undefined)
-    setMessageSent(false)
   }
 
   function newChat() {
     const id = Math.max(...chats.map((item) => item.id)) + 1
     setChats((items) => [
-      ...items.map((item) => (item.id === activeChat ? { ...item, sections: selected } : item)),
-      { id, title: `Semester plan ${id}`, sections: [] },
+      ...snapshotActiveChat(items),
+      {
+        id,
+        title: `Semester plan ${id}`,
+        sections: [],
+        requiredAnswer: undefined,
+        electiveAnswer: undefined,
+        messages: [],
+      },
     ])
     setActiveChat(id)
     setSelected([])
     setRequiredAnswer(undefined)
     setElectiveAnswer(undefined)
-    setMessageSent(false)
+    setComposerMessages([])
     setCanvasOpen(true)
   }
   const allRequired = requiredSections.every((section) => selected.includes(section.id))
@@ -202,6 +232,7 @@ export function RegistrationAssistantPage() {
     onSubmit: (answer) => {
       setRequiredAnswer(answer)
       commit(requiredSections, answer)
+      setLastAnnouncement(`Required courses updated: ${answer.selected.length} selected.`)
     },
     onSkip: () => setRequiredAnswer({ selected: [] }),
     onReopen: () => setRequiredAnswer(undefined),
@@ -220,6 +251,7 @@ export function RegistrationAssistantPage() {
     onSubmit: (answer) => {
       setElectiveAnswer(answer)
       commit(electiveSections, answer)
+      setLastAnnouncement(`Elective updated: ${answer.selected.length} selected.`)
     },
     onSkip: () => setElectiveAnswer({ selected: [] }),
     onReopen: () => setElectiveAnswer(undefined),
@@ -464,6 +496,18 @@ export function RegistrationAssistantPage() {
                     </div>
                   </div>
                 ) : null}
+
+                {/* Freeform messages the student typed into the composer. There is no live
+                    assistant behind them yet, so only the student's own bubble is echoed — see
+                    the sr-only note below the composer. */}
+                {composerMessages.map((message, index) => (
+                  <div
+                    key={`${index}-${message}`}
+                    className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]"
+                  >
+                    {message}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -483,9 +527,17 @@ export function RegistrationAssistantPage() {
                 </div>
               ) : null}
               <form
+                ref={composerFormRef}
                 onSubmit={(event) => {
                   event.preventDefault()
-                  setMessageSent(true)
+                  const input = event.currentTarget.elements.namedItem(
+                    'assistant-input',
+                  ) as HTMLInputElement
+                  const message = input.value.trim()
+                  if (!message) return
+                  setComposerMessages((current) => [...current, message])
+                  setLastAnnouncement('Message sent. Live assistant responses are not connected yet.')
+                  event.currentTarget.reset()
                 }}
                 className="flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"
               >
@@ -501,6 +553,7 @@ export function RegistrationAssistantPage() {
                 </label>
                 <input
                   id="assistant-input"
+                  name="assistant-input"
                   placeholder="Ask BYTAN…"
                   className="h-10 min-w-0 flex-1 bg-transparent px-1 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
                 />
@@ -516,9 +569,7 @@ export function RegistrationAssistantPage() {
                 BYTAN can make mistakes. Review your schedule before registration.
               </p>
               <p className="sr-only" aria-live="polite">
-                {messageSent
-                  ? 'Prototype message sent. Live assistant responses are not connected yet.'
-                  : ''}
+                {lastAnnouncement}
               </p>
             </div>
           </section>
