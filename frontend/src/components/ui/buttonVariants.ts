@@ -4,7 +4,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost'
 export type ButtonSize = 'sm' | 'md'
 
 export const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-[var(--color-primary)] text-[var(--color-primary-fg)] hover:opacity-90',
+  primary:
+    'bg-[var(--color-primary)] text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)] hover:opacity-90',
   secondary:
     'bg-[var(--color-surface)] text-[var(--color-fg)] border border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]',
   ghost: 'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]',
@@ -36,9 +37,11 @@ export function buttonClassName({
   className?: string
 } = {}): string {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-[var(--radius-sm)] font-medium',
-    'transition-opacity duration-150',
-    'disabled:cursor-not-allowed disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] font-medium',
+    // Press physics: the button takes the click before the request does. Transform and opacity
+    // only — neither triggers layout, so this stays on the compositor.
+    'transition-[opacity,transform] duration-200 ease-fluid active:scale-[0.99]',
+    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
     BUTTON_VARIANT_CLASSES[variant],
     BUTTON_SIZE_CLASSES[size],
     className,

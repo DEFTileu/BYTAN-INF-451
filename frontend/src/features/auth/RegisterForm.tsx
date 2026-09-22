@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -85,7 +86,10 @@ export function RegisterForm() {
   const emailFieldError = duplicateEmail ? (
     <>
       This email is already registered.{' '}
-      <Link to={LOGIN_PATH} className="text-[var(--color-primary)] underline">
+      <Link
+        to={LOGIN_PATH}
+        className="font-medium text-[var(--color-primary)] underline underline-offset-4"
+      >
         Log in instead
       </Link>
     </>
@@ -155,8 +159,19 @@ export function RegisterForm() {
         )}
       </FormField>
 
-      <Button type="submit" isLoading={isSubmitting} className="w-full">
-        {isSubmitting ? 'Creating account…' : 'Create account'}
+      <Button type="submit" isLoading={isSubmitting} className="group mt-1 w-full">
+        {isSubmitting ? (
+          'Creating account…'
+        ) : (
+          <>
+            Create account
+            {/* Nested affordance rather than a naked arrow beside the label. `aria-hidden` keeps
+                the accessible name exactly "Create account". */}
+            <span className="flex size-6 items-center justify-center rounded-full bg-[var(--color-primary-fg)]/15 transition-transform duration-300 ease-fluid group-hover:translate-x-0.5">
+              <ArrowRight className="size-3.5" strokeWidth={2} aria-hidden="true" />
+            </span>
+          </>
+        )}
       </Button>
     </form>
   )

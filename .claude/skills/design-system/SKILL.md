@@ -7,6 +7,29 @@ description: BYTAN's design language — priorities, tokens, the eight required 
 
 Full reference: `docs/design-system.md`. This is the working checklist.
 
+## First: which surface?
+
+Before anything else, decide which of BYTAN's two surfaces you are on. They have different rules.
+
+| | **Public** | **Product** |
+|---|---|---|
+| Where | `/`, `/login`, `/register`, onboarding, marketing pages | everything behind auth |
+| Design | expressive, brand-led — gradients, glow, hero sections, display type, texture, depth | restrained, dense, predictable |
+| Motion | may decorate: staggered entrances, scroll reveals, parallax, ambient loops, 600–900ms | must communicate: state change, transition, feedback, loading, conflict, drag/reorder. ≤300ms |
+
+Animation lives in an `--animate-*` token in `index.css`, never as a bespoke `@keyframes` in a
+component. One curve, `--ease-fluid`; `--ease-back` only for overshoot on light elements under 150ms.
+
+**Public = expressive marketing design. Product = functional motion and clarity.**
+
+A screen showing the signed-in student's real course, eligibility or timetable data is a product
+surface whatever its route. A landing page may mock those components up — that is still public.
+
+The floor below applies to **both**: tokens not literals, the accessibility floor, the performance
+rules, and `prefers-reduced-motion`.
+
+## Product surfaces: the priorities
+
 BYTAN is a decision-support tool used under deadline pressure, not a marketing site. Priorities, in
 order: **clarity, decision support, conflict visibility, trust, explainability, speed,
 accessibility, responsive behaviour.**
@@ -52,9 +75,14 @@ grid must also be readable as a list.
 
 ## Reject
 
-Random gradients · glassmorphism · arbitrary accent colours · marketing hero sections inside
-application flows · a card around every paragraph · inconsistent radii · decorative animation that
-delays a task · emoji as iconography · centred paragraphs · a second Button component.
+**On a product surface:** random gradients · glassmorphism · arbitrary accent colours · hero
+sections · decorative animation · a card around every paragraph · inconsistent radii · emoji as
+iconography · centred paragraphs.
+
+**On any surface, public included:** a hex value in a component · a second Button component · motion
+that delays interaction · an animation that opts out of `prefers-reduced-motion` · `backdrop-blur`
+on a scrolling container · animating `width`/`height`/`top`/`left` · marketing copy making a claim
+the product does not make.
 
 ## Before a substantial new screen
 

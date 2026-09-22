@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BYTAN — course registration assistant</title>
+    <!-- Headings face. Preloaded because it is above the fold on every auth screen; `crossorigin`
+         is required even same-origin for fonts, or the preload is fetched a second time. -->
+    <link
+      rel="preload"
+      href="/fonts/fraunces-latin-var.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <meta
       name="description"
       content="BYTAN helps SDU students check eligibility, spot timetable conflicts and build a conflict-free schedule."
