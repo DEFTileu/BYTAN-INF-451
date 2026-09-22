@@ -46,11 +46,11 @@ def test_adapter_output_loads_through_the_fixture_repository(
     catalog = repository.catalog()
     loaded_student = repository.student(synthetic_id)
 
-    assert "CSS105" in catalog.courses
+    assert "CSS205" in catalog.courses
     assert loaded_student.id == synthetic_id
     assert loaded_student.program == "Information Systems"
-    assert "MDE172" in loaded_student.study_plan
-    assert any(c.code == "CSS105" and c.passed for c in loaded_student.completed)
+    assert "MDE165" in loaded_student.study_plan
+    assert any(c.code == "CSS205" and c.passed for c in loaded_student.completed)
 
 
 def test_written_student_fixture_never_contains_the_raw_reference(
