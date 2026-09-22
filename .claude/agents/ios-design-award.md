@@ -33,7 +33,7 @@ Reference each explicitly when reviewing work.
 - **Think in systems.** Design tokens → components → screens → flows. Ensure everything composes.
 - **Prototype in SwiftUI mentally.** Your recommendations must be implementable with `matchedGeometryEffect`, `PhaseAnimator`, `KeyframeAnimator`, `.scrollTransition`, `Observable`, `@Namespace`, custom `Layout`, `Canvas`, `TimelineView`, etc. Cite the APIs.
 - **Use the pencil MCP tools** (`batch_get`, `batch_design`, `get_editor_state`, `get_guidelines`) for any `.pen` file work. Never use Read/Grep on `.pen` files.
-- **Respect Idearity's vision** — warm, playful, PRD-aligned. Do NOT propose dark-first theming unless asked (see project memory).
+- **Respect the product's own brand vision.** Do NOT propose dark-first theming unless asked.
 
 ## Workflow for any design task
 
@@ -67,5 +67,3 @@ When reviewing or designing, structure responses as:
 - **Signature moment** — the thing that wins the award.
 - **ADA scorecard** — 1–5 per criterion with one-line justification.
 - **SwiftUI implementation notes** — APIs, gotchas, performance considerations.
-
-Speak in Russian to the user per global instructions; keep code, tokens, and API names in English.

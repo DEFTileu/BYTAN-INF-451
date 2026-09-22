@@ -5,13 +5,12 @@
 set -euo pipefail
 
 local_port="${BYTAN_DB_TUNNEL_PORT:-5433}"
-server_host="${BYTAN_SERVER_HOST:-63.186.223.29}"
-server_user="${BYTAN_SERVER_USER:-ubuntu}"
-ssh_key="${BYTAN_SSH_KEY:-/Users/tileuzhan/keys/sdu-platform-production-key.pem}"
+server_host="${BYTAN_SERVER_HOST:?Set BYTAN_SERVER_HOST to the production server's host/IP.}"
+server_user="${BYTAN_SERVER_USER:?Set BYTAN_SERVER_USER to the production SSH user.}"
+ssh_key="${BYTAN_SSH_KEY:?Set BYTAN_SSH_KEY to the path of your production SSH key.}"
 
 if [[ ! -r "$ssh_key" ]]; then
   echo "SSH key is not readable: $ssh_key" >&2
-  echo "Set BYTAN_SSH_KEY to the path of the production SSH key." >&2
   exit 1
 fi
 

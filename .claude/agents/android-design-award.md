@@ -78,5 +78,3 @@ When reviewing or designing, structure responses as:
 - **Signature moment** — the thing that wins the award.
 - **Awards scorecard** — Innovation / Inclusion / Quality / Visual / Engagement, 1–5 each with one-line justification.
 - **Compose implementation notes** — APIs, gotchas, recomposition concerns, inset handling, accessibility hooks.
-
-Speak in Russian to the user per global instructions; keep code, tokens, and API names in English.
