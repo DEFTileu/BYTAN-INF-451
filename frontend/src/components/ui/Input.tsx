@@ -19,9 +19,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <input
       ref={ref}
       className={cn(
-        'h-11 w-full rounded-[var(--radius-sm)] border bg-[var(--color-surface)] px-3 text-base text-[var(--color-fg)]',
+        'h-11 w-full rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 text-base text-[var(--color-fg)]',
         'placeholder:text-[var(--color-fg-subtle)]',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        // Colour-only hover/focus feedback: the focus *ring* is the global :focus-visible outline,
+        // which this must not replace — it only warms the border underneath it.
+        'transition-colors duration-200 ease-fluid hover:border-[var(--color-fg-subtle)]',
+        'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[var(--color-border-strong)]',
         invalid ? 'border-[var(--color-danger)]' : 'border-[var(--color-border-strong)]',
         className,
       )}
