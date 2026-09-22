@@ -12,7 +12,7 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Log in to BYTAN"
-      panelHeadline="Register without the guesswork."
+      panelHeadline="Pick up right where you left off."
       subtitle={
         <>
           <p>Use your BYTAN account to see your courses, eligibility and timetable.</p>

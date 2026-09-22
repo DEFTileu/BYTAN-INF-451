@@ -152,7 +152,7 @@
 
   /* lines */
   --color-border: #ccd0da;
-  --color-border-strong: #bcc0cc;
+  --color-border-strong: #7c7f93; /* darkened from the palette's overlay0 to clear the 3:1 non-text floor */
 
   /* text — #5c5f77 and #67697f are the palette's text ramp darkened to clear 4.5:1 on --color-bg */
   --color-fg: #4c4f69;
@@ -205,7 +205,7 @@
     --color-surface-muted: #222244;
 
     --color-border: #303052;
-    --color-border-strong: #454574; /* derived: the palette has one border value */
+    --color-border-strong: #65659c; /* lightened to clear the 3:1 non-text floor against --color-surface */
 
     --color-fg: #e2e2f5;
     --color-fg-muted: #a0a0c0;

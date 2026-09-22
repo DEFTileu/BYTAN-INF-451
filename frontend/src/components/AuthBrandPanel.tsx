@@ -47,7 +47,11 @@ export function AuthBrandPanel({ headline }: { headline: string }) {
       </Link>
 
       <div className="mt-10 lg:mt-0">
-        <p className="inline-flex items-center rounded-full border border-[var(--color-brand-panel-line)] px-3 py-1 text-[0.6875rem] font-medium tracking-[0.18em] uppercase text-[var(--color-brand-panel-muted)] animate-rise [animation-delay:80ms]">
+        <p
+          // 0.6875rem (11px): one step below the type scale's smallest token, reserved for this
+          // all-caps eyebrow label where the wide letter-tracking needs the extra density.
+          className="inline-flex items-center rounded-full border border-[var(--color-brand-panel-line)] px-3 py-1 text-[0.6875rem] font-medium tracking-[0.18em] uppercase text-[var(--color-brand-panel-muted)] animate-rise [animation-delay:80ms]"
+        >
           INF 451 · SDU · Fall 2026
         </p>
 
