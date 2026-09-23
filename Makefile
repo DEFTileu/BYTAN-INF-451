@@ -9,7 +9,7 @@ PY       := $(BACKEND)/.venv/bin/python
 PIP      := $(BACKEND)/.venv/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-backend setup-frontend db db-down migrate \
+.PHONY: help setup setup-backend setup-frontend db db-down migrate import-catalog \
         backend frontend api check backend-check frontend-check \
         lint format test evals clean
 
@@ -39,6 +39,9 @@ db-down: ## Stop PostgreSQL (keeps the volume)
 
 migrate: ## Apply Alembic migrations
 	cd $(BACKEND) && .venv/bin/alembic upgrade head
+
+import-catalog: ## Import the fixture catalog into the database
+	cd $(BACKEND) && .venv/bin/python -m app.scripts.import_catalog
 
 # --- run ---------------------------------------------------------------------
 
