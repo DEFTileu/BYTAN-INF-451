@@ -164,6 +164,18 @@ describe('LoginForm', () => {
     expect(screen.getByLabelText(/^Email/)).toHaveFocus()
   })
 
+  it('validation: rejects an email outside the SDU domain before login', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText(/^Email/), 'student@example.com')
+    await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByText('Use an @sdu.edu.kz email address.')).toBeInTheDocument()
+    expect(login).not.toHaveBeenCalled()
+  })
+
   it('submitting: disables the fields and the submit button, and announces busy', async () => {
     let resolveLogin!: (value: unknown) => void
     login.mockReturnValue(
