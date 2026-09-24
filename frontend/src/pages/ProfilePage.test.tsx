@@ -96,4 +96,25 @@ describe('ProfilePage', () => {
     const back = screen.getByRole('link', { name: 'Back to the registration assistant' })
     expect(back).toHaveAttribute('href', '/assistant')
   })
+
+  it('does not claim an empty transcript when the request failed', async () => {
+    // `isPending` is false on an error and the list is empty, so a naive announcement would read
+    // "0 completed courses on record" right next to an alert saying the load failed.
+    getStudentProfile.mockResolvedValue({
+      error: { error: { code: 'data_unavailable', message: 'Not loaded yet.' } },
+      response: { ok: false, status: 503 },
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfilePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your profile')
+    expect(screen.queryByText(/completed courses on record/)).not.toBeInTheDocument()
+    expect(screen.getByText('Your transcript could not be loaded')).toBeInTheDocument()
+  })
 })

@@ -68,7 +68,13 @@ export function ProfilePage() {
 
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 sm:p-5">
             {isPending ? (
-              <Skeleton className="h-40 rounded-2xl" />
+              // Four panels in the same grid as `ProfileSummary`, so nothing jumps when the
+              // figures arrive (docs/design/student-profile.md, loading).
+              <div className="grid gap-3 sm:grid-cols-2" aria-hidden="true">
+                {[0, 1, 2, 3].map((key) => (
+                  <Skeleton key={key} className="h-24 rounded-2xl" />
+                ))}
+              </div>
             ) : data ? (
               <ProfileSummary profile={data} />
             ) : null}
@@ -89,11 +95,15 @@ export function ProfilePage() {
               </div>
 
               {/* Announce the outcome once loading settles, for a screen reader that never sees
-                  the skeleton disappear. */}
+                  the skeleton disappear. A failed load has no count to report: `isPending` is
+                  false and the list is empty, so announcing "0 completed courses" would state a
+                  fact about the transcript that the request never established. */}
               <p className="sr-only" role="status">
                 {isPending
                   ? 'Loading your transcript'
-                  : `${attempts.length} completed courses on record`}
+                  : error
+                    ? 'Your transcript could not be loaded'
+                    : `${attempts.length} completed courses on record`}
               </p>
 
               {/* Qualifies the list, so it sits next to it rather than at the top of the page. */}
