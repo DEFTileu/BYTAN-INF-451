@@ -103,6 +103,18 @@ describe('RegisterForm', () => {
     expect(registerAccount).not.toHaveBeenCalled()
   })
 
+  it('validation: rejects an email outside the SDU domain', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText(/^Email/), 'student@example.com')
+    await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    expect(await screen.findByText('Use an @sdu.edu.kz email address.')).toBeInTheDocument()
+    expect(registerAccount).not.toHaveBeenCalled()
+  })
+
   it('associates the email error with the field via aria-describedby and marks it invalid', async () => {
     const user = userEvent.setup()
     renderForm()
