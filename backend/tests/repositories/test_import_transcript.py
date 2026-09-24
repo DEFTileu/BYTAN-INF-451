@@ -155,21 +155,30 @@ def test_reimport_keeps_the_registration_cart(
     assert [item.section_id for item in cart] == ["AAA101-N01"]
 
 
-def test_a_retake_collapses_onto_one_row(
-    db_session: Session, tmp_path: Path, catalog_rows: None
+@pytest.mark.parametrize(
+    "order",
+    [
+        pytest.param(["fail", "pass"], id="failed-then-passed"),
+        pytest.param(["pass", "fail"], id="passed-then-failed"),
+    ],
+)
+def test_a_retake_keeps_the_passing_attempt_whatever_the_row_order(
+    db_session: Session, tmp_path: Path, catalog_rows: None, order: List[str]
 ) -> None:
-    """``(student_id, course_code)`` is unique, so the later attempt wins rather than crashing."""
+    """``(student_id, course_code)`` is unique, so one attempt wins — and it is the passing one.
 
+    Both orders are checked deliberately: asserting only the order in which the passing row happens
+    to come last would pass for the wrong reason, proving "the last row won" rather than "the pass
+    won". The domain says the same thing in ``Student.attempt``; a write path that disagreed would
+    store a passed course as failed and hand eligibility a retake of a course already passed.
+    """
+
+    attempts = {
+        "fail": {"code": "AAA101", "grade": "F", "passed": False},
+        "pass": {"code": "AAA101", "grade": "B", "passed": True},
+    }
     directory = _write_students(
-        tmp_path,
-        [
-            _student_row(
-                completed=[
-                    {"code": "AAA101", "grade": "F", "passed": False},
-                    {"code": "AAA101", "grade": "B", "passed": True},
-                ]
-            )
-        ],
+        tmp_path, [_student_row(completed=[attempts[key] for key in order])]
     )
 
     report = import_transcripts(db_session, directory)
@@ -177,6 +186,29 @@ def test_a_retake_collapses_onto_one_row(
     assert report.completed_imported == 1
     rows = db_session.execute(select(CompletedCourseModel)).scalars().all()
     assert [(r.grade, r.passed) for r in rows] == [("B", True)]
+
+
+def test_a_corrected_grade_supersedes_the_row_it_replaces(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    """Between two attempts of the same outcome there is no pass to prefer, so the later row wins."""
+
+    directory = _write_students(
+        tmp_path,
+        [
+            _student_row(
+                completed=[
+                    {"code": "AAA101", "grade": "B", "passed": True},
+                    {"code": "AAA101", "grade": "A", "passed": True},
+                ]
+            )
+        ],
+    )
+
+    import_transcripts(db_session, directory)
+
+    rows = db_session.execute(select(CompletedCourseModel)).scalars().all()
+    assert [(r.grade, r.passed) for r in rows] == [("A", True)]
 
 
 def test_only_the_requested_students_are_imported(

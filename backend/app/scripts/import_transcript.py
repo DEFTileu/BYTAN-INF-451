@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -54,6 +54,16 @@ class TranscriptImportReport:
     @property
     def rows_skipped(self) -> int:
         return len(self.unknown_course_codes)
+
+
+def _passed(item: Dict[str, Any]) -> bool:
+    """Whether a transcript row records a pass.
+
+    Defaults to ``True`` for a row with no ``passed`` key, matching ``_build_students`` in
+    ``app/repositories/fixtures.py`` — the two read the same files and must not disagree.
+    """
+
+    return bool(item.get("passed", True))
 
 
 def _known_course_codes(session: Session) -> Set[str]:
@@ -117,13 +127,21 @@ def import_transcripts(
             if row.get(name):
                 report.unstored_fields.append((student_id, name))
 
-        # A retake shows up as two rows for one code, and (student_id, course_code) is unique — so
-        # the last row for a code wins, which is the corrected or passing one in an SDU export.
-        by_code = {}
+        # A retake shows up as two rows for one code, and (student_id, course_code) is unique, so
+        # one attempt has to win. A pass beats a fail — the same rule the domain already states in
+        # `Student.attempt` and `summarize_progress`, and for the same reason: the student has
+        # passed the course. Relying on row order instead would store a passed course as failed
+        # whenever the export happens to list the retake first, and eligibility would then offer a
+        # retake of a course already passed. Between two attempts of the same outcome the later row
+        # wins, as a corrected grade supersedes the one it replaces.
+        by_code: Dict[str, Dict[str, Any]] = {}
         for item in row.get("completed", []):
             code = item["code"]
             if code not in known_codes:
                 report.unknown_course_codes.append((student_id, code))
+                continue
+            kept = by_code.get(code)
+            if kept is not None and _passed(kept) and not _passed(item):
                 continue
             by_code[code] = item
 
@@ -133,7 +151,7 @@ def import_transcripts(
                     student_id=student_id,
                     course_code=code,
                     grade=item.get("grade"),
-                    passed=bool(item.get("passed", True)),
+                    passed=_passed(item),
                 )
             )
             report.completed_imported += 1

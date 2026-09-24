@@ -24,7 +24,12 @@ def test_profile_lists_every_attempted_course_with_its_grade(client):
 
 
 def test_earned_credits_matches_the_sum_of_the_listed_attempts(client):
-    """The client renders this number; it must agree with the rows it is shown next to."""
+    """The client renders this number; it must agree with the rows it is shown next to.
+
+    True for this fixture, which has no course passed twice. That case is deliberately not an
+    invariant: the total counts a repeated pass once, while summing the rows would count it twice
+    — see ``tests/domain/test_profile.py::test_a_retake_earns_its_credits_once``.
+    """
 
     body = client.get("/api/v1/profile").json()
 
