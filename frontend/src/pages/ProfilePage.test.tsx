@@ -18,8 +18,22 @@ const PROFILE: StudentProfileRead = {
   passed_count: 3,
   failed_count: 1,
   completed: [
-    { code: 'INF151', title: 'Programming', credits: 5, grade: 'A', passed: true, earned_credits: 5 },
-    { code: 'INF271', title: 'Databases', credits: 6, grade: 'F', passed: false, earned_credits: 0 },
+    {
+      code: 'INF151',
+      title: 'Programming',
+      credits: 5,
+      grade: 'A',
+      passed: true,
+      earned_credits: 5,
+    },
+    {
+      code: 'INF271',
+      title: 'Databases',
+      credits: 6,
+      grade: 'F',
+      passed: false,
+      earned_credits: 0,
+    },
   ],
   unknown_codes: [],
 }
