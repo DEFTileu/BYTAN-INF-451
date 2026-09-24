@@ -9,6 +9,7 @@ from app.db.session import get_session
 from app.services.auth import AccountService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
+from app.services.profile import ProfileService
 from app.services.recommendations import RecommendationService
 from app.services.timetable import TimetableService
 
@@ -33,3 +34,7 @@ def get_timetable_service() -> TimetableService:
 
 def get_recommendation_service() -> RecommendationService:
     return RecommendationService()
+
+
+def get_profile_service() -> ProfileService:
+    return ProfileService()
