@@ -232,6 +232,7 @@ not a placeholder, rendered by `FormField`: `"At least 8 characters."`
 |---|---|---|
 | Email | empty | `"Enter your email."` |
 | Email | not a valid email shape | `"Enter a valid email address."` |
+| Email | does not use the `@sdu.edu.kz` domain | `"Use an @sdu.edu.kz email address."` |
 | Password | empty | `"Enter a password."` |
 | Password | fewer than 8 characters | `"Password must be at least 8 characters."` |
 
@@ -322,16 +323,18 @@ Identical shell rules to Register (§2) via the shared `AuthLayout` — single c
 No password-length hint here — length rules are a *registration*-time concern; at login the client
 cannot know or enforce the account's actual password, so no format hint is shown, only "required."
 
-### Validation — client-side (presence only; login can't validate correctness)
+### Validation — client-side (email shape and SDU domain; login can't validate credentials)
 
 | Field | Rule | Error copy (exact) |
 |---|---|---|
 | Email | empty | `"Enter your email."` |
+| Email | not a valid email shape | `"Enter a valid email address."` |
+| Email | does not use the `@sdu.edu.kz` domain | `"Use an @sdu.edu.kz email address."` |
 | Password | empty | `"Enter your password."` |
 
 These are ordinary per-field `FormField` errors, shown on blur/submit exactly like Register — they
-are about *missing input*, not about whether the credentials are correct, so they do not violate the
-generic-error rule (a blank field is not "wrong email or password," it's "you didn't type one").
+are about the input's format, not about whether the credentials are correct, so they do not violate
+the generic-error rule (an invalid address is not "wrong email or password").
 
 ### The generic-error rule, made concrete
 
@@ -424,7 +427,7 @@ Register:
 - `"Register with your email to start comparing courses and building your schedule."`
 - `"Email"` / `"Password"`
 - `"At least 8 characters."`
-- `"Enter your email."` / `"Enter a valid email address."`
+- `"Enter your email."` / `"Enter a valid email address."` / `"Use an @sdu.edu.kz email address."`
 - `"Enter a password."` / `"Password must be at least 8 characters."`
 - `"This email is already registered."` / `"Log in instead"`
 - `"Could not create your account"` / `"Something went wrong. Try again."` / `"Try again"`
@@ -435,7 +438,7 @@ Login:
 - `"Log in to BYTAN"`
 - `"Use your BYTAN account to see your courses, eligibility and timetable."`
 - `"Email"` / `"Password"`
-- `"Enter your email."` / `"Enter your password."`
+- `"Enter your email."` / `"Enter a valid email address."` / `"Use an @sdu.edu.kz email address."` / `"Enter your password."`
 - `"Incorrect email or password."` (the one generic string — see §3)
 - `"Could not log in"` / `"Something went wrong. Try again."` / `"Try again"`
 - `"Log in"` / `"Logging in…"`

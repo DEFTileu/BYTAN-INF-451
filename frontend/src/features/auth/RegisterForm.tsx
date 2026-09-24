@@ -11,10 +11,14 @@ import { useRegisterAccount } from '@/features/auth/useRegisterAccount'
 import { LOGIN_PATH } from '@/routes/paths'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const SDU_EMAIL_DOMAIN = '@sdu.edu.kz'
 
 function validateEmail(value: string): string | undefined {
   if (!value.trim()) return 'Enter your email.'
   if (!EMAIL_PATTERN.test(value.trim())) return 'Enter a valid email address.'
+  if (!value.trim().toLowerCase().endsWith(SDU_EMAIL_DOMAIN)) {
+    return 'Use an @sdu.edu.kz email address.'
+  }
   return undefined
 }
 
