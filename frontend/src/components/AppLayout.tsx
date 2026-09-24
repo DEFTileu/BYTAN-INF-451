@@ -1,8 +1,8 @@
 import { GraduationCap } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 
+import { AccountMenu } from '@/components/AccountMenu'
 import { buttonClassName } from '@/components/ui/buttonVariants'
-import { UserMenu } from '@/components/UserMenu'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
 import { cn } from '@/lib/cn'
@@ -72,8 +72,10 @@ export function AppLayout() {
 
           <div className="ml-auto flex items-center gap-2">
             {isAuthenticated && account ? (
-              <UserMenu
+              <AccountMenu
+                trigger="navbar"
                 email={account.email}
+                createdAt={account.created_at}
                 onLogout={handleLogout}
                 isLoggingOut={logoutMutation.isPending}
               />
