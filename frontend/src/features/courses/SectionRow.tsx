@@ -34,7 +34,9 @@ export function SectionRow({ section, groupLabel }: { section: SectionRead; grou
   const label = `${section.number}-${section.kind}`
   const slots = section.slots ?? []
   const [firstSlot] = slots
-  const isFull = section.free_seats <= 0
+  // capacity 0 means the source had no seat data (the loader defaults it), not a closed section.
+  const seatsKnown = section.capacity > 0
+  const isFull = seatsKnown && section.free_seats <= 0
 
   return (
     <li className="flex gap-3 text-sm">
@@ -85,12 +87,20 @@ export function SectionRow({ section, groupLabel }: { section: SectionRead; grou
               Full<span className="sr-only">. </span>
             </Badge>
           ) : null}
-          <span aria-hidden="true" className="whitespace-nowrap">
-            {section.free_seats} of {section.capacity} free
-          </span>
-          <span className="sr-only">
-            {section.free_seats} of {section.capacity} seats free.
-          </span>
+          {seatsKnown ? (
+            <>
+              <span aria-hidden="true" className="whitespace-nowrap">
+                {section.free_seats} of {section.capacity} free
+              </span>
+              <span className="sr-only">
+                {section.free_seats} of {section.capacity} seats free.
+              </span>
+            </>
+          ) : (
+            <span className="whitespace-nowrap">
+              Seats not announced<span className="sr-only">.</span>
+            </span>
+          )}
         </p>
       </div>
     </li>

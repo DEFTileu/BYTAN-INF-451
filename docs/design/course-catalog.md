@@ -81,12 +81,18 @@ per row — the group heading is the only structure (no "card around every parag
 - **Free seats come from `free_seats` verbatim.** The frontend never computes `capacity − enrolled`
   (same trust rule as earned credits in `student-profile.md`).
 
-### Full section (`free_seats <= 0`)
+### Full section (`capacity > 0` and `free_seats <= 0`)
 
 Seat text becomes `0 of 30 free` preceded by a `Badge tone="danger"` with icon `Ban` (lucide,
 `size-3`, `aria-hidden`) and the word **Full**. Icon + word + colour — never colour alone. The row
 is otherwise unchanged and **not** dimmed or struck through: times still matter (the student may
 wait for a seat, or pick the other section), and reduced opacity would break the contrast floor.
+
+### Seats not announced (`capacity == 0`)
+
+`capacity` 0 means the source had no seat data (the fixture loader defaults a missing value to 0),
+not a closed section. The seat text reads **Seats not announced** in `--color-fg-muted`, with no
+Full badge and no `0 of 0`.
 
 Danger tone because a full section is a wall, the same class as *locked*; it is not a conflict, so
 no conflict border treatment.
@@ -206,6 +212,7 @@ Tokens only; no new colour. Divider is `border-t border-[var(--color-border)]`, 
 | Seats | {free_seats} of {capacity} free |
 | Seats (sr-only) | {free_seats} of {capacity} seats free |
 | Full badge | Full |
+| Seats unknown | Seats not announced |
 | Section without slots | Time not announced |
 | Missing group | No lecture section listed · No practice section listed |
 | No sections — title | No sections available |

@@ -215,6 +215,28 @@ describe('CourseList', () => {
       expect(within(sectionRow('01-P')).queryByText('Full')).not.toBeInTheDocument()
     })
 
+    it('says "Seats not announced" instead of Full when a section has no seat data', () => {
+      const course: CourseListItemRead = {
+        ...DATABASES,
+        sections: [
+          section({
+            id: 'X-01N',
+            kind: 'N',
+            number: '01',
+            capacity: 0,
+            enrolled: 0,
+            free_seats: 0,
+          }),
+        ],
+      }
+      renderList({ courses: [course] })
+
+      const row = sectionRow('01-N')
+      expect(within(row).getByText('Seats not announced')).toBeInTheDocument()
+      expect(within(row).queryByText('Full')).not.toBeInTheDocument()
+      expect(within(row).queryByText('0 of 0 free')).not.toBeInTheDocument()
+    })
+
     it('says "Time not announced" for a section without slots, and still shows its seats', () => {
       const course: CourseListItemRead = {
         ...DATABASES,
