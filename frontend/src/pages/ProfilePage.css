@@ -1,0 +1,24 @@
+/* One island, one reading column — the profile is a document, not a workspace with panes.
+
+   The glass treatment comes from `.workspace-island` (src/styles/workspace.css), shared with the
+   assistant; what is here is only this screen's own geometry. */
+
+.profile-workspace {
+  display: grid;
+  /* A transcript is a column of short rows. Past ~52rem the grade sits so far from the course
+     title that the eye loses the line, so the island stops growing and centres instead. */
+  grid-template-columns: minmax(0, 52rem);
+  justify-content: center;
+  height: calc(100dvh - 24px);
+}
+
+.profile-island {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 639px) {
+  .profile-workspace {
+    height: calc(100dvh - 16px);
+  }
+}

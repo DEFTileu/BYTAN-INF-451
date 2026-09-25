@@ -137,6 +137,67 @@
         "title": "BuildTimetableResponse",
         "type": "object"
       },
+      "CompletedCourseRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Credit value from the catalog. Null \u2014 not 0 \u2014 when the course is not in the catalog: BYTAN does not know its weight and does not guess one.",
+            "title": "Credits"
+          },
+          "earned_credits": {
+            "description": "What this attempt contributes to the total: 0 unless it passed with known credits.",
+            "title": "Earned Credits",
+            "type": "integer"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As reported by the portal, e.g. \"A-\", \"F\", \"IP\" (in progress).",
+            "title": "Grade"
+          },
+          "passed": {
+            "description": "False for a failed attempt, which still counts as attempted.",
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog title, or null when this semester's catalog has no such course.",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "code",
+          "passed",
+          "earned_credits"
+        ],
+        "title": "CompletedCourseRead",
+        "type": "object"
+      },
       "ConflictCheckRequest": {
         "properties": {
           "section_ids": {
@@ -836,6 +897,63 @@
         "title": "SignalRead",
         "type": "object"
       },
+      "StudentProfileRead": {
+        "properties": {
+          "completed": {
+            "description": "Every attempted course, sorted by code.",
+            "items": {
+              "$ref": "#/components/schemas/CompletedCourseRead"
+            },
+            "title": "Completed",
+            "type": "array"
+          },
+          "credit_limit": {
+            "description": "Maximum credits the student may register in one semester.",
+            "title": "Credit Limit",
+            "type": "integer"
+          },
+          "earned_credits": {
+            "description": "Sum of credits from passed courses the catalog knows. Computed in app.domain.profile; clients render it rather than summing the list themselves.",
+            "title": "Earned Credits",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "passed_count": {
+            "title": "Passed Count",
+            "type": "integer"
+          },
+          "program": {
+            "title": "Program",
+            "type": "string"
+          },
+          "unknown_codes": {
+            "description": "Attempted codes missing from this semester's catalog. Excluded from earned_credits and listed so the total stays explainable.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Codes",
+            "type": "array"
+          },
+          "year": {
+            "description": "Year of study, 1-based.",
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "program",
+          "year",
+          "credit_limit",
+          "earned_credits",
+          "passed_count",
+          "failed_count"
+        ],
+        "title": "StudentProfileRead",
+        "type": "object"
+      },
       "TimeSlotRead": {
         "properties": {
           "end": {
@@ -1452,6 +1570,57 @@
         "summary": "Courses that become reachable once this one is passed",
         "tags": [
           "eligibility"
+        ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "get_student_profile",
+        "parameters": [
+          {
+            "description": "Which student to read. Omitted falls back to the fixture's default student, matching the eligibility and recommendation endpoints. An account is not yet linked to a student record, so this cannot be derived from the session (BYTAN-18).",
+            "in": "query",
+            "name": "student_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which student to read. Omitted falls back to the fixture's default student, matching the eligibility and recommendation endpoints. An account is not yet linked to a student record, so this cannot be derived from the session (BYTAN-18).",
+              "title": "Student Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get the student's program, credit budget and transcript",
+        "tags": [
+          "profile"
         ]
       }
     },

@@ -1,8 +1,18 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
+
+/** The sidebar's profile entry is a `<Link>`, so the page needs a router in scope. */
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <RegistrationAssistantPage />
+    </MemoryRouter>,
+  )
+}
 
 const REQUIRED_COURSES = ['Database Systems', 'Software Engineering', 'Project Management']
 
@@ -21,7 +31,7 @@ async function answerElective(user: ReturnType<typeof userEvent.setup>) {
 describe('RegistrationAssistantPage', () => {
   it('walks the required -> elective flow to the completion message', async () => {
     const user = userEvent.setup()
-    render(<RegistrationAssistantPage />)
+    renderPage()
 
     await answerRequired(user)
     expect(
@@ -34,7 +44,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('does not complete the semester with only a partial required answer', async () => {
     const user = userEvent.setup()
-    render(<RegistrationAssistantPage />)
+    renderPage()
 
     await user.click(screen.getByRole('checkbox', { name: /Database Systems/ }))
     await user.click(screen.getByRole('button', { name: 'Submit' }))
@@ -44,7 +54,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('echoes a composer message as a user bubble and clears the input', async () => {
     const user = userEvent.setup()
-    render(<RegistrationAssistantPage />)
+    renderPage()
 
     const input = screen.getByPlaceholderText('Ask BYTAN…')
     await user.type(input, 'What electives are left?')
@@ -56,7 +66,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('does not send an empty composer message', async () => {
     const user = userEvent.setup()
-    render(<RegistrationAssistantPage />)
+    renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
@@ -66,7 +76,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('keeps a completed chat answered after switching away and back', async () => {
     const user = userEvent.setup()
-    render(<RegistrationAssistantPage />)
+    renderPage()
 
     await answerRequired(user)
     await answerElective(user)
@@ -82,5 +92,12 @@ describe('RegistrationAssistantPage', () => {
     // (a summary list), not reopen as a pending question the student has to redo.
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
+  })
+
+  it('links the sidebar profile entry to the profile page', () => {
+    renderPage()
+
+    const link = screen.getByRole('link', { name: /Your profile/ })
+    expect(link).toHaveAttribute('href', '/profile')
   })
 })
