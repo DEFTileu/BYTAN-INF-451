@@ -2,10 +2,19 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import auth, catalog, eligibility, profile, recommendations, timetable
+from app.api.routes import (
+    account,
+    auth,
+    catalog,
+    eligibility,
+    profile,
+    recommendations,
+    timetable,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
+api_router.include_router(account.router)
 api_router.include_router(catalog.router)
 api_router.include_router(eligibility.router)
 api_router.include_router(profile.router)

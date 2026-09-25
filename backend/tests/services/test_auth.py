@@ -17,7 +17,7 @@ def session_factory(test_db_engine):
 
 def test_register_stores_a_hash_not_the_password(session_factory):
     with session_factory() as session:
-        account = AccountService(session).register("service.test@example.com", "correct-horse")
+        account = AccountService(session).register("service.test@sdu.edu.kz", "correct-horse")
 
         assert account.password_hash != "correct-horse"
         assert verify_password("correct-horse", account.password_hash)
@@ -25,7 +25,7 @@ def test_register_stores_a_hash_not_the_password(session_factory):
 
 def test_register_rejects_an_already_registered_email(session_factory):
     with session_factory() as session:
-        AccountService(session).register("service.dup@example.com", "correct-horse")
+        AccountService(session).register("service.dup@sdu.edu.kz", "correct-horse")
 
         with pytest.raises(EmailAlreadyRegisteredError):
-            AccountService(session).register("service.dup@example.com", "another-password")
+            AccountService(session).register("service.dup@sdu.edu.kz", "another-password")
