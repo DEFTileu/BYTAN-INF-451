@@ -19,3 +19,29 @@ if (typeof window.matchMedia !== 'function') {
       dispatchEvent: () => false,
     }) as MediaQueryList
 }
+
+/**
+ * `localStorage` is missing here too — Node gates its own global behind `--localstorage-file`, and
+ * that shadows the one jsdom would otherwise install ("localStorage is not available because
+ * --localstorage-file was not provided"). The theme store reads and writes it, and swallows the
+ * resulting TypeError, so without this every persistence assertion would pass vacuously against a
+ * feature that silently did nothing.
+ *
+ * An in-memory implementation, per test file. A test resets it with `localStorage.clear()`.
+ */
+if (typeof window.localStorage === 'undefined') {
+  const entries = new Map<string, string>()
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, String(value)),
+      removeItem: (key: string) => void entries.delete(key),
+      clear: () => entries.clear(),
+      key: (index: number) => [...entries.keys()][index] ?? null,
+      get length() {
+        return entries.size
+      },
+    },
+  })
+}

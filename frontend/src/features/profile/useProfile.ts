@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { getStudentProfile } from '@/api/generated'
 import { unwrap } from '@/api/client'
 
+/** Shared with the settings screen's studies save, which invalidates it. */
+export const PROFILE_QUERY_KEY = ['profile'] as const
+
 /**
  * The signed-in student's program, credit budget and transcript.
  *
@@ -12,7 +15,7 @@ import { unwrap } from '@/api/client'
  */
 export function useProfile() {
   return useQuery({
-    queryKey: ['profile'],
+    queryKey: PROFILE_QUERY_KEY,
     queryFn: () => unwrap(getStudentProfile()),
     staleTime: 10 * 60 * 1000,
   })

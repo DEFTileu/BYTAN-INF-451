@@ -22,7 +22,7 @@ export const NEXT_PARAM = 'next'
 export const DEFAULT_AUTHENTICATED_PATH = '/courses'
 
 /**
- * The two surfaces that own the whole viewport, outside `AppLayout`'s navbar shell.
+ * The surfaces that own the whole viewport, outside `AppLayout`'s navbar shell.
  *
  * The assistant's sidebar links to the profile and the profile links back, so both need a name
  * neither screen hardcodes — that pair is the profile's only way in and out today
@@ -30,3 +30,9 @@ export const DEFAULT_AUTHENTICATED_PATH = '/courses'
  */
 export const ASSISTANT_PATH = '/assistant'
 export const PROFILE_PATH = '/profile'
+
+/**
+ * Account settings (docs/design/account-settings.md) — the profile's sibling workspace surface. The
+ * account menu's `Settings` item and the route both need it, and neither should hardcode it.
+ */
+export const SETTINGS_PATH = '/settings'

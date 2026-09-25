@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 import { unwrap } from '@/api/client'
 import { getCurrentAccount, type AccountRead } from '@/api/generated'
@@ -27,4 +27,33 @@ export function useAccountQuery() {
     retry: false,
     staleTime: Infinity,
   })
+}
+
+/**
+ * Switch the cached session to `account` (`null` = signed out) and drop everything else cached.
+ *
+ * Every other query — the profile, the account's studies, the catalogue — was fetched *as* the
+ * previous session, and several are per-account while keyed without the account. Kept across a
+ * logout (an SPA navigation, no reload), the next student on a shared machine would be shown the
+ * previous student's data, and a form seeded from it could save it into their own record. So a
+ * session change starts from an empty cache.
+ *
+ * `removeQueries` with the account key excluded, not `clear()`: `AuthProvider` observes the account
+ * query, and `clear()` can orphan that observer on a removed query, leaving it showing the old
+ * session until something happens to re-render it.
+ */
+export function resetSession(queryClient: QueryClient, account: AccountRead | null) {
+  const sessionKey = JSON.stringify(ACCOUNT_QUERY_KEY)
+  queryClient.removeQueries({ predicate: (query) => JSON.stringify(query.queryKey) !== sessionKey })
+  queryClient.setQueryData(ACCOUNT_QUERY_KEY, account)
+}
+
+/**
+ * A request made as a session the server no longer accepts (`not_authenticated`): the session is
+ * over, so treat it as a logout. `ProtectedRoute` then sends the student to
+ * `/login?next=<where they were>`, instead of a form showing "Authentication required." for a
+ * save that can never succeed until they log in again.
+ */
+export function endSessionIfRejected(queryClient: QueryClient, error: { code: string }) {
+  if (error.code === 'not_authenticated') resetSession(queryClient, null)
 }
