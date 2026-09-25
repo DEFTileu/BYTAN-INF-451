@@ -1,17 +1,91 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
-import type { CourseRead } from '@/api/generated'
+import type { CourseListItemRead, SectionRead } from '@/api/generated'
 import { CourseList } from '@/features/courses/CourseList'
 
-const COURSE: CourseRead = {
+const COURSE: CourseListItemRead = {
   code: 'INF451',
   title: 'Project Management Information System',
   credits: 5,
   kind: 'mandatory',
   department: 'Computer Science',
+  sections: [],
+}
+
+function section(overrides: Partial<SectionRead> & Pick<SectionRead, 'id' | 'kind' | 'number'>) {
+  return {
+    course_code: 'INF271',
+    instructor: 'A. Serik',
+    capacity: 60,
+    enrolled: 41,
+    free_seats: 19,
+    slots: [],
+    ...overrides,
+  } satisfies SectionRead
+}
+
+/** Mirrors fixtures/synthetic: INF271 with two lectures and two practices. */
+const DATABASES: CourseListItemRead = {
+  code: 'INF271',
+  title: 'Databases',
+  credits: 6,
+  kind: 'mandatory',
+  department: 'Computer Science',
+  sections: [
+    section({
+      id: 'INF271-01N',
+      kind: 'N',
+      number: '01',
+      slots: [
+        { weekday: 'monday', start: '09:00:00', end: '10:50:00', room: 'C-201' },
+        { weekday: 'wednesday', start: '09:00:00', end: '09:50:00', room: 'C-201' },
+      ],
+    }),
+    section({
+      id: 'INF271-02N',
+      kind: 'N',
+      number: '02',
+      free_seats: 48,
+      enrolled: 12,
+      slots: [{ weekday: 'tuesday', start: '14:00:00', end: '15:50:00', room: 'C-201' }],
+    }),
+    section({
+      id: 'INF271-01P',
+      kind: 'P',
+      number: '01',
+      instructor: 'D. Kanat',
+      capacity: 30,
+      enrolled: 18,
+      free_seats: 12,
+      slots: [{ weekday: 'thursday', start: '09:00:00', end: '10:50:00', room: 'B-115' }],
+    }),
+    section({
+      id: 'INF271-02P',
+      kind: 'P',
+      number: '02',
+      instructor: 'D. Kanat',
+      capacity: 30,
+      enrolled: 30,
+      free_seats: 0,
+      slots: [{ weekday: 'friday', start: '11:00:00', end: '12:50:00', room: 'B-115' }],
+    }),
+  ],
+}
+
+/** The text a screen reader gets for an element: everything except `aria-hidden` subtrees. */
+function spokenText(element: HTMLElement): string {
+  const clone = element.cloneNode(true) as HTMLElement
+  clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove())
+  return (clone.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+function sectionRow(label: string): HTMLElement {
+  const row = screen.getByText(label).closest('li')
+  if (!row) throw new Error(`No section row for ${label}`)
+  return row
 }
 
 function renderList(overrides: Partial<Parameters<typeof CourseList>[0]> = {}) {
@@ -85,5 +159,113 @@ describe('CourseList', () => {
     renderList({ courses: [], error })
 
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  describe('sections on the card (BYTAN-15)', () => {
+    it('Scenario 1: shows code, title, credits and every N and P section with weekday and time', () => {
+      renderList({ courses: [COURSE, DATABASES] })
+
+      const card = screen.getByRole('heading', { name: 'Databases' }).closest('li')
+      if (!card) throw new Error('No card for Databases')
+      const inCard = within(card)
+
+      expect(inCard.getByText('INF271')).toBeInTheDocument()
+      expect(inCard.getByText('6')).toBeInTheDocument()
+
+      for (const label of ['01-N', '02-N', '01-P', '02-P']) {
+        expect(inCard.getByText(label)).toBeInTheDocument()
+      }
+      expect(inCard.getByText('Mon 09:00–10:50 · C-201')).toBeInTheDocument()
+      expect(inCard.getByText('Wed 09:00–09:50 · C-201')).toBeInTheDocument()
+      expect(inCard.getByText('Tue 14:00–15:50 · C-201')).toBeInTheDocument()
+      expect(inCard.getByText('Thu 09:00–10:50 · B-115')).toBeInTheDocument()
+      expect(inCard.getByText('Fri 11:00–12:50 · B-115')).toBeInTheDocument()
+      expect(inCard.getByText('19 of 60 free')).toBeInTheDocument()
+      expect(inCard.getAllByText('A. Serik')).toHaveLength(2)
+    })
+
+    it('Scenario 2: lists a course with no sections, with a warning instead of hiding it', () => {
+      renderList({ courses: [COURSE, DATABASES] })
+
+      const card = screen
+        .getByRole('heading', { name: 'Project Management Information System' })
+        .closest('li')
+      if (!card) throw new Error('No card for INF451')
+
+      expect(within(card).getByText('No sections available')).toBeInTheDocument()
+      expect(within(card).getByText(/cannot be placed in a timetable/)).toBeInTheDocument()
+      expect(within(card).getByText('Warning:')).toBeInTheDocument()
+      expect(within(card).queryByRole('heading', { name: 'Lecture' })).not.toBeInTheDocument()
+    })
+
+    it('does not make the per-card warning a live region', () => {
+      renderList({ courses: [COURSE, DATABASES] })
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+
+    it('marks a section with no free seats as Full in words, not only colour', () => {
+      renderList({ courses: [DATABASES] })
+
+      const full = sectionRow('02-P')
+      expect(within(full).getByText('Full')).toBeInTheDocument()
+      expect(within(full).getByText('0 of 30 free')).toBeInTheDocument()
+      // Times still show: the student may wait for a seat.
+      expect(within(full).getByText('Fri 11:00–12:50 · B-115')).toBeInTheDocument()
+      expect(within(sectionRow('01-P')).queryByText('Full')).not.toBeInTheDocument()
+    })
+
+    it('says "Time not announced" for a section without slots, and still shows its seats', () => {
+      const course: CourseListItemRead = {
+        ...DATABASES,
+        sections: [section({ id: 'X-01N', kind: 'N', number: '01', slots: [] })],
+      }
+      renderList({ courses: [course] })
+
+      const row = sectionRow('01-N')
+      expect(within(row).getByText('Time not announced')).toBeInTheDocument()
+      expect(within(row).getByText('19 of 60 free')).toBeInTheDocument()
+      expect(screen.getByText('No practice section listed')).toBeInTheDocument()
+    })
+
+    it('groups lectures under "Lecture" before practices under "Practice"', () => {
+      const course: CourseListItemRead = {
+        ...DATABASES,
+        sections: [
+          section({ id: 'X-01P', kind: 'P', number: '01' }),
+          section({ id: 'X-01N', kind: 'N', number: '01' }),
+        ],
+      }
+      renderList({ courses: [course] })
+
+      const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+      expect(headings).toEqual(['Lecture', 'Practice'])
+
+      const lectureGroup = screen.getByRole('heading', { name: 'Lecture' }).parentElement
+      const practiceGroup = screen.getByRole('heading', { name: 'Practice' }).parentElement
+      if (!lectureGroup || !practiceGroup) throw new Error('Missing group')
+      expect(within(lectureGroup).getByText('01-N')).toBeInTheDocument()
+      expect(within(lectureGroup).queryByText('01-P')).not.toBeInTheDocument()
+      expect(within(practiceGroup).getByText('01-P')).toBeInTheDocument()
+    })
+
+    it('uses h2 for the course title so headings do not skip a level', () => {
+      renderList({ courses: [DATABASES] })
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Databases' })).toBeInTheDocument()
+    })
+
+    it('reads one section to a screen reader as a sentence', () => {
+      renderList({ courses: [DATABASES] })
+
+      expect(spokenText(sectionRow('01-N'))).toBe(
+        'Lecture section 01-N. Monday 09:00 to 10:50, room C-201. ' +
+          'Wednesday 09:00 to 09:50, room C-201. Instructor A. Serik. 19 of 60 seats free.',
+      )
+      expect(spokenText(sectionRow('02-P'))).toBe(
+        'Practice section 02-P. Friday 11:00 to 12:50, room B-115. ' +
+          'Instructor D. Kanat. Full. 0 of 30 seats free.',
+      )
+    })
   })
 })

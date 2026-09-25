@@ -26,7 +26,7 @@ export function CoursesPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold text-[var(--color-fg)]">Course catalog</h1>
         <p className="text-[var(--color-fg-muted)]">
-          Everything offered this semester. Open a course to see its sections and what it requires.
+          Everything offered this semester, with lecture and practice times and free seats.
         </p>
       </header>
 
