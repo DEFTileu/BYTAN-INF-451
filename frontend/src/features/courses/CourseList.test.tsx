@@ -27,7 +27,7 @@ function section(overrides: Partial<SectionRead> & Pick<SectionRead, 'id' | 'kin
   } satisfies SectionRead
 }
 
-/** Mirrors fixtures/synthetic: INF271 with two lectures and two practices. */
+/** Based on fixtures/synthetic INF271 (two lectures, two practices); 02P is made full for the test. */
 const DATABASES: CourseListItemRead = {
   code: 'INF271',
   title: 'Databases',

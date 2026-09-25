@@ -222,12 +222,11 @@ All other strings (empty, error, search, loading) are unchanged from `CourseList
 2. **Single-kind courses.** Are there SDU courses with only a lecture or only a practice by design?
    If yes, "No practice section listed" is noise for them and the backend should say which kinds a
    course requires; if no, a missing kind should be a warning like the no-sections case.
-3. **Over-enrolment.** Can `free_seats` be negative in real SDU data (`enrolled > capacity`)? This
-   spec renders it as Full and prints the number as received; confirm that is acceptable rather
-   than clamping to 0.
-4. **Slot order within a section.** The contract orders sections but not their `slots`. The UI
-   renders them as returned; the backend should guarantee weekday-then-start order (one line in the
-   `SectionRead.slots` description).
+3. **Over-enrolment.** *Resolved:* `Section.free_seats` is `max(0, capacity - enrolled)` in the
+   domain model, so the API never sends a negative value; 0 renders as Full.
+4. **Slot order within a section.** *Resolved for the list endpoint:* `GET /courses` sorts each
+   section's `slots` Monday→Saturday, then by start time. `GET /courses/{code}` and the AI tool
+   still return `sections_for` order — tracked as a follow-up, not part of BYTAN-15.
 5. **Paging.** `useCourses` requests `limit: 100`; the issue defers paging. With sections inline,
    100 cards is a long page — confirm the synthetic and real catalogs stay under 100, or paging
    moves into scope.
