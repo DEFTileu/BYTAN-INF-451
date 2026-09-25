@@ -71,8 +71,21 @@ class CourseDetailRead(CourseRead):
     corequires: List[str] = []
 
 
+class CourseListItemRead(CourseRead):
+    """A catalog row: the course plus its sections, so the list page needs one request."""
+
+    sections: List[SectionRead] = Field(
+        description=(
+            'Lecture ("N") sections first, then practice ("P"), each by section number; '
+            "each section's slots run Monday to Saturday, then by start time. "
+            "An empty list means no sections are offered for this course this semester; "
+            "the course is still listed."
+        ),
+    )
+
+
 class CourseListResponse(BaseModel):
-    items: List[CourseRead]
+    items: List[CourseListItemRead]
     total: int
     limit: int
     offset: int
