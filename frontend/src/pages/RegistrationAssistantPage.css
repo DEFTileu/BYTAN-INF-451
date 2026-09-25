@@ -16,17 +16,8 @@
 .registration-workspace.sidebar-collapsed {
   grid-template-columns: 68px minmax(0, 1fr);
 }
-.history-island,
-.conversation-island {
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-surface) 75%, transparent);
-  border-radius: 26px;
-  background: color-mix(in srgb, var(--color-surface) 65%, transparent);
-  backdrop-filter: blur(24px);
-  box-shadow: var(--shadow-sm);
-}
+/* Both islands also carry `workspace-island` in the markup — that is where the glass treatment
+   comes from (src/styles/workspace.css). */
 .history-island {
   display: flex;
   flex-direction: column;
@@ -51,17 +42,6 @@
 .schedule-pane {
   border-left: 1px solid var(--color-border);
 }
-.workspace-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-}
-.workspace-icon:hover {
-  background: var(--color-surface-muted);
-}
-
 /* Under 1024px there is no longer room for two panes at once. `canvasOpen` starts false below
    this width (see the page), so the conversation — not the schedule — is what opens. */
 @media (max-width: 1023px) {
@@ -114,9 +94,5 @@
   }
   .registration-workspace.sidebar-collapsed .history-island {
     display: none;
-  }
-  .history-island,
-  .conversation-island {
-    border-radius: 20px;
   }
 }

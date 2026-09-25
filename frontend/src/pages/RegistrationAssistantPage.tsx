@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Bot,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   Circle,
   Maximize2,
   Plus,
@@ -16,11 +18,13 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/cn'
+import { PROFILE_PATH } from '@/routes/paths'
 import {
   QuestionCard,
   type QuestionAnswer,
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
+import '@/styles/workspace.css'
 import './RegistrationAssistantPage.css'
 
 type Section = {
@@ -146,7 +150,6 @@ export function RegistrationAssistantPage() {
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
-  const [profileOpen, setProfileOpen] = useState(false)
   const [chats, setChats] = useState([
     {
       id: 1,
@@ -302,7 +305,7 @@ export function RegistrationAssistantPage() {
             fixed to the left edge; at wider widths it is a grid column that never moves, and the
             keyframe resolves to no offset. */}
         <aside
-          className="history-island max-sm:animate-drawer"
+          className="workspace-island history-island max-sm:animate-drawer"
           aria-label="Chat history and profile"
         >
           <div className="flex items-center justify-between gap-2 p-3">
@@ -348,39 +351,41 @@ export function RegistrationAssistantPage() {
             ))}
           </nav>
           <div className="relative border-t border-[var(--color-border)]/40 p-3">
-            {profileOpen && (
-              <div className="mb-3 rounded-xl bg-[var(--color-surface)] p-3 text-sm">
-                <strong>Student profile</strong>
-                <p className="mt-1 text-xs text-[var(--color-fg-muted)]">
-                  Demo workspace · Fall 2026
-                </p>
-                <p className="mt-2 text-xs">Chat history is kept for this session.</p>
-              </div>
-            )}
-            <button
-              type="button"
-              aria-label="Student profile"
-              aria-expanded={profileOpen}
-              onClick={() => setProfileOpen(!profileOpen)}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl text-left"
+            {/* A real `<Link>`, not a button: this navigates (accessibility floor — "`<a>` for
+                navigation, `<button>` for actions"). It replaces a toggle that opened a panel of
+                placeholder text, which told the student nothing their own transcript does not. */}
+            <Link
+              to={PROFILE_PATH}
+              title="Your profile and transcript"
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15">
-                <UserRound size={18} />
+                <UserRound size={18} aria-hidden="true" />
               </span>
-              {sidebarOpen && (
-                <span className="text-sm">
-                  <strong className="block font-medium">Student</strong>
-                  <span className="text-xs text-[var(--color-fg-muted)]">
-                    Profile & preferences
+              {sidebarOpen ? (
+                <>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <strong className="block font-medium">Your profile</strong>
+                    <span className="text-xs text-[var(--color-fg-muted)]">
+                      Program, credits, transcript
+                    </span>
                   </span>
-                </span>
+                  <ChevronRight
+                    size={16}
+                    className="shrink-0 text-[var(--color-fg-subtle)]"
+                    aria-hidden="true"
+                  />
+                </>
+              ) : (
+                // Collapsed to a 68px rail the label is gone, so the link needs its own name.
+                <span className="sr-only">Your profile</span>
               )}
-            </button>
+            </Link>
           </div>
         </aside>
         <div
           className={cn(
-            'conversation-island',
+            'workspace-island conversation-island',
             canvasOpen && 'canvas-open',
             canvasExpanded && canvasOpen && 'canvas-expanded',
           )}

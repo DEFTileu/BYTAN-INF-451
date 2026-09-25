@@ -36,3 +36,13 @@ from the others. `tests/domain/test_domain_purity.py` enforces that mechanically
 Everything runs from `fixtures/synthetic/` by default (`BYTAN_DATA_SOURCE=fixture`) so the demo
 works with no live SDU access and no database. PostgreSQL is only needed for the stories that
 write — accounts, the registration cart, advisor review.
+
+To put the same data in the SQL tables for those stories, import it — catalog first, because a
+transcript row is only stored if its course code is in the catalog:
+
+```bash
+python -m app.scripts.import_catalog      # courses, sections, time slots, prerequisite edges
+python -m app.scripts.import_transcript   # student profiles and transcripts
+```
+
+Both are idempotent, and both report what they skipped rather than failing on one bad row.

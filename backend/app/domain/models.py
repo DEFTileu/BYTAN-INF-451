@@ -118,6 +118,24 @@ class Student:
     def failed_codes(self) -> FrozenSet[str]:
         return frozenset(c.code for c in self.completed if not c.passed)
 
+    def attempt(self, course_code: str) -> Optional[CompletedCourse]:
+        """The transcript row for ``course_code``, or ``None`` if the student never attempted it.
+
+        The code-set properties above answer "did this pass?"; this answers "with what grade?",
+        which is what a profile view and an explanation of a retake both need.
+
+        A retake appears in the transcript twice. The passing attempt wins here, so the answer does
+        not depend on row order — ``passed_codes`` already treats the course as passed.
+        """
+
+        attempts = [c for c in self.completed if c.code == course_code]
+        if not attempts:
+            return None
+        for item in attempts:
+            if item.passed:
+                return item
+        return attempts[0]
+
 
 @dataclass(frozen=True)
 class PrerequisiteRule:

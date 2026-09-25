@@ -98,6 +98,46 @@ export type BuildTimetableResponse = {
 }
 
 /**
+ * CompletedCourseRead
+ */
+export type CompletedCourseRead = {
+  /**
+   * Code
+   */
+  code: string
+  /**
+   * Credits
+   *
+   * Credit value from the catalog. Null — not 0 — when the course is not in the catalog: BYTAN does not know its weight and does not guess one.
+   */
+  credits?: number | null
+  /**
+   * Earned Credits
+   *
+   * What this attempt contributes to the total: 0 unless it passed with known credits.
+   */
+  earned_credits: number
+  /**
+   * Grade
+   *
+   * As reported by the portal, e.g. "A-", "F", "IP" (in progress).
+   */
+  grade?: string | null
+  /**
+   * Passed
+   *
+   * False for a failed attempt, which still counts as attempted.
+   */
+  passed: boolean
+  /**
+   * Title
+   *
+   * The catalog title, or null when this semester's catalog has no such course.
+   */
+  title?: string | null
+}
+
+/**
  * ConflictCheckRequest
  */
 export type ConflictCheckRequest = {
@@ -591,6 +631,54 @@ export type SignalRead = {
 }
 
 /**
+ * StudentProfileRead
+ */
+export type StudentProfileRead = {
+  /**
+   * Completed
+   *
+   * Every attempted course, sorted by code.
+   */
+  completed?: Array<CompletedCourseRead>
+  /**
+   * Credit Limit
+   *
+   * Maximum credits the student may register in one semester.
+   */
+  credit_limit: number
+  /**
+   * Earned Credits
+   *
+   * Sum of credits from passed courses the catalog knows. Computed in app.domain.profile; clients render it rather than summing the list themselves.
+   */
+  earned_credits: number
+  /**
+   * Failed Count
+   */
+  failed_count: number
+  /**
+   * Passed Count
+   */
+  passed_count: number
+  /**
+   * Program
+   */
+  program: string
+  /**
+   * Unknown Codes
+   *
+   * Attempted codes missing from this semester's catalog. Excluded from earned_credits and listed so the total stays explainable.
+   */
+  unknown_codes?: Array<string>
+  /**
+   * Year
+   *
+   * Year of study, 1-based.
+   */
+  year: number
+}
+
+/**
  * TimeSlotRead
  */
 export type TimeSlotRead = {
@@ -974,6 +1062,38 @@ export type ListUnlockedCoursesResponses = {
 
 export type ListUnlockedCoursesResponse =
   ListUnlockedCoursesResponses[keyof ListUnlockedCoursesResponses]
+
+export type GetStudentProfileData = {
+  body?: never
+  path?: never
+  query?: {
+    /**
+     * Student Id
+     *
+     * Which student to read. Omitted falls back to the fixture's default student, matching the eligibility and recommendation endpoints. An account is not yet linked to a student record, so this cannot be derived from the session (BYTAN-18).
+     */
+    student_id?: string | null
+  }
+  url: '/api/v1/profile'
+}
+
+export type GetStudentProfileErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type GetStudentProfileError = GetStudentProfileErrors[keyof GetStudentProfileErrors]
+
+export type GetStudentProfileResponses = {
+  /**
+   * Successful Response
+   */
+  200: StudentProfileRead
+}
+
+export type GetStudentProfileResponse = GetStudentProfileResponses[keyof GetStudentProfileResponses]
 
 export type RecommendCoursesData = {
   body?: never

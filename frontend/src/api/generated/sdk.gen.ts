@@ -21,6 +21,9 @@ import type {
   GetCurrentAccountData,
   GetCurrentAccountErrors,
   GetCurrentAccountResponses,
+  GetStudentProfileData,
+  GetStudentProfileErrors,
+  GetStudentProfileResponses,
   HealthData,
   HealthResponses,
   ListCoursesData,
@@ -195,6 +198,18 @@ export const listUnlockedCourses = <ThrowOnError extends boolean = false>(
     ListUnlockedCoursesErrors,
     ThrowOnError
   >({ url: '/api/v1/eligibility/{course_code}/unlocks', ...options })
+
+/**
+ * Get the student's program, credit budget and transcript
+ */
+export const getStudentProfile = <ThrowOnError extends boolean = false>(
+  options?: Options<GetStudentProfileData, ThrowOnError>,
+): RequestResult<GetStudentProfileResponses, GetStudentProfileErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetStudentProfileResponses,
+    GetStudentProfileErrors,
+    ThrowOnError
+  >({ url: '/api/v1/profile', ...options })
 
 /**
  * Rank courses for the student, best first, with the reasons

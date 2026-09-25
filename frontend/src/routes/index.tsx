@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { ProfilePage } from '@/pages/ProfilePage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -21,6 +22,9 @@ export const routes: RouteObject[] = [
     element: <ProtectedRoute />,
     children: [
       { path: 'assistant', element: <RegistrationAssistantPage /> },
+      // Reached from the assistant's sidebar. Like the assistant, it owns the whole viewport and
+      // carries its own way back, so it sits outside `AppLayout` rather than under its navbar.
+      { path: 'profile', element: <ProfilePage /> },
       {
         element: <AppLayout />,
         children: [

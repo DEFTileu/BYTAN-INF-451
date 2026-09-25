@@ -1,0 +1,56 @@
+/* The workspace surface: the floating-island look shared by the assistant (`/assistant`) and the
+   profile (`/profile`).
+
+   These two screens sit outside `AppLayout` — they have no navbar and own the whole viewport, so
+   they need one recipe for "a pane floating on the ambient background". It lives here rather than
+   being written twice: a second, drifting copy of the glass treatment is the same kind of review
+   finding as a second Button (docs/design-system.md).
+
+   Layout stays with each page. `RegistrationAssistantPage.css` owns its three-column grid and its
+   phone drawer; `ProfilePage.css` owns its single reading column. */
+
+.workspace-island {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-surface) 75%, transparent);
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow: var(--shadow-sm);
+}
+
+/* A panel *inside* an island: a summary figure, a transcript row, a timetable grid. Lighter than
+   the island it sits on, so nesting reads as depth rather than as two stacked cards. Not the shared
+   `Card` primitive — that one is opaque with an 8px radius, which reads as a foreign object on a
+   26px glass surface.
+
+   The assistant's schedule pane writes these same values inline (it predates this file). They
+   should fold into this class when that prototype is productionised — that file is BYTAN-30's. */
+.workspace-panel {
+  border: 1px solid color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-surface) 58%, transparent);
+  backdrop-filter: blur(16px);
+}
+
+/* A 44px square icon button — the design system's mobile touch-target floor, applied at every
+   width so the rail does not change hit size between breakpoints. */
+.workspace-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.workspace-icon:hover {
+  background: var(--color-surface-muted);
+}
+
+/* Phone: a 26px radius on a pane that nearly fills a 360px screen reads as a bubble rather than a
+   surface. */
+@media (max-width: 639px) {
+  .workspace-island {
+    border-radius: 20px;
+  }
+}
