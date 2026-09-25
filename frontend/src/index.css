@@ -60,12 +60,14 @@
      land   — an answer became a section; it lands in the timetable
      pop    — a choice registered; the check mark confirms the press
      drawer — history came in from the left edge it is anchored to
-     veil   — the backdrop behind that drawer */
+     veil   — the backdrop behind that drawer
+     menu   — an overlay menu opened, anchored to the control that opened it */
   --animate-ask: ask 280ms var(--ease-fluid) both;
   --animate-land: land 260ms var(--ease-fluid) both;
   --animate-pop: pop 140ms var(--ease-back) both;
   --animate-drawer: drawer 240ms var(--ease-fluid) both;
   --animate-veil: veil 200ms var(--ease-fluid) both;
+  --animate-menu: menu 140ms var(--ease-fluid) both;
 
   @keyframes rise {
     from {
@@ -138,6 +140,21 @@
     }
     to {
       opacity: 1;
+    }
+  }
+
+  /* Travels 4px out of the edge it is anchored to, so the panel reads as belonging to the control
+     that opened it. The direction is the one thing the menu knows and this keyframe does not — a
+     panel that flipped above its trigger has to come from below — so the offset is a variable the
+     menu sets (`--menu-enter-offset`), not two near-identical tokens. Nothing animates on close. */
+  @keyframes menu {
+    from {
+      opacity: 0;
+      transform: translate3d(0, var(--menu-enter-offset, -0.25rem), 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
     }
   }
 }
