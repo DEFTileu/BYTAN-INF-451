@@ -74,6 +74,7 @@ export function Menu({
   children,
   align = 'end',
   busy = false,
+  widthClassName,
 }: {
   /** Render prop: the two surfaces' triggers look nothing alike, but both get these props. */
   trigger: (props: MenuTriggerProps) => ReactNode
@@ -82,6 +83,16 @@ export function Menu({
   align?: 'start' | 'end'
   /** An action started from the menu is in flight (`Log out`), so every other item goes inert. */
   busy?: boolean
+  /**
+   * The panel's width **above `sm`**, as an `sm:w-*` utility — required, because there is no width
+   * this primitive could pick that is right for every caller (BYTAN-56). How wide a product menu
+   * should be depends on what surface it is anchored in: a menu on a left-hand rail has to fit
+   * inside that rail, and a menu in a navbar has the whole page under it and nothing to overhang.
+   * That is the caller's knowledge, not the primitive's — this file owns the keyboard model, the
+   * portal and the placement. Below `sm` the panel is the foreground surface rather than a guest
+   * inside one, so its width is fixed here and this class does not apply.
+   */
+  widthClassName: string
 }) {
   const triggerId = useId()
   const panelId = useId()
@@ -330,11 +341,14 @@ export function Menu({
                     '--menu-enter-offset': position?.above ? '0.25rem' : '-0.25rem',
                   } as CSSProperties
                 }
-                // Full width minus the 8px gutter on a phone, capped; a fixed 18rem above `sm`.
-                // A phone viewport can be shorter than the panel once `Theme` is expanded, so
-                // below `sm` it scrolls itself. Above `sm` it must not: the theme submenu is an
-                // absolutely-positioned flyout, and `overflow` on this element would clip it.
-                className="fixed z-50 max-h-[calc(100dvh-1rem)] w-[min(calc(100vw-1rem),20rem)] animate-menu overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] py-1 shadow-[var(--shadow-md)] sm:max-h-none sm:w-72 sm:overflow-visible"
+                // Full width minus the 8px gutter on a phone, capped; above `sm` whatever width the
+                // caller asked for. A phone viewport can be shorter than the panel once `Theme` is
+                // expanded, so below `sm` it scrolls itself. Above `sm` it must not: the theme
+                // submenu is an absolutely-positioned flyout, and `overflow` here would clip it.
+                className={cn(
+                  'fixed z-50 max-h-[calc(100dvh-1rem)] w-[min(calc(100vw-1rem),20rem)] animate-menu overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] py-1 shadow-[var(--shadow-md)] sm:max-h-none sm:overflow-visible',
+                  widthClassName,
+                )}
               >
                 {children}
               </div>

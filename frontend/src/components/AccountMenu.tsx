@@ -55,6 +55,14 @@ export function AccountMenu({
       // The navbar trigger sits at the right edge; the workspace rail is at the left one.
       align={trigger === 'navbar' ? 'end' : 'start'}
       busy={isLoggingOut}
+      // Two widths, one per surface (BYTAN-56, docs/design/account-menu.md). The workspace panel
+      // has to fit *inside* the history rail it opens out of: the rail is 18rem and the trigger is
+      // inset 13px (island border + the footer's `p-3`), leaving 262px of interior, so 16rem fits
+      // with 6px to spare and 17rem does not fit at all. The navbar panel keeps 18rem — it hangs
+      // off a header trigger with the whole page below it and nothing to overhang, and narrowing it
+      // would only cost the email characters. A difference in anchoring context, so the existing
+      // `trigger` variant carries it rather than a new prop.
+      widthClassName={trigger === 'navbar' ? 'sm:w-72' : 'sm:w-64'}
       trigger={(props) =>
         trigger === 'navbar' ? (
           <button
