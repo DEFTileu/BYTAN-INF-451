@@ -1,6 +1,90 @@
 {
   "components": {
     "schemas": {
+      "AccountEmailUpdate": {
+        "description": "Change the login email. Requires the current password in the same request.",
+        "properties": {
+          "current_password": {
+            "description": "The account's current password, verified against the stored hash. A wrong one fails with the same generic invalid_credentials as a wrong login, and reveals nothing about which field was wrong.",
+            "maxLength": 128,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "email": {
+            "description": "The new address. Must be @sdu.edu.kz and must not already belong to another account \u2014 the same normalization and the same domain rule registration uses (app.core.email).",
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "email"
+        ],
+        "title": "AccountEmailUpdate",
+        "type": "object"
+      },
+      "AccountNameUpdate": {
+        "description": "A full replacement of the name, not a patch.\n\nBoth keys are required and both are nullable, so ``null`` unambiguously means \"clear this\".\nAn optional key would make an omitted field and an explicitly-cleared field look identical on\nthe wire, and the API would have to guess which the student meant.",
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trimmed; blank or whitespace-only is stored as null. Null clears it.",
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trimmed; blank or whitespace-only is stored as null. Null clears it.",
+            "title": "Last Name"
+          }
+        },
+        "required": [
+          "first_name",
+          "last_name"
+        ],
+        "title": "AccountNameUpdate",
+        "type": "object"
+      },
+      "AccountPasswordUpdate": {
+        "description": "Change the password. Requires the current password in the same request.",
+        "properties": {
+          "current_password": {
+            "description": "The account's current password, verified against the stored hash. A wrong one fails with the same generic invalid_credentials as a wrong login, and reveals nothing about which field was wrong.",
+            "maxLength": 128,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "description": "At least 8 characters, matching the registration policy.",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "AccountPasswordUpdate",
+        "type": "object"
+      },
       "AccountRead": {
         "description": "The account, minus anything secret. Never the password, never the hash.",
         "properties": {
@@ -14,9 +98,33 @@
             "title": "Email",
             "type": "string"
           },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the student has not given one. BYTAN never derives it from the email address.",
+            "title": "First Name"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the student has not given one.",
+            "title": "Last Name"
           }
         },
         "required": [
@@ -422,7 +530,7 @@
                 "type": "null"
               }
             ],
-            "description": "Omit to use the default fixture student.",
+            "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
             "title": "Student Id"
           }
         },
@@ -772,7 +880,7 @@
       "RegisterRequest": {
         "properties": {
           "email": {
-            "description": "Normalized (lower-cased) and stored as the account key.",
+            "description": "Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.",
             "format": "email",
             "title": "Email",
             "type": "string"
@@ -954,6 +1062,57 @@
         "title": "StudentProfileRead",
         "type": "object"
       },
+      "StudentStudiesRead": {
+        "description": "What the settings screen shows back after a save.\n\nDeliberately not the whole profile: the transcript is a separate, larger read\n(``GET /api/v1/profile``), and a settings form that writes two fields has no business\nre-delivering it. No student handle appears here, for the reason\n``app.schemas.profile`` gives.",
+        "properties": {
+          "credit_limit": {
+            "description": "Maximum credits the student may register in one semester. Not settable here \u2014 it is an academic policy value, not a preference, so it keeps the stored default.",
+            "title": "Credit Limit",
+            "type": "integer"
+          },
+          "program": {
+            "title": "Program",
+            "type": "string"
+          },
+          "year": {
+            "description": "Year of study, 1-based.",
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "program",
+          "year",
+          "credit_limit"
+        ],
+        "title": "StudentStudiesRead",
+        "type": "object"
+      },
+      "StudentStudiesUpdate": {
+        "description": "Program and year of study.\n\nThese live on ``StudentModel``, not on the account: they are academic facts the domain engines\nread, and they stay on the pseudonymous side of the schema. Both are required together \u2014 a\nprogramme without a year is not a usable academic standing.",
+        "properties": {
+          "program": {
+            "description": "The degree programme as the student names it, e.g. \"Information Systems\".",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Program",
+            "type": "string"
+          },
+          "year": {
+            "description": "Year of study, 1-based, 1-6.",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "program",
+          "year"
+        ],
+        "title": "StudentStudiesUpdate",
+        "type": "object"
+      },
       "TimeSlotRead": {
         "properties": {
           "end": {
@@ -1069,6 +1228,263 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account/email": {
+      "put": {
+        "operationId": "update_account_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountEmailUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error)."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Either there is no valid session (code: not_authenticated) or the current password is wrong (code: invalid_credentials). The invalid_credentials response is identical to a failed login \u2014 nothing says which field was wrong."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Another account already uses that address (code: email_already_registered)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change the login email, confirming with the current password",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/account/name": {
+      "put": {
+        "operationId": "update_account_name",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountNameUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session (code: not_authenticated)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set or clear the student's first and last name",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/account/password": {
+      "put": {
+        "description": "204: nothing about a password is ever in a response body, not even a confirmation object.",
+        "operationId": "update_account_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountPasswordUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Either there is no valid session (code: not_authenticated) or the current password is wrong (code: invalid_credentials). The invalid_credentials response is identical to a failed login \u2014 nothing says which field was wrong."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change the password, confirming with the current one",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/account/studies": {
+      "get": {
+        "description": "``null`` means \"nothing saved yet\" \u2014 never the fixture demo student (see the service).",
+        "operationId": "get_account_studies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StudentStudiesRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Account Studies"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session (code: not_authenticated)."
+          }
+        },
+        "summary": "Get the programme and year this account has saved, or null if none yet",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "The first save creates the pseudonymous student record and links it to the account.",
+        "operationId": "update_account_studies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentStudiesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentStudiesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session (code: not_authenticated)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set the programme and year of study",
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
@@ -1188,6 +1604,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error)."
           },
           "409": {
             "content": {
@@ -1467,6 +1893,7 @@
             }
           },
           {
+            "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
             "in": "query",
             "name": "student_id",
             "required": false,
@@ -1479,6 +1906,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
               "title": "Student Id"
             }
           }
@@ -1525,6 +1953,7 @@
             }
           },
           {
+            "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
             "in": "query",
             "name": "student_id",
             "required": false,
@@ -1537,6 +1966,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
               "title": "Student Id"
             }
           }
@@ -1578,7 +2008,7 @@
         "operationId": "get_student_profile",
         "parameters": [
           {
-            "description": "Which student to read. Omitted falls back to the fixture's default student, matching the eligibility and recommendation endpoints. An account is not yet linked to a student record, so this cannot be derived from the session (BYTAN-18).",
+            "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
             "in": "query",
             "name": "student_id",
             "required": false,
@@ -1591,7 +2021,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Which student to read. Omitted falls back to the fixture's default student, matching the eligibility and recommendation endpoints. An account is not yet linked to a student record, so this cannot be derived from the session (BYTAN-18).",
+              "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
               "title": "Student Id"
             }
           }
@@ -1629,6 +2059,7 @@
         "operationId": "recommend_courses",
         "parameters": [
           {
+            "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
             "in": "query",
             "name": "student_id",
             "required": false,
@@ -1641,6 +2072,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.",
               "title": "Student Id"
             }
           },

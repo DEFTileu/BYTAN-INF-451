@@ -1,11 +1,21 @@
-import { Check, ChevronDown, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-react'
+import { Check, ChevronDown, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
 
 import { Menu, MenuItem, MenuLabel, MenuSeparator, MenuSub } from '@/components/ui/Menu'
-import { useEffectiveColorScheme } from '@/hooks/useEffectiveColorScheme'
+import { useTheme } from '@/hooks/useTheme'
+import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
-import { PROFILE_PATH } from '@/routes/paths'
+import { PROFILE_PATH, SETTINGS_PATH } from '@/routes/paths'
 
-const THEME_UNAVAILABLE = 'Not available yet — BYTAN follows your device setting'
+/** Order matters: the two explicit choices first, then the one that defers to the device. */
+const THEME_CHOICES: ReadonlyArray<{
+  value: ThemePreference
+  label: string
+  icon: typeof Sun
+}> = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+]
 
 /**
  * The signed-in student's account menu — spec: docs/design/account-menu.md.
@@ -18,8 +28,7 @@ const THEME_UNAVAILABLE = 'Not available yet — BYTAN follows your device setti
  * It owns no data and no session: `email`/`createdAt` come from `useAuth()` at the call site and
  * logout stays in `useLogout`, so this renders a session it never mutates.
  *
- * `Settings` and the `Theme` options are honest about being empty rather than absent —
- * see the spec for why a row that says why beats a row that silently does nothing.
+ * `Settings` opens the account settings screen (docs/design/account-settings.md).
  */
 export function AccountMenu({
   email,
@@ -38,7 +47,7 @@ export function AccountMenu({
   /** Workspace only: the sidebar is collapsed to its 68px rail, so the trigger is the avatar alone. */
   collapsed?: boolean
 }) {
-  const scheme = useEffectiveColorScheme()
+  const { preference, resolved, system, setPreference } = useTheme()
   const created = formatAccountDate(createdAt)
 
   return (
@@ -111,42 +120,42 @@ export function AccountMenu({
 
       <MenuItem icon={UserRound} label="Profile" to={PROFILE_PATH} />
 
-      {/* Kept, disabled, with the reason in text and its full height — so the menu does not visibly
-          restructure the day a settings screen arrives. */}
-      <MenuItem icon={Settings} label="Settings" disabled reason="No settings to change yet" />
+      <MenuItem icon={Settings} label="Settings" to={SETTINGS_PATH} />
 
-      <MenuSub icon={scheme === 'dark' ? Moon : Sun} label="Theme">
-        <MenuItem
-          role="menuitemradio"
-          checked
-          label="Following your device"
-          // A fact about the browser, not a stored preference — and it moves if the student flips
-          // their OS theme with the menu open.
-          reason={`Currently: ${scheme === 'dark' ? 'Dark' : 'Light'}`}
-          // The check mark sits beside the words, never carrying the meaning on its own.
-          trailing={<Check className="size-4 text-[var(--color-primary)]" aria-hidden="true" />}
-          closeOnSelect={false}
-          indented
-        />
-        <MenuSeparator />
-        {/* Nothing in the app can change the theme yet, so these do not silently no-op: the failure
-            this avoids is a student picking Light, seeing nothing, and deciding BYTAN is broken. */}
-        <MenuItem
-          role="menuitemradio"
-          checked={false}
-          disabled
-          label="Light"
-          reason={THEME_UNAVAILABLE}
-          indented
-        />
-        <MenuItem
-          role="menuitemradio"
-          checked={false}
-          disabled
-          label="Dark"
-          reason={THEME_UNAVAILABLE}
-          indented
-        />
+      {/* The icon is the theme on screen, not the preference: under `System` it has to track the
+          device, or the trigger would claim a setting the page is not showing. */}
+      <MenuSub icon={resolved === 'dark' ? Moon : Sun} label="Theme">
+        {THEME_CHOICES.map((choice) => (
+          <MenuItem
+            key={choice.value}
+            role="menuitemradio"
+            icon={choice.icon}
+            label={choice.label}
+            checked={preference === choice.value}
+            // Only `System` gets a second line, and only to say what picking it would give —
+            // otherwise "System" tells the student nothing about what they are about to see. It
+            // reports the *device*, not the screen: with Light chosen on a dark-set laptop the
+            // screen is light while System would still mean dark, and describing the screen there
+            // would misreport the option. It moves live if the OS theme flips with the menu open.
+            reason={
+              choice.value === 'system'
+                ? `Follows your device · currently ${system === 'dark' ? 'dark' : 'light'}`
+                : undefined
+            }
+            // Never colour or a tick alone: `aria-checked` carries it for assistive tech, and the
+            // label is right beside the mark for everyone else.
+            trailing={
+              preference === choice.value ? (
+                <Check className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
+              ) : undefined
+            }
+            onSelect={() => setPreference(choice.value)}
+            // The menu stays open so the student sees the theme change under it and can correct a
+            // mis-click without reopening. Picking a theme is not leaving for somewhere else.
+            closeOnSelect={false}
+            indented
+          />
+        ))}
       </MenuSub>
 
       <MenuSeparator />

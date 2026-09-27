@@ -159,8 +159,15 @@
   }
 }
 
+/* Light is the default token set. Dark is the `[data-theme='dark']` layer below, and
+   `src/lib/theme.ts` sets that attribute on <html> before first paint — including when the stored
+   preference is "system", which it resolves against `prefers-color-scheme` and keeps in step.
+
+   There is deliberately no `@media (prefers-color-scheme: dark)` fallback: BYTAN is a React SPA, so
+   with scripting off there is no app to theme, and a second copy of the dark palette would be one
+   more place for the two to drift apart. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* surfaces */
   --color-bg: #eff1f5;
@@ -215,51 +222,51 @@
   --shadow-md: 0 4px 6px hsl(240 30% 25% / 0.12);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #0f0f1a;
-    --color-surface: #1a1a2e;
-    --color-surface-muted: #222244;
+:root[data-theme='dark'] {
+  color-scheme: dark;
 
-    --color-border: #303052;
-    --color-border-strong: #65659c; /* lightened to clear the 3:1 non-text floor against --color-surface */
+  --color-bg: #0f0f1a;
+  --color-surface: #1a1a2e;
+  --color-surface-muted: #222244;
 
-    --color-fg: #e2e2f5;
-    --color-fg-muted: #a0a0c0;
-    --color-fg-subtle: #8585a8; /* derived: the palette has one muted foreground */
+  --color-border: #303052;
+  --color-border-strong: #65659c; /* lightened to clear the 3:1 non-text floor against --color-surface */
 
-    --color-primary: #a48fff;
-    --color-primary-fg: #0f0f1a;
+  --color-fg: #e2e2f5;
+  --color-fg-muted: #a0a0c0;
+  --color-fg-subtle: #8585a8; /* derived: the palette has one muted foreground */
 
-    --color-accent: #303060;
-    --color-accent-fg: #e2e2f5;
+  --color-primary: #a48fff;
+  --color-primary-fg: #0f0f1a;
 
-    /* derived: the panel sits just *under* --color-surface so the card still reads as raised */
-    --color-brand-panel: #13131f;
-    --color-brand-panel-fg: #e2e2f5;
-    --color-brand-panel-muted: #a0a0c0;
-    --color-brand-panel-line: #2b2b4d;
-    --color-brand-glow: #a48fff;
+  --color-accent: #303060;
+  --color-accent-fg: #e2e2f5;
 
-    /* derived: the dark palette carries no green, amber or blue status pair */
-    --color-success: #5fd39a;
-    --color-success-bg: #142b25;
-    --color-warning: #e3b467;
-    --color-warning-bg: #2b2316;
-    --color-danger: #ff5470;
-    --color-danger-bg: #301620;
-    --color-info: #64b5f6;
-    --color-info-bg: #14243a;
+  /* derived: the panel sits just *under* --color-surface so the card still reads as raised */
+  --color-brand-panel: #13131f;
+  --color-brand-panel-fg: #e2e2f5;
+  --color-brand-panel-muted: #a0a0c0;
+  --color-brand-panel-line: #2b2b4d;
+  --color-brand-glow: #a48fff;
 
-    --color-chart-1: #a48fff;
-    --color-chart-2: #7986cb;
-    --color-chart-3: #64b5f6;
-    --color-chart-4: #4db6ac;
-    --color-chart-5: #ff79c6;
+  /* derived: the dark palette carries no green, amber or blue status pair */
+  --color-success: #5fd39a;
+  --color-success-bg: #142b25;
+  --color-warning: #e3b467;
+  --color-warning-bg: #2b2316;
+  --color-danger: #ff5470;
+  --color-danger-bg: #301620;
+  --color-info: #64b5f6;
+  --color-info-bg: #14243a;
 
-    --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4);
-    --shadow-md: 0 4px 6px rgb(0 0 0 / 0.5);
-  }
+  --color-chart-1: #a48fff;
+  --color-chart-2: #7986cb;
+  --color-chart-3: #64b5f6;
+  --color-chart-4: #4db6ac;
+  --color-chart-5: #ff79c6;
+
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 6px rgb(0 0 0 / 0.5);
 }
 
 body {

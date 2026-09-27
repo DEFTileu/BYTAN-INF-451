@@ -9,7 +9,7 @@ const EMAIL = 'student@sdu.edu.kz'
 const CREATED_AT = '2026-01-14T09:30:00Z'
 
 /**
- * `Profile` is a real `<Link>`, so the menu needs a router — and a `/profile` route, because the
+ * `Profile` and `Settings` are real `<Link>`s, so the menu needs a router — and their routes, because the
  * spec's dismissal rule for a route change is part of what this component promises.
  */
 function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
@@ -29,6 +29,7 @@ function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
           }
         />
         <Route path="/profile" element={<h1>Profile page</h1>} />
+        <Route path="/settings" element={<h1>Settings page</h1>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -76,7 +77,40 @@ async function openMenu(options?: Parameters<typeof renderMenu>[0]) {
   return user
 }
 
+/**
+ * Replaces jsdom's (absent) `matchMedia` for one test.
+ *
+ * `desktop` drives the `min-width` query that decides flyout vs inline disclosure — which changes
+ * the markup, not just the styling — and `dark` drives `prefers-color-scheme`.
+ */
+function stubMatchMedia({ desktop = false, dark = false } = {}) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('min-width') ? desktop : query.includes('dark') ? dark : false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  )
+}
+
 describe('AccountMenu', () => {
+  beforeEach(() => {
+    // The theme store reads `localStorage` and writes `<html data-theme>`, and both outlive a
+    // single test in the same file. Reset them, or one test's choice becomes the next one's
+    // starting state.
+    window.localStorage.clear()
+    document.documentElement.removeAttribute('data-theme')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
   it('closed by default: the trigger carries the email and no panel exists', () => {
     renderMenu()
 
@@ -98,12 +132,7 @@ describe('AccountMenu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual([
-      'Profile',
-      'SettingsNo settings to change yet',
-      'Theme',
-      expect.stringContaining('Log out'),
-    ])
+    ).toEqual(['Profile', 'Settings', 'Theme', expect.stringContaining('Log out')])
   })
 
   it('opens on click with focus on Profile, and on ArrowUp with focus on Log out', async () => {
@@ -185,11 +214,14 @@ describe('AccountMenu', () => {
     expect(getTrigger()).toHaveFocus()
   })
 
-  it('arrow keys skip the disabled Settings row, and wrap at both ends', async () => {
+  it('arrow keys move through every item, Settings included, and wrap at both ends', async () => {
     const user = await openMenu()
 
     await user.keyboard('{ArrowDown}')
-    // Settings is aria-disabled, so Theme is next.
+    // Settings is a live link now, so it takes focus in its turn.
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('menuitem', { name: 'Theme' })).toHaveFocus()
 
     await user.keyboard('{ArrowDown}{ArrowDown}')
@@ -272,16 +304,28 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
   })
 
-  it('Settings is disabled, says why in its own text, and is not activatable', async () => {
+  it('Settings is a live link to /settings, with no disabled reason, and navigates', async () => {
     const user = await openMenu()
 
-    const settings = screen.getByRole('menuitem', { name: /Settings/ })
-    expect(settings).toHaveAttribute('aria-disabled', 'true')
-    // The reason is part of the item, not a tooltip — so it is announced with the row.
-    expect(settings).toHaveTextContent('No settings to change yet')
+    const settings = screen.getByRole('menuitem', { name: 'Settings' })
+    expect(settings).not.toHaveAttribute('aria-disabled')
+    expect(settings).toHaveAttribute('href', '/settings')
+    expect(settings).not.toHaveTextContent('No settings to change yet')
 
     await user.click(settings)
-    expect(screen.getByRole('menu')).toBeInTheDocument()
+
+    expect(await screen.findByRole('heading', { name: 'Settings page' })).toBeInTheDocument()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('Settings is reachable by keyboard: ArrowDown then Enter opens the settings screen', async () => {
+    const user = await openMenu()
+
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('heading', { name: 'Settings page' })).toBeInTheDocument()
   })
 
   it('Profile navigates and the menu closes with it', async () => {
@@ -294,7 +338,7 @@ describe('AccountMenu', () => {
   })
 
   describe('the Theme submenu', () => {
-    it('reports the effective scheme and marks the alternatives unavailable', async () => {
+    it('offers three choices and ticks System, which is the default', async () => {
       const user = await openMenu()
 
       await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
@@ -303,38 +347,160 @@ describe('AccountMenu', () => {
       expect(theme).toHaveAttribute('aria-expanded', 'true')
       const submenu = screen.getByRole('menu', { name: 'Theme' })
 
-      const following = within(submenu).getByRole('menuitemradio', {
-        name: /Following your device/,
-      })
-      expect(following).toHaveAttribute('aria-checked', 'true')
-      // The default stub answers "no" to every query, so this is the light branch; the desktop
-      // block below drives the dark one.
-      expect(following).toHaveTextContent('Currently: Light')
-
+      // Order is part of the design: the two explicit choices, then the one that defers.
+      const labels = within(submenu)
+        .getAllByRole('menuitemradio')
+        .map((option) => option.textContent ?? '')
+      expect(labels).toHaveLength(3)
+      expect(labels[0]).toMatch(/^Light/)
+      expect(labels[1]).toMatch(/^Dark/)
+      expect(labels[2]).toMatch(/^System/)
+      // Nothing is stored, so the student has not chosen — System is the standing answer, not the
+      // absence of one, and it is ticked rather than leaving all three blank.
+      expect(within(submenu).getByRole('menuitemradio', { name: /^System/ })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
       for (const name of ['Light', 'Dark']) {
         const option = within(submenu).getByRole('menuitemradio', { name: new RegExp(`^${name}`) })
         expect(option).toHaveAttribute('aria-checked', 'false')
-        expect(option).toHaveAttribute('aria-disabled', 'true')
-        expect(option).toHaveTextContent('Not available yet — BYTAN follows your device setting')
+        // The point of this whole change: these are live controls now.
+        expect(option).not.toHaveAttribute('aria-disabled', 'true')
       }
     })
 
-    it('arrow keys reach the disabled options too, and ArrowLeft returns to Theme', async () => {
+    it('System says which theme it currently resolves to', async () => {
       const user = await openMenu()
 
-      await user.keyboard('{ArrowDown}{ArrowRight}')
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+
+      // The default stub answers "no" to every query, so this is the light branch; the desktop
+      // block below drives the dark one.
+      expect(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^System/,
+        }),
+      ).toHaveTextContent('Follows your device · currently light')
+    })
+
+    it('choosing Dark paints the document, stores it, and moves the tick', async () => {
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+      await user.click(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^Dark/,
+        }),
+      )
+
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+      expect(window.localStorage.getItem('bytan.theme')).toBe('dark')
+
+      // The submenu stays open so the change is visible under it, and the tick has moved.
+      const submenu = screen.getByRole('menu', { name: 'Theme' })
+      expect(within(submenu).getByRole('menuitemradio', { name: /^Dark/ })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(within(submenu).getByRole('menuitemradio', { name: /^System/ })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+    })
+
+    it('System reports what the device would give, not what is currently painted', async () => {
+      // The row describes the option, not the screen. With Light chosen on a dark-set laptop the
+      // screen is light while System still means dark — reporting "currently light" there would
+      // misdescribe the very choice the student is deciding about.
+      window.localStorage.setItem('bytan.theme', 'light')
+      stubMatchMedia({ dark: true })
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+
+      expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+      expect(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^System/,
+        }),
+      ).toHaveTextContent('Follows your device · currently dark')
+    })
+
+    it('choosing Light paints light even when the device prefers dark', async () => {
+      stubMatchMedia({ dark: true })
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+      await user.click(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^Light/,
+        }),
+      )
+
+      // An explicit choice overrides the device — that is the whole reason it is a choice.
+      expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+      expect(window.localStorage.getItem('bytan.theme')).toBe('light')
+    })
+
+    it('going back to System hands control to the device again', async () => {
+      window.localStorage.setItem('bytan.theme', 'light')
+      stubMatchMedia({ dark: true })
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+      await user.click(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^System/,
+        }),
+      )
+
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+      expect(window.localStorage.getItem('bytan.theme')).toBe('system')
+    })
+
+    it('a stored preference is honoured on first render', async () => {
+      window.localStorage.setItem('bytan.theme', 'dark')
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+      expect(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^Dark/,
+        }),
+      ).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('unreadable storage falls back to System rather than failing to render', async () => {
+      // Safari in private mode throws on localStorage rather than returning null.
+      vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
+        throw new Error('storage disabled')
+      })
+      const user = await openMenu()
+
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+
+      expect(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^System/,
+        }),
+      ).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('arrow keys walk the three choices, and ArrowLeft returns to Theme', async () => {
+      const user = await openMenu()
+
+      // Profile → Settings → Theme: Settings is a live item now, so Theme is two steps down.
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}')
 
       const submenu = screen.getByRole('menu', { name: 'Theme' })
-      expect(
-        within(submenu).getByRole('menuitemradio', { name: /Following your device/ }),
-      ).toHaveFocus()
-
-      // The deliberate exception to "arrows skip disabled": a student has to be able to land on
-      // Light to hear why it is unavailable.
-      await user.keyboard('{ArrowDown}')
       expect(within(submenu).getByRole('menuitemradio', { name: /^Light/ })).toHaveFocus()
+
       await user.keyboard('{ArrowDown}')
       expect(within(submenu).getByRole('menuitemradio', { name: /^Dark/ })).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
+      expect(within(submenu).getByRole('menuitemradio', { name: /^System/ })).toHaveFocus()
 
       await user.keyboard('{ArrowLeft}')
       expect(screen.getByRole('menuitem', { name: 'Theme' })).toHaveFocus()
@@ -343,10 +509,19 @@ describe('AccountMenu', () => {
       expect(screen.queryByRole('menu', { name: 'Theme' })).not.toBeInTheDocument()
     })
 
+    it('a theme can be chosen by keyboard alone', async () => {
+      const user = await openMenu()
+
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}{ArrowDown}{Enter}')
+
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+      expect(window.localStorage.getItem('bytan.theme')).toBe('dark')
+    })
+
     it('Escape in the submenu closes only the submenu', async () => {
       const user = await openMenu()
 
-      await user.keyboard('{ArrowDown}{ArrowRight}{Escape}')
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}{Escape}')
 
       expect(screen.queryByRole('menu', { name: 'Theme' })).not.toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Theme' })).toHaveFocus()
@@ -361,23 +536,7 @@ describe('AccountMenu', () => {
    */
   describe('at desktop width, with a dark device theme', () => {
     beforeEach(() => {
-      vi.spyOn(window, 'matchMedia').mockImplementation(
-        (query: string) =>
-          ({
-            matches: query.includes('min-width') || query.includes('dark'),
-            media: query,
-            onchange: null,
-            addEventListener: () => {},
-            removeEventListener: () => {},
-            addListener: () => {},
-            removeListener: () => {},
-            dispatchEvent: () => false,
-          }) as MediaQueryList,
-      )
-    })
-
-    afterEach(() => {
-      vi.restoreAllMocks()
+      stubMatchMedia({ desktop: true, dark: true })
     })
 
     it('reports the dark device theme it is actually painted in', async () => {
@@ -387,9 +546,10 @@ describe('AccountMenu', () => {
 
       expect(
         within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
-          name: /Following your device/,
+          name: /^System/,
         }),
-      ).toHaveTextContent('Currently: Dark')
+      ).toHaveTextContent('Follows your device · currently dark')
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
     })
 
     it('opens the flyout on hover, without moving focus', async () => {
@@ -409,11 +569,11 @@ describe('AccountMenu', () => {
 
       // Opened by click, so focus is inside the submenu…
       await user.click(theme)
-      const following = within(screen.getByRole('menu', { name: 'Theme' })).getByRole(
+      const firstChoice = within(screen.getByRole('menu', { name: 'Theme' })).getByRole(
         'menuitemradio',
-        { name: /Following your device/ },
+        { name: /^Light/ },
       )
-      expect(following).toHaveFocus()
+      expect(firstChoice).toHaveFocus()
 
       // …and now the pointer wanders off it. Unmounting the submenu under the focused element
       // dropped focus to <body>, from where neither the portalled panel nor the trigger receives a

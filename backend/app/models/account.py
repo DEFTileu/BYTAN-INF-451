@@ -5,8 +5,16 @@ portal (CLAUDE.md §4, §6). It is deliberately separate from ``StudentModel``: 
 stays pseudonymous (see its docstring), and ``accounts`` is the *only* table where a student's
 email lives. It is never exported to fixtures, prompts or logs (CLAUDE.md §11).
 
-``student_id`` is a nullable link a later story can populate to attach the pseudonymous student
-profile to this account; that attachment is out of scope for BYTAN-12 (registration only).
+``student_id`` links this account to its pseudonymous student profile. It stays nullable: an
+account exists from the moment it registers, while a ``StudentModel`` row only appears once the
+student saves their studies (program and year) from the account settings screen — see
+``app.services.account.AccountSettingsService.save_studies``, which derives the handle through
+``app.repositories.sdu.anonymize`` rather than inventing a second scheme.
+
+``first_name``/``last_name`` are the one exception to "no identifying data outside this table", and
+they are confined to it for the same reason ``email`` is: they are what the student typed about
+themselves, they never reach a fixture, a prompt, a log or an export, and ``StudentModel`` stays
+free of them so the pseudonymous half of the schema remains pseudonymous (CLAUDE.md §11).
 """
 
 from __future__ import annotations
@@ -38,6 +46,11 @@ class AccountModel(Base):
     #: Always lower-cased/normalized before it is stored; see app.services.auth.
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: Optional, and NULL rather than "" when unset — "the student has not told us their name" and
+    #: "the student's name is the empty string" are different facts. The service normalizes a blank
+    #: submission to NULL so only one of them is ever representable.
+    first_name: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    last_name: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     student_id: Mapped[Optional[str]] = mapped_column(
         ForeignKey("students.id", ondelete="SET NULL"), nullable=True
     )

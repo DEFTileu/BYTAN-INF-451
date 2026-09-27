@@ -1,0 +1,23 @@
+/* One island, one form column. The glass comes from `.workspace-island` (src/styles/workspace.css),
+   shared with the assistant and the profile; only this screen's own geometry is here. */
+
+.settings-workspace {
+  display: grid;
+  /* Narrower than the profile's 52rem: a form is a column of single-line fields, and past ~40rem
+     the caret sits so far from its label that the pairing stops being obvious
+     (docs/design/account-settings.md, *Desktop layout*). */
+  grid-template-columns: minmax(0, 40rem);
+  justify-content: center;
+  height: calc(100dvh - 24px);
+}
+
+.settings-island {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 639px) {
+  .settings-workspace {
+    height: calc(100dvh - 16px);
+  }
+}
