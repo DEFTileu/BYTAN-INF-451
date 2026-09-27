@@ -10,10 +10,11 @@ import json
 from datetime import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
+from app.domain.eligibility.graph import validate_prerequisite_graph
 from app.domain.models import (
     Catalog,
     CompletedCourse,
@@ -39,6 +40,20 @@ def _load(directory: Path, name: str) -> List[Dict[str, Any]]:
         raise NotFoundError(f"fixture file missing: {path}")
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def _load_prerequisites(
+    directory: Path, course_codes: Iterable[str]
+) -> Dict[str, PrerequisiteRule]:
+    rules = (
+        PrerequisiteRule(
+            course_code=row["course_code"],
+            requires=tuple(row.get("requires", ())),
+            corequires=tuple(row.get("corequires", ())),
+        )
+        for row in _load(directory, "prerequisites")
+    )
+    return validate_prerequisite_graph(course_codes, rules)
 
 
 def _build_catalog(directory: Path) -> Catalog:
@@ -75,14 +90,7 @@ def _build_catalog(directory: Path) -> Catalog:
             enrolled=int(row.get("enrolled", 0)),
         )
 
-    prerequisites = {
-        row["course_code"]: PrerequisiteRule(
-            course_code=row["course_code"],
-            requires=tuple(row.get("requires", ())),
-            corequires=tuple(row.get("corequires", ())),
-        )
-        for row in _load(directory, "prerequisites")
-    }
+    prerequisites = _load_prerequisites(directory, courses)
 
     return Catalog(courses=courses, sections=sections, prerequisites=prerequisites)
 

@@ -164,3 +164,84 @@ def test_import_catalog_skips_section_with_missing_slots_key(
         row.id for row in db_session.execute(select(SectionModel)).scalars().all()
     }
     assert "TEST200-01N" not in stored_section_ids
+
+
+@pytest.mark.parametrize(
+    "prerequisites",
+    [
+        [{"course_code": "UNKNOWN", "requires": []}],
+        [{"course_code": "A", "requires": ["UNKNOWN"]}],
+        [{"course_code": "A", "corequires": ["UNKNOWN"]}],
+        [{"course_code": "A"}, {"course_code": "A"}],
+        [{"course_code": "A", "requires": ["B", "B"]}],
+        [{"course_code": "A", "corequires": ["B", "B"]}],
+        [{"course_code": "A", "requires": ["A"]}],
+        [{"course_code": "A", "requires": ["B"]}, {"course_code": "B", "requires": ["A"]}],
+    ],
+)
+def test_invalid_graph_rejected_by_fixture_and_import_without_catalog_loss(
+    db_session: Session, tmp_path: Path, prerequisites
+) -> None:
+    from app.repositories.fixtures import FixtureRepository
+
+    import_catalog(db_session, get_settings().fixtures_dir)
+    before = _stored_edges(db_session)
+    before_courses = set(db_session.scalars(select(CourseModel.code)))
+    _write_fixture(
+        tmp_path,
+        courses=[{"code": code, "title": code, "credits": 3} for code in ("A", "B")],
+        sections=[],
+        prerequisites=prerequisites,
+    )
+    with pytest.raises(ValueError):
+        FixtureRepository(tmp_path).catalog()
+    with pytest.raises(ValueError):
+        import_catalog(db_session, tmp_path)
+    assert _stored_edges(db_session) == before
+    assert set(db_session.scalars(select(CourseModel.code))) == before_courses
+
+
+def _stored_edges(session: Session):
+    from app.models.catalog import PrerequisiteEdgeModel
+
+    return {
+        (edge.course_code, edge.required_code, edge.kind)
+        for edge in session.scalars(select(PrerequisiteEdgeModel))
+    }
+
+
+def test_import_stores_direct_edges_and_reciprocal_corequisites(
+    db_session: Session, tmp_path: Path
+):
+    _write_fixture(
+        tmp_path,
+        courses=[{"code": code, "title": code, "credits": 3} for code in ("A", "B", "C")],
+        sections=[],
+        prerequisites=[
+            {"course_code": "A", "requires": ["B"], "corequires": ["C"]},
+            {"course_code": "B", "requires": ["C"]},
+            {"course_code": "C", "corequires": ["A"]},
+        ],
+    )
+    expected = {
+        ("A", "B", "requires"),
+        ("A", "C", "corequires"),
+        ("B", "C", "requires"),
+        ("C", "A", "corequires"),
+    }
+    for _ in range(2):
+        assert import_catalog(db_session, tmp_path).prerequisite_edges_imported == 4
+        assert _stored_edges(db_session) == expected
+
+
+def test_write_failure_rolls_back_catalog_replacement(db_session: Session, tmp_path: Path):
+    from sqlalchemy.exc import IntegrityError
+
+    import_catalog(db_session, get_settings().fixtures_dir)
+    before = _stored_edges(db_session)
+    before_courses = set(db_session.scalars(select(CourseModel.code)))
+    _write_fixture(tmp_path, courses=[{"code": "A", "title": "A", "credits": 3}] * 2, sections=[])
+    with pytest.raises(IntegrityError):
+        import_catalog(db_session, tmp_path)
+    assert _stored_edges(db_session) == before
+    assert set(db_session.scalars(select(CourseModel.code))) == before_courses
