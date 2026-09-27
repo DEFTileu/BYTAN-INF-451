@@ -103,3 +103,8 @@ than not being there.
 The profile shows a pseudonymous handle's data. No name, no email, no SDU student number reaches
 this screen — none of those exist in `StudentModel` (CLAUDE.md §11). The handle itself is not
 displayed: it is an internal join key and would only invite someone to treat it as an ID.
+
+Since BYTAN-54 a first and last name *are* stored — on `AccountModel`, beside the email, via the
+settings screen (`docs/design/account-settings.md`) — and they still do not reach this screen: that
+is now a decision rather than a fact about the schema, because the profile is the pseudonymous view
+of the transcript and `StudentModel` stays free of identity.

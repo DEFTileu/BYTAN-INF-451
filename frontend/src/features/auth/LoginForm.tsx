@@ -10,21 +10,13 @@ import { PasswordInput } from '@/components/ui/PasswordInput'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogin } from '@/features/auth/useLogin'
 import { resolveNextPath } from '@/lib/nextPath'
+import { validateEmail } from '@/lib/validation'
 import { NEXT_PARAM } from '@/routes/paths'
 
 const LOGIN_ERROR_ID = 'login-error'
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SDU_EMAIL_DOMAIN = '@sdu.edu.kz'
 
-// Login can't validate credentials, but it can reject malformed or non-SDU email addresses.
-function validateEmail(value: string): string | undefined {
-  if (!value.trim()) return 'Enter your email.'
-  if (!EMAIL_PATTERN.test(value.trim())) return 'Enter a valid email address.'
-  if (!value.trim().toLowerCase().endsWith(SDU_EMAIL_DOMAIN)) {
-    return 'Use an @sdu.edu.kz email address.'
-  }
-  return undefined
-}
+// Login can't validate credentials, but it can reject malformed or non-SDU email addresses
+// (`validateEmail`, shared with registration and the settings screen).
 
 function validatePassword(value: string): string | undefined {
   if (!value) return 'Enter your password.'

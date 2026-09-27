@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.domain.eligibility.rules import EligibilityResult, Reason
+from app.schemas.common import STUDENT_ID_DESCRIPTION
 
 
 class ReasonRead(BaseModel):
@@ -57,9 +58,7 @@ class EligibilityCheckRequest(BaseModel):
         description="Checked in order; credits accumulate, so the course that pushes the "
         "selection over the limit is the one that gets the blocking reason.",
     )
-    student_id: Optional[str] = Field(
-        default=None, description="Omit to use the default fixture student."
-    )
+    student_id: Optional[str] = Field(default=None, description=STUDENT_ID_DESCRIPTION)
 
 
 class EligibilityCheckResponse(BaseModel):

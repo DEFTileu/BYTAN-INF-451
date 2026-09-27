@@ -1,0 +1,155 @@
+"""Account settings endpoints (BYTAN-54).
+
+Everything here requires a session (``Depends(get_current_account)``) and changes something the
+signed-in student owns. Each route parses a body, calls one service method and maps the result;
+which changes additionally need the current password is decided in ``app.services.account``, not
+here.
+
+``PUT``, not ``PATCH``, on all four: every body is a complete replacement of the fields it names, so
+there is no "omitted means unchanged" semantics for a client to get wrong. ``PUT`` on the name in
+particular is what makes ``null`` mean "clear it" (see ``AccountNameUpdate``).
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, status
+
+from app.api.dependencies.auth import get_current_account
+from app.api.dependencies.services import get_account_settings_service
+from app.models.account import AccountModel
+from app.models.student import StudentModel
+from app.schemas.account import (
+    AccountEmailUpdate,
+    AccountNameUpdate,
+    AccountPasswordUpdate,
+    StudentStudiesRead,
+    StudentStudiesUpdate,
+)
+from app.schemas.auth import AccountRead
+from app.schemas.common import ErrorResponse
+from app.services.account import AccountSettingsService
+
+router = APIRouter(prefix="/account", tags=["account"])
+
+_UNAUTHENTICATED_RESPONSE = {
+    401: {
+        "model": ErrorResponse,
+        "description": "No valid session (code: not_authenticated).",
+    }
+}
+
+_WRONG_PASSWORD_RESPONSE = {
+    401: {
+        "model": ErrorResponse,
+        "description": "Either there is no valid session (code: not_authenticated) or the current "
+        "password is wrong (code: invalid_credentials). The invalid_credentials response is "
+        "identical to a failed login — nothing says which field was wrong.",
+    }
+}
+
+
+def _to_studies_read(student: StudentModel) -> StudentStudiesRead:
+    return StudentStudiesRead(
+        program=student.program, year=student.year, credit_limit=student.credit_limit
+    )
+
+
+@router.put(
+    "/name",
+    response_model=AccountRead,
+    operation_id="update_account_name",
+    summary="Set or clear the student's first and last name",
+    responses=_UNAUTHENTICATED_RESPONSE,
+)
+def update_account_name(
+    body: AccountNameUpdate,
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> AccountRead:
+    updated = service.update_name(account, first_name=body.first_name, last_name=body.last_name)
+    return AccountRead.from_model(updated)
+
+
+@router.put(
+    "/email",
+    response_model=AccountRead,
+    operation_id="update_account_email",
+    summary="Change the login email, confirming with the current password",
+    responses={
+        **_WRONG_PASSWORD_RESPONSE,
+        400: {
+            "model": ErrorResponse,
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error).",
+        },
+        409: {
+            "model": ErrorResponse,
+            "description": "Another account already uses that address "
+            "(code: email_already_registered).",
+        },
+    },
+)
+def update_account_email(
+    body: AccountEmailUpdate,
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> AccountRead:
+    updated = service.update_email(
+        account, current_password=body.current_password, new_email=body.email
+    )
+    return AccountRead.from_model(updated)
+
+
+@router.put(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="update_account_password",
+    summary="Change the password, confirming with the current one",
+    responses=_WRONG_PASSWORD_RESPONSE,
+)
+def update_account_password(
+    body: AccountPasswordUpdate,
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> None:
+    """204: nothing about a password is ever in a response body, not even a confirmation object."""
+
+    service.update_password(
+        account, current_password=body.current_password, new_password=body.new_password
+    )
+
+
+@router.get(
+    "/studies",
+    response_model=Optional[StudentStudiesRead],
+    operation_id="get_account_studies",
+    summary="Get the programme and year this account has saved, or null if none yet",
+    responses=_UNAUTHENTICATED_RESPONSE,
+)
+def get_account_studies(
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> Optional[StudentStudiesRead]:
+    """``null`` means "nothing saved yet" — never the fixture demo student (see the service)."""
+
+    student = service.get_studies(account)
+    return _to_studies_read(student) if student is not None else None
+
+
+@router.put(
+    "/studies",
+    response_model=StudentStudiesRead,
+    operation_id="update_account_studies",
+    summary="Set the programme and year of study",
+    responses=_UNAUTHENTICATED_RESPONSE,
+)
+def update_account_studies(
+    body: StudentStudiesUpdate,
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> StudentStudiesRead:
+    """The first save creates the pseudonymous student record and links it to the account."""
+
+    student = service.save_studies(account, program=body.program, year=body.year)
+    return _to_studies_read(student)

@@ -301,3 +301,295 @@ def test_fields_with_no_column_are_reported_rather_than_dropped_silently(
     report = import_transcripts(db_session, directory)
 
     assert sorted(name for _, name in report.unstored_fields) == ["interests", "study_plan"]
+
+
+# --- --account: importing for a BYTAN account (BYTAN-54) -----------------------------------
+#
+# An export is keyed by an SDU-derived handle; a settings-created student by an account-derived
+# one. --account writes the export's transcript under the account's handle so the two meet.
+
+ACCOUNT_EMAIL = "import.target@sdu.edu.kz"
+
+
+def _register(db_session: Session, email: str = ACCOUNT_EMAIL):
+    from app.services.auth import AccountService
+
+    return AccountService(db_session).register(email, "correct-horse")
+
+
+def _counts(db_session: Session):
+    return (
+        db_session.query(StudentModel).count(),
+        db_session.query(CompletedCourseModel).count(),
+    )
+
+
+def test_account_import_fills_the_linked_students_transcript(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+    from app.services.account import AccountSettingsService
+
+    account = _register(db_session)
+    linked = AccountSettingsService(db_session).save_studies(account, program="Mathematics", year=1)
+    _write_students(tmp_path, [_student_row(id="student-sdu-derived", credit_limit=24)])
+
+    report = import_transcript_for_account(db_session, tmp_path, ACCOUNT_EMAIL)
+
+    assert report.account_student_id == linked.id
+    assert report.students_updated == 1
+    rows = db_session.scalars(
+        select(CompletedCourseModel).where(CompletedCourseModel.student_id == linked.id)
+    ).all()
+    assert {r.course_code for r in rows} == {"AAA101", "BBB202"}
+    student = db_session.get(StudentModel, linked.id)
+    # The student's own statement from settings is kept; portal policy is taken from the export.
+    assert (student.program, student.year, student.credit_limit) == ("Mathematics", 1, 24)
+    # The export's own handle is not stored on this path.
+    assert db_session.get(StudentModel, "student-sdu-derived") is None
+
+
+def test_account_import_replaces_the_previous_transcript(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+
+    _register(db_session)
+    _write_students(tmp_path, [_student_row()])
+    import_transcript_for_account(db_session, tmp_path, ACCOUNT_EMAIL)
+    _write_students(
+        tmp_path, [_student_row(completed=[{"code": "AAA101", "grade": "B", "passed": True}])]
+    )
+
+    report = import_transcript_for_account(db_session, tmp_path, ACCOUNT_EMAIL)
+
+    rows = db_session.scalars(
+        select(CompletedCourseModel).where(
+            CompletedCourseModel.student_id == report.account_student_id
+        )
+    ).all()
+    assert [(r.course_code, r.grade) for r in rows] == [("AAA101", "B")]
+
+
+def test_account_import_creates_and_links_a_record_for_an_unlinked_account(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+    from app.services.account import derive_student_id
+
+    account = _register(db_session)
+    assert account.student_id is None
+    _write_students(tmp_path, [_student_row(program="Information Systems", year=3)])
+
+    report = import_transcript_for_account(db_session, tmp_path, "  Import.Target@SDU.edu.kz ")
+
+    db_session.refresh(account)
+    assert account.student_id == derive_student_id(account.id) == report.account_student_id
+    assert report.students_imported == 1
+    student = db_session.get(StudentModel, account.student_id)
+    assert (student.program, student.year) == ("Information Systems", 3)
+    assert report.completed_imported == 2
+
+
+def test_an_unknown_email_fails_clearly_and_writes_nothing(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+
+    _write_students(tmp_path, [_student_row()])
+    before = _counts(db_session)
+
+    with pytest.raises(Exception) as caught:
+        import_transcript_for_account(db_session, tmp_path, "nobody.here@sdu.edu.kz")
+
+    assert caught.value.code == "not_found"
+    assert "nobody.here" not in caught.value.message
+    assert _counts(db_session) == before
+
+
+def test_account_import_refuses_an_ambiguous_file(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+
+    account = _register(db_session)
+    _write_students(tmp_path, [_student_row(id="student-a"), _student_row(id="student-b")])
+
+    with pytest.raises(Exception) as caught:
+        import_transcript_for_account(db_session, tmp_path, ACCOUNT_EMAIL)
+
+    assert caught.value.code == "validation_error"
+    assert account.student_id is None, "nothing linked when the import was refused"
+
+    # --student narrows it to one, and then it goes through.
+    report = import_transcript_for_account(
+        db_session, tmp_path, ACCOUNT_EMAIL, student_ids=["student-b"]
+    )
+    assert report.completed_imported == 2
+
+
+def test_the_email_appears_in_no_output(
+    engine: Engine, db_session: Session, tmp_path: Path, catalog_rows: None, capsys, monkeypatch
+) -> None:
+    """Success and failure alike: stdout and stderr name a handle and counts, never the address."""
+
+    import app.scripts.import_transcript as module
+
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
+    monkeypatch.setattr(module, "SessionLocal", factory)
+    _register(db_session)
+    _write_students(tmp_path, [_student_row()])
+
+    module.main(["--directory", str(tmp_path), "--account", ACCOUNT_EMAIL])
+    success = capsys.readouterr()
+
+    with pytest.raises(SystemExit) as exited:
+        module.main(["--directory", str(tmp_path), "--account", "missing.person@sdu.edu.kz"])
+    failure = capsys.readouterr()
+
+    assert exited.value.code == 1
+    assert "stored 2 completed course(s)" in success.out
+    assert "error:" in failure.err
+    for stream in (success.out, success.err, failure.out, failure.err):
+        assert "import.target" not in stream.lower()
+        assert "missing.person" not in stream.lower()
+        assert "@" not in stream
+
+
+def test_without_account_the_plain_import_is_unchanged(
+    db_session: Session, tmp_path: Path, catalog_rows: None
+) -> None:
+    """The option is additive: no --account, the export's own handle is stored as before."""
+
+    _register(db_session)
+    _write_students(tmp_path, [_student_row(id="student-plain")])
+
+    report = import_transcripts(db_session, tmp_path)
+
+    assert report.account_student_id is None
+    assert db_session.get(StudentModel, "student-plain") is not None
+
+
+# --- --account is all-or-nothing, and never prints the email (pre-PR review) --------------
+
+
+@pytest.mark.parametrize(
+    ("label", "overrides"),
+    [
+        ("missing-credit-limit", {"credit_limit": None}),
+        ("non-numeric-year", {"year": "third"}),
+        ("year-out-of-range", {"year": 2026}),
+        ("course-without-a-code", {"completed": [{"grade": "A", "passed": True}]}),
+        ("completed-not-a-list", {"completed": "AAA101"}),
+    ],
+)
+def test_a_malformed_row_writes_nothing_and_links_nothing(
+    db_session: Session, tmp_path: Path, catalog_rows: None, label, overrides
+) -> None:
+    from app.scripts.import_transcript import import_transcript_for_account
+
+    account = _register(db_session, f"malformed.{label}@sdu.edu.kz")
+    row = _student_row(**{k: v for k, v in overrides.items() if v is not None})
+    for key, value in overrides.items():
+        if value is None:
+            del row[key]
+    _write_students(tmp_path, [row])
+    before = _counts(db_session)
+
+    with pytest.raises(Exception) as caught:
+        import_transcript_for_account(db_session, tmp_path, f"malformed.{label}@sdu.edu.kz")
+
+    assert caught.value.code == "validation_error", "a named refusal, not a KeyError traceback"
+    assert "nothing imported" in caught.value.message
+    db_session.refresh(account)
+    assert account.student_id is None
+    assert _counts(db_session) == before
+
+
+def test_a_failure_after_staging_rolls_the_link_back(
+    db_session: Session, tmp_path: Path, catalog_rows: None, monkeypatch
+) -> None:
+    """The single transaction, tested apart from parsing: whatever fails once the record and the
+    link are staged, neither survives."""
+
+    import app.scripts.import_transcript as module
+
+    account = _register(db_session, "staged.failure@sdu.edu.kz")
+    _write_students(tmp_path, [_student_row()])
+    before = _counts(db_session)
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("simulated failure while writing the transcript")
+
+    monkeypatch.setattr(module, "_store_completed", explode)
+
+    with pytest.raises(RuntimeError):
+        module.import_transcript_for_account(db_session, tmp_path, "staged.failure@sdu.edu.kz")
+
+    db_session.refresh(account)
+    assert account.student_id is None
+    assert _counts(db_session) == before
+
+
+def test_a_failing_account_lookup_prints_no_email(tmp_path: Path, capsys, monkeypatch) -> None:
+    """An unmigrated database: SQLAlchemy's own message would carry ``[parameters: ('<email>',)]``.
+
+    The engine here deliberately does *not* set hide_parameters, so this proves the CLI's own
+    guard, not the production engine's setting.
+    """
+
+    import app.scripts.import_transcript as module
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE accounts DROP COLUMN first_name")
+    monkeypatch.setattr(
+        module, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    )
+    _write_students(tmp_path, [_student_row()])
+
+    with pytest.raises(SystemExit) as exited:
+        module.main(["--directory", str(tmp_path), "--account", "secret.person@sdu.edu.kz"])
+    out = capsys.readouterr()
+
+    assert exited.value.code == 1
+    assert "account lookup failed" in out.err
+    assert "alembic upgrade head" in out.err
+    for stream in (out.out, out.err):
+        assert "secret.person" not in stream.lower()
+        assert "@" not in stream
+        assert "parameters" not in stream
+
+
+def test_the_production_engine_hides_bound_parameters():
+    """Defence in depth for every query that binds an email or a hash, not only this CLI."""
+
+    from app.db.session import engine
+
+    assert engine.hide_parameters is True
+
+
+def test_seeding_an_unlinked_account_is_reported(
+    engine: Engine, db_session: Session, tmp_path: Path, catalog_rows: None, capsys, monkeypatch
+) -> None:
+    import app.scripts.import_transcript as module
+
+    monkeypatch.setattr(
+        module,
+        "SessionLocal",
+        sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True),
+    )
+    _register(db_session, "seeded.report@sdu.edu.kz")
+    _write_students(tmp_path, [_student_row(program="Information Systems", year=3)])
+
+    module.main(["--directory", str(tmp_path), "--account", "seeded.report@sdu.edu.kz"])
+    first = capsys.readouterr().out
+    module.main(["--directory", str(tmp_path), "--account", "seeded.report@sdu.edu.kz"])
+    second = capsys.readouterr().out
+
+    assert "seeded from the export with programme 'Information Systems' and year 3" in first
+    assert "account settings" in first
+    assert "kept as saved in account settings" in second
+    assert "seeded" not in second
+    assert "@" not in first + second
