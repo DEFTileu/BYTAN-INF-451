@@ -8,11 +8,12 @@ import type { CourseListItemRead, EligibilityRead } from '@/api/generated'
 import { CourseList } from '@/features/courses/CourseList'
 import { CoursesPage } from '@/pages/CoursesPage'
 
-const { checkEligibility, listCourses } = vi.hoisted(() => ({
+const { checkEligibility, listCourses, getCourse } = vi.hoisted(() => ({
   checkEligibility: vi.fn(),
   listCourses: vi.fn(),
+  getCourse: vi.fn(),
 }))
-vi.mock('@/api/generated', () => ({ checkEligibility, listCourses }))
+vi.mock('@/api/generated', () => ({ checkEligibility, listCourses, getCourse }))
 
 const COURSES: CourseListItemRead[] = [
   { code: 'INF271', title: 'Databases', credits: 6, kind: 'mandatory', sections: [] },
@@ -34,15 +35,17 @@ function renderCatalog(courses = COURSES) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <CourseList
-        courses={courses}
-        isLoading={false}
-        error={null}
-        search=""
-        onRetry={vi.fn()}
-        onClearSearch={vi.fn()}
-        showEligibility
-      />
+      <MemoryRouter>
+        <CourseList
+          courses={courses}
+          isLoading={false}
+          error={null}
+          search=""
+          onRetry={vi.fn()}
+          onClearSearch={vi.fn()}
+          showEligibility
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
   return client
@@ -51,6 +54,11 @@ function renderCatalog(courses = COURSES) {
 beforeEach(() => {
   checkEligibility.mockReset()
   listCourses.mockReset()
+  getCourse.mockReset()
+  getCourse.mockResolvedValue({
+    data: { code: 'INF271', title: 'Databases' },
+    response: { ok: true, status: 200 },
+  })
 })
 
 describe('catalog eligibility (BYTAN-21)', () => {
