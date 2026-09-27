@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.domain.eligibility.rules import EligibilityResult, Reason
+from app.domain.eligibility.rules import EligibilityResult, Reason, SelectionCreditSummary
 from app.schemas.common import STUDENT_ID_DESCRIPTION
 
 
@@ -71,5 +71,44 @@ class EligibilityCheckRequest(BaseModel):
         return value
 
 
+class SelectionCreditSummaryRead(BaseModel):
+    selected_credits: int = Field(
+        ge=0, description="Credits of unique known selected courses, regardless of eligibility."
+    )
+    credit_limit: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="The student's semester credit limit. Null when it is not known; a missing "
+        "limit is never treated as zero or unlimited.",
+    )
+    limit_known: bool = Field(description="False when no credit limit is known for the student.")
+    exceeded_by: int = Field(ge=0, description="Known credits above the limit; zero otherwise.")
+    limit_exceeded: bool = Field(description="True when known selected credits exceed the limit.")
+    complete: bool = Field(description="False when unknown courses prevent a complete total.")
+    unknown_course_codes: List[str] = Field(description="Unique unknown codes in selection order.")
+    reasons: List[ReasonRead] = Field(description="Warnings explaining the credit assessment.")
+
+    @classmethod
+    def from_domain(cls, summary: SelectionCreditSummary) -> SelectionCreditSummaryRead:
+        return cls(
+            selected_credits=summary.selected_credits,
+            credit_limit=summary.credit_limit,
+            limit_known=summary.limit_known,
+            exceeded_by=summary.exceeded_by,
+            limit_exceeded=summary.limit_exceeded,
+            complete=summary.complete,
+            unknown_course_codes=list(summary.unknown_course_codes),
+            reasons=[ReasonRead.from_domain(reason) for reason in summary.reasons],
+        )
+
+
 class EligibilityCheckResponse(BaseModel):
     results: List[EligibilityRead]
+
+
+class SelectionEligibilityResponse(EligibilityCheckResponse):
+    """The REST selection check. Model tools keep the credit-free ``EligibilityCheckResponse``."""
+
+    credit_summary: SelectionCreditSummaryRead = Field(
+        description="Advisory whole-selection credit total, independent of per-course eligibility."
+    )

@@ -788,11 +788,11 @@ export type AssistantTurnRead = {
    * The requested backend tool, if this was a run_tool turn.
    */
   tool?:
-    | 'build_timetable'
     | 'list_courses'
     | 'list_sections'
-    | 'check_draft'
     | 'check_eligibility'
+    | 'build_timetable'
+    | 'check_draft'
     | null
 }
 
@@ -833,11 +833,11 @@ export type AssistantTurnRequest = {
    * Allowlisted backend tool for run_tool; uses the owned plan and saved preferences.
    */
   tool?:
-    | 'build_timetable'
     | 'list_courses'
     | 'list_sections'
-    | 'check_draft'
     | 'check_eligibility'
+    | 'build_timetable'
+    | 'check_draft'
     | null
 }
 
@@ -1208,16 +1208,6 @@ export type EligibilityCheckRequest = {
    * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
    */
   student_id?: string | null
-}
-
-/**
- * EligibilityCheckResponse
- */
-export type EligibilityCheckResponse = {
-  /**
-   * Results
-   */
-  results: Array<EligibilityRead>
 }
 
 /**
@@ -1722,6 +1712,76 @@ export type SectionRead = {
    * Slots
    */
   slots?: Array<TimeSlotRead>
+}
+
+/**
+ * SelectionCreditSummaryRead
+ */
+export type SelectionCreditSummaryRead = {
+  /**
+   * Complete
+   *
+   * False when unknown courses prevent a complete total.
+   */
+  complete: boolean
+  /**
+   * Credit Limit
+   *
+   * The student's semester credit limit. Null when it is not known; a missing limit is never treated as zero or unlimited.
+   */
+  credit_limit?: number | null
+  /**
+   * Exceeded By
+   *
+   * Known credits above the limit; zero otherwise.
+   */
+  exceeded_by: number
+  /**
+   * Limit Exceeded
+   *
+   * True when known selected credits exceed the limit.
+   */
+  limit_exceeded: boolean
+  /**
+   * Limit Known
+   *
+   * False when no credit limit is known for the student.
+   */
+  limit_known: boolean
+  /**
+   * Reasons
+   *
+   * Warnings explaining the credit assessment.
+   */
+  reasons: Array<ReasonRead>
+  /**
+   * Selected Credits
+   *
+   * Credits of unique known selected courses, regardless of eligibility.
+   */
+  selected_credits: number
+  /**
+   * Unknown Course Codes
+   *
+   * Unique unknown codes in selection order.
+   */
+  unknown_course_codes: Array<string>
+}
+
+/**
+ * SelectionEligibilityResponse
+ *
+ * The REST selection check. Model tools keep the credit-free ``EligibilityCheckResponse``.
+ */
+export type SelectionEligibilityResponse = {
+  /**
+   * Advisory whole-selection credit total, independent of per-course eligibility.
+   */
+  credit_summary: SelectionCreditSummaryRead
+  /**
+   * Results
+   */
+  results: Array<EligibilityRead>
 }
 
 /**
@@ -3122,7 +3182,7 @@ export type CheckEligibilityForSelectionResponses = {
   /**
    * Successful Response
    */
-  200: EligibilityCheckResponse
+  200: SelectionEligibilityResponse
 }
 
 export type CheckEligibilityForSelectionResponse =

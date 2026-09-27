@@ -651,7 +651,7 @@ export const listCourseSections = <ThrowOnError extends boolean = false>(
   >({ url: '/api/v1/courses/{code}/sections', ...options })
 
 /**
- * Check a whole selection, including co-requisites
+ * Check a whole selection and summarize its credits
  */
 export const checkEligibilityForSelection = <ThrowOnError extends boolean = false>(
   options: Options<CheckEligibilityForSelectionData, ThrowOnError>,

@@ -61,6 +61,14 @@ rules must never become empty rules. BYTAN does not enforce semester credit limi
 limits and their availability are legacy profile metadata and never block a selection, draft
 or recommendation.
 
+The one place a limit is read is the catalog's tentative selection (BYTAN-23). `POST
+/api/v1/eligibility/check` returns an advisory `credit_summary`: the credits of the distinct known
+selected courses against the student's limit, a warning when the total exceeds it, and
+`limit_known=false` with a `data_unavailable` reason when no limit is known. It is never a
+verdict: it does not change any course's eligibility, does not block a selection, and is not
+returned to model tools, drafts or recommendations. An unknown limit is never treated as zero or
+unlimited.
+
 Eligibility has an additive `complete` field. A known rejection, such as already passed, can
 still be returned with `complete=true`; when missing academic evidence prevents confirmation,
 `complete=false` and `data_unavailable` reasons identify the gaps. Consumers must show **Needs data**.

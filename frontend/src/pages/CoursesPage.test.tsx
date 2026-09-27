@@ -126,7 +126,10 @@ function renderPage(initialEntry = '/courses') {
 }
 
 function visibleCourseTitles(): string[] {
-  return screen.queryAllByRole('heading', { level: 2 }).map((node) => node.textContent ?? '')
+  return screen
+    .queryAllByRole('heading', { level: 2 })
+    .map((node) => node.textContent ?? '')
+    .filter((title) => !title.startsWith('Your selection'))
 }
 
 async function waitForCatalog() {

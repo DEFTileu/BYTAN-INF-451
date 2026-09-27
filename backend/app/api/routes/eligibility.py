@@ -12,8 +12,9 @@ from app.models.account import AccountModel
 from app.schemas.common import STUDENT_ID_DESCRIPTION
 from app.schemas.eligibility import (
     EligibilityCheckRequest,
-    EligibilityCheckResponse,
     EligibilityRead,
+    SelectionCreditSummaryRead,
+    SelectionEligibilityResponse,
 )
 from app.services.eligibility import EligibilityService
 
@@ -39,19 +40,22 @@ def check_eligibility(
 
 @router.post(
     "/check",
-    response_model=EligibilityCheckResponse,
+    response_model=SelectionEligibilityResponse,
     operation_id="check_eligibility_for_selection",
-    summary="Check a whole selection, including co-requisites",
+    summary="Check a whole selection and summarize its credits",
 )
 def check_eligibility_for_selection(
     payload: EligibilityCheckRequest,
     account: Optional[AccountModel] = Depends(get_optional_account),
     service: EligibilityService = Depends(get_eligibility_service),
-) -> EligibilityCheckResponse:
-    results = service.check_many(
+) -> SelectionEligibilityResponse:
+    results, summary = service.check_with_summary(
         payload.course_codes, student_id=payload.student_id, account=account
     )
-    return EligibilityCheckResponse(results=[EligibilityRead.from_domain(r) for r in results])
+    return SelectionEligibilityResponse(
+        results=[EligibilityRead.from_domain(r) for r in results],
+        credit_summary=SelectionCreditSummaryRead.from_domain(summary),
+    )
 
 
 @router.get(
