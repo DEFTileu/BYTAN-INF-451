@@ -45,4 +45,12 @@ python -m app.scripts.import_catalog      # courses, sections, time slots, prere
 python -m app.scripts.import_transcript   # student profiles and transcripts
 ```
 
-Both are idempotent, and both report what they skipped rather than failing on one bad row.
+Both are idempotent and report skipped sections or transcript rows. Invalid prerequisite graphs
+abort the catalog import before replacement; SQL write failures roll back the replacement.
+
+`prerequisites.json` contains at most one rule per course, with `requires` and `corequires`
+lists. Each directed edge is stored with its kind in `prerequisite_edges`. The fixture read path
+and catalog import apply the same validation: source and target courses must exist, duplicate
+rules or edges are rejected, and `requires` cycles (including self-loops) are rejected with the
+cycle path. Reciprocal co-requisites are supported because courses may be selected together.
+Eligibility checks direct requirements; the graph is never expanded into transitive rules.
