@@ -50,6 +50,10 @@ path. Mock at the API boundary (MSW or a mocked client module), never mock your 
 
 ## Finishing
 
+Before creating any PR, including Draft, ask the orchestrator for an independent
+`bytan-code-reviewer` pass using `.claude/skills/code-review/SKILL.md`. Resolve Blocker and
+Required findings and repeat the affected review after changes; retain evidence for the PR body.
+
 Run the same checks CI runs: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. If
 any fails, fix it — do not report a failing check as passing.
 

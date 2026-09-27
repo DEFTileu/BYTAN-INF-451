@@ -61,6 +61,8 @@ A story is Done only when every applicable item is true:
 
 - [ ] implementation complete;
 - [ ] code is on the issue branch;
+- [ ] independent `bytan-code-reviewer` used `code-review` before PR creation (including Draft),
+      covered the final diff, and Blocker and Required findings were resolved;
 - [ ] PR exists and its template is filled honestly;
 - [ ] review approved (and `bytan-code-reviewer` ran before the human review);
 - [ ] required CI passes;

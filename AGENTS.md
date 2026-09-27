@@ -138,6 +138,10 @@ schema plus a route returning fixture data first, as its own small PR. The front
 
 ### Review
 
+Before creating **any PR, including Draft**, the independent `bytan-code-reviewer` must use
+[code-review](.claude/skills/code-review/SKILL.md). Fix Blocker and Required findings and repeat
+the affected review after changes. This gate also applies to documentation and process changes.
+
 **Tileuzhan Sairanbek (`@DEFTileu`) reviews all code** (team decision, 2026-09-18). `CODEOWNERS`
 requests him automatically; `/task` also sets him as reviewer on the PR.
 

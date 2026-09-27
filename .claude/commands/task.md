@@ -111,7 +111,19 @@ git diff --exit-code
 Anything red: fix it before going further. `make evals` as well for any change under
 `backend/app/ai/`.
 
-## 6 — Open the PR
+## 6 — Pre-review
+
+Run the independent `bytan-code-reviewer` using `.claude/skills/code-review/SKILL.md` before
+creating any PR, including Draft. Include committed, uncommitted and untracked changes against
+the intended base.
+
+- **Blocker / Required** → fix, run affected checks and repeat the affected independent review.
+- **Suggestion** → your call; record any declined suggestions.
+
+The agent that wrote the code never plays this role. Record the reviewed base/HEAD, working-tree
+state, reviewer, verdict and check results for the PR body.
+
+## 7 — Open the PR
 
 Follow `git-pr-workflow`. Commit as `BYTAN-<n> <type>: <what changed>`, push, then:
 
@@ -125,15 +137,8 @@ gh pr create --draft --base main \
 Fill `.github/pull_request_template.md` honestly — an unchecked box is information, a box checked
 for a check you skipped is a lie that costs the team a broken `main`.
 
-## 7 — Pre-review
-
-Run `bytan-code-reviewer` on the diff (`git diff main...HEAD`) **before a human looks at it**.
-
-- **Blockers** → fix them and re-run. Do not hand a known-broken diff to the reviewer.
-- **Required** → fix, or answer in the PR why not.
-- **Suggestions** → your call; mention the ones you declined.
-
-The agent that wrote the code never plays this role.
+If changes after the pre-review invalidate its evidence, repeat the affected independent review
+and resolve Blocker and Required findings before creation or handover.
 
 ## 8 — Hand over
 
