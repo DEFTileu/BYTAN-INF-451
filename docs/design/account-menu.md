@@ -94,6 +94,40 @@ When the sidebar is collapsed to its 68px rail the trigger is the avatar alone, 
 it replaced behaved. That is what the `collapsed` prop is for; the accessible name carries the
 identity at both widths, so the collapsed rail is never a nameless icon.
 
+#### The workspace panel is 16rem, not 18rem (BYTAN-56)
+
+This spec used to say one 18rem panel served both triggers. It no longer does, and the reason is
+measurable: at a 1280px viewport the expanded rail was 220px (x 12 → 232) and the panel 288px
+(x 25 → 313), so the panel finished **81px past the rail's right edge**, lying over the
+conversation. A panel that escapes the surface it belongs to reads as a layout fault, not as an
+overlay.
+
+BYTAN-56 fixes it from both sides — the rail widens to **18rem (288px)** (the grid consequences are
+in `docs/design/chat-registration-prototype.md`) and the **workspace** panel narrows to **16rem
+(256px)**. Neither alone is enough:
+
+- The panel's left edge is the trigger's left edge, and the trigger is inset by the island's 1px
+  border plus the footer's 12px padding — **13px** (`RegistrationAssistantPage.tsx`, the footer
+  `div` is `p-3`). To keep the same 13px on the right, the rail has to be at least
+  `panel + 26px`. An 18rem panel would demand a 314px rail, wider than the rail has any reason to
+  be.
+- Turned around: an 18rem rail leaves **262px** of interior (288 − 1 − 12 − 1 − 12). 16rem fits
+  with 6px spare; 17rem (272px) does not fit at all. So 16rem is the widest step on the scale that
+  the rail can contain.
+
+The result, in the same coordinates as the defect: panel x 25 → 281, rail edge at 300. Clear by
+19px, inside the rail, on the same side of the border as the trigger that opened it.
+
+**The navbar panel stays 18rem.** It is anchored to a header trigger with the whole page below it
+and nothing to overhang, so nothing there is broken and narrowing it would only cost the email
+characters. This is a difference in *anchoring context*, not a difference of opinion about menus,
+so it is the existing `trigger` variant that carries it — no new prop.
+
+Nothing else narrows with the panel. The four labels are short, the email truncates at either
+width, and `System`'s explanatory line is in the **side flyout** on desktop, not in the main panel,
+so it keeps the room it needs. Below `sm` the panel is not inside the rail at all (see **mobile**)
+and is unchanged.
+
 Consequences, stated so they are decisions rather than regressions:
 
 - **The profile is one click further away** (trigger → `Profile`). Accepted: the trigger stops being
@@ -116,7 +150,10 @@ island also creates a containing block that a nested fixed element cannot escape
   rule handles the navbar trigger near a short viewport.
 - Horizontally the panel is left-aligned to the trigger on the workspace surface (the rail is at the
   left edge) and right-aligned on the navbar. In both cases it is clamped to stay ≥ 8px inside the
-  viewport.
+  viewport. The alignment is deliberately kept to the **trigger**, not re-anchored to the rail:
+  since BYTAN-56 the panel is sized to fit inside the rail, so trigger-alignment already lands it
+  there, and an anchor that reads a layout element the menu primitive knows nothing about would put
+  a page's grid inside `ui/Menu.tsx`.
 - The panel is a `--color-surface` panel with `--color-border` and `--radius-md` — **not** glass. It
   is a transient overlay carrying words the student must read; `backdrop-filter` behind small text is
   how a menu becomes unreadable over a timetable grid. It takes `--shadow-md`, the overlay shadow.
@@ -321,8 +358,9 @@ information the panel's presence does not.
 | **error** | **Cannot occur** on the menu itself. There is no fetch here; `Log out` has no user-visible failure by design (see above). If the session query were ever to fail, `ProtectedRoute` has already redirected to `/login` and the trigger is not on screen. |
 | **disabled** | The trigger is never disabled, and no item is permanently disabled. Every item but `Log out` is temporarily `aria-disabled` while logout is in flight, and `Log out` says why in its own label (`Logging out…`). No disabled state relies on a tooltip or on reduced opacity alone. |
 | **validation** | **Cannot occur.** No input, no form, nothing to validate. |
-| **mobile** | ≥ 360px. Trigger is the avatar alone in the navbar (44×44 hit area) and the full row in the sidebar drawer. The panel is `position: fixed`, `calc(100vw - 16px)` wide up to a `20rem` cap, anchored 8px from the viewport edge. Every item is ≥ 44px tall — `System` is taller because of its second line, which is fine. A `--color-fg`/20 backdrop (`--animate-veil`) sits behind the panel so a tap anywhere dismisses it, matching the assistant's existing drawer behaviour. The `Theme` submenu is inline, never a flyout — which makes the panel grow, so below `sm` it takes a `max-height` of the viewport minus the 8px gutters and scrolls itself. It is also re-measured when its own content changes height: an upward-opening panel is anchored by its top, and without that the expanded submenu pushed `Log out` off the bottom of a 640px-tall phone with no way to reach it. |
-| **desktop** | Panel is a fixed `18rem` wide — a menu is a list of short labels and extra width only pushes the icon away from its text. The extra viewport width is used by *anchoring precisely to the trigger* rather than by growing the panel; that is the comparison this surface needs (which account, on which screen), and there is nothing here to compare side by side. The `Theme` submenu flies out to the side, so the parent menu stays readable underneath it — flipping horizontally when it would leave the viewport, and aligning its *bottom* to `Theme` instead of its top when it would run off the bottom (which it does on the assistant, where the trigger sits at the foot of a full-height rail). |
+| **mobile** | ≥ 360px. **Unchanged by BYTAN-56**: below `sm` the history island is a fixed drawer over the conversation, not a grid column, so the panel was never inside a rail to escape from. Trigger is the avatar alone in the navbar (44×44 hit area) and the full row in the sidebar drawer. The panel is `position: fixed`, `calc(100vw - 16px)` wide up to a `20rem` cap, anchored 8px from the viewport edge — wider than either desktop panel on purpose, because here it is the foreground surface rather than a guest inside one. Every item is ≥ 44px tall — `System` is taller because of its second line, which is fine. A `--color-fg`/20 backdrop (`--animate-veil`) sits behind the panel so a tap anywhere dismisses it, matching the assistant's existing drawer behaviour. The `Theme` submenu is inline, never a flyout — which makes the panel grow, so below `sm` it takes a `max-height` of the viewport minus the 8px gutters and scrolls itself. It is also re-measured when its own content changes height: an upward-opening panel is anchored by its top, and without that the expanded submenu pushed `Log out` off the bottom of a 640px-tall phone with no way to reach it. |
+| **desktop** | Panel width is fixed and set by the trigger: **`18rem` on the navbar, `16rem` on the workspace** — a menu is a list of short labels and extra width only pushes the icon away from its text, and on the workspace the ceiling is the rail's 262px interior (BYTAN-56, above). The extra viewport width is used by *anchoring precisely to the trigger* rather than by growing the panel; that is the comparison this surface needs (which account, on which screen), and there is nothing here to compare side by side. The `Theme` submenu flies out to the side, so the parent menu stays readable underneath it — flipping horizontally when it would leave the viewport, and aligning its *bottom* to `Theme` instead of its top when it would run off the bottom (which it does on the assistant, where the trigger sits at the foot of a full-height rail). The flyout is not sized by the parent and does not narrow with it. |
+| **collapsed rail (68px)** | The panel keeps its `16rem` and **does overhang** the rail, onto the conversation. Unchanged by BYTAN-56 and not the same defect: no legible menu fits in 68px, and a student who collapsed the rail asked for that width to go to the conversation — a transient overlay borrowing it back is what an overlay is for. What was wrong before was an *expanded* rail failing to contain its own panel. The same applies at 640–1023px, where `RegistrationAssistantPage.css` forces the 68px rail whatever the sidebar state. |
 
 ## Component mapping
 
@@ -357,7 +395,7 @@ information the panel's presence does not.
 | New | Where | Why nothing existing fits |
 |---|---|---|
 | `Menu` (+ `MenuItem`, `MenuSeparator`, `MenuLabel`, `MenuSub`) | `frontend/src/components/ui/` | There is no dropdown, popover or menu primitive in `ui/`, and no headless dependency in `package.json`. The keyboard model, portal, flip logic and dismissal above are the primitive's contract; writing them inside `AccountMenu` guarantees a second, drifting copy the first time anything else needs a menu. No domain knowledge, no fetching. |
-| `AccountMenu` | `frontend/src/components/` | The BYTAN-specific composite: the header from `AccountRead`, the four items, the theme submenu's copy. Feature-agnostic, used by two unrelated surfaces, so it belongs beside `UserMenu` rather than inside `features/auth/`. Takes `email`, `createdAt`, `onLogout`, `isLoggingOut`, a `trigger` variant of `'navbar' | 'workspace'`, and `collapsed` (workspace only — the 68px rail shows the avatar alone). |
+| `AccountMenu` | `frontend/src/components/` | The BYTAN-specific composite: the header from `AccountRead`, the four items, the theme submenu's copy. Feature-agnostic, used by two unrelated surfaces, so it belongs beside `UserMenu` rather than inside `features/auth/`. Takes `email`, `createdAt`, `onLogout`, `isLoggingOut`, a `trigger` variant of `'navbar' | 'workspace'`, and `collapsed` (workspace only — the 68px rail shows the avatar alone). Since BYTAN-56 the `trigger` variant also picks the panel width, so `Menu`'s `sm:w-72` stops being hard-coded in the primitive and becomes a value the caller passes — the primitive owns the keyboard model and the placement, not how wide a particular product menu should be. |
 | `theme.ts` + `useTheme` | `frontend/src/lib/`, `frontend/src/hooks/` | `theme.ts` reads and writes the stored preference, resolves it against `prefers-color-scheme`, applies `data-theme` to `<html>`, and owns the store: `initTheme()`, called once in `main.tsx`, attaches the media query's `change` listener and the cross-tab `storage` listener, so every screen follows the device — not only screens that mount the menu. `useTheme` subscribes to that same store; the listeners are attached once whichever starts first. |
 | `--animate-menu` | `frontend/src/index.css` | The five existing product motion tokens each mean something else. A bespoke `@keyframes` in the component is a review finding. |
 

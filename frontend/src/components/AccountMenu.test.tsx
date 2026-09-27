@@ -65,6 +65,28 @@ function renderMenuWithSibling() {
   )
 }
 
+/** The assistant sidebar's variant: a different trigger, a different anchor, a narrower panel. */
+function renderWorkspaceMenu() {
+  render(
+    <MemoryRouter initialEntries={['/assistant']}>
+      <Routes>
+        <Route
+          path="/assistant"
+          element={
+            <AccountMenu
+              trigger="workspace"
+              email={EMAIL}
+              createdAt={CREATED_AT}
+              onLogout={vi.fn()}
+            />
+          }
+        />
+        <Route path="/profile" element={<h1>Profile page</h1>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
 function getTrigger() {
   return screen.getByRole('button', { name: /Your account/ })
 }
@@ -639,29 +661,50 @@ describe('AccountMenu', () => {
 
   it('the workspace trigger is a button whose menu still reaches /profile', async () => {
     const user = userEvent.setup()
-    render(
-      <MemoryRouter initialEntries={['/assistant']}>
-        <Routes>
-          <Route
-            path="/assistant"
-            element={
-              <AccountMenu
-                trigger="workspace"
-                email={EMAIL}
-                createdAt={CREATED_AT}
-                onLogout={vi.fn()}
-              />
-            }
-          />
-          <Route path="/profile" element={<h1>Profile page</h1>} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    renderWorkspaceMenu()
 
     // The row stopped being a `<Link to="/profile">` and became the menu's trigger.
     expect(screen.queryByRole('link', { name: /Your account/ })).not.toBeInTheDocument()
     await user.click(getTrigger())
 
     expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+  })
+
+  /**
+   * BYTAN-56. The two surfaces get two panel widths, and the width is the whole point of the
+   * change, so it needs a test — but jsdom applies no Tailwind stylesheet, so a computed
+   * `getBoundingClientRect()` here would be 0 whatever the class says. The class is therefore the
+   * only handle, and asserting on it is asserting on the one thing this change decides. The real
+   * geometry — panel right edge inside the rail's — is verified in a browser, which is where a
+   * layout claim belongs.
+   */
+  describe('panel width per surface', () => {
+    it('the workspace panel is 16rem, so it fits inside the 18rem history rail', async () => {
+      const user = userEvent.setup()
+      renderWorkspaceMenu()
+      await user.click(getTrigger())
+
+      const panel = screen.getByRole('menu')
+      expect(panel.className).toContain('sm:w-64')
+      expect(panel.className).not.toContain('sm:w-72')
+    })
+
+    it('the navbar panel stays 18rem — a header trigger has nothing to overhang', async () => {
+      await openMenu()
+
+      const panel = screen.getByRole('menu')
+      expect(panel.className).toContain('sm:w-72')
+      expect(panel.className).not.toContain('sm:w-64')
+    })
+
+    it('below `sm` neither width applies — the panel is the foreground surface', async () => {
+      const user = userEvent.setup()
+      renderWorkspaceMenu()
+      await user.click(getTrigger())
+
+      // The mobile width is unconditional and unchanged by BYTAN-56: full viewport minus the 8px
+      // gutters, capped at 20rem, which is wider than either desktop panel on purpose.
+      expect(screen.getByRole('menu').className).toContain('w-[min(calc(100vw-1rem),20rem)]')
+    })
   })
 })
