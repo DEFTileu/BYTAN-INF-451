@@ -118,6 +118,7 @@ export type {
   RegisterRequest,
   SectionKind,
   SectionRead,
+  SelectionCreditSummaryRead,
   SignalRead,
   StudentProfileRead,
   TimeSlotRead,

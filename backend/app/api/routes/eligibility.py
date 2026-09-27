@@ -11,6 +11,7 @@ from app.schemas.eligibility import (
     EligibilityCheckRequest,
     EligibilityCheckResponse,
     EligibilityRead,
+    SelectionCreditSummaryRead,
 )
 from app.services.eligibility import EligibilityService
 
@@ -35,14 +36,19 @@ def check_eligibility(
     "/check",
     response_model=EligibilityCheckResponse,
     operation_id="check_eligibility_for_selection",
-    summary="Check a whole selection, accumulating credits in order",
+    summary="Check course eligibility and summarize all selected credits",
 )
 def check_eligibility_for_selection(
     payload: EligibilityCheckRequest,
     service: EligibilityService = Depends(get_eligibility_service),
 ) -> EligibilityCheckResponse:
-    results = service.check_many(payload.course_codes, student_id=payload.student_id)
-    return EligibilityCheckResponse(results=[EligibilityRead.from_domain(r) for r in results])
+    results, summary = service.check_with_summary(
+        payload.course_codes, student_id=payload.student_id
+    )
+    return EligibilityCheckResponse(
+        results=[EligibilityRead.from_domain(r) for r in results],
+        credit_summary=SelectionCreditSummaryRead.from_domain(summary),
+    )
 
 
 @router.get(
