@@ -76,8 +76,13 @@ pushing.
 
 Title: `[BYTAN-16] Add SDU data adapter`.
 
-Open a **Draft** PR early when it helps — CI runs, and reviewers can see direction. A draft is not
-a review request and does not move Jira.
+Before creating **any PR, including Draft**, obtain an independent `bytan-code-reviewer` pass
+using [code-review](../code-review/SKILL.md). It must include committed, uncommitted and new files.
+Resolve Blocker and Required findings and repeat the affected review after changes. Record the
+review evidence in the PR body.
+
+A **Draft** PR can expose direction after that gate passes. A draft is not a human review request
+and does not move Jira.
 
 ```bash
 git push -u origin story/BYTAN-16-sdu-data-adapter
@@ -93,8 +98,9 @@ requests him anyway; passing `--reviewer` makes it explicit and survives a CODEO
 Fill the template honestly. An unchecked box is information; a checked box for a check you did not
 run is a lie that costs the team a broken `main`.
 
-When implementation is complete and local checks pass, run `bytan-code-reviewer` on the diff and
-fix its blockers **first** — do not hand a known-broken diff to a human. Then:
+When implementation is complete and local checks pass, ensure the independent `code-review` pass
+still covers the final diff and base; repeat it after relevant changes and resolve Blocker and
+Required findings before handover. Then:
 
 ```bash
 gh pr ready

@@ -89,5 +89,9 @@ tools, not in a vector store.
 
 ## Finishing
 
+Before creating any PR, including Draft, ask the orchestrator for an independent
+`bytan-code-reviewer` pass using `.claude/skills/code-review/SKILL.md`. Resolve Blocker and
+Required findings and repeat the affected review after changes; retain evidence for the PR body.
+
 Run `ruff check`, `ruff format --check`, `pytest` (including the eval suite). Follow
 `git-pr-workflow`. You do not review your own work and you never merge to `main`.

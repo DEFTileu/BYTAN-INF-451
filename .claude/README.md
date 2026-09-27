@@ -3,7 +3,7 @@
 | Path | What |
 |---|---|
 | `agents/` | the five BYTAN subagents — see [AGENTS.md](../AGENTS.md) §5 |
-| `skills/` | the eight skills the agents preload |
+| `skills/` | project skills, including the mandatory pre-PR `code-review` gate |
 | `hooks/` | shell guards that block forbidden git operations and obvious secrets |
 | `settings.json` | wires the hooks in; checked in, shared by the team |
 

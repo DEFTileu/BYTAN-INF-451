@@ -27,6 +27,14 @@ https://bytan.atlassian.net/browse/BYTAN-XXX
 - [ ] Manual QA completed / N/A
 - [ ] Given/When/Then scenarios pass / N/A
 
+## Independent pre-creation review
+
+- [ ] `code-review` skill used by an independent `bytan-code-reviewer` before PR creation
+- [ ] Blocker and Required findings resolved; review covers the final diff
+
+<!-- Reviewer, base/HEAD SHAs, working-tree state (including new files), verdict, findings and
+     actual check results. Repeat affected review after relevant changes. -->
+
 ## API / Data Contract
 
 - [ ] No API contract change
