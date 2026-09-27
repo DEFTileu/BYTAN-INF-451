@@ -70,7 +70,7 @@ describe('session restore', () => {
 
     expect(await screen.findByText('Courses page')).toBeInTheDocument()
     expect(screen.getByText('student@sdu.edu.kz')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Your account/ })).toBeInTheDocument()
   })
 
   it('redirects to /login when the boot session check 401s', async () => {
@@ -106,6 +106,12 @@ describe('protected route redirect-back', () => {
   })
 })
 
+/** Logout is an item in the account menu now (docs/design/account-menu.md), so it is two steps. */
+async function logOut(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Your account/ }))
+  await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+}
+
 describe('logout', () => {
   it('clears the session and returns to the login screen', async () => {
     getCurrentAccount.mockResolvedValue(authenticated())
@@ -114,7 +120,7 @@ describe('logout', () => {
     renderApp('/courses')
 
     await screen.findByText('Courses page')
-    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
     expect(logout).toHaveBeenCalled()
@@ -127,7 +133,7 @@ describe('logout', () => {
     renderApp('/courses')
 
     await screen.findByText('Courses page')
-    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
   })

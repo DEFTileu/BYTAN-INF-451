@@ -2,6 +2,10 @@
 
 Registration (BYTAN-12) and login (BYTAN-13) against our own ``accounts`` table. No SDU credential
 is ever requested or stored, and nothing is written to the live SDU portal (CLAUDE.md §4, §6).
+
+Settings changes made by an already-signed-in student live in ``app.services.account``; both
+modules share one email rule (``app.core.email``) and one generic credentials message
+(:data:`INVALID_CREDENTIALS_MESSAGE`), so registration and an email change cannot drift apart.
 """
 
 from __future__ import annotations
@@ -12,9 +16,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.email import normalize_email, normalize_sdu_email
 from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError
 from app.core.security import hash_password, verify_password
 from app.models.account import AccountModel, new_account_id
+
+#: The one wording for a failed credentials check, shared with ``app.services.account`` so a failed
+#: settings check and a failed login are indistinguishable (BYTAN-13). It names both fields on
+#: purpose: a message that named only the wrong one would be the leak this exists to prevent.
+INVALID_CREDENTIALS_MESSAGE = "Incorrect email or password."
 
 #: Computed once, at import time, from a password nobody's account can ever hash to. Verifying
 #: against this on an unknown email keeps the login code path doing the same bcrypt work whether
@@ -29,7 +39,13 @@ class AccountService:
         self._session = session
 
     def register(self, email: str, password: str) -> AccountModel:
-        normalized_email = email.strip().lower()
+        """Create an account. Rejects a non-SDU address before anything is stored.
+
+        The domain rule is ``app.core.email``'s, not this module's: an email change goes through the
+        same function, so the two cannot disagree about what a BYTAN account email is.
+        """
+
+        normalized_email = normalize_sdu_email(email)
 
         # Pre-check for a fast, friendly error in the common case. The unique index on
         # accounts.email is the real guarantee — see the IntegrityError handling below — so two
@@ -66,7 +82,10 @@ class AccountService:
         client cannot infer account existence from either the response or its timing.
         """
 
-        normalized_email = email.strip().lower()
+        # Normalized, but deliberately *not* domain-checked: a non-SDU address here simply
+        # matches no account and gets the one generic failure below. A distinct 400 would tell a
+        # caller which addresses the API considers possible (app.core.email explains this).
+        normalized_email = normalize_email(email)
         account = self._session.execute(
             select(AccountModel).where(AccountModel.email == normalized_email)
         ).scalar_one_or_none()
@@ -75,7 +94,7 @@ class AccountService:
         password_ok = verify_password(password, password_hash)
 
         if account is None or not password_ok:
-            raise InvalidCredentialsError("Incorrect email or password.")
+            raise InvalidCredentialsError(INVALID_CREDENTIALS_MESSAGE)
 
         return account
 

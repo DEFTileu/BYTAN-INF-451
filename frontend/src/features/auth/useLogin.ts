@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, unwrap } from '@/api/client'
 import { login, type AccountRead, type LoginRequest } from '@/api/generated'
-import { ACCOUNT_QUERY_KEY } from '@/features/auth/session'
+import { resetSession } from '@/features/auth/session'
 
 /**
  * Authenticates with an email and password and starts a session.
@@ -17,7 +17,9 @@ export function useLogin() {
   return useMutation<AccountRead, ApiError, LoginRequest>({
     mutationFn: (credentials) => unwrap(login({ body: credentials })),
     onSuccess: (account) => {
-      queryClient.setQueryData(ACCOUNT_QUERY_KEY, account)
+      // A new session starts from an empty cache, even without a logout before it (an expired
+      // session on a shared machine) — see `resetSession`.
+      resetSession(queryClient, account)
     },
   })
 }

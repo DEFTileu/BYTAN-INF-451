@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   Bot,
   CalendarDays,
   CheckCircle2,
-  ChevronRight,
   Circle,
   Maximize2,
   Plus,
@@ -17,8 +16,11 @@ import {
   MessageSquare,
 } from 'lucide-react'
 
+import { AccountMenu } from '@/components/AccountMenu'
+import { useAuth } from '@/features/auth/useAuth'
+import { useLogout } from '@/features/auth/useLogout'
 import { cn } from '@/lib/cn'
-import { PROFILE_PATH } from '@/routes/paths'
+import { LOGIN_PATH } from '@/routes/paths'
 import {
   QuestionCard,
   type QuestionAnswer,
@@ -134,6 +136,11 @@ function toOption(section: Section, disabledReason?: string): QuestionOption {
 }
 
 export function RegistrationAssistantPage() {
+  // The sidebar's account menu needs the identity to show and a way out. Same contract as
+  // `AppLayout`: the mutation lives in `useLogout`, the navigation on settle lives here.
+  const { account } = useAuth()
+  const navigate = useNavigate()
+  const logoutMutation = useLogout()
   const [selected, setSelected] = useState<string[]>([])
   // Which assistant questions have been answered, and with what. A question stays open until the
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
@@ -188,6 +195,14 @@ export function RegistrationAssistantPage() {
     setElectiveAnswer(target?.electiveAnswer)
     setComposerMessages(target?.messages ?? [])
     setActiveChat(id)
+  }
+
+  function handleLogout() {
+    logoutMutation.mutate(undefined, {
+      // `onSettled`, not `onSuccess`: a logout that fails on the network still ended the session
+      // locally (`useLogout`), so the student must not be left on a signed-out workspace.
+      onSettled: () => navigate(LOGIN_PATH),
+    })
   }
 
   function newChat() {
@@ -351,36 +366,25 @@ export function RegistrationAssistantPage() {
             ))}
           </nav>
           <div className="relative border-t border-[var(--color-border)]/40 p-3">
-            {/* A real `<Link>`, not a button: this navigates (accessibility floor — "`<a>` for
-                navigation, `<button>` for actions"). It replaces a toggle that opened a panel of
-                placeholder text, which told the student nothing their own transcript does not. */}
-            <Link
-              to={PROFILE_PATH}
-              title="Your profile and transcript"
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15">
-                <UserRound size={18} aria-hidden="true" />
-              </span>
-              {sidebarOpen ? (
-                <>
-                  <span className="min-w-0 flex-1 text-sm">
-                    <strong className="block font-medium">Your profile</strong>
-                    <span className="text-xs text-[var(--color-fg-muted)]">
-                      Program, credits, transcript
-                    </span>
-                  </span>
-                  <ChevronRight
-                    size={16}
-                    className="shrink-0 text-[var(--color-fg-subtle)]"
-                    aria-hidden="true"
-                  />
-                </>
-              ) : (
-                // Collapsed to a 68px rail the label is gone, so the link needs its own name.
-                <span className="sr-only">Your profile</span>
-              )}
-            </Link>
+            {/* Was a direct `<Link to={PROFILE_PATH}>`. It is the account menu's trigger now
+                (docs/design/account-menu.md): the profile is one click further away, and in
+                exchange this row stops being a single-purpose link and becomes the account surface
+                the whole app needs. `Profile` is the menu's first item and where focus lands, so it
+                is still two keystrokes. A `<button>`, because opening a menu is an action — the
+                navigation is still an `<a>`, inside the panel.
+
+                Guarded on `account`: this screen only mounts behind `ProtectedRoute`, so in the
+                app the session is always resolved by first paint. */}
+            {account ? (
+              <AccountMenu
+                trigger="workspace"
+                collapsed={!sidebarOpen}
+                email={account.email}
+                createdAt={account.created_at}
+                onLogout={handleLogout}
+                isLoggingOut={logoutMutation.isPending}
+              />
+            ) : null}
           </div>
         </aside>
         <div

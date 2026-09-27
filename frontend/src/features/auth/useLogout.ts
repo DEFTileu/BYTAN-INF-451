@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { unwrap } from '@/api/client'
 import { logout } from '@/api/generated'
-import { ACCOUNT_QUERY_KEY } from '@/features/auth/session'
+import { resetSession } from '@/features/auth/session'
 
 /**
  * Ends the session.
@@ -19,7 +19,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => unwrap(logout()),
     onSettled: () => {
-      queryClient.setQueryData(ACCOUNT_QUERY_KEY, null)
+      // Everything cached belonged to the session that just ended — see `resetSession`.
+      resetSession(queryClient, null)
     },
   })
 }

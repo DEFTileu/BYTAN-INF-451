@@ -65,3 +65,39 @@ describe('unwrap', () => {
     )
   })
 })
+
+describe("FastAPI's request-validation 422", () => {
+  it('normalizes to validation_error and keys each message by the field its loc names', () => {
+    const error = new ApiError(422, {
+      detail: [
+        { loc: ['body', 'new_password'], msg: 'String should have at least 8 characters' },
+        { loc: ['body', 'new_password'], msg: 'a second complaint about the same field' },
+        { loc: ['body', 'year'], msg: 'Input should be less than or equal to 6' },
+      ],
+    })
+
+    expect(error.code).toBe('validation_error')
+    expect(error.message).toBe('String should have at least 8 characters')
+    expect(error.fieldErrors).toEqual({
+      new_password: 'String should have at least 8 characters',
+      year: 'Input should be less than or equal to 6',
+    })
+    expect(error.retryable).toBe(false)
+  })
+
+  it("reads a BYTAN validation_error's details.field too", () => {
+    const error = new ApiError(400, {
+      error: {
+        code: 'validation_error',
+        message: 'Use an @sdu.edu.kz email address.',
+        details: { field: 'email' },
+      },
+    })
+
+    expect(error.fieldErrors).toEqual({ email: 'Use an @sdu.edu.kz email address.' })
+  })
+
+  it('names no field for any other error', () => {
+    expect(new ApiError(500, undefined).fieldErrors).toEqual({})
+  })
+})

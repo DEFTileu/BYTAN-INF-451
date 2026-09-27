@@ -1,18 +1,47 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 
-/** The sidebar's profile entry is a `<Link>`, so the page needs a router in scope. */
+const { getCurrentAccount, logout } = vi.hoisted(() => ({
+  getCurrentAccount: vi.fn(),
+  logout: vi.fn(),
+}))
+
+vi.mock('@/api/generated', () => ({ getCurrentAccount, logout }))
+
+/**
+ * The sidebar's account menu reads the session and its `Profile` item is a `<Link>`, so the page
+ * needs a query client, the auth provider and a router in scope. In the app all three are above it:
+ * this screen only mounts behind `ProtectedRoute`.
+ */
 function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
-    <MemoryRouter>
-      <RegistrationAssistantPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <MemoryRouter>
+          <RegistrationAssistantPage />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
   )
 }
+
+beforeEach(() => {
+  getCurrentAccount.mockReset()
+  logout.mockReset()
+  getCurrentAccount.mockResolvedValue({
+    data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
+    response: { ok: true, status: 200 },
+  })
+})
 
 const REQUIRED_COURSES = ['Database Systems', 'Software Engineering', 'Project Management']
 
@@ -94,10 +123,20 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
   })
 
-  it('links the sidebar profile entry to the profile page', () => {
+  it('opens the account menu from the sidebar, and the profile is an item inside it', async () => {
+    const user = userEvent.setup()
     renderPage()
 
-    const link = screen.getByRole('link', { name: /Your profile/ })
-    expect(link).toHaveAttribute('href', '/profile')
+    // The bottom row is no longer a direct link to /profile — it is the account menu's trigger
+    // (docs/design/account-menu.md). /profile stays reachable, one item in.
+    const trigger = await screen.findByRole('button', { name: /Your account/ })
+    expect(screen.queryByRole('link', { name: /Your profile/ })).not.toBeInTheDocument()
+
+    await user.click(trigger)
+
+    const profile = screen.getByRole('menuitem', { name: 'Profile' })
+    expect(profile).toHaveAttribute('href', '/profile')
+    // Focus lands there on open, so it is still a two-keystroke path.
+    expect(profile).toHaveFocus()
   })
 })

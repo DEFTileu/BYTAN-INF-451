@@ -9,7 +9,12 @@
 .registration-workspace {
   position: relative;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  /* 18rem (288px), not the 220px it was: the rail has to contain the account menu it opens, and
+     288 − 26 of border and padding = 262px of interior holds that panel's 16rem with 6px spare
+     (docs/design/chat-registration-prototype.md, "The history rail is 18rem"). It also buys the
+     conversation titles 222px of text instead of 154px. The conversation keeps its 340px floor
+     below; the 68px comes out of the schedule canvas, which is the pane the page already hides. */
+  grid-template-columns: 18rem minmax(0, 1fr);
   gap: 12px;
   height: calc(100dvh - 24px);
 }

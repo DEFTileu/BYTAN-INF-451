@@ -39,17 +39,27 @@ beforeEach(() => {
   logout.mockReset()
 })
 
+/** Logout moved inside the account menu (docs/design/account-menu.md), so it has to be opened. */
+async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /Your account/ }))
+}
+
 describe('AppLayout', () => {
-  it('logged-in state: shows the nav, the account email and a Log out control', async () => {
+  it('logged-in state: shows the nav, the account email and the account menu', async () => {
     getCurrentAccount.mockResolvedValue({
       data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
       response: { ok: true, status: 200 },
     })
+    const user = userEvent.setup()
     renderLayout()
 
     expect(await screen.findByText('student@sdu.edu.kz')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+
+    // The header row carries one control now — the trigger. Log out is an item inside its panel.
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
   })
 
   it('logged-out state: shows Log in / Get started and no Courses nav item', async () => {
@@ -65,7 +75,7 @@ describe('AppLayout', () => {
     expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
     expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register')
     expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
   })
 
   it('logout: clicking Log out ends the session and returns to /login', async () => {
@@ -77,13 +87,14 @@ describe('AppLayout', () => {
     const user = userEvent.setup()
     renderLayout()
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
 
     expect(await screen.findByText('Login page')).toBeInTheDocument()
     expect(logout).toHaveBeenCalled()
   })
 
-  it('logout: shows "Logging out…" and disables the button while the request is in flight', async () => {
+  it('logout: shows "Logging out…" and keeps the menu open while the request is in flight', async () => {
     getCurrentAccount.mockResolvedValue({
       data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
       response: { ok: true, status: 200 },
@@ -97,11 +108,13 @@ describe('AppLayout', () => {
     const user = userEvent.setup()
     renderLayout()
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
 
-    const button = await screen.findByRole('button', { name: 'Logging out…' })
-    expect(button).toBeDisabled()
-    expect(button).toHaveAttribute('aria-busy', 'true')
+    const item = await screen.findByRole('menuitem', { name: 'Logging out…' })
+    expect(item).toHaveAttribute('aria-busy', 'true')
+    // The panel stays open: closing it would leave the student with no feedback at all.
+    expect(screen.getByRole('menu')).toBeInTheDocument()
 
     resolveLogout({ data: {}, response: { ok: true, status: 204 } })
     await screen.findByText('Login page')

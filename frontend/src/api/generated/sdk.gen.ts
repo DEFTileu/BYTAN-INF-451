@@ -15,6 +15,9 @@ import type {
   DetectConflictsData,
   DetectConflictsErrors,
   DetectConflictsResponses,
+  GetAccountStudiesData,
+  GetAccountStudiesErrors,
+  GetAccountStudiesResponses,
   GetCourseData,
   GetCourseErrors,
   GetCourseResponses,
@@ -46,6 +49,18 @@ import type {
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
+  UpdateAccountEmailData,
+  UpdateAccountEmailErrors,
+  UpdateAccountEmailResponses,
+  UpdateAccountNameData,
+  UpdateAccountNameErrors,
+  UpdateAccountNameResponses,
+  UpdateAccountPasswordData,
+  UpdateAccountPasswordErrors,
+  UpdateAccountPasswordResponses,
+  UpdateAccountStudiesData,
+  UpdateAccountStudiesErrors,
+  UpdateAccountStudiesResponses,
 } from './types.gen'
 
 export type Options<
@@ -65,6 +80,98 @@ export type Options<
    */
   meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta
 }
+
+/**
+ * Change the login email, confirming with the current password
+ */
+export const updateAccountEmail = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountEmailData, ThrowOnError>,
+): RequestResult<UpdateAccountEmailResponses, UpdateAccountEmailErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountEmailResponses,
+    UpdateAccountEmailErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/email',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Set or clear the student's first and last name
+ */
+export const updateAccountName = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountNameData, ThrowOnError>,
+): RequestResult<UpdateAccountNameResponses, UpdateAccountNameErrors, ThrowOnError> =>
+  (options.client ?? client).put<UpdateAccountNameResponses, UpdateAccountNameErrors, ThrowOnError>(
+    {
+      url: '/api/v1/account/name',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+    },
+  )
+
+/**
+ * Change the password, confirming with the current one
+ *
+ * 204: nothing about a password is ever in a response body, not even a confirmation object.
+ */
+export const updateAccountPassword = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountPasswordData, ThrowOnError>,
+): RequestResult<UpdateAccountPasswordResponses, UpdateAccountPasswordErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountPasswordResponses,
+    UpdateAccountPasswordErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/password',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Get the programme and year this account has saved, or null if none yet
+ *
+ * ``null`` means "nothing saved yet" — never the fixture demo student (see the service).
+ */
+export const getAccountStudies = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAccountStudiesData, ThrowOnError>,
+): RequestResult<GetAccountStudiesResponses, GetAccountStudiesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetAccountStudiesResponses,
+    GetAccountStudiesErrors,
+    ThrowOnError
+  >({ url: '/api/v1/account/studies', ...options })
+
+/**
+ * Set the programme and year of study
+ *
+ * The first save creates the pseudonymous student record and links it to the account.
+ */
+export const updateAccountStudies = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountStudiesData, ThrowOnError>,
+): RequestResult<UpdateAccountStudiesResponses, UpdateAccountStudiesErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountStudiesResponses,
+    UpdateAccountStudiesErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/studies',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * Authenticate with an email and a password and start a session
