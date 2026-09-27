@@ -1,7 +1,8 @@
-import type { CourseRead } from '@/api/generated'
+import type { CourseListItemRead } from '@/api/generated'
 import { ApiError } from '@/api/client'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { CourseCard } from '@/features/courses/CourseCard'
@@ -18,7 +19,7 @@ export function CourseList({
   onRetry,
   onClearSearch,
 }: {
-  courses: CourseRead[]
+  courses: CourseListItemRead[]
   isLoading: boolean
   error: unknown
   search: string
@@ -27,10 +28,26 @@ export function CourseList({
 }) {
   if (isLoading) {
     return (
-      <div className="grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading courses">
-        {/* Skeletons match the card layout, so nothing jumps when the data arrives. */}
+      <div
+        className="grid items-start gap-3 md:grid-cols-2"
+        aria-busy="true"
+        aria-label="Loading courses"
+      >
+        {/* Skeletons match the card layout — header, divider, section rows — so nothing jumps
+            when the data arrives. */}
         {[0, 1, 2, 3].map((key) => (
-          <Skeleton key={key} className="h-28" />
+          <Card key={key} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+            <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          </Card>
         ))}
       </div>
     )
@@ -75,7 +92,7 @@ export function CourseList({
   }
 
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="grid items-start gap-3 md:grid-cols-2">
       {courses.map((course) => (
         <li key={course.code}>
           <CourseCard course={course} />

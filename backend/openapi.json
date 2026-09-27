@@ -331,38 +331,8 @@
         "title": "CourseDetailRead",
         "type": "object"
       },
-      "CourseListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CourseRead"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "CourseListResponse",
-        "type": "object"
-      },
-      "CourseRead": {
+      "CourseListItemRead": {
+        "description": "A catalog row: the course plus its sections, so the list page needs one request.",
         "properties": {
           "code": {
             "title": "Code",
@@ -388,6 +358,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "sections": {
+            "description": "Lecture (\"N\") sections first, then practice (\"P\"), each by section number; each section's slots run Monday to Saturday, then by start time. An empty list means no sections are offered for this course this semester; the course is still listed.",
+            "items": {
+              "$ref": "#/components/schemas/SectionRead"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -397,9 +375,41 @@
           "code",
           "title",
           "credits",
-          "kind"
+          "kind",
+          "sections"
         ],
-        "title": "CourseRead",
+        "title": "CourseListItemRead",
+        "type": "object"
+      },
+      "CourseListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CourseListItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CourseListResponse",
         "type": "object"
       },
       "EligibilityCheckRequest": {
@@ -1300,7 +1310,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List courses offered this semester",
+        "summary": "List courses offered this semester, each with its sections",
         "tags": [
           "catalog"
         ]

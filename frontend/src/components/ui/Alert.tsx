@@ -28,23 +28,30 @@ const TONES: Record<Tone, { className: string; Icon: typeof Info; label: string 
   },
 }
 
-/** An inline message. Icon and visually-hidden label carry the meaning alongside the colour. */
+/**
+ * An inline message. Icon and visually-hidden label carry the meaning alongside the colour.
+ *
+ * `announce` (default `true`) makes it a live region. Pass `false` for a message that is part of
+ * the initial render — e.g. one per card in a list — so it is not re-announced on every update.
+ */
 export function Alert({
   tone = 'info',
   title,
   children,
   action,
+  announce = true,
 }: {
   tone?: Tone
   title: string
   children?: ReactNode
   action?: ReactNode
+  announce?: boolean
 }) {
   const { className, Icon, label } = TONES[tone]
 
   return (
     <div
-      role={tone === 'danger' ? 'alert' : 'status'}
+      role={announce ? (tone === 'danger' ? 'alert' : 'status') : undefined}
       className={cn('flex gap-3 rounded-[var(--radius-md)] p-3', className)}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

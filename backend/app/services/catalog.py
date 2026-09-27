@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from dataclasses import replace
+from datetime import time
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from app.core.errors import NotFoundError
-from app.domain.models import Catalog, Course, Section, SectionKind, Student
+from app.domain.models import Catalog, Course, Section, SectionKind, Student, TimeSlot, Weekday
 from app.repositories.fixtures import FixtureRepository
 
 
@@ -52,6 +54,24 @@ class CatalogService:
         self.get_course(code)  # 404 for an unknown course rather than an empty list
         return self.catalog().sections_for(code, kind)
 
+    def sections_by_course(self, codes: Iterable[str]) -> Dict[str, Tuple[Section, ...]]:
+        """Sections of several courses in one pass, for the catalog list page.
+
+        Every requested code gets an entry; a course with no sections maps to ``()``
+        rather than being dropped, so the caller can still list it. Lectures ("N")
+        come before practices ("P"), then by section number and id; within a section the
+        slots run Monday to Saturday, then by start time.
+        """
+        wanted: Dict[str, List[Section]] = {code: [] for code in codes}
+        for section in self.catalog().sections.values():
+            bucket = wanted.get(section.course_code)
+            if bucket is not None:
+                bucket.append(section)
+        return {
+            code: tuple(_with_ordered_slots(s) for s in sorted(found, key=_section_order))
+            for code, found in wanted.items()
+        }
+
     def get_sections(self, section_ids: List[str]) -> Tuple[Section, ...]:
         catalog = self.catalog()
         found = []
@@ -61,3 +81,18 @@ class CatalogService:
                 raise NotFoundError(f"section {section_id} does not exist")
             found.append(section)
         return tuple(found)
+
+
+def _section_order(section: Section) -> Tuple[int, str, str]:
+    return (0 if section.kind == SectionKind.LECTURE else 1, section.number, section.id)
+
+
+_WEEKDAY_ORDER = {day: index for index, day in enumerate(Weekday)}
+
+
+def _slot_order(slot: TimeSlot) -> Tuple[int, time]:
+    return (_WEEKDAY_ORDER[slot.weekday], slot.start)
+
+
+def _with_ordered_slots(section: Section) -> Section:
+    return replace(section, slots=tuple(sorted(section.slots, key=_slot_order)))
