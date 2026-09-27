@@ -120,7 +120,7 @@ export const registerAccount = <ThrowOnError extends boolean = false>(
   })
 
 /**
- * List courses offered this semester
+ * List courses offered this semester, each with its sections
  */
 export const listCourses = <ThrowOnError extends boolean = false>(
   options?: Options<ListCoursesData, ThrowOnError>,

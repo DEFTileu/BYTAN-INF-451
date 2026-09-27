@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatSlot, formatTime, formatWeekday } from '@/lib/time'
+import { formatSlot, formatTime, formatWeekday, formatWeekdayLong } from '@/lib/time'
 
 describe('time formatting', () => {
   it('drops seconds from an ISO time', () => {
@@ -13,6 +13,15 @@ describe('time formatting', () => {
 
   it('passes an unknown weekday through rather than rendering "undefined"', () => {
     expect(formatWeekday('someday')).toBe('someday')
+  })
+
+  it('spells a weekday out in full for screen readers', () => {
+    expect(formatWeekdayLong('monday')).toBe('Monday')
+    expect(formatWeekdayLong('saturday')).toBe('Saturday')
+  })
+
+  it('passes an unknown weekday through in the long form too', () => {
+    expect(formatWeekdayLong('someday')).toBe('someday')
   })
 
   it('formats a whole slot', () => {

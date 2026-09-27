@@ -14,6 +14,15 @@ const WEEKDAY_LABELS: Record<string, string> = {
   saturday: 'Sat',
 }
 
+const WEEKDAY_LONG_LABELS: Record<string, string> = {
+  monday: 'Monday',
+  tuesday: 'Tuesday',
+  wednesday: 'Wednesday',
+  thursday: 'Thursday',
+  friday: 'Friday',
+  saturday: 'Saturday',
+}
+
 /** `"09:00:00"` → `"09:00"`. */
 export function formatTime(value: string): string {
   return value.slice(0, 5)
@@ -21,6 +30,11 @@ export function formatTime(value: string): string {
 
 export function formatWeekday(value: string): string {
   return WEEKDAY_LABELS[value] ?? value
+}
+
+/** `"monday"` → `"Monday"`, for screen-reader text where `Mon` would be read letter by letter. */
+export function formatWeekdayLong(value: string): string {
+  return WEEKDAY_LONG_LABELS[value] ?? value
 }
 
 export function formatSlot(slot: { weekday: string; start: string; end: string }): string {

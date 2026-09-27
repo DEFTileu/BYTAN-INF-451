@@ -222,31 +222,11 @@ export type CourseDetailRead = {
 }
 
 /**
- * CourseListResponse
+ * CourseListItemRead
+ *
+ * A catalog row: the course plus its sections, so the list page needs one request.
  */
-export type CourseListResponse = {
-  /**
-   * Items
-   */
-  items: Array<CourseRead>
-  /**
-   * Limit
-   */
-  limit: number
-  /**
-   * Offset
-   */
-  offset: number
-  /**
-   * Total
-   */
-  total: number
-}
-
-/**
- * CourseRead
- */
-export type CourseRead = {
+export type CourseListItemRead = {
   /**
    * Code
    */
@@ -266,9 +246,37 @@ export type CourseRead = {
    */
   kind: string
   /**
+   * Sections
+   *
+   * Lecture ("N") sections first, then practice ("P"), each by section number; each section's slots run Monday to Saturday, then by start time. An empty list means no sections are offered for this course this semester; the course is still listed.
+   */
+  sections: Array<SectionRead>
+  /**
    * Title
    */
   title: string
+}
+
+/**
+ * CourseListResponse
+ */
+export type CourseListResponse = {
+  /**
+   * Items
+   */
+  items: Array<CourseListItemRead>
+  /**
+   * Limit
+   */
+  limit: number
+  /**
+   * Offset
+   */
+  offset: number
+  /**
+   * Total
+   */
+  total: number
 }
 
 /**
