@@ -18,6 +18,7 @@ export function CourseList({
   search,
   onRetry,
   onClearSearch,
+  showEligibility = false,
 }: {
   courses: CourseListItemRead[]
   isLoading: boolean
@@ -25,6 +26,7 @@ export function CourseList({
   search: string
   onRetry: () => void
   onClearSearch: () => void
+  showEligibility?: boolean
 }) {
   if (isLoading) {
     return (
@@ -95,7 +97,7 @@ export function CourseList({
     <ul className="grid items-start gap-3 md:grid-cols-2">
       {courses.map((course) => (
         <li key={course.code}>
-          <CourseCard course={course} />
+          <CourseCard course={course} showEligibility={showEligibility} />
         </li>
       ))}
     </ul>

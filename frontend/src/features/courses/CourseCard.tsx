@@ -1,9 +1,16 @@
 import type { CourseListItemRead } from '@/api/generated'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
+import { CourseEligibility } from '@/features/courses/CourseEligibility'
 import { SectionList } from '@/features/courses/SectionList'
 
-export function CourseCard({ course }: { course: CourseListItemRead }) {
+export function CourseCard({
+  course,
+  showEligibility = false,
+}: {
+  course: CourseListItemRead
+  showEligibility?: boolean
+}) {
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -28,6 +35,8 @@ export function CourseCard({ course }: { course: CourseListItemRead }) {
           </div>
         ) : null}
       </dl>
+
+      {showEligibility ? <CourseEligibility courseCode={course.code} /> : null}
 
       <div className="border-t border-[var(--color-border)] pt-3">
         <SectionList sections={course.sections} />
