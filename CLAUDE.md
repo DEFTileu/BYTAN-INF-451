@@ -63,6 +63,8 @@ MCP is not connected in your session, say so and stop rather than guessing board
    a branch and a pull request. Never push to `main`, never force-push `main`, never self-merge.
    A human merges.
 2. **One Jira issue → one branch → one PR.**
+   Before creating any PR, including Draft, run an independent `bytan-code-reviewer` pass using
+   `.claude/skills/code-review/SKILL.md` and resolve its Blocker and Required findings.
 3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites, credit limits,
    timetable conflicts, timetable construction and recommendation scoring live in
    `backend/app/domain/` and are testable without a model call. Never move a domain rule into a
@@ -119,6 +121,7 @@ Detailed rules live in `.claude/skills/`, not here. Do not duplicate them into t
 | `api-contract` | changing or consuming the HTTP contract |
 | `ai-ml-engineering` | anything under `backend/app/ai/` |
 | `design-system` | UI/UX decisions, new screens |
+| `code-review` | independent review before creating any PR (including Draft), and after relevant changes before handover |
 | `qa-gate` | before marking anything ready for review or done |
 
 ## 8. The lecture rule
