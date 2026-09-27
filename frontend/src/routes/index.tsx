@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { AccountSettingsPage } from '@/pages/AccountSettingsPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { RegisterPage } from '@/pages/RegisterPage'
@@ -25,6 +26,9 @@ export const routes: RouteObject[] = [
       // Reached from the assistant's sidebar. Like the assistant, it owns the whole viewport and
       // carries its own way back, so it sits outside `AppLayout` rather than under its navbar.
       { path: 'profile', element: <ProfilePage /> },
+      // The profile's sibling, opened from the same account menu — the same surface for the same
+      // reason (docs/design/account-settings.md, *Which surface*).
+      { path: 'settings', element: <AccountSettingsPage /> },
       {
         element: <AppLayout />,
         children: [

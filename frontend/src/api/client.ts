@@ -30,7 +30,11 @@ export class ApiError extends Error {
   readonly details: Record<string, unknown>
 
   constructor(status: number, body: unknown) {
-    const parsed = isApiErrorBody(body) ? body.error : undefined
+    const parsed = isApiErrorBody(body)
+      ? body.error
+      : isRequestValidationBody(body)
+        ? fromRequestValidation(body)
+        : undefined
     super(parsed?.message ?? `Request failed with status ${status}`)
     this.name = 'ApiError'
     this.status = status
@@ -41,6 +45,59 @@ export class ApiError extends Error {
   /** Whether retrying could plausibly succeed. Drives the retry affordance. */
   get retryable(): boolean {
     return this.status >= 500 || this.status === 429
+  }
+
+  /**
+   * The request fields the server named, with its message for each — the one place a caller
+   * learns which field a `validation_error` is about, whichever of the two shapes it came in:
+   * a BYTAN envelope with `details.field`, or FastAPI's own 422 (normalized into `details.fields`
+   * by the constructor). Empty when the server named no field.
+   */
+  get fieldErrors(): Record<string, string> {
+    if (this.code !== 'validation_error') return {}
+    const fields = this.details.fields
+    if (typeof fields === 'object' && fields !== null) {
+      return Object.fromEntries(
+        Object.entries(fields).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      )
+    }
+    return typeof this.details.field === 'string' ? { [this.details.field]: this.message } : {}
+  }
+}
+
+/**
+ * FastAPI's request-validation 422 (`{detail: [{loc, msg}]}`) — what a Pydantic constraint on a
+ * request body produces. It is not the BYTAN envelope, and without this every such error reached
+ * the UI as "Request failed with status 422" with no field attached.
+ */
+interface RequestValidationBody {
+  detail: Array<{ loc?: unknown[]; msg?: unknown }>
+}
+
+function isRequestValidationBody(value: unknown): value is RequestValidationBody {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as RequestValidationBody).detail)
+  )
+}
+
+/** First message per field, keyed by the last `loc` segment (`["body", "new_password"]`). */
+function fromRequestValidation(body: RequestValidationBody): ApiErrorBody['error'] {
+  const fields: Record<string, string> = {}
+  for (const item of body.detail) {
+    const field = item.loc?.[item.loc.length - 1]
+    if (typeof field === 'string' && typeof item.msg === 'string' && !(field in fields)) {
+      fields[field] = item.msg
+    }
+  }
+  const first = body.detail.find((item) => typeof item.msg === 'string')?.msg
+  return {
+    code: 'validation_error',
+    message: typeof first === 'string' ? first : 'Check the highlighted fields.',
+    details: { fields },
   }
 }
 

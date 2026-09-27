@@ -21,10 +21,6 @@ from app.services.auth import AccountService
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _to_account_read(account: AccountModel) -> AccountRead:
-    return AccountRead(id=account.id, email=account.email, created_at=account.created_at)
-
-
 @router.post(
     "/register",
     response_model=AccountRead,
@@ -32,10 +28,14 @@ def _to_account_read(account: AccountModel) -> AccountRead:
     operation_id="register_account",
     summary="Create an account from an email and a password",
     responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error).",
+        },
         409: {
             "model": ErrorResponse,
             "description": "The email is already registered (code: email_already_registered).",
-        }
+        },
     },
 )
 def register_account(
@@ -43,7 +43,7 @@ def register_account(
     service: AccountService = Depends(get_account_service),
 ) -> AccountRead:
     account = service.register(body.email, body.password)
-    return _to_account_read(account)
+    return AccountRead.from_model(account)
 
 
 @router.post(
@@ -67,7 +67,7 @@ def login(
     account = service.authenticate(body.email, body.password)
     token = create_session_token(account.id)
     set_session_cookie(response, token)
-    return _to_account_read(account)
+    return AccountRead.from_model(account)
 
 
 @router.post(
@@ -98,4 +98,4 @@ def logout(response: Response) -> None:
 def read_current_account(
     account: AccountModel = Depends(get_current_account),
 ) -> AccountRead:
-    return _to_account_read(account)
+    return AccountRead.from_model(account)

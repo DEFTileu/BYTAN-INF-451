@@ -17,6 +17,30 @@
       name="description"
       content="BYTAN helps SDU students check eligibility, spot timetable conflicts and build a conflict-free schedule."
     />
+
+    <!-- Paints the stored theme before the first frame. This has to run here, synchronously in
+         <head>, and not in the bundle: React mounts after the first paint, so a dark-theme student
+         would see a white flash on every load. `src/lib/theme.ts` owns the same logic for the rest
+         of the app's life — this is the one deliberate copy of it, kept to the few lines that
+         cannot wait for a module to load. Storage access is wrapped because Safari's private mode
+         throws on it rather than returning null. -->
+    <script>
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('bytan.theme')
+        } catch (error) {
+          stored = null
+        }
+        var preference = stored === 'light' || stored === 'dark' ? stored : 'system'
+        var resolved =
+          preference === 'system'
+            ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : preference
+        document.documentElement.setAttribute('data-theme', resolved)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
