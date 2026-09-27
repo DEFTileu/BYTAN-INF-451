@@ -1,0 +1,25 @@
+# Sprint 3 retrospective — awaiting the team
+
+The retrospective has not been recorded. The entries below are prompts and observed engineering
+risks, not opinions attributed to teammates or decisions already agreed.
+
+| Team record | To complete |
+| --- | --- |
+| Date and attendees | TODO(team) |
+| What helped delivery | TODO(team): cite a concrete event and its effect |
+| What delayed delivery | TODO(team): distinguish dependency, review and implementation delays |
+| What to change | TODO(team): agreed action, owner and verification date |
+| Action from the previous retrospective | TODO(team): confirm the previous record and actual outcome |
+
+Suggested discussion: graph storage and validation landed before eligibility UI; frontend work
+consumes a generated API contract; locked explanations depend on #10; the credit warning requires
+a server summary and coordinated frontend work. Review whether this order reduced rework.
+
+Jira status can lag a merged PR. Discuss who checks `/done` after human merge. The repo owner
+cannot review their own GitHub PR; agree which teammate provides human review in that case.
+
+Course QA cases are derived proposals with execution pending. Discuss how to assign a rotating
+tester and capture failures before the demo. The local workbook also needs manual synchronization
+to the shared graded sheet.
+
+Do not convert these prompts into “the team agreed” until the team has discussed and recorded it.
