@@ -286,7 +286,7 @@ export type EligibilityCheckRequest = {
   /**
    * Course Codes
    *
-   * Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason.
+   * Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason. An empty selection is allowed. The credit summary counts each known course once, including courses with a negative eligibility verdict.
    */
   course_codes: Array<string>
   /**
@@ -301,6 +301,10 @@ export type EligibilityCheckRequest = {
  * EligibilityCheckResponse
  */
 export type EligibilityCheckResponse = {
+  /**
+   * Whole-selection credit warning, independently of per-course eligibility.
+   */
+  credit_summary: SelectionCreditSummaryRead
   /**
    * Results
    */
@@ -610,6 +614,54 @@ export type SectionRead = {
    * Slots
    */
   slots?: Array<TimeSlotRead>
+}
+
+/**
+ * SelectionCreditSummaryRead
+ */
+export type SelectionCreditSummaryRead = {
+  /**
+   * Complete
+   *
+   * False when unknown courses prevent a complete total.
+   */
+  complete: boolean
+  /**
+   * Credit Limit
+   *
+   * The student's semester credit limit.
+   */
+  credit_limit: number
+  /**
+   * Exceeded By
+   *
+   * Known credits above the limit; zero otherwise.
+   */
+  exceeded_by: number
+  /**
+   * Limit Exceeded
+   *
+   * True when known selected credits exceed the limit.
+   */
+  limit_exceeded: boolean
+  /**
+   * Reasons
+   *
+   * Warnings explaining the credit assessment.
+   */
+  reasons: Array<ReasonRead>
+  /**
+   * Selected Credits
+   *
+   * Credits of unique known selected courses, regardless of eligibility.
+   */
+  selected_credits: number
+  /**
+   * Unknown Course Codes
+   *
+   * Unique unknown codes in selection order.
+   */
+  unknown_course_codes: Array<string>
 }
 
 /**

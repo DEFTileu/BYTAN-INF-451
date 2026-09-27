@@ -7,8 +7,10 @@ from typing import List, Optional, Tuple
 
 from app.domain.eligibility import (
     EligibilityResult,
+    SelectionCreditSummary,
     check_eligibility,
     check_selection,
+    summarize_selection_credits,
     unlocked_by,
 )
 from app.services.catalog import CatalogService
@@ -52,6 +54,20 @@ class EligibilityService:
             course_codes,
             self._catalog.student(student_id),
             self._catalog.catalog(),
+        )
+
+    def check_with_summary(
+        self,
+        course_codes: Sequence[str],
+        *,
+        student_id: Optional[str] = None,
+    ) -> Tuple[Tuple[EligibilityResult, ...], SelectionCreditSummary]:
+        """Assess ordered eligibility and the whole selection against the same profile."""
+        catalog = self._catalog.catalog()
+        student = self._catalog.student(student_id)
+        return (
+            check_selection(course_codes, student, catalog),
+            summarize_selection_credits(course_codes, student, catalog),
         )
 
     def unlocked_by(self, course_code: str, *, student_id: Optional[str] = None) -> List[str]:

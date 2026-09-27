@@ -154,10 +154,17 @@ def test_selection_check_accumulates_credits(client):
     assert all(r["eligible"] for r in results)
 
 
-def test_empty_selection_is_rejected_by_validation(client):
+def test_empty_selection_returns_zero_credits(client):
     response = client.post("/api/v1/eligibility/check", json={"course_codes": []})
 
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+    summary = response.json()["credit_summary"]
+    assert summary["selected_credits"] == 0
+    assert summary["credit_limit"] == 21
+    assert summary["complete"]
+    assert not summary["limit_exceeded"]
+    assert summary["reasons"] == []
 
 
 def test_conflict_detection_finds_overlaps(client):
@@ -257,3 +264,60 @@ def test_the_committed_schema_matches_the_running_app():
     )
 
     assert committed == json.loads(json.dumps(app.openapi()))
+
+
+def test_selection_credit_warning_includes_locked_courses(client, catalog, student):
+    codes = list(catalog.courses)
+    response = client.post("/api/v1/eligibility/check", json={"course_codes": codes})
+
+    assert response.status_code == 200
+    body = response.json()
+    summary = body["credit_summary"]
+    total = sum(course.credits for course in catalog.courses.values())
+    assert summary["selected_credits"] == total
+    assert summary["credit_limit"] == student.credit_limit
+    assert summary["exceeded_by"] == total - student.credit_limit
+    assert summary["limit_exceeded"]
+    assert summary["complete"]
+    assert summary["reasons"][0]["code"] == "credit_limit_exceeded"
+    assert any(not result["eligible"] for result in body["results"])
+
+
+def test_selection_credit_summary_deduplicates_and_reports_unknown_codes(client, catalog):
+    response = client.post(
+        "/api/v1/eligibility/check",
+        json={"course_codes": ["INF271", "INF271", "UNKNOWN", "UNKNOWN"]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    summary = body["credit_summary"]
+    assert summary["selected_credits"] == catalog.course("INF271").credits
+    assert summary["unknown_course_codes"] == ["UNKNOWN"]
+    assert not summary["complete"]
+    assert not summary["limit_exceeded"]
+    assert summary["reasons"][0]["code"] == "unknown_course"
+    # Results retain the existing one-verdict-per-input behavior.
+    assert len(body["results"]) == 4
+    assert body["results"][2]["reasons"][0]["code"] == "unknown_course"
+
+
+def test_selection_credit_summary_is_exactly_at_limit_then_updates_after_removal(client):
+    codes = ["INF271", "INF351", "MAT271", "INF372"]
+    at_limit = client.post("/api/v1/eligibility/check", json={"course_codes": codes}).json()
+    removed = client.post("/api/v1/eligibility/check", json={"course_codes": codes[:-1]}).json()
+
+    assert at_limit["credit_summary"]["selected_credits"] == 21
+    assert not at_limit["credit_summary"]["limit_exceeded"]
+    assert at_limit["credit_summary"]["reasons"] == []
+    assert removed["credit_summary"]["selected_credits"] < 21
+    assert not removed["credit_summary"]["limit_exceeded"]
+
+
+def test_selection_credit_check_rejects_unknown_student(client):
+    response = client.post(
+        "/api/v1/eligibility/check", json={"course_codes": [], "student_id": "unknown-student"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

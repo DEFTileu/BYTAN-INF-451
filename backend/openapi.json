@@ -415,11 +415,10 @@
       "EligibilityCheckRequest": {
         "properties": {
           "course_codes": {
-            "description": "Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason.",
+            "description": "Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason. An empty selection is allowed. The credit summary counts each known course once, including courses with a negative eligibility verdict.",
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Course Codes",
             "type": "array"
           },
@@ -444,6 +443,10 @@
       },
       "EligibilityCheckResponse": {
         "properties": {
+          "credit_summary": {
+            "$ref": "#/components/schemas/SelectionCreditSummaryRead",
+            "description": "Whole-selection credit warning, independently of per-course eligibility."
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/EligibilityRead"
@@ -453,7 +456,8 @@
           }
         },
         "required": [
-          "results"
+          "results",
+          "credit_summary"
         ],
         "title": "EligibilityCheckResponse",
         "type": "object"
@@ -872,6 +876,65 @@
           "free_seats"
         ],
         "title": "SectionRead",
+        "type": "object"
+      },
+      "SelectionCreditSummaryRead": {
+        "properties": {
+          "complete": {
+            "description": "False when unknown courses prevent a complete total.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "credit_limit": {
+            "description": "The student's semester credit limit.",
+            "minimum": 0.0,
+            "title": "Credit Limit",
+            "type": "integer"
+          },
+          "exceeded_by": {
+            "description": "Known credits above the limit; zero otherwise.",
+            "minimum": 0.0,
+            "title": "Exceeded By",
+            "type": "integer"
+          },
+          "limit_exceeded": {
+            "description": "True when known selected credits exceed the limit.",
+            "title": "Limit Exceeded",
+            "type": "boolean"
+          },
+          "reasons": {
+            "description": "Warnings explaining the credit assessment.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonRead"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "selected_credits": {
+            "description": "Credits of unique known selected courses, regardless of eligibility.",
+            "minimum": 0.0,
+            "title": "Selected Credits",
+            "type": "integer"
+          },
+          "unknown_course_codes": {
+            "description": "Unique unknown codes in selection order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Course Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "selected_credits",
+          "credit_limit",
+          "exceeded_by",
+          "limit_exceeded",
+          "complete",
+          "unknown_course_codes",
+          "reasons"
+        ],
+        "title": "SelectionCreditSummaryRead",
         "type": "object"
       },
       "SignalRead": {
@@ -1457,7 +1520,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Check a whole selection, accumulating credits in order",
+        "summary": "Check course eligibility and summarize all selected credits",
         "tags": [
           "eligibility"
         ]

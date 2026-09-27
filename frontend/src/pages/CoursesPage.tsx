@@ -1,3 +1,10 @@
+import { useState } from 'react'
+
+import type { CourseListItemRead } from '@/api/generated'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { SelectionPanel } from '@/features/courses/SelectionPanel'
+import { useSelectionCredits } from '@/features/courses/useSelectionCredits'
 import { Search } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -11,6 +18,10 @@ import { useCourses } from '@/features/courses/useCourses'
 export function CoursesPage() {
   const [params, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
+  const [selected, setSelected] = useState<CourseListItemRead[]>([])
+  const creditCheck = useSelectionCredits(selected.map((course) => course.code))
+  const removeCourse = (code: string) =>
+    setSelected((courses) => courses.filter((course) => course.code !== code))
 
   const { data, isPending, error, refetch } = useCourses({ search })
 
@@ -56,6 +67,15 @@ export function CoursesPage() {
         {isPending ? 'Loading courses' : `${data?.total ?? 0} courses found`}
       </p>
 
+      <SelectionPanel
+        courses={selected}
+        summary={creditCheck.data?.credit_summary}
+        isChecking={creditCheck.isFetching || creditCheck.isPending}
+        error={creditCheck.error}
+        onRemove={removeCourse}
+        onClear={() => setSelected([])}
+        onRetry={() => void creditCheck.refetch()}
+      />
       <CourseList
         showEligibility
         courses={data?.items ?? []}
@@ -64,6 +84,29 @@ export function CoursesPage() {
         search={search}
         onRetry={() => void refetch()}
         onClearSearch={() => setSearch('')}
+        renderSelectionControl={(course) => {
+          const isSelected = selected.some((item) => item.code === course.code)
+          return (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="secondary"
+                aria-label={`${isSelected ? 'Remove' : 'Add'} ${course.code} ${isSelected ? 'from' : 'to'} selection`}
+                onClick={() =>
+                  isSelected
+                    ? removeCourse(course.code)
+                    : setSelected((courses) =>
+                        courses.some((item) => item.code === course.code)
+                          ? courses
+                          : [...courses, course],
+                      )
+                }
+              >
+                {isSelected ? 'Remove from selection' : 'Add to selection'}
+              </Button>
+              {isSelected ? <Badge>Selected</Badge> : null}
+            </div>
+          )
+        }}
       />
     </div>
   )

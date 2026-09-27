@@ -150,3 +150,92 @@ def test_failed_course_is_flagged_as_a_retake(student, catalog):
 
     assert result.eligible
     assert ReasonCode.RETAKE_AVAILABLE in {r.code for r in result.reasons}
+
+
+def test_credit_summary_counts_locked_and_already_passed_courses(simple_student, simple_catalog):
+    from app.domain.eligibility import summarize_selection_credits
+
+    summary = summarize_selection_credits(["A100", "B200", "C300"], simple_student, simple_catalog)
+
+    assert summary.selected_credits == 17
+    assert summary.credit_limit == 15
+    assert summary.limit_exceeded
+    assert summary.exceeded_by == 2
+    assert summary.complete
+    reason = summary.reasons[0]
+    assert reason.code is ReasonCode.CREDIT_LIMIT_EXCEEDED
+    assert "17" in reason.message and "15" in reason.message and "2" in reason.message
+    assert reason.details["exceeded_by"] == 2
+    # The summary warning does not alter the existing ordered eligibility assessment.
+    assert check_selection(["A100", "B200", "C300"], simple_student, simple_catalog)[1].eligible
+
+
+def test_credit_summary_counts_unique_courses_independently_of_order(
+    simple_student, simple_catalog
+):
+    from app.domain.eligibility import summarize_selection_credits
+
+    first = summarize_selection_credits(
+        ["C300", "B200", "A100", "B200"], simple_student, simple_catalog
+    )
+    reordered = summarize_selection_credits(
+        ["A100", "B200", "C300"], simple_student, simple_catalog
+    )
+
+    assert first == reordered
+    assert first.selected_credits == 17
+
+
+def test_credit_summary_allows_exact_limit_and_clears_warning_after_removal():
+    from app.domain.eligibility import summarize_selection_credits
+
+    catalog = Catalog(
+        courses={code: Course(code=code, title=code, credits=5) for code in ("A", "B", "C")}
+    )
+    student = Student(id="s", program="p", year=1, credit_limit=10)
+    over = summarize_selection_credits(["A", "B", "C"], student, catalog)
+    at_limit = summarize_selection_credits(["A", "B"], student, catalog)
+    below = summarize_selection_credits(["A"], student, catalog)
+    empty = summarize_selection_credits([], student, catalog)
+
+    assert over.limit_exceeded and over.exceeded_by == 5
+    for result, total in ((at_limit, 10), (below, 5), (empty, 0)):
+        assert result.selected_credits == total
+        assert result.complete
+        assert not result.limit_exceeded
+        assert result.exceeded_by == 0
+        assert not result.reasons
+
+
+def test_credit_summary_reports_unknown_courses_without_claiming_complete_total(
+    simple_student, simple_catalog
+):
+    from app.domain.eligibility import summarize_selection_credits
+
+    result = summarize_selection_credits(
+        ["B200", "UNKNOWN", "UNKNOWN", "OTHER"], simple_student, simple_catalog
+    )
+
+    assert result.selected_credits == 6
+    assert not result.complete
+    assert not result.limit_exceeded
+    assert result.unknown_course_codes == ("UNKNOWN", "OTHER")
+    assert result.reasons[0].code is ReasonCode.UNKNOWN_COURSE
+    assert result.reasons[0].courses == result.unknown_course_codes
+
+
+def test_incomplete_selection_still_warns_when_known_credits_exceed_limit(
+    simple_student, simple_catalog
+):
+    from app.domain.eligibility import summarize_selection_credits
+
+    result = summarize_selection_credits(
+        ["A100", "B200", "C300", "UNKNOWN"], simple_student, simple_catalog
+    )
+
+    assert result.limit_exceeded
+    assert not result.complete
+    assert {reason.code for reason in result.reasons} == {
+        ReasonCode.CREDIT_LIMIT_EXCEEDED,
+        ReasonCode.UNKNOWN_COURSE,
+    }

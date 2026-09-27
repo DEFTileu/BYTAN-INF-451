@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import type { CourseListItemRead } from '@/api/generated'
 import { ApiError } from '@/api/client'
 import { Alert } from '@/components/ui/Alert'
@@ -19,6 +21,7 @@ export function CourseList({
   onRetry,
   onClearSearch,
   showEligibility = false,
+  renderSelectionControl,
 }: {
   courses: CourseListItemRead[]
   isLoading: boolean
@@ -27,6 +30,7 @@ export function CourseList({
   onRetry: () => void
   onClearSearch: () => void
   showEligibility?: boolean
+  renderSelectionControl?: (course: CourseListItemRead) => ReactNode
 }) {
   if (isLoading) {
     return (
@@ -97,7 +101,11 @@ export function CourseList({
     <ul className="grid items-start gap-3 md:grid-cols-2">
       {courses.map((course) => (
         <li key={course.code}>
-          <CourseCard course={course} showEligibility={showEligibility} />
+          <CourseCard
+            course={course}
+            showEligibility={showEligibility}
+            selectionControl={renderSelectionControl?.(course)}
+          />
         </li>
       ))}
     </ul>

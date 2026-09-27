@@ -56,6 +56,74 @@ class EligibilityResult:
         return tuple(out)
 
 
+@dataclass(frozen=True)
+class SelectionCreditSummary:
+    selected_credits: int
+    credit_limit: int
+    exceeded_by: int
+    limit_exceeded: bool
+    complete: bool
+    unknown_course_codes: Tuple[str, ...] = ()
+    reasons: Tuple[Reason, ...] = ()
+
+
+def summarize_selection_credits(
+    course_codes: Sequence[str], student: Student, catalog: Catalog
+) -> SelectionCreditSummary:
+    """Count each known course once, including locked and already-passed courses.
+
+    Unknown courses make the total incomplete; they never silently count as zero credits.
+    The existing ordered eligibility verdicts remain a separate assessment.
+    """
+    credits = 0
+    unknown: List[str] = []
+    for code in dict.fromkeys(course_codes):
+        course = catalog.course(code)
+        if course is None:
+            unknown.append(code)
+        else:
+            credits += course.credits
+
+    exceeded_by = max(0, credits - student.credit_limit)
+    reasons: List[Reason] = []
+    if exceeded_by:
+        reasons.append(
+            Reason(
+                code=ReasonCode.CREDIT_LIMIT_EXCEEDED,
+                message=(
+                    f"Your selection totals {credits} known credits, exceeding your "
+                    f"{student.credit_limit}-credit semester limit by {exceeded_by}. "
+                    "Remove courses to bring the selection within your limit."
+                ),
+                details={
+                    "selected_credits": credits,
+                    "credit_limit": student.credit_limit,
+                    "exceeded_by": exceeded_by,
+                },
+            )
+        )
+    if unknown:
+        reasons.append(
+            Reason(
+                code=ReasonCode.UNKNOWN_COURSE,
+                message=(
+                    f"Credits could not be checked for {', '.join(unknown)}. "
+                    "The selection credit total is incomplete."
+                ),
+                courses=tuple(unknown),
+            )
+        )
+    return SelectionCreditSummary(
+        selected_credits=credits,
+        credit_limit=student.credit_limit,
+        exceeded_by=exceeded_by,
+        limit_exceeded=bool(exceeded_by),
+        complete=not unknown,
+        unknown_course_codes=tuple(unknown),
+        reasons=tuple(reasons),
+    )
+
+
 def _titled(catalog: Catalog, code: str) -> str:
     course = catalog.course(code)
     return f"{code} ({course.title})" if course else code
