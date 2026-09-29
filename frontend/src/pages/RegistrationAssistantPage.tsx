@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Bot,
@@ -17,8 +17,10 @@ import {
 } from 'lucide-react'
 
 import { AccountMenu } from '@/components/AccountMenu'
+import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
+import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
 import { LOGIN_PATH } from '@/routes/paths'
 import {
@@ -135,6 +137,13 @@ function toOption(section: Section, disabledReason?: string): QuestionOption {
   }
 }
 
+/**
+ * What the rest of the desktop row needs besides the rail: the 12px gap, the conversation's 340px
+ * floor, the schedule's 360px floor and the conversation island's 2px of border. Mirrored by the
+ * `714px` in RegistrationAssistantPage.css.
+ */
+const RAIL_BUDGET_PX = 12 + 340 + 360 + 2
+
 export function RegistrationAssistantPage() {
   // The sidebar's account menu needs the identity to show and a way out. Same contract as
   // `AppLayout`: the mutation lives in `useLogout`, the navigation on settle lives here.
@@ -157,6 +166,14 @@ export function RegistrationAssistantPage() {
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
+  // Dragged pane widths, desktop only (the handles are not rendered below 1024px, where the layout
+  // is a rail or a drawer and there is nothing to resize). `null` keeps the CSS default.
+  const [sidebarWidth, setSidebarWidth] = useStoredSize('bytan.assistant.sidebar-width')
+  const [chatWidth, setChatWidth] = useStoredSize('bytan.assistant.chat-width')
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const historyRef = useRef<HTMLElement>(null)
+  const conversationRef = useRef<HTMLDivElement>(null)
+  const chatPaneRef = useRef<HTMLElement>(null)
   const [chats, setChats] = useState([
     {
       id: 1,
@@ -315,11 +332,22 @@ export function RegistrationAssistantPage() {
         />
       ) : null}
 
-      <div className={cn('registration-workspace', !sidebarOpen && 'sidebar-collapsed')}>
+      <div
+        ref={workspaceRef}
+        className={cn('registration-workspace', !sidebarOpen && 'sidebar-collapsed')}
+        style={
+          {
+            '--sidebar-width': sidebarWidth ? `${sidebarWidth}px` : undefined,
+            '--chat-width': chatWidth ? `${chatWidth}px` : undefined,
+          } as CSSProperties
+        }
+      >
         {/* `animate-drawer` only has somewhere to travel from on a phone, where the island is
             fixed to the left edge; at wider widths it is a grid column that never moves, and the
             keyframe resolves to no offset. */}
         <aside
+          ref={historyRef}
+          id="chat-history"
           className="workspace-island history-island max-sm:animate-drawer"
           aria-label="Chat history and profile"
         >
@@ -387,17 +415,62 @@ export function RegistrationAssistantPage() {
             ) : null}
           </div>
         </aside>
+        {sidebarOpen ? (
+          // Sits in the 12px gap between the two islands, so it never covers either one.
+          <ResizeHandle
+            label="Resize chat history"
+            controls="chat-history"
+            value={sidebarWidth}
+            // 18rem floor: the rail must still contain the account menu it opens (BYTAN-56).
+            min={288}
+            // Never so wide that the conversation and the schedule lose their floors; the CSS
+            // clamps the same budget, so narrowing the window cannot undercut it either.
+            max={() =>
+              Math.min(
+                440,
+                (workspaceRef.current?.getBoundingClientRect().width ?? 0) - RAIL_BUDGET_PX,
+              )
+            }
+            measure={() => historyRef.current?.getBoundingClientRect().width ?? 288}
+            onResize={setSidebarWidth}
+            onReset={() => setSidebarWidth(null)}
+            className="hidden lg:flex"
+            // The same clamp as the grid column, so the handle stays on the rail's real edge.
+            style={{ left: 'clamp(18rem, var(--sidebar-width, 18rem), 100% - 714px)' }}
+          />
+        ) : null}
         <div
+          ref={conversationRef}
           className={cn(
             'workspace-island conversation-island',
             canvasOpen && 'canvas-open',
             canvasExpanded && canvasOpen && 'canvas-expanded',
+            chatWidth !== null && 'chat-resized',
           )}
         >
           <section
+            ref={chatPaneRef}
+            id="chat-pane"
             aria-labelledby="chat-heading"
-            className="chat-pane flex min-w-0 flex-col overflow-hidden"
+            className="chat-pane relative flex min-w-0 flex-col overflow-hidden"
           >
+            {/* On the conversation's right edge, beside the schedule's border — inside the chat
+                pane, so it is laid out with it and never scrolls, and the schedule pane's markup
+                stays the schedule's own. Only while both panes are side by side. */}
+            {canvasOpen && !canvasExpanded ? (
+              <ResizeHandle
+                label="Resize conversation and schedule"
+                controls="chat-pane"
+                value={chatWidth}
+                min={340}
+                // The schedule keeps at least 360px: less and a day column cannot hold a slot.
+                max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
+                measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
+                onResize={setChatWidth}
+                onReset={() => setChatWidth(null)}
+                className="right-0 hidden lg:flex"
+              />
+            ) : null}
             {/* The page still needs exactly one <h1>, and the pane still needs the name that
                 `aria-labelledby` points at — neither has to be on screen. A conversation does not
                 need a label telling you it is a conversation. */}
