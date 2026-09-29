@@ -452,8 +452,25 @@ export function RegistrationAssistantPage() {
             ref={chatPaneRef}
             id="chat-pane"
             aria-labelledby="chat-heading"
-            className="chat-pane flex min-w-0 flex-col overflow-hidden"
+            className="chat-pane relative flex min-w-0 flex-col overflow-hidden"
           >
+            {/* On the conversation's right edge, beside the schedule's border — inside the chat
+                pane, so it is laid out with it and never scrolls, and the schedule pane's markup
+                stays the schedule's own. Only while both panes are side by side. */}
+            {canvasOpen && !canvasExpanded ? (
+              <ResizeHandle
+                label="Resize conversation and schedule"
+                controls="chat-pane"
+                value={chatWidth}
+                min={340}
+                // The schedule keeps at least 360px: less and a day column cannot hold a slot.
+                max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
+                measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
+                onResize={setChatWidth}
+                onReset={() => setChatWidth(null)}
+                className="right-0 hidden lg:flex"
+              />
+            ) : null}
             {/* The page still needs exactly one <h1>, and the pane still needs the name that
                 `aria-labelledby` points at — neither has to be on screen. A conversation does not
                 need a label telling you it is a conversation. */}
@@ -651,24 +668,8 @@ export function RegistrationAssistantPage() {
             <section
               id="schedule-canvas"
               aria-labelledby="schedule-heading"
-              className="schedule-pane relative flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
+              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
             >
-              {/* On the schedule's own left edge, over its border — inside the pane, so it is laid
-                  out with it and never scrolls. Only while both panes are side by side. */}
-              {canvasExpanded ? null : (
-                <ResizeHandle
-                  label="Resize conversation and schedule"
-                  controls="chat-pane"
-                  value={chatWidth}
-                  min={340}
-                  // The schedule keeps at least 360px: less and a day column cannot hold a slot.
-                  max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
-                  measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
-                  onResize={setChatWidth}
-                  onReset={() => setChatWidth(null)}
-                  className="left-0 hidden lg:flex"
-                />
-              )}
               <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/45 px-5">
                 <CalendarDays className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
