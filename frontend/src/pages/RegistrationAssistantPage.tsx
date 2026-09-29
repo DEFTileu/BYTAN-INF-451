@@ -4,15 +4,12 @@ import {
   Bot,
   CalendarDays,
   CheckCircle2,
-  Circle,
   Maximize2,
   Plus,
   Send,
   Sparkles,
-  UserRound,
   PanelLeftClose,
   PanelLeftOpen,
-  X,
   MessageSquare,
 } from 'lucide-react'
 
@@ -26,22 +23,13 @@ import {
   type QuestionAnswer,
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
+import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
+import type { ScheduleSection } from '@/features/schedule/types'
 import '@/styles/workspace.css'
 import './RegistrationAssistantPage.css'
 
-type Section = {
-  id: string
-  course: string
-  code: string
-  teacher: string
-  day: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri'
-  start: number
-  end: number
-  kind: 'required' | 'elective'
-}
-
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as const
-const HOURS = [9, 10, 11, 12, 13, 14, 15, 16]
+/** The prototype's sections (BYTAN-30): fixture data until the timetable builder's API lands. */
+type Section = ScheduleSection
 
 const SECTIONS: Section[] = [
   {
@@ -231,7 +219,6 @@ export function RegistrationAssistantPage() {
     () => SECTIONS.filter((section) => selected.includes(section.id)),
     [selected],
   )
-  const completed = Number(allRequired) + Number(electiveSelected)
 
   /** Commit an answer: the submitted ids replace whatever that group had selected before. */
   function commit(group: Section[], answer: QuestionAnswer) {
@@ -592,239 +579,20 @@ export function RegistrationAssistantPage() {
           </section>
 
           {canvasOpen && (
-            <section
-              id="schedule-canvas"
-              aria-labelledby="schedule-heading"
-              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
-            >
-              <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/45 px-5">
-                <CalendarDays className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <h2
-                    id="schedule-heading"
-                    className="truncate text-sm font-semibold text-[var(--color-fg)]"
-                  >
-                    Semester schedule
-                  </h2>
-                  <p className="text-xs text-[var(--color-fg-muted)]">
-                    Live canvas · {activeSections.length} selected sections
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Collapse schedule"
-                  onClick={() => {
-                    setCanvasOpen(false)
-                    setCanvasExpanded(false)
-                  }}
-                  className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
-                >
-                  <X className="size-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={canvasExpanded ? 'Restore split view' : 'Expand schedule'}
-                  onClick={() => setCanvasExpanded(!canvasExpanded)}
-                  className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
-                >
-                  <Maximize2 className="size-4" aria-hidden="true" />
-                </button>
-              </header>
-
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-                <div className="mb-4 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/58 p-4 backdrop-blur-xl">
-                    <p className="text-xs text-[var(--color-fg-muted)]">Registration progress</p>
-                    <p className="mt-1 text-2xl font-semibold text-[var(--color-fg)]">
-                      {completed}/2
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/58 p-4 backdrop-blur-xl">
-                    <p className="text-xs text-[var(--color-fg-muted)]">Selected sections</p>
-                    <p className="mt-1 text-2xl font-semibold text-[var(--color-fg)]">
-                      {activeSections.length}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/58 p-4 backdrop-blur-xl">
-                    <p className="text-xs text-[var(--color-fg-muted)]">Conflicts</p>
-                    <p className="mt-1 flex items-center gap-2 text-2xl font-semibold text-[var(--color-success)]">
-                      <CheckCircle2 className="size-5" aria-hidden="true" />0
-                    </p>
-                  </div>
-                </div>
-
-                {/* Below `sm` the weekly grid becomes a list grouped by day. Five day columns need
-                    ~32rem, so on a 360px screen the grid could only be reached by scrolling
-                    sideways — which the design system does not accept for a timetable. The list is
-                    the same data, in reading order. */}
-                <div className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/62 p-3 shadow-[var(--shadow-sm)] backdrop-blur-xl sm:hidden">
-                  {activeSections.length ? (
-                    <div className="space-y-4">
-                      {DAYS.filter((day) =>
-                        activeSections.some((section) => section.day === day),
-                      ).map((day) => (
-                        <div key={day}>
-                          <h4 className="text-xs font-semibold tracking-wide text-[var(--color-fg-muted)] uppercase">
-                            {day}
-                          </h4>
-                          <ul className="mt-2 space-y-2">
-                            {activeSections
-                              .filter((section) => section.day === day)
-                              .sort((a, b) => a.start - b.start)
-                              .map((section) => (
-                                <li
-                                  key={section.id}
-                                  style={{
-                                    animationDelay: `${activeSections.indexOf(section) * 45}ms`,
-                                  }}
-                                  className={cn(
-                                    'animate-land rounded-xl border p-3',
-                                    section.kind === 'required'
-                                      ? 'border-[var(--color-primary)]/35 bg-[var(--color-primary)]/12'
-                                      : 'border-[var(--color-info)]/35 bg-[var(--color-info-bg)]/85',
-                                  )}
-                                >
-                                  <p className="text-sm font-semibold text-[var(--color-fg)]">
-                                    {section.code} · {section.course}
-                                  </p>
-                                  <p className="mt-0.5 text-xs text-[var(--color-fg-muted)]">
-                                    {section.start}:00–{section.end}:00 · {section.teacher}
-                                  </p>
-                                </li>
-                              ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="py-6 text-center text-sm text-[var(--color-fg-muted)]">
-                      No sections yet. Answer the assistant&rsquo;s question and your timetable
-                      builds here.
-                    </p>
-                  )}
-                </div>
-
-                <div className="hidden overflow-x-auto rounded-2xl border border-white/55 bg-[var(--color-surface)]/62 p-2 shadow-[var(--shadow-sm)] backdrop-blur-xl sm:block">
-                  <div className="min-w-[32rem]">
-                    <div className="grid grid-cols-[3.5rem_repeat(5,minmax(0,1fr))] overflow-hidden rounded-xl border border-[var(--color-border)]/70">
-                      <div className="bg-[var(--color-surface-muted)]/65" />
-                      {DAYS.map((day) => (
-                        <div
-                          key={day}
-                          className="border-b border-l border-[var(--color-border)]/70 bg-[var(--color-surface-muted)]/65 px-2 py-3 text-center text-xs font-semibold text-[var(--color-fg)]"
-                        >
-                          {day}
-                        </div>
-                      ))}
-                      {HOURS.map((hour) => (
-                        <div key={hour} className="contents">
-                          <div className="h-14 border-t border-[var(--color-border)]/70 px-2 py-2 text-[11px] text-[var(--color-fg-subtle)]">
-                            {hour}:00
-                          </div>
-                          {DAYS.map((day) => {
-                            const section = activeSections.find(
-                              (item) => item.day === day && item.start === hour,
-                            )
-                            return (
-                              <div
-                                key={`${day}-${hour}`}
-                                className="relative h-14 border-l border-t border-[var(--color-border)]/70 p-1"
-                              >
-                                {section ? (
-                                  <div
-                                    style={{
-                                      height: `calc(${section.end - section.start} * 3.5rem - 0.5rem)`,
-                                      // Micro cascade, 45ms apart — the timetable fills in the
-                                      // order the sections were chosen instead of all at once.
-                                      animationDelay: `${activeSections.indexOf(section) * 45}ms`,
-                                    }}
-                                    className={cn(
-                                      'absolute inset-x-1 top-1 z-10 animate-land overflow-hidden rounded-lg border px-2 py-1.5 shadow-[var(--shadow-sm)]',
-                                      section.kind === 'required'
-                                        ? 'border-[var(--color-primary)]/35 bg-[var(--color-primary)]/12'
-                                        : 'border-[var(--color-info)]/35 bg-[var(--color-info-bg)]/85',
-                                    )}
-                                  >
-                                    <strong className="block text-[11px] text-[var(--color-fg)]">
-                                      {section.code}
-                                    </strong>
-                                    <span className="block truncate text-[10px] text-[var(--color-fg-muted)]">
-                                      {section.teacher}
-                                    </span>
-                                  </div>
-                                ) : null}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 grid gap-3">
-                  <div className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/58 p-4 backdrop-blur-xl">
-                    <h3 className="text-sm font-semibold text-[var(--color-fg)]">
-                      Selected sections
-                    </h3>
-                    {activeSections.length ? (
-                      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                        {activeSections.map((section) => (
-                          <li
-                            key={section.id}
-                            className="flex items-start gap-2 rounded-xl bg-[var(--color-surface)]/60 p-3 text-xs text-[var(--color-fg-muted)]"
-                          >
-                            <UserRound className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                            <span>
-                              <strong className="block text-[var(--color-fg)]">
-                                {section.code} · {section.course}
-                              </strong>
-                              {section.day} {section.start}:00–{section.end}:00 · {section.teacher}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <div className="mt-3 flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[var(--color-border-strong)]/70 px-4 text-center text-sm text-[var(--color-fg-muted)]">
-                        Choose sections in the chat and they will appear here.
-                      </div>
-                    )}
-                  </div>
-
-                  <aside className="rounded-2xl border border-white/55 bg-[var(--color-surface)]/58 p-4 backdrop-blur-xl">
-                    <h3 className="text-sm font-semibold text-[var(--color-fg)]">
-                      Registration plan
-                    </h3>
-                    <ol className="mt-3 space-y-3 text-xs">
-                      <li className="flex items-center gap-2 text-[var(--color-fg-muted)]">
-                        {allRequired ? (
-                          <CheckCircle2 className="size-4 text-[var(--color-success)]" />
-                        ) : (
-                          <Circle className="size-4" />
-                        )}
-                        Required sections
-                      </li>
-                      <li className="flex items-center gap-2 text-[var(--color-fg-muted)]">
-                        {electiveSelected ? (
-                          <CheckCircle2 className="size-4 text-[var(--color-success)]" />
-                        ) : (
-                          <Circle className="size-4" />
-                        )}
-                        One elective
-                      </li>
-                      <li className="flex items-center gap-2 text-[var(--color-fg-muted)]">
-                        {allRequired && electiveSelected ? (
-                          <CheckCircle2 className="size-4 text-[var(--color-success)]" />
-                        ) : (
-                          <Circle className="size-4" />
-                        )}
-                        Review timetable
-                      </li>
-                    </ol>
-                  </aside>
-                </div>
-              </div>
-            </section>
+            <ScheduleCanvas
+              sections={activeSections}
+              steps={[
+                { label: 'Required sections', done: allRequired },
+                { label: 'One elective', done: electiveSelected },
+                { label: 'Review timetable', done: allRequired && electiveSelected },
+              ]}
+              expanded={canvasExpanded}
+              onToggleExpand={() => setCanvasExpanded(!canvasExpanded)}
+              onCollapse={() => {
+                setCanvasOpen(false)
+                setCanvasExpanded(false)
+              }}
+            />
           )}
         </div>
       </div>
