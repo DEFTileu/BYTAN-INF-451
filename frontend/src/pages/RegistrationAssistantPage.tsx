@@ -370,7 +370,7 @@ export function RegistrationAssistantPage() {
             aria-label="New chat"
           >
             <Plus size={18} />
-            {sidebarOpen && 'New chat'}
+            {sidebarOpen && <span>New chat</span>}
           </button>
           <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-3 py-6">
             {sidebarOpen && (

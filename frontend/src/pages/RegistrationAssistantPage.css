@@ -77,6 +77,36 @@
   }
 }
 
+/* Desktop: opening the history rail. The width change itself is instant — layout is never animated
+   (docs/design-system.md, "transform and opacity only") — so the labels that arrive with it carry
+   the motion instead: a short stagger, top to bottom, that says "the rail opened". Each of these
+   only mounts while the rail is open, so the animation plays on opening and never on collapse.
+   Structural selectors, because the header is also being restyled elsewhere and a class on every
+   label would be one more thing to keep in step. */
+@media (min-width: 1024px) {
+  .history-island > div:first-child > span,
+  .history-island > button > span,
+  .history-island nav > p,
+  .history-island nav button > span,
+  .history-island > div:last-child button > span:not(:first-child),
+  .history-island > div:last-child button > svg {
+    animation: var(--animate-option);
+  }
+  .history-island > button > span {
+    animation-delay: 25ms;
+  }
+  .history-island nav > p {
+    animation-delay: 50ms;
+  }
+  .history-island nav button > span {
+    animation-delay: 75ms;
+  }
+  .history-island > div:last-child button > span:not(:first-child),
+  .history-island > div:last-child button > svg {
+    animation-delay: 100ms;
+  }
+}
+
 /* Tablet only: the history island narrows to an icon rail. Scoped to a range rather than
    `max-width` so the phone rules below never have to undo it. */
 @media (min-width: 640px) and (max-width: 1023px) {
