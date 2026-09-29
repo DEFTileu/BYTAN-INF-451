@@ -170,6 +170,54 @@ describe('AccountMenu', () => {
     ).toEqual(['Profile', 'Settings', 'Theme', expect.stringContaining('Log out')])
   })
 
+  it('opened by the mouse, it hides the focus ring until the first key press', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.click(getTrigger())
+    const menu = screen.getByRole('menu')
+    // Focus is there for the keyboard's sake — just not drawn as if the student had chosen it.
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveFocus()
+    expect(menu).toHaveAttribute('data-pointer-opened')
+
+    await user.keyboard('{ArrowDown}')
+    expect(menu).not.toHaveAttribute('data-pointer-opened')
+  })
+
+  it('a key pressed inside the Theme submenu brings the ring back too', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.click(getTrigger())
+    await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+    expect(screen.getAllByRole('menu')[0]).toHaveAttribute('data-pointer-opened')
+
+    // The submenu stops these keys from bubbling; the panel still has to hear them.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getAllByRole('menu')[0]).not.toHaveAttribute('data-pointer-opened')
+  })
+
+  it('opened with ArrowDown on the trigger, the ring shows at once', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    getTrigger().focus()
+    await user.keyboard('{ArrowDown}')
+
+    expect(screen.getByRole('menu')).not.toHaveAttribute('data-pointer-opened')
+  })
+
+  it('opened from the keyboard, the ring shows at once', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    getTrigger().focus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveFocus()
+    expect(screen.getByRole('menu')).not.toHaveAttribute('data-pointer-opened')
+  })
+
   it('opens on click with focus on Profile, and on ArrowUp with focus on Log out', async () => {
     const user = userEvent.setup()
     renderMenu()

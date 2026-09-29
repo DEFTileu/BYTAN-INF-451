@@ -45,7 +45,7 @@ export interface MenuTriggerProps {
   'aria-haspopup': 'menu'
   'aria-expanded': boolean
   'aria-controls': string | undefined
-  onClick: () => void
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
 }
 
@@ -103,6 +103,13 @@ export function Menu({
   const pendingFocusRef = useRef(false)
   const [open, setOpen] = useState(false)
   const [landOn, setLandOn] = useState<'first' | 'last'>('first')
+  // Opened by a pointer: focus still lands on the first item, so the keyboard can take over at
+  // any moment, but the browser counts that programmatic focus as `:focus-visible` and draws a
+  // ring on an item the student never chose. `data-pointer-opened` hides it (index.css) until the
+  // first key press, which is exactly when a ring starts meaning something. `detail` also counts a
+  // screen reader's or Voice Control's virtual click as a pointer one; their users get the ring
+  // back on the first key they press, like everyone else.
+  const [pointerOpened, setPointerOpened] = useState(false)
   const [position, setPosition] = useState<PanelPosition | null>(null)
   // The submenu's *markup* differs between the two forms, so this cannot be a Tailwind variant.
   const isDesktop = useMediaQuery('(min-width: 640px)')
@@ -241,13 +248,15 @@ export function Menu({
     setPosition(null)
   }, [pathname])
 
-  function openWith(landing: 'first' | 'last') {
+  function openWith(landing: 'first' | 'last', viaPointer = false) {
+    setPointerOpened(viaPointer)
     setLandOn(landing)
     pendingFocusRef.current = true
     setOpen(true)
   }
 
   function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    setPointerOpened(false)
     if (!open) {
       // Enter and Space are not handled here: on a real <button> they already produce a click, and
       // clicking is specified to open on the first item — the same thing this would do, twice.
@@ -310,7 +319,8 @@ export function Menu({
         'aria-haspopup': 'menu',
         'aria-expanded': open,
         'aria-controls': open ? panelId : undefined,
-        onClick: () => (open ? close(true) : openWith('first')),
+        // `detail` counts pointer clicks; a click synthesised by Enter/Space on the button is 0.
+        onClick: (event) => (open ? close(true) : openWith('first', event.detail > 0)),
         onKeyDown: handleTriggerKeyDown,
       })}
 
@@ -331,6 +341,11 @@ export function Menu({
                 // Focusable so a click on the non-interactive account header keeps keystrokes in
                 // the panel instead of dropping them on <body>.
                 tabIndex={-1}
+                data-pointer-opened={pointerOpened || undefined}
+                // Capture, not bubble: `MenuSub` stops propagation for the keys it handles, so a
+                // bubbling handler never heard an arrow pressed inside the Theme submenu and the
+                // ring stayed hidden while the student was using the keyboard.
+                onKeyDownCapture={() => setPointerOpened(false)}
                 onKeyDown={handlePanelKeyDown}
                 style={
                   {
