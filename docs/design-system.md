@@ -386,6 +386,14 @@ Two limits, neither of them stylistic:
   screen must be fully usable with motion off — that is the real test of whether a movement was
   carrying information or decorating.
 
+  A component may read the preference itself *only to withhold motion the global block would
+  otherwise have to flatten* — never to grant it. The test is that the extra check is subtractive:
+  deleting it must leave a screen that still honours the preference, only less tidily. Today that
+  is `src/lib/theme.ts`, which skips starting a view transition, and the assistant's pane swap,
+  which withholds a class it turns on from JavaScript. What the carve-out never covers is the
+  motion itself: the animation stays a token and a class, never a keyframe re-implemented in
+  JavaScript.
+
 ## Before implementing a substantial screen
 
 The `bytan-product-designer` agent produces, and the Jira issue carries:

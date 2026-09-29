@@ -3,9 +3,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type AnimationEvent,
   type CSSProperties,
   type ComponentProps,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
@@ -197,6 +199,9 @@ export function RegistrationAssistantPage() {
   // the composer and the open question. The schedule is then opened on demand.
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
+  // The pane whose arrival animation is running, below 1024px where one replaces the other. It
+  // carries the class and nothing else; `showPane` moves focus itself.
+  const [arrivingPane, setArrivingPane] = useState<'chat' | 'schedule' | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
   // Dragged pane widths, desktop only (the handles are not rendered below 1024px, where the layout
   // is a rail or a drawer and there is nothing to resize). `null` keeps the CSS default.
@@ -206,6 +211,8 @@ export function RegistrationAssistantPage() {
   const historyRef = useRef<HTMLElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const chatPaneRef = useRef<HTMLElement>(null)
+  const chatHeadingRef = useRef<HTMLHeadingElement>(null)
+  const scheduleHeadingRef = useRef<HTMLHeadingElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
   const pendingRef = useRef<HTMLDivElement>(null)
   const affordanceRef = useRef<HTMLButtonElement>(null)
@@ -224,6 +231,9 @@ export function RegistrationAssistantPage() {
    * because it decides where a control lives rather than which pane the student opened.
    */
   const splitView = useMediaQuery('(min-width: 1024px)')
+  // Withholds the pane class on top of the global rule in index.css, never the other way round
+  // (docs/design-system.md, "Motion — both surfaces").
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   // True once the open question has scrolled out of the thread's viewport, which is the only time
   // the compact affordance above the composer has a job to do.
   const [pendingOutOfView, setPendingOutOfView] = useState(false)
@@ -304,6 +314,35 @@ export function RegistrationAssistantPage() {
     setComposerMessages([])
     setCanvasOpen(true)
   }
+
+  /**
+   * Every way the student moves between the conversation and the schedule. Above 1024px the two
+   * are side by side, so this only rearranges the row: nothing arrives and focus stays put.
+   */
+  function showPane(pane: 'chat' | 'schedule') {
+    // `flushSync` so the receiving heading exists and is focusable below: the schedule is not
+    // rendered yet, and the conversation is still `display: none`. Focus hangs off the press, not
+    // off a state value — a value can be set to what it already holds, and then nothing moves.
+    // Nothing here suspends today; if these routes are ever code-split, this has to be revisited.
+    flushSync(() => {
+      setCanvasOpen(pane === 'schedule')
+      setCanvasExpanded(false)
+      if (!splitView && !reduceMotion) setArrivingPane(pane)
+    })
+    if (splitView) return
+    const heading = pane === 'chat' ? chatHeadingRef.current : scheduleHeadingRef.current
+    heading?.focus()
+  }
+
+  /**
+   * Drops the class once its own animation has finished, so no pane sits on a held
+   * `transform: none` from the fill mode. Guarded on the target: both panes carry descendants that
+   * animate — the question card's choices, the timetable's landing sections — and those bubble.
+   */
+  function endArrival(event: AnimationEvent<HTMLElement>) {
+    if (event.target === event.currentTarget) setArrivingPane(null)
+  }
+
   const allRequired = requiredSections.every((section) => selected.includes(section.id))
   const electiveSelected = electiveSections.some((section) => selected.includes(section.id))
   const activeSections = useMemo(
@@ -649,7 +688,11 @@ export function RegistrationAssistantPage() {
             ref={chatPaneRef}
             id="chat-pane"
             aria-labelledby="chat-heading"
-            className="chat-pane relative flex min-w-0 flex-col overflow-hidden"
+            className={cn(
+              'chat-pane relative flex min-w-0 flex-col overflow-hidden',
+              arrivingPane === 'chat' && 'pane-arriving',
+            )}
+            onAnimationEnd={endArrival}
           >
             {/* On the conversation's right edge, beside the schedule's border — inside the chat
                 pane, so it is laid out with it and never scrolls, and the schedule pane's markup
@@ -671,7 +714,18 @@ export function RegistrationAssistantPage() {
             {/* The page still needs exactly one <h1>, and the pane still needs the name that
                 `aria-labelledby` points at — neither has to be on screen. A conversation does not
                 need a label telling you it is a conversation. */}
-            <h1 id="chat-heading" className="sr-only">
+            {/* Revealed while it holds keyboard focus, so a switch back to the conversation shows a
+                ring the way the schedule's visible heading does. Absolute, so the thread stays put,
+                and centred, which below 640px is the one strip of the header holding no control.
+                `pointer-events-none` regardless: tapping the chip would not move focus off a
+                `tabindex="-1"` heading, so it would never clear itself and whatever it covered
+                would stay unreachable by touch. */}
+            <h1
+              id="chat-heading"
+              ref={chatHeadingRef}
+              tabIndex={-1}
+              className="sr-only focus-visible:not-sr-only focus-visible:pointer-events-none focus-visible:absolute focus-visible:top-2 focus-visible:left-1/2 focus-visible:z-10 focus-visible:-translate-x-1/2 focus-visible:rounded-[var(--radius-sm)] focus-visible:bg-[var(--color-surface)] focus-visible:px-2 focus-visible:py-1 focus-visible:text-sm focus-visible:font-semibold focus-visible:shadow-[var(--shadow-sm)]"
+            >
               Registration assistant
             </h1>
 
@@ -682,10 +736,7 @@ export function RegistrationAssistantPage() {
                 type="button"
                 aria-label={canvasOpen ? 'Hide schedule' : 'Open schedule'}
                 aria-expanded={canvasOpen}
-                onClick={() => {
-                  setCanvasOpen(!canvasOpen)
-                  setCanvasExpanded(false)
-                }}
+                onClick={() => showPane(canvasOpen ? 'chat' : 'schedule')}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
               >
                 <CalendarDays className="size-5" aria-hidden="true" />
@@ -729,10 +780,7 @@ export function RegistrationAssistantPage() {
                 {showScheduleShortcut ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setCanvasOpen(true)
-                      setCanvasExpanded(false)
-                    }}
+                    onClick={() => showPane('schedule')}
                     className="flex w-full items-center gap-3 rounded-2xl border border-[var(--color-border)]/60 bg-[var(--color-surface)]/65 p-3 text-left"
                   >
                     <CalendarDays className="text-[var(--color-primary)]" size={22} />
@@ -897,13 +945,19 @@ export function RegistrationAssistantPage() {
             <section
               id="schedule-canvas"
               aria-labelledby="schedule-heading"
-              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
+              className={cn(
+                'schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45',
+                arrivingPane === 'schedule' && 'pane-arriving',
+              )}
+              onAnimationEnd={endArrival}
             >
               <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/45 px-5">
                 <CalendarDays className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <h2
                     id="schedule-heading"
+                    ref={scheduleHeadingRef}
+                    tabIndex={-1}
                     className="truncate text-sm font-semibold text-[var(--color-fg)]"
                   >
                     Semester schedule
@@ -915,10 +969,7 @@ export function RegistrationAssistantPage() {
                 <button
                   type="button"
                   aria-label="Collapse schedule"
-                  onClick={() => {
-                    setCanvasOpen(false)
-                    setCanvasExpanded(false)
-                  }}
+                  onClick={() => showPane('chat')}
                   className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
                 >
                   <X className="size-5" aria-hidden="true" />
