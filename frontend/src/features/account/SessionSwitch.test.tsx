@@ -9,9 +9,7 @@ import { AccountMenu } from '@/components/AccountMenu'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
-import { AccountSettingsPage } from '@/pages/AccountSettingsPage'
 import { LoginPage } from '@/pages/LoginPage'
-import { ProfilePage } from '@/pages/ProfilePage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
 const api = vi.hoisted(() => ({
@@ -112,25 +110,9 @@ function renderApp(initialEntry: string) {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/login" element={<LoginRoute />} />
+            {/* `ProtectedRoute` mounts the profile dialog itself, from `?panel=`. */}
             <Route element={<ProtectedRoute />}>
-              <Route
-                path="/settings"
-                element={
-                  <>
-                    <Menu />
-                    <AccountSettingsPage />
-                  </>
-                }
-              />
-              <Route
-                path="/profile"
-                element={
-                  <>
-                    <Menu />
-                    <ProfilePage />
-                  </>
-                }
-              />
+              <Route path="/assistant" element={<Menu />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -175,24 +157,26 @@ beforeEach(() => {
 
 describe('switching accounts on one machine', () => {
   it("after A logs out and B logs in, B never sees A's profile, studies or name", async () => {
-    const user = renderApp('/profile')
+    const user = renderApp('/assistant?panel=profile')
 
     // A fills the cache: the profile (10-minute staleTime) and, in settings, the studies.
     expect(await screen.findByText('Information Systems')).toBeInTheDocument()
     await openMenuItem(user, 'Settings')
+    expect(await screen.findByLabelText('First name')).toHaveValue('Aigerim')
+    await user.click(screen.getByRole('tab', { name: 'Studies' }))
     const studiesA = within(await screen.findByRole('region', { name: 'Studies' }))
     expect(await studiesA.findByLabelText('Program')).toHaveValue('Information Systems')
-    expect(screen.getByLabelText('First name')).toHaveValue('Aigerim')
 
     await openMenuItem(user, 'Log out')
     await logIn(user, B)
 
-    // Back on /settings (the ?next= target) as B: every value is B's, fetched as B.
+    // Back on the Studies pane (the ?next= target) as B: every value is B's, fetched as B.
     const studiesB = within(await screen.findByRole('region', { name: 'Studies' }))
     expect(await studiesB.findByLabelText('Program')).toHaveValue('Mathematics')
     expect(studiesB.getByLabelText('Year of study')).toHaveValue(1)
     expect(screen.queryByDisplayValue('Information Systems')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('First name')).toHaveValue('')
+    await user.click(screen.getByRole('tab', { name: 'Account' }))
+    expect(await screen.findByLabelText('First name')).toHaveValue('')
     expect(screen.getByLabelText('New email')).toHaveValue(B.email)
 
     await openMenuItem(user, 'Profile')
@@ -200,12 +184,12 @@ describe('switching accounts on one machine', () => {
     expect(screen.queryByText('Information Systems')).not.toBeInTheDocument()
   })
 
-  it('a save rejected as not_authenticated sends the student to log in, and back to /settings', async () => {
+  it('a save rejected as not_authenticated sends the student to log in, and back to settings', async () => {
     api.updateAccountName.mockImplementation(() => {
       signedIn = null
       return notAuthenticated()
     })
-    const user = renderApp('/settings')
+    const user = renderApp('/assistant?panel=settings')
     const name = within(await screen.findByRole('region', { name: 'Name' }))
 
     await user.clear(name.getByLabelText('First name'))
@@ -213,10 +197,16 @@ describe('switching accounts on one machine', () => {
     await user.click(name.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
-    expect(screen.getByText('Login search: ?next=%2Fsettings')).toBeInTheDocument()
+    expect(
+      screen.getByText('Login search: ?next=%2Fassistant%3Fpanel%3Dsettings'),
+    ).toBeInTheDocument()
     expect(screen.queryByText('Authentication required.')).not.toBeInTheDocument()
 
     await logIn(user, A)
-    expect(await screen.findByRole('heading', { name: 'Account settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Account' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await screen.findByRole('region', { name: 'Name' })).toBeInTheDocument()
   })
 })

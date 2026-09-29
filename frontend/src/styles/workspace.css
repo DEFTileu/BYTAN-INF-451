@@ -1,13 +1,12 @@
-/* The workspace surface: the floating-island look shared by the assistant (`/assistant`) and the
-   profile (`/profile`).
+/* The workspace surface: the floating-island look of the assistant (`/assistant`).
 
-   These two screens sit outside `AppLayout` — they have no navbar and own the whole viewport, so
-   they need one recipe for "a pane floating on the ambient background". It lives here rather than
-   being written twice: a second, drifting copy of the glass treatment is the same kind of review
-   finding as a second Button (docs/design-system.md).
+   The assistant sits outside `AppLayout` — no navbar, it owns the whole viewport — so it needs a
+   recipe for "a pane floating on the ambient background". It lives here, not in the page, so a
+   future workspace screen reuses it instead of drifting a second copy of the glass treatment (the
+   same kind of review finding as a second Button, docs/design-system.md).
 
-   Layout stays with each page. `RegistrationAssistantPage.css` owns its three-column grid and its
-   phone drawer; `ProfilePage.css` owns its single reading column. */
+   Layout stays with the page: `RegistrationAssistantPage.css` owns its three-column grid and its
+   phone drawer. */
 
 .workspace-island {
   min-height: 0;
@@ -20,7 +19,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* A panel *inside* an island: a summary figure, a transcript row, a timetable grid. Lighter than
+/* A panel *inside* an island, such as a timetable grid. Lighter than
    the island it sits on, so nesting reads as depth rather than as two stacked cards. Not the shared
    `Card` primitive — that one is opaque with an 8px radius, which reads as a foreign object on a
    26px glass surface.
