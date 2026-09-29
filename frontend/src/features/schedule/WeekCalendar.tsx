@@ -1,8 +1,11 @@
+import type { ReactNode } from 'react'
+
 import { EventBlock } from '@/features/schedule/EventBlock'
 import { DAYS, DAY_NAMES, type ScheduleSection } from '@/features/schedule/types'
 
 /** Height of one hour, in rem. 3.5rem = 56px: a two-hour section fits course, code/time and teacher. */
 const HOUR_REM = 3.5
+/** The morning edge of the grid unless a section starts earlier. */
 const DAY_START = 9
 /** Room above the first line and below the last, so the 9:00 and closing labels are not clipped. */
 const INSET_REM = 0.5
@@ -16,10 +19,20 @@ const INSET_REM = 0.5
  * second, duplicate list beside it. Nothing here decides anything about the times — positioning a
  * returned time on screen is presentation (react-frontend: overlap belongs to the backend).
  */
-export function WeekCalendar({ sections }: { sections: ScheduleSection[] }) {
+export function WeekCalendar({
+  sections,
+  overlay,
+}: {
+  sections: ScheduleSection[]
+  /** Drawn over the empty grid — the empty state keeps the week's frame. */
+  overlay?: ReactNode
+}) {
+  // Both edges follow the data, so an 8:00 class is not clipped off the top any more than a
+  // 17:00 one is off the bottom.
+  const dayStart = Math.min(DAY_START, ...sections.map((section) => section.start))
   const dayEnd = Math.max(17, ...sections.map((section) => section.end))
-  const hours = Array.from({ length: dayEnd - DAY_START + 1 }, (_, index) => DAY_START + index)
-  const top = (hour: number) => `${(hour - DAY_START) * HOUR_REM + INSET_REM}rem`
+  const hours = Array.from({ length: dayEnd - dayStart + 1 }, (_, index) => dayStart + index)
+  const top = (hour: number) => `${(hour - dayStart) * HOUR_REM + INSET_REM}rem`
 
   return (
     <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -40,7 +53,7 @@ export function WeekCalendar({ sections }: { sections: ScheduleSection[] }) {
 
       <div
         className="relative grid grid-cols-[3rem_repeat(5,minmax(0,1fr))]"
-        style={{ height: `${(dayEnd - DAY_START) * HOUR_REM + INSET_REM * 2}rem` }}
+        style={{ height: `${(dayEnd - dayStart) * HOUR_REM + INSET_REM * 2}rem` }}
       >
         {/* Hour labels sit on their line, not inside the slot below it, like a paper diary. */}
         <div aria-hidden="true" className="relative">
@@ -75,9 +88,13 @@ export function WeekCalendar({ sections }: { sections: ScheduleSection[] }) {
             {sections
               .filter((section) => section.day === day)
               .map((section) => (
+                // Overlapping sections in one day would stack here, the later over the earlier —
+                // there are none in the prototype data, and detecting them is the backend's job
+                // (BYTAN-24). When the builder can return a clash, it needs lanes and a marker.
                 <EventBlock
                   key={section.id}
                   section={section}
+                  layout="grid"
                   compact={section.end - section.start < 2}
                   className="absolute inset-x-1"
                   style={{
@@ -90,6 +107,10 @@ export function WeekCalendar({ sections }: { sections: ScheduleSection[] }) {
               ))}
           </ul>
         ))}
+
+        {overlay ? (
+          <div className="absolute inset-0 left-12 grid place-items-center p-4">{overlay}</div>
+        ) : null}
       </div>
     </div>
   )

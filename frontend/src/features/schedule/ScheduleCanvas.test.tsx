@@ -39,12 +39,20 @@ function renderCanvas(sections: ScheduleSection[] = [DB, ML]) {
 }
 
 describe('ScheduleCanvas', () => {
-  it('empty: says why the week is empty and what fills it', () => {
+  it("empty: says why the week is empty and what fills it, over the week's own frame", () => {
     renderCanvas([])
 
-    expect(screen.getByText('Your week is empty')).toBeInTheDocument()
-    expect(screen.getByText(/the sections you pick land here/)).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Monday' })).not.toBeInTheDocument()
+    // jsdom renders both the wide and the narrow form (the switch is a container query).
+    expect(screen.getAllByText('Your week is empty')).toHaveLength(2)
+    expect(screen.getAllByText(/the sections you pick land here/)).toHaveLength(2)
+    // The grid is still there, with nothing in it.
+    expect(within(screen.getByRole('list', { name: 'Monday' })).queryByRole('listitem')).toBeNull()
+  })
+
+  it('a class before 9:00 extends the grid instead of being cut off', () => {
+    renderCanvas([{ ...DB, id: 'early', start: 8, end: 10 }])
+
+    expect(screen.getByText('8:00')).toBeInTheDocument()
   })
 
   it('states the plan in words, not only with check marks', () => {
@@ -82,6 +90,7 @@ describe('ScheduleCanvas', () => {
   it('the phone agenda lists only days with classes', () => {
     renderCanvas()
 
+    // Named once, by the day's own heading.
     expect(screen.getByRole('region', { name: 'Monday' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Tuesday' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Wednesday' })).not.toBeInTheDocument()

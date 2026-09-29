@@ -58,9 +58,17 @@ export function ScheduleCanvas({
             Semester schedule
           </h2>
           <p className="truncate text-xs text-[var(--color-fg-muted)]">
-            Fall 2026 · updates as you answer
+            Live canvas · {sections.length} selected sections
           </p>
         </div>
+        <button
+          type="button"
+          aria-label="Collapse schedule"
+          onClick={onCollapse}
+          className={HEADER_BUTTON}
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
         <button
           type="button"
           aria-label={expanded ? 'Restore split view' : 'Expand schedule'}
@@ -72,14 +80,6 @@ export function ScheduleCanvas({
           ) : (
             <Maximize2 className="size-4" aria-hidden="true" />
           )}
-        </button>
-        <button
-          type="button"
-          aria-label="Collapse schedule"
-          onClick={onCollapse}
-          className={HEADER_BUTTON}
-        >
-          <X className="size-5" aria-hidden="true" />
         </button>
       </header>
 
@@ -127,7 +127,7 @@ export function ScheduleCanvas({
           </dl>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="@container space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[var(--color-fg)]">This week</h3>
             {/* The legend is what makes the two colours mean something to a sighted reader. */}
@@ -147,18 +147,17 @@ export function ScheduleCanvas({
             </ul>
           </div>
 
-          {sections.length === 0 ? (
-            <EmptyWeek />
-          ) : (
-            <>
-              <div className="hidden sm:block">
-                <WeekCalendar sections={sections} />
-              </div>
-              <div className="sm:hidden">
-                <DayAgenda sections={sections} />
-              </div>
-            </>
-          )}
+          {/* Grid or agenda by the *pane's* width, not the viewport's: beside an open sidebar at
+              ~1024px the pane is ~360px, and five day columns there left ~24px per event. */}
+          <div className="hidden @min-[36rem]:block">
+            <WeekCalendar
+              sections={sections}
+              overlay={sections.length === 0 ? <EmptyWeek framed={false} /> : undefined}
+            />
+          </div>
+          <div className="@min-[36rem]:hidden">
+            {sections.length === 0 ? <EmptyWeek framed /> : <DayAgenda sections={sections} />}
+          </div>
         </div>
       </div>
     </section>
@@ -180,10 +179,20 @@ function Figure({ label, value, icon }: { label: string; value: string; icon?: R
   )
 }
 
-/** Why the week is empty and what fills it — never a bare "No data". */
-function EmptyWeek() {
+/**
+ * Why the week is empty and what fills it — never a bare "No data". Over the empty grid it keeps
+ * the week's frame (days and hours) visible behind it; in the narrow agenda it is its own box.
+ */
+function EmptyWeek({ framed }: { framed: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)]/60 px-6 py-10 text-center">
+    <div
+      className={cn(
+        'flex flex-col items-center gap-2 text-center',
+        framed
+          ? 'rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)]/60 px-6 py-10'
+          : 'max-w-xs rounded-[var(--radius-md)] bg-[var(--color-surface)]/90 px-5 py-4 shadow-[var(--shadow-sm)]',
+      )}
+    >
       <span className="grid size-10 place-items-center rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
         <CalendarPlus className="size-5" aria-hidden="true" />
       </span>
