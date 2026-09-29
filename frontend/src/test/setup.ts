@@ -21,6 +21,24 @@ if (typeof window.matchMedia !== 'function') {
 }
 
 /**
+ * jsdom has no `PointerEvent`, so `fireEvent.pointerDown` falls back to a bare `Event` and drops
+ * `clientX`/`clientY` — which a drag handler (`ResizeHandle`) reads. A `MouseEvent` carries the
+ * coordinates; that is all these handlers read.
+ */
+if (typeof window.PointerEvent === 'undefined') {
+  class PointerEventStub extends MouseEvent {
+    readonly pointerId: number
+    readonly pointerType: string
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init)
+      this.pointerId = init.pointerId ?? 1
+      this.pointerType = init.pointerType ?? 'mouse'
+    }
+  }
+  window.PointerEvent = PointerEventStub as unknown as typeof PointerEvent
+}
+
+/**
  * `localStorage` is missing here too — Node gates its own global behind `--localstorage-file`, and
  * that shadows the one jsdom would otherwise install ("localStorage is not available because
  * --localstorage-file was not provided"). The theme store reads and writes it, and swallows the
