@@ -21,10 +21,17 @@ class Weekday(str, Enum):
 
 
 class SectionKind(str, Enum):
-    """A course is taken as one lecture section plus one practice section."""
+    """At SDU a course is taken as a lecture section, a practice section, and — where the course
+    offers one — a lab section."""
 
     LECTURE = "N"
     PRACTICE = "P"
+    LAB = "L"
+
+
+# Declaration order is the order a course is taken, and the order sections are listed in. A fourth
+# kind added to the enum above is ordered last without touching anything here.
+KIND_ORDER = {kind: index for index, kind in enumerate(SectionKind)}
 
 
 class CourseKind(str, Enum):
@@ -148,13 +155,20 @@ class PrerequisiteRule:
 
 @dataclass(frozen=True)
 class Preferences:
-    """What the student wants. Never evidence about what they are allowed to take."""
+    """What the student *wants* — and, separately, what they *require*.
+
+    ``preferred_free_days`` is soft: it only orders feasible timetables, exactly like the other
+    fields here. ``required_free_days`` is hard: a section that meets on one of those weekdays is
+    never a candidate, even if that leaves a course with no usable section. Keep the two distinct —
+    never fold one into the other.
+    """
 
     earliest_start: Optional[time] = None
     latest_end: Optional[time] = None
     preferred_free_days: Tuple[Weekday, ...] = ()
     preferred_instructors: Tuple[str, ...] = ()
     max_credits: Optional[int] = None
+    required_free_days: Tuple[Weekday, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -175,4 +189,4 @@ class Catalog:
         found = [s for s in self.sections.values() if s.course_code == code]
         if kind is not None:
             found = [s for s in found if s.kind == kind]
-        return tuple(sorted(found, key=lambda s: s.id))
+        return tuple(sorted(found, key=lambda s: (KIND_ORDER[s.kind], s.id)))

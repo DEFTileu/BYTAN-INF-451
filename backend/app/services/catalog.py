@@ -7,7 +7,16 @@ from datetime import time
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from app.core.errors import NotFoundError
-from app.domain.models import Catalog, Course, Section, SectionKind, Student, TimeSlot, Weekday
+from app.domain.models import (
+    KIND_ORDER,
+    Catalog,
+    Course,
+    Section,
+    SectionKind,
+    Student,
+    TimeSlot,
+    Weekday,
+)
 from app.repositories.fixtures import FixtureRepository
 
 
@@ -58,9 +67,10 @@ class CatalogService:
         """Sections of several courses in one pass, for the catalog list page.
 
         Every requested code gets an entry; a course with no sections maps to ``()``
-        rather than being dropped, so the caller can still list it. Lectures ("N")
-        come before practices ("P"), then by section number and id; within a section the
-        slots run Monday to Saturday, then by start time.
+        rather than being dropped, so the caller can still list it. Sections run in the
+        order a course is taken — lecture ("N"), practice ("P"), lab ("L") — then by
+        section number and id; within a section the slots run Monday to Saturday, then by
+        start time.
         """
         wanted: Dict[str, List[Section]] = {code: [] for code in codes}
         for section in self.catalog().sections.values():
@@ -84,7 +94,7 @@ class CatalogService:
 
 
 def _section_order(section: Section) -> Tuple[int, str, str]:
-    return (0 if section.kind == SectionKind.LECTURE else 1, section.number, section.id)
+    return (KIND_ORDER[section.kind], section.number, section.id)
 
 
 _WEEKDAY_ORDER = {day: index for index, day in enumerate(Weekday)}

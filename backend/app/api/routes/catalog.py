@@ -76,11 +76,13 @@ def get_course(
     "/{code}/sections",
     response_model=List[SectionRead],
     operation_id="list_course_sections",
-    summary="List the lecture and practice sections of one course",
+    summary="List the lecture, practice and lab sections of one course",
 )
 def list_course_sections(
     code: str,
-    kind: Optional[SectionKind] = Query(default=None, description='"N" lecture or "P" practice.'),
+    kind: Optional[SectionKind] = Query(
+        default=None, description='"N" lecture, "P" practice, or "L" lab.'
+    ),
     service: CatalogService = Depends(get_catalog_service),
 ) -> List[SectionRead]:
     return [SectionRead.from_domain(s) for s in service.sections_for(code, kind)]

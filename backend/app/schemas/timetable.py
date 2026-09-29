@@ -41,12 +41,24 @@ class ConflictCheckResponse(BaseModel):
 
 
 class PreferencesRequest(BaseModel):
-    """Soft preferences: they order feasible timetables, never rescue an infeasible one."""
+    """Soft preferences plus one hard constraint.
+
+    ``preferred_free_days`` is soft: it only orders feasible timetables and can never make an
+    infeasible one work. ``required_free_days`` is hard: any section meeting on one of those
+    weekdays is excluded from consideration outright, even if that leaves a requested course with
+    no usable section (it will then show up in ``unavailable_courses``).
+    """
 
     earliest_start: Optional[time] = Field(default=None, description='e.g. "10:00"')
     latest_end: Optional[time] = None
     preferred_free_days: List[str] = Field(
-        default_factory=list, description='Weekday names, e.g. ["friday"]'
+        default_factory=list,
+        description='Soft. Weekday names, e.g. ["friday"]. Ranks timetables; never excludes one.',
+    )
+    required_free_days: List[str] = Field(
+        default_factory=list,
+        description='Hard. Weekday names, e.g. ["wednesday"]. Sections meeting on these days are '
+        "never offered, even if that makes a course unavailable.",
     )
     preferred_instructors: List[str] = Field(default_factory=list)
 
@@ -55,6 +67,7 @@ class PreferencesRequest(BaseModel):
             earliest_start=self.earliest_start,
             latest_end=self.latest_end,
             preferred_free_days=tuple(Weekday(day) for day in self.preferred_free_days),
+            required_free_days=tuple(Weekday(day) for day in self.required_free_days),
             preferred_instructors=tuple(self.preferred_instructors),
         )
 
