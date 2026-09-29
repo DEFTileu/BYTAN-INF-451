@@ -338,6 +338,17 @@ body {
   outline-offset: 2px;
 }
 
+/* A menu opened by pointer puts focus on its first item for the keyboard's sake; until a key is
+   pressed that focus is not something the student did, so it draws neither the ring nor the focus
+   highlight (hover still highlights). `Menu` removes the attribute on the first key press. */
+[role='menu'][data-pointer-opened] :focus-visible {
+  outline: none;
+}
+/* Items only: anything else that someday carries its own background keeps it while focused. */
+[role='menu'][data-pointer-opened] [role^='menuitem']:focus-visible:not(:hover) {
+  background-color: transparent;
+}
+
 /* Film grain for the auth brand panel. Fixed to its (non-scrolling) parent and pointer-events-none
    so it never repaints on scroll and never eats a click — see the performance note in
    docs/design-system.md. */

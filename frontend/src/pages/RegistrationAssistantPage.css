@@ -175,6 +175,11 @@
     font-size: 0;
     gap: 0;
   }
+  /* The tablet rail hides the chat titles whatever `sidebarOpen` says, so centre the icon here too. */
+  .history-island nav button {
+    justify-content: center;
+    padding-inline: 0;
+  }
 }
 
 /* Phone: a 68px rail is 19% of a 360px screen. History becomes a full drawer instead, opened from
