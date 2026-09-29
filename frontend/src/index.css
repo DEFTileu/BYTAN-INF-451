@@ -61,13 +61,17 @@
      pop    — a choice registered; the check mark confirms the press
      drawer — history came in from the left edge it is anchored to
      veil   — the backdrop behind that drawer
-     menu   — an overlay menu opened, anchored to the control that opened it */
+     menu   — an overlay menu opened, anchored to the control that opened it
+     option — a question's choices arrive, staggered in reading order (the delay is inline) */
   --animate-ask: ask 280ms var(--ease-fluid) both;
   --animate-land: land 260ms var(--ease-fluid) both;
   --animate-pop: pop 140ms var(--ease-back) both;
   --animate-drawer: drawer 240ms var(--ease-fluid) both;
   --animate-veil: veil 200ms var(--ease-fluid) both;
   --animate-menu: menu 140ms var(--ease-fluid) both;
+  /* `backwards`, not `both`: it holds the from-state through the stagger delay, then lets go — a
+     held `transform: none` would override the row's own press scale for as long as it is mounted. */
+  --animate-option: option 200ms var(--ease-fluid) backwards;
 
   @keyframes rise {
     from {
@@ -100,6 +104,17 @@
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+
+  /* A few pixels only: a row that travels further reads as sliding into place, not arriving.
+     No `to`: it animates to the element's own computed values, so a disabled row fades up to its
+     60% rather than to full opacity and then dropping — which would show a locked option as
+     available for 200ms. */
+  @keyframes option {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 0.25rem, 0);
     }
   }
 
@@ -323,6 +338,8 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Staggers are inline delays; with a `backwards` fill they would still hold content invisible. */
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
