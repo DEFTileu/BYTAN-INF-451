@@ -107,15 +107,14 @@
     }
   }
 
-  /* A few pixels only: a row that travels further reads as sliding into place, not arriving. */
+  /* A few pixels only: a row that travels further reads as sliding into place, not arriving.
+     No `to`: it animates to the element's own computed values, so a disabled row fades up to its
+     60% rather than to full opacity and then dropping — which would show a locked option as
+     available for 200ms. */
   @keyframes option {
     from {
       opacity: 0;
       transform: translate3d(0, 0.25rem, 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
     }
   }
 
@@ -323,6 +322,8 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Staggers are inline delays; with a `backwards` fill they would still hold content invisible. */
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }

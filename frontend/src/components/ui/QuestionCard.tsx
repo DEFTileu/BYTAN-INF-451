@@ -165,7 +165,7 @@ export function QuestionCard({
     >
       {/* A thin label strip, not a heading: it says what kind of thing this is, and holds the
           card-level controls so they never compete with the question text for space. */}
-      <div className="flex h-8 items-center gap-1.5 border-b border-[var(--color-border)] pr-1 pl-3 text-xs text-[var(--color-fg-muted)]">
+      <div className="flex h-11 items-center gap-1.5 border-b sm:h-8 border-[var(--color-border)] pr-1 pl-3 text-xs text-[var(--color-fg-muted)]">
         <MessageCircleQuestion className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="mr-auto">{answered ? 'Answered' : 'Question'}</span>
 
@@ -176,7 +176,7 @@ export function QuestionCard({
             <button
               type="button"
               onClick={onReopen}
-              className="h-6 rounded-[var(--radius-sm)] px-2 text-xs font-medium text-[var(--color-primary)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]"
+              className="h-11 rounded-[var(--radius-sm)] px-2 text-xs font-medium sm:h-6 text-[var(--color-primary)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]"
             >
               Change
             </button>
@@ -288,7 +288,7 @@ export function QuestionCard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2"
+                  className="h-11 px-2 sm:h-7"
                   onClick={onSkip}
                 >
                   Skip
@@ -297,7 +297,7 @@ export function QuestionCard({
               <Button
                 type="button"
                 size="sm"
-                className="h-7 px-2.5"
+                className="h-11 px-2.5 sm:h-7"
                 disabled={!canSubmit}
                 onClick={submit}
               >
@@ -312,7 +312,7 @@ export function QuestionCard({
 }
 
 const HEADER_ICON_BUTTON =
-  'grid size-6 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]'
+  'grid size-11 shrink-0 place-items-center rounded-[var(--radius-sm)] sm:size-6 text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]'
 
 function AnsweredSummary({
   options,
@@ -374,8 +374,7 @@ function OptionRow({
     <div
       style={staggerDelay(index)}
       className={cn(
-        // Compact on a pointer, but still a 44px target on a phone — docs/design-system.md, mobile.
-        '-mx-1.5 flex min-h-11 animate-option items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 transition-[background-color,transform] duration-150 ease-fluid sm:min-h-8',
+        '-mx-1.5 flex animate-option items-center gap-2 rounded-[var(--radius-sm)] px-1.5 transition-[background-color,transform] duration-150 ease-fluid',
         // The native input is visually hidden, so the row carries its focus ring.
         'has-[input:not([type=text]):focus-visible]:outline-2 has-[input:not([type=text]):focus-visible]:outline-[var(--color-primary)]',
         // The press registers before the state does. Not on the "Other" row: pressing into its text
@@ -390,7 +389,10 @@ function OptionRow({
           placement to the control the label points at. */}
       <label
         className={cn(
-          'flex items-start gap-2.5',
+          // The height is on the label, not the row: only the label toggles the input, so a
+          // 44px row around a one-line label left its top and bottom dead to a thumb. Compact on
+          // a pointer, 44px on a phone — docs/design-system.md, mobile.
+          'flex min-h-11 items-center gap-2.5 py-1 sm:min-h-8',
           !children && 'min-w-0 flex-1',
           disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         )}
