@@ -1,7 +1,7 @@
-import { GraduationCap } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 
 import { AccountMenu } from '@/components/AccountMenu'
+import { BrandMark } from '@/components/ui/BrandMark'
 import { buttonClassName } from '@/components/ui/buttonVariants'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
@@ -42,7 +42,7 @@ export function AppLayout() {
       <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 font-semibold text-[var(--color-fg)]">
-            <GraduationCap className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
+            <BrandMark />
             BYTAN
           </Link>
 

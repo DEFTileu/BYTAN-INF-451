@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,6 +60,20 @@ describe('AppLayout', () => {
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
     await openAccountMenu(user)
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
+  })
+
+  it('brand: the header logo is decorative, so the home link is still named just "BYTAN"', async () => {
+    getCurrentAccount.mockResolvedValue({
+      data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
+      response: { ok: true, status: 200 },
+    })
+    renderLayout()
+
+    const home = await screen.findByRole('link', { name: 'BYTAN' })
+    expect(home).toHaveAttribute('href', '/')
+    expect(home.querySelector('img')).toHaveAttribute('src', '/brand/bytan-mark.svg')
+    // An `alt` on the mark would make the link announce the product name twice.
+    expect(within(home).queryByRole('img')).not.toBeInTheDocument()
   })
 
   it('logged-out state: shows Log in / Get started and no Courses nav item', async () => {
