@@ -25,8 +25,14 @@ thing in an account menu is how a student loses a half-built timetable during a 
 1. **Who you are signed in as** — the email, in the header. This is the whole reason a student opens
    an account menu at all: confirming the session belongs to them before they trust a verdict.
 2. **Profile** — the student's record and transcript.
-3. **Settings** — the account settings screen (`/settings`, `docs/design/account-settings.md`):
-   name, email, password, programme and year.
+3. **Settings** — the account settings (`docs/design/account-settings.md`): name, email, password,
+   programme and year.
+
+> **Update:** `Profile` and `Settings` no longer navigate to `/profile` and `/settings`. They are
+> search-only links (`?panel=profile`, `?panel=settings`) that open one dialog with two tabs over the
+> current screen, so the assistant's conversation is not unmounted (`docs/design/student-profile.md`,
+> *Which surface*). The old routes redirect. Where this spec says "route change" for these two items,
+> read "the dialog opens"; the menu still closes with the navigation.
 4. **Theme** — applies instantly, from the menu itself. It is deliberately *not* on the settings
    screen, where it would become a saved form field (`docs/design/account-settings.md`).
 5. **Log out** — last, separated by a divider.

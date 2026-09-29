@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AccountMenu } from '@/components/AccountMenu'
@@ -9,8 +9,20 @@ const EMAIL = 'student@sdu.edu.kz'
 const CREATED_AT = '2026-01-14T09:30:00Z'
 
 /**
- * `Profile` and `Settings` are real `<Link>`s, so the menu needs a router — and their routes, because the
- * spec's dismissal rule for a route change is part of what this component promises.
+ * Stands in for `ProfileDialogHost`: names the panel the URL asks for, so a test can see that
+ * `Profile` or `Settings` opened it without mounting the dialog and everything it fetches.
+ */
+function PanelProbe() {
+  const [params] = useSearchParams()
+  const panel = params.get('panel')
+  if (panel === 'profile') return <h1>Profile page</h1>
+  if (panel === 'settings') return <h1>Settings page</h1>
+  return null
+}
+
+/**
+ * `Profile` and `Settings` are real `<Link>`s — search-only ones that open the profile dialog over
+ * the current screen — so the menu needs a router in scope.
  */
 function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
   render(
@@ -19,17 +31,18 @@ function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
         <Route
           path="/assistant"
           element={
-            <AccountMenu
-              trigger="navbar"
-              email={EMAIL}
-              createdAt={CREATED_AT}
-              onLogout={onLogout}
-              isLoggingOut={isLoggingOut}
-            />
+            <>
+              <AccountMenu
+                trigger="navbar"
+                email={EMAIL}
+                createdAt={CREATED_AT}
+                onLogout={onLogout}
+                isLoggingOut={isLoggingOut}
+              />
+              <PanelProbe />
+            </>
           }
         />
-        <Route path="/profile" element={<h1>Profile page</h1>} />
-        <Route path="/settings" element={<h1>Settings page</h1>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -326,12 +339,13 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
   })
 
-  it('Settings is a live link to /settings, with no disabled reason, and navigates', async () => {
+  it('Settings is a live link to the settings tab, with no disabled reason, and opens it', async () => {
     const user = await openMenu()
 
     const settings = screen.getByRole('menuitem', { name: 'Settings' })
     expect(settings).not.toHaveAttribute('aria-disabled')
-    expect(settings).toHaveAttribute('href', '/settings')
+    // Search-only: it keeps the current path, so the screen underneath stays mounted.
+    expect(settings).toHaveAttribute('href', '/assistant?panel=settings')
     expect(settings).not.toHaveTextContent('No settings to change yet')
 
     await user.click(settings)
@@ -340,7 +354,7 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('Settings is reachable by keyboard: ArrowDown then Enter opens the settings screen', async () => {
+  it('Settings is reachable by keyboard: ArrowDown then Enter opens the settings tab', async () => {
     const user = await openMenu()
 
     await user.keyboard('{ArrowDown}')
@@ -350,7 +364,7 @@ describe('AccountMenu', () => {
     expect(await screen.findByRole('heading', { name: 'Settings page' })).toBeInTheDocument()
   })
 
-  it('Profile navigates and the menu closes with it', async () => {
+  it('Profile opens the profile tab and the menu closes with it', async () => {
     const user = await openMenu()
 
     await user.click(screen.getByRole('menuitem', { name: 'Profile' }))
@@ -659,7 +673,7 @@ describe('AccountMenu', () => {
     })
   })
 
-  it('the workspace trigger is a button whose menu still reaches /profile', async () => {
+  it('the workspace trigger is a button whose menu still reaches the profile', async () => {
     const user = userEvent.setup()
     renderWorkspaceMenu()
 
@@ -667,7 +681,10 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('link', { name: /Your account/ })).not.toBeInTheDocument()
     await user.click(getTrigger())
 
-    expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute(
+      'href',
+      '/assistant?panel=profile',
+    )
   })
 
   /**

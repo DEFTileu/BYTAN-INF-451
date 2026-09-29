@@ -21,18 +21,17 @@ export const NEXT_PARAM = 'next'
  */
 export const DEFAULT_AUTHENTICATED_PATH = '/courses'
 
-/**
- * The surfaces that own the whole viewport, outside `AppLayout`'s navbar shell.
- *
- * The assistant's sidebar links to the profile and the profile links back, so both need a name
- * neither screen hardcodes — that pair is the profile's only way in and out today
- * (docs/design/student-profile.md).
- */
+/** The assistant owns the whole viewport, outside `AppLayout`'s navbar shell. */
 export const ASSISTANT_PATH = '/assistant'
-export const PROFILE_PATH = '/profile'
 
 /**
- * Account settings (docs/design/account-settings.md) — the profile's sibling workspace surface. The
- * account menu's `Settings` item and the route both need it, and neither should hardcode it.
+ * Profile and account settings are one dialog over whatever screen is open, not routes of their
+ * own: leaving `/assistant` unmounted the conversation and lost every answer in it. The open tab is
+ * this search param, so a reload or shared link reopens it and Back closes it.
+ *
+ * The links are search-only (`?panel=…`), so they keep the current path — the account menu opens
+ * the dialog over the assistant from the sidebar and over `/courses` from the navbar alike.
  */
-export const SETTINGS_PATH = '/settings'
+export const ACCOUNT_PANEL_PARAM = 'panel'
+export const PROFILE_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=profile`
+export const SETTINGS_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=settings`

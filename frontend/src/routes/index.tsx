@@ -4,12 +4,16 @@ import { AppLayout } from '@/components/AppLayout'
 import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { AccountSettingsPage } from '@/pages/AccountSettingsPage'
-import { ProfilePage } from '@/pages/ProfilePage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
-import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
+import {
+  ASSISTANT_PATH,
+  LOGIN_PATH,
+  PROFILE_PANEL_LINK,
+  REGISTER_PATH,
+  SETTINGS_PANEL_LINK,
+} from '@/routes/paths'
 
 export const routes: RouteObject[] = [
   // Auth screens use `AuthLayout`, not `AppLayout` — they sit outside the authenticated shell.
@@ -23,12 +27,16 @@ export const routes: RouteObject[] = [
     element: <ProtectedRoute />,
     children: [
       { path: 'assistant', element: <RegistrationAssistantPage /> },
-      // Reached from the assistant's sidebar. Like the assistant, it owns the whole viewport and
-      // carries its own way back, so it sits outside `AppLayout` rather than under its navbar.
-      { path: 'profile', element: <ProfilePage /> },
-      // The profile's sibling, opened from the same account menu — the same surface for the same
-      // reason (docs/design/account-settings.md, *Which surface*).
-      { path: 'settings', element: <AccountSettingsPage /> },
+      // Profile and settings are a dialog now (`ProfileDialogHost`, mounted by `ProtectedRoute`);
+      // the old routes only redirect, so an existing link or bookmark still lands on them.
+      {
+        path: 'profile',
+        element: <Navigate to={`${ASSISTANT_PATH}${PROFILE_PANEL_LINK}`} replace />,
+      },
+      {
+        path: 'settings',
+        element: <Navigate to={`${ASSISTANT_PATH}${SETTINGS_PANEL_LINK}`} replace />,
+      },
       {
         element: <AppLayout />,
         children: [

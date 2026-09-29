@@ -28,29 +28,53 @@ recommendation budget (story #17) both consume.
 
 ## Which surface
 
-A **workspace surface**, like `/assistant` — not an `AppLayout` page under the navbar.
+A **dialog over the current screen**, opened from the account menu's `Profile` item
+(`docs/design/account-menu.md`) — not a route of its own. The menu's `Settings` item opens the same
+dialog on its Settings tab (`docs/design/account-settings.md`).
 
-The profile is opened from the assistant's sidebar and is its only entry today, so it shares that
-screen's ambient background and floating-island treatment (`src/styles/workspace.css`, used by
-both). Dropping the student into a navbar shell the assistant does not have would read as leaving
-the product. It carries its own way back instead: a single back control to the assistant.
+It used to be a separate `/profile` workspace screen, and navigating there unmounted the assistant:
+every answered question, picked section and message was gone on the way back. The dialog keeps the
+screen underneath mounted. Its open tab lives in the URL (`?panel=profile|settings`, on whatever path
+is open), so a reload reopens it and the browser's Back button closes it; `ProtectedRoute` mounts it,
+so it opens over `/courses` from the navbar menu as well. Old `/profile` and `/settings` links
+redirect to `/assistant?panel=…`.
 
-Open question for the team: `/courses` still lives under `AppLayout` and has no link to either the
-assistant or the profile. The app has two navigation worlds and one of them will have to give —
-that is an information-architecture decision, not this story's to make.
+It is a native `<dialog>` opened with `showModal()`: focus containment, Escape, the inert background
+and focus return come from the platform.
 
-## Desktop layout
+Open question for the team: `/courses` still lives under `AppLayout` and has no link to the
+assistant. The app has two navigation worlds and one of them will have to give — that is an
+information-architecture decision, not this story's to make.
 
-One island, centred, capped at 52rem — a transcript is a column of short rows, and past that width
-the grade drifts so far from the course title that the eye loses the line.
+## Layout
 
-- Island header: back control, screen name, one line naming the data source.
-- A summary grid: program and year, then earned credits and credit limit as two figures.
-- A transcript section: one row per attempted course — grade chip, title, code, credits, outcome.
-- The grade sits in a fixed-width chip at the start of the row, so grades line up into a scannable
-  column instead of trailing each title at a different offset.
-- The unknown-code notice sits directly above the transcript, not at the top: it qualifies the
-  list, so it belongs next to it.
+A settings window, not a long form: one dialog, capped at 48rem (`max-w-3xl`) and at a **fixed height**
+(`min(40rem, 100dvh − 2rem)`), so switching panes never resizes it under the pointer.
+
+- **Side navigation** (14rem): who is signed in (name, else "Your account", and the email) above four
+  tabs — **Profile**, **Account**, **Password**, **Studies**. On a phone it becomes a row of text tabs
+  above the pane, and the identity block is dropped to give the pane the height.
+- **One pane at a time**, scrolling on its own. The URL names it: `?panel=profile|account|password|studies`;
+  `?panel=settings` (the account menu's `Settings` item, and older links) opens Account.
+
+Profile pane:
+
+- Program as the heading, with "Year N · from your SDU transcript" under it.
+- One strip of three figures divided by hairlines — credits earned (in total), credit limit (per
+  semester), courses passed (of all attempts) — not three cards.
+- The transcript as a columned list: grade chip · course (title, then code and credits) · result.
+  The grade sits in a fixed-width column so grades line up into a scannable strip. Result is a
+  check or a cross with its word; on a phone the word is visually hidden on a pass only.
+- The unknown-code notice is a quiet box (hairline, body text, tinted icon) directly above the
+  transcript: it qualifies the list, so it belongs next to it, and a standing caveat in a filled
+  colour block reads as an alarm.
+
+Settings panes: **Account** holds name and email, **Password** and **Studies** one form each —
+exactly the forms `docs/design/account-settings.md` specifies. Each form ends in one footer row:
+the reason Save is off (or the confirmation) on the left, Save on the right. Theme and Log out stay
+in the account menu.
+
+Nothing on the Profile pane edits the student's record.
 
 Earned credits and the credit limit are never shown as a ratio or a progress bar: the first is a
 lifetime total and the second is per semester, so "28 / 21" would read as an overrun that is not
@@ -58,21 +82,21 @@ one.
 
 ## Mobile (≥ 360px)
 
-The transcript is a list of stacked rows, never a horizontally scrolling table: title on the first
-line, code/grade/credits as a wrapped definition row beneath. Summary figures stack to one column.
-The header's supporting line is dropped — at 375px it truncates mid-sentence, which reads worse
-than not being there.
+The dialog keeps a 1rem gutter of backdrop on each side so it still reads as a layer. The
+transcript is a list of stacked rows, never a horizontally scrolling table: title on the first line,
+code/grade/credits as a wrapped definition row beneath. The two credit figures stay side by side —
+each is a number and a short note, which fits at 360px.
 
 ## The eight states
 
 | State | Behaviour |
 |---|---|
 | default | Summary figures and the full transcript list. |
-| navigation | One way in (the assistant's sidebar) and one way out (the header's back control). |
+| navigation | In from the account menu's `Profile`/`Settings` items, or `?panel=` in the URL; out by the close control, Escape, a backdrop click or Back. |
 | loading | Skeletons shaped like the summary card and four transcript rows. No spinner, no layout shift. |
 | empty | Transcript imported but no attempted courses: says the transcript is empty and that grades appear once the import finds them. Not "No data". |
 | error | Names what failed ("Could not load your profile"), shows the server's message, and offers retry only when retrying can help (`ApiError.retryable`). |
-| disabled | Nothing is interactive, so nothing is disabled. Stated so it is a decision, not an omission. |
+| disabled | Nothing on the Profile tab is interactive, so nothing is disabled. |
 | validation | No input on this screen, so no validation. |
 | mobile | Stacked rows as above. The one control (retry) is the shared `Button` at `sm`, as `CourseList`'s retry already is. |
 | desktop | As the layout above. |
@@ -105,6 +129,6 @@ this screen — none of those exist in `StudentModel` (CLAUDE.md §11). The hand
 displayed: it is an internal join key and would only invite someone to treat it as an ID.
 
 Since BYTAN-54 a first and last name *are* stored — on `AccountModel`, beside the email, via the
-settings screen (`docs/design/account-settings.md`) — and they still do not reach this screen: that
+Settings tab (`docs/design/account-settings.md`) — and they still do not reach the Profile tab: that
 is now a decision rather than a fact about the schema, because the profile is the pseudonymous view
 of the transcript and `StudentModel` stays free of identity.

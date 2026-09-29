@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { SettingsSection } from '@/features/account/SettingsSection'
 import { StudiesForm } from '@/features/account/StudiesForm'
 import { useAccountStudies } from '@/features/account/useAccountStudies'
-import { PROFILE_PATH } from '@/routes/paths'
+import { PROFILE_PANEL_LINK } from '@/routes/paths'
 
 /**
  * Programme and year of study — the one section that loads, and the one with a disclosure
@@ -37,7 +37,11 @@ export function StudiesSection() {
           record's transcript — which only an operator-run import fills, so until then it is empty.
           The programme and year *values* feed no rule. Two wordings, because "saving this links"
           is only true before the first save (docs/design/account-settings.md, *The disclosure*). */}
-      <Alert tone="info" title="BYTAN treats these as your own statement, not as verified records.">
+      <Alert
+        tone="info"
+        quiet
+        title="BYTAN treats these as your own statement, not as verified records."
+      >
         {data ? (
           <>
             BYTAN uses your own study record: your profile, eligibility checks and recommendations
@@ -89,7 +93,7 @@ export function StudiesSection() {
       )}
 
       <Link
-        to={PROFILE_PATH}
+        to={PROFILE_PANEL_LINK}
         className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--color-primary)] underline underline-offset-4"
       >
         See your profile and transcript

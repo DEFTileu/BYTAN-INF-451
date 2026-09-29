@@ -4,7 +4,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator, MenuSub } from '@/components/
 import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
-import { PROFILE_PATH, SETTINGS_PATH } from '@/routes/paths'
+import { PROFILE_PANEL_LINK, SETTINGS_PANEL_LINK } from '@/routes/paths'
 
 /** Order matters: the two explicit choices first, then the one that defers to the device. */
 const THEME_CHOICES: ReadonlyArray<{
@@ -28,7 +28,8 @@ const THEME_CHOICES: ReadonlyArray<{
  * It owns no data and no session: `email`/`createdAt` come from `useAuth()` at the call site and
  * logout stays in `useLogout`, so this renders a session it never mutates.
  *
- * `Settings` opens the account settings screen (docs/design/account-settings.md).
+ * `Profile` and `Settings` open the profile dialog on that tab, over the current screen — search-only
+ * links, so the conversation underneath stays mounted (docs/design/student-profile.md).
  */
 export function AccountMenu({
   email,
@@ -126,9 +127,9 @@ export function AccountMenu({
         </span>
       </MenuLabel>
 
-      <MenuItem icon={UserRound} label="Profile" to={PROFILE_PATH} />
+      <MenuItem icon={UserRound} label="Profile" to={PROFILE_PANEL_LINK} />
 
-      <MenuItem icon={Settings} label="Settings" to={SETTINGS_PATH} />
+      <MenuItem icon={Settings} label="Settings" to={SETTINGS_PANEL_LINK} />
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}

@@ -45,3 +45,17 @@ if (typeof window.localStorage === 'undefined') {
     },
   })
 }
+
+/**
+ * jsdom has `HTMLDialogElement` but no top layer: `showModal()` and `close()` are missing. This is
+ * just enough of them for a component that opens a dialog modally to render and close in a test.
+ */
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+}

@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { StudentProfileRead } from '@/api/generated'
-import { ProfilePage } from '@/pages/ProfilePage'
+import { ProfileOverview } from '@/features/profile/ProfileOverview'
 
 const { getStudentProfile } = vi.hoisted(() => ({ getStudentProfile: vi.fn() }))
 
@@ -43,22 +42,19 @@ async function renderPage(profile: StudentProfileRead = PROFILE) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      {/* The header's back control is a `<Link>`, so a router has to be in scope. */}
-      <MemoryRouter>
-        <ProfilePage />
-      </MemoryRouter>
+      <ProfileOverview />
     </QueryClientProvider>,
   )
   // Wait for the query to settle rather than asserting against the skeleton.
   expect(await screen.findByText('Information Systems')).toBeInTheDocument()
 }
 
-describe('ProfilePage', () => {
+describe('ProfileOverview', () => {
   it('shows the program, year and earned credits', async () => {
     await renderPage()
 
     expect(screen.getByText('Year of study')).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.getByText(/^Year 3/)).toBeInTheDocument()
     expect(screen.getByText('Credits earned')).toBeInTheDocument()
     expect(screen.getByText('16')).toBeInTheDocument()
     expect(screen.getByText('Credit limit')).toBeInTheDocument()
@@ -104,13 +100,6 @@ describe('ProfilePage', () => {
     expect(screen.getByText('2 completed courses on record')).toBeInTheDocument()
   })
 
-  it('offers the way back to the assistant it was opened from', async () => {
-    await renderPage()
-
-    const back = screen.getByRole('link', { name: 'Back to the registration assistant' })
-    expect(back).toHaveAttribute('href', '/assistant')
-  })
-
   it('does not claim an empty transcript when the request failed', async () => {
     // `isPending` is false on an error and the list is empty, so a naive announcement would read
     // "0 completed courses on record" right next to an alert saying the load failed.
@@ -121,9 +110,7 @@ describe('ProfilePage', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <ProfilePage />
-        </MemoryRouter>
+        <ProfileOverview />
       </QueryClientProvider>,
     )
 
