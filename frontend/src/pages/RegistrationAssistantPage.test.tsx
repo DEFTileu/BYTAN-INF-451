@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -131,6 +131,23 @@ function stubViewport(initial: boolean) {
       dispatchEvent: () => false,
     } as unknown as MediaQueryList
   })
+}
+
+/** A viewport that answers yes to the reduced-motion preference and no to every width. */
+function stubReducedMotion() {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  )
 }
 
 /** Cross the breakpoint, the way rotating a tablet does. */
@@ -451,6 +468,152 @@ describe('RegistrationAssistantPage', () => {
 
       expect(screen.getByRole('region', { name: 'Semester schedule' })).toBeInTheDocument()
     })
+
+    /**
+     * `pane-arriving` is what carries the transition (RegistrationAssistantPage.css) — jsdom has no
+     * layout, so the class is the only handle a page test has on it. Focus on the receiving pane's
+     * heading is the same statement made to a screen reader.
+     */
+    describe('switching panes', () => {
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('brings the conversation back when the schedule is collapsed', async () => {
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+
+        expect(screen.queryByRole('region', { name: 'Semester schedule' })).not.toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Registration assistant' })).toHaveClass(
+          'pane-arriving',
+        )
+        expect(
+          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+        ).toHaveFocus()
+      })
+
+      it('brings the schedule in when it is opened from the thread', async () => {
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+
+        expect(screen.getByRole('region', { name: 'Semester schedule' })).toHaveClass(
+          'pane-arriving',
+        )
+        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+        // The conversation is the pane leaving. Only what arrives moves.
+        expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+          'pane-arriving',
+        )
+      })
+
+      /**
+       * `canvasOpen` can move without a switch, and above 1024px a switch records nothing — so the
+       * pane on screen and the last thing recorded drift apart. Focus must not depend on that
+       * having changed; these two are the paths where it had not.
+       */
+      it('moves focus on a switch back to a pane opened without one', async () => {
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        // `New chat` opens the schedule on its own. The rail's copy and the phone header's are the
+        // same control at two widths; either will do.
+        const [newChat] = screen.getAllByRole('button', { name: 'New chat' })
+        assert(newChat, 'the workspace should offer a New chat control')
+        await user.click(newChat)
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+
+        expect(
+          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+        ).toHaveFocus()
+      })
+
+      it('moves focus after the viewport has been to desktop and back', async () => {
+        stubViewport(false)
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        resizeAcrossBreakpoint(true)
+        await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
+        resizeAcrossBreakpoint(false)
+        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+      })
+
+      it('drops the transition class when the arrival finishes, not before', async () => {
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        const chat = screen.getByRole('region', { name: 'Registration assistant' })
+        expect(chat).toHaveClass('pane-arriving')
+
+        // The question card's own animations bubble through the pane and are not its arrival.
+        fireEvent.animationEnd(screen.getByRole('button', { name: 'Submit' }))
+        expect(chat).toHaveClass('pane-arriving')
+
+        fireEvent.animationEnd(chat)
+        expect(chat).not.toHaveClass('pane-arriving')
+      })
+
+      /**
+       * The schedule's own bubbling source, and the one that will bite first: a landed section
+       * runs `land` (260ms) inside a pane running `pane` (220ms), and the shorter of the two is
+       * already a token away — `pop` is 140ms.
+       */
+      it('a landing section does not end the schedule pane arrival', async () => {
+        const user = userEvent.setup()
+        await renderPage()
+        await answerRequired(user)
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+
+        const schedule = screen.getByRole('region', { name: 'Semester schedule' })
+        expect(schedule).toHaveClass('pane-arriving')
+
+        const [landed] = within(schedule).getAllByText(/INF321/)
+        assert(landed, 'the answered sections should have landed in the schedule')
+        const row = landed.closest('li')
+        assert(row, 'a landed section should be a row in the timetable')
+
+        fireEvent.animationEnd(row)
+        expect(schedule).toHaveClass('pane-arriving')
+
+        fireEvent.animationEnd(schedule)
+        expect(schedule).not.toHaveClass('pane-arriving')
+      })
+
+      it('reduced motion: the pane arrives with no transition, and still takes focus', async () => {
+        stubReducedMotion()
+        const user = userEvent.setup()
+        await renderPage()
+
+        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+
+        expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+          'pane-arriving',
+        )
+        expect(
+          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+        ).toHaveFocus()
+
+        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+
+        const schedule = screen.getByRole('region', { name: 'Semester schedule' })
+        expect(schedule).toBeInTheDocument()
+        expect(schedule).not.toHaveClass('pane-arriving')
+        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+      })
+    })
   })
 
   /**
@@ -573,6 +736,25 @@ describe('RegistrationAssistantPage', () => {
       await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
 
       expect(screen.getByRole('button', { name: /Semester schedule/ })).toBeInTheDocument()
+    })
+
+    it('rearranges the row without a pane transition, and leaves focus on the toggle', async () => {
+      const user = userEvent.setup()
+      await renderPage()
+
+      // Nothing is replaced here — both panes stay on screen — so neither arrives, and a student
+      // who opened the schedule to glance at it keeps the keyboard on the control they pressed.
+      const toggle = screen.getByRole('button', { name: 'Hide schedule' })
+      await user.click(toggle)
+      await user.click(toggle)
+
+      expect(toggle).toHaveFocus()
+      expect(screen.getByRole('region', { name: 'Semester schedule' })).not.toHaveClass(
+        'pane-arriving',
+      )
+      expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+        'pane-arriving',
+      )
     })
 
     it('offers the jump affordance only once the question has scrolled out of the thread', async () => {

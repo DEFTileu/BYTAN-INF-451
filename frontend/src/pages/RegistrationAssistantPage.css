@@ -75,6 +75,17 @@
   .schedule-pane {
     border-left: 0;
   }
+
+  /* The page sets `pane-arriving` on the switch and drops it on `animationend`. It does not have
+     to re-apply it between switches: the schedule is remounted by the switch and the conversation
+     is revealed from `display: none`, and both of those restart a CSS animation on their own. */
+  .chat-pane.pane-arriving,
+  .schedule-pane.pane-arriving {
+    animation: var(--animate-pane);
+  }
+  .chat-pane.pane-arriving {
+    --pane-enter-offset: -1.25rem;
+  }
 }
 
 /* The rail's collapse toggle. Collapsed, its top slot is the logo, and hover or keyboard focus

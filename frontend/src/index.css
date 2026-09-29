@@ -62,13 +62,16 @@
      drawer — history came in from the left edge it is anchored to
      veil   — the backdrop behind that drawer
      menu   — an overlay menu opened, anchored to the control that opened it
-     option — a question's choices arrive, staggered in reading order (the delay is inline) */
+     option — a question's choices arrive, staggered in reading order (the delay is inline)
+     pane   — below 1024px the conversation and the schedule replace each other; the arriving one
+              comes from the side it occupies when both fit */
   --animate-ask: ask 280ms var(--ease-fluid) both;
   --animate-land: land 260ms var(--ease-fluid) both;
   --animate-pop: pop 140ms var(--ease-back) both;
   --animate-drawer: drawer 240ms var(--ease-fluid) both;
   --animate-veil: veil 200ms var(--ease-fluid) both;
   --animate-menu: menu 140ms var(--ease-fluid) both;
+  --animate-pane: pane 220ms var(--ease-fluid) both;
   /* `backwards`, not `both`: it holds the from-state through the stagger delay, then lets go — a
      held `transform: none` would override the row's own press scale for as long as it is mounted. */
   --animate-option: option 200ms var(--ease-fluid) backwards;
@@ -135,6 +138,21 @@
     }
     to {
       transform: scale(1);
+    }
+  }
+
+  /* Which side the pane comes from is the one thing this keyframe cannot know — the same reason
+     `menu` takes an offset — so each pane sets it in RegistrationAssistantPage.css. 1.25rem rather
+     than the drawer's 2rem: the pane is as wide as the island, and a longer travel would open a
+     visible gutter beside it. */
+  @keyframes pane {
+    from {
+      opacity: 0;
+      transform: translate3d(var(--pane-enter-offset, 1.25rem), 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
     }
   }
 
