@@ -110,6 +110,9 @@ describe('ProfileDialog', () => {
 
     await user.keyboard('{End}')
     expect(screen.getByRole('region', { name: 'Studies' })).toBeInTheDocument()
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard('{End}')
 
     // Wraps at the end, in both directions.
     await user.keyboard('{ArrowDown}')

@@ -34,8 +34,8 @@ dialog on its Settings tab (`docs/design/account-settings.md`).
 
 It used to be a separate `/profile` workspace screen, and navigating there unmounted the assistant:
 every answered question, picked section and message was gone on the way back. The dialog keeps the
-screen underneath mounted. Its open tab lives in the URL (`?panel=profile|settings`, on whatever path
-is open), so a reload reopens it and the browser's Back button closes it; `ProtectedRoute` mounts it,
+screen underneath mounted. Its open pane lives in the URL (`?panel=profile|account|password|studies`,
+added to whatever path and query are open; `settings` means Account), so a reload reopens it and the browser's Back button closes it; `ProtectedRoute` mounts it,
 so it opens over `/courses` from the navbar menu as well. Old `/profile` and `/settings` links
 redirect to `/assistant?panel=…`.
 
@@ -51,15 +51,18 @@ information-architecture decision, not this story's to make.
 A settings window, not a long form: one dialog, capped at 48rem (`max-w-3xl`) and at a **fixed height**
 (`min(40rem, 100dvh − 2rem)`), so switching panes never resizes it under the pointer.
 
-- **Side navigation** (14rem): who is signed in (name, else "Your account", and the email) above four
-  tabs — **Profile**, **Account**, **Password**, **Studies**. On a phone it becomes a row of text tabs
-  above the pane, and the identity block is dropped to give the pane the height.
+- **Side navigation** (14rem): a "Profile & settings" label above four tabs — **Profile**,
+  **Account**, **Password**, **Studies**. Deliberately *not* the student's name or email: the column
+  sits beside the Profile pane, which stays the pseudonymous view of the transcript (see *Privacy*).
+  On a phone it becomes a row of text tabs above the pane (all four fit 360px; narrower, the row
+  scrolls sideways), and the label is dropped to give the pane the height.
 - **One pane at a time**, scrolling on its own. The URL names it: `?panel=profile|account|password|studies`;
   `?panel=settings` (the account menu's `Settings` item, and older links) opens Account.
 
 Profile pane:
 
-- Program as the heading, with "Year N · from your SDU transcript" under it.
+- Program as the pane's title line (a `<dl>` entry, not a heading — the transcript's `<h2>` is the
+  pane's one heading), with "Year N · from your SDU transcript" under it.
 - One strip of three figures divided by hairlines — credits earned (in total), credit limit (per
   semester), courses passed (of all attempts) — not three cards.
 - The transcript as a columned list: grade chip · course (title, then code and credits) · result.
@@ -84,8 +87,8 @@ one.
 
 The dialog keeps a 1rem gutter of backdrop on each side so it still reads as a layer. The
 transcript is a list of stacked rows, never a horizontally scrolling table: title on the first line,
-code/grade/credits as a wrapped definition row beneath. The two credit figures stay side by side —
-each is a number and a short note, which fits at 360px.
+code/credits as a wrapped definition row beneath. The three figures stay side by side — each is a
+number and a short unit, and their labels wrap rather than truncate at 360px.
 
 ## The eight states
 
@@ -114,13 +117,27 @@ each is a number and a short note, which fits at 360px.
 
 ## Accessibility notes
 
-- One `<h1>`; the transcript is an `<h2>` section. No skipped levels.
+- The dialog is named by `aria-label` ("Your profile and settings"); it adds no `<h1>`, because the
+  screen underneath keeps its own. Inside a pane the headings start at `<h2>` (the transcript, or
+  each settings section) with course rows at `<h3>`. No skipped levels.
+- Focus: `showModal()` contains it; on close it returns to the account menu's trigger, because the
+  menu item that opened the dialog has already unmounted and a dialog closed by unmounting skips the
+  platform's own focus restore.
 - Summary figures are a `<dl>`: the label is the term, the number is the description.
 - The transcript is a `<ul>` of rows, so it reads as a list in a screen reader without relying on
   table semantics that the mobile layout drops anyway.
 - The result count is announced once loading settles, via a visually hidden `role="status"`.
-- No motion on this screen: nothing changes state after load, so there is nothing for motion to
-  communicate.
+- Motion only says what changed: the dialog lands (`animate-land`) over a fading backdrop
+  (`animate-veil`), and a pane arrives (`animate-option`) when the student switches to it. All
+  within 300ms and removed under `prefers-reduced-motion`.
+- Switching panes, or closing, discards an unsaved draft in a settings form — each pane mounts
+  fresh. A deliberate simplification: the forms are short, each has its own Save, and a hidden
+  mounted pane would keep validation and focus logic running out of sight. Revisit if students
+  lose drafts in practice.
+- History: the menu opens the dialog with a push, so Back closes it; closing by the control,
+  Escape or the backdrop replaces the entry, which leaves one extra identical entry behind — Back
+  from there stays on the same screen once. Accepted rather than tracking how the dialog was
+  opened.
 
 ## Privacy
 
@@ -129,6 +146,7 @@ this screen — none of those exist in `StudentModel` (CLAUDE.md §11). The hand
 displayed: it is an internal join key and would only invite someone to treat it as an ID.
 
 Since BYTAN-54 a first and last name *are* stored — on `AccountModel`, beside the email, via the
-Settings tab (`docs/design/account-settings.md`) — and they still do not reach the Profile tab: that
-is now a decision rather than a fact about the schema, because the profile is the pseudonymous view
-of the transcript and `StudentModel` stays free of identity.
+Account pane (`docs/design/account-settings.md`) — and they still do not reach the Profile pane, nor
+the dialog's navigation column beside it: that is now a decision rather than a fact about the
+schema, because the profile is the pseudonymous view of the transcript and `StudentModel` stays free
+of identity. The account menu and the Account pane are where the signed-in identity is shown.

@@ -1,10 +1,12 @@
 import { Check, ChevronDown, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
 
+import { useLocation } from 'react-router-dom'
+
 import { Menu, MenuItem, MenuLabel, MenuSeparator, MenuSub } from '@/components/ui/Menu'
 import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
-import { PROFILE_PANEL_LINK, SETTINGS_PANEL_LINK } from '@/routes/paths'
+import { panelLink } from '@/routes/panelLink'
 
 /** Order matters: the two explicit choices first, then the one that defers to the device. */
 const THEME_CHOICES: ReadonlyArray<{
@@ -49,6 +51,8 @@ export function AccountMenu({
   collapsed?: boolean
 }) {
   const { preference, resolved, system, setPreference } = useTheme()
+  // The screen's own query survives opening the profile dialog over it.
+  const { search } = useLocation()
   const created = formatAccountDate(createdAt)
 
   return (
@@ -69,6 +73,8 @@ export function AccountMenu({
           <button
             {...props}
             type="button"
+            // Where the profile dialog returns focus when it closes (ProfileDialog).
+            data-account-trigger=""
             // The email is in the name as well as on screen, so the 360px avatar-only trigger is
             // not a nameless icon and the name still contains its visible label (WCAG 2.5.3).
             aria-label={`Your account, ${email}`}
@@ -89,6 +95,8 @@ export function AccountMenu({
           <button
             {...props}
             type="button"
+            // Where the profile dialog returns focus when it closes (ProfileDialog).
+            data-account-trigger=""
             aria-label={`Your account, ${email}`}
             className="flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
           >
@@ -127,9 +135,9 @@ export function AccountMenu({
         </span>
       </MenuLabel>
 
-      <MenuItem icon={UserRound} label="Profile" to={PROFILE_PANEL_LINK} />
+      <MenuItem icon={UserRound} label="Profile" to={panelLink(search, 'profile')} />
 
-      <MenuItem icon={Settings} label="Settings" to={SETTINGS_PANEL_LINK} />
+      <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}

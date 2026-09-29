@@ -47,17 +47,15 @@ export function SaveRow({
           <p id={reasonId} className="text-sm text-[var(--color-fg-muted)]">
             {disabledReason}
           </p>
-        ) : (
-          // Holds the row's shape while saving, so the button does not jump left.
-          <span aria-hidden="true" />
-        )}
+        ) : null}
         <Button
           type="submit"
           isLoading={isSaving}
           disabled={Boolean(disabledReason)}
           aria-describedby={showReason ? reasonId : undefined}
           // Full-width 44px on a phone (touch target); a compact trailing button above `sm`.
-          className="w-full sm:h-9 sm:w-auto sm:px-4 sm:text-sm"
+          // `ml-auto` keeps it trailing when there is no text beside it (while saving).
+          className="w-full sm:ml-auto sm:h-9 sm:w-auto sm:px-4 sm:text-sm"
         >
           {isSaving ? 'Saving…' : 'Save'}
         </Button>

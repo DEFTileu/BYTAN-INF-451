@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { ApiError } from '@/api/client'
 import { Alert } from '@/components/ui/Alert'
@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { SettingsSection } from '@/features/account/SettingsSection'
 import { StudiesForm } from '@/features/account/StudiesForm'
 import { useAccountStudies } from '@/features/account/useAccountStudies'
-import { PROFILE_PANEL_LINK } from '@/routes/paths'
+import { panelLink } from '@/routes/panelLink'
 
 /**
  * Programme and year of study — the one section that loads, and the one with a disclosure
@@ -19,6 +19,7 @@ import { PROFILE_PANEL_LINK } from '@/routes/paths'
  */
 export function StudiesSection() {
   const { data, isPending, error, refetch } = useAccountStudies()
+  const { search } = useLocation()
 
   return (
     <SettingsSection
@@ -93,7 +94,7 @@ export function StudiesSection() {
       )}
 
       <Link
-        to={PROFILE_PANEL_LINK}
+        to={panelLink(search, 'profile')}
         className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--color-primary)] underline underline-offset-4"
       >
         See your profile and transcript

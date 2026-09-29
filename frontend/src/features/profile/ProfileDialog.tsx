@@ -2,7 +2,7 @@ import { GraduationCap, IdCard, KeyRound, UserRound, X, type LucideIcon } from '
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 
 import { AccountSettings } from '@/features/account/AccountSettings'
-import { useAuth } from '@/features/auth/useAuth'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { ProfileOverview } from '@/features/profile/ProfileOverview'
 import { cn } from '@/lib/cn'
 
@@ -21,8 +21,13 @@ const TABS: { value: ProfileTab; label: string; icon: LucideIcon }[] = [
 const PREVIOUS = new Set(['ArrowUp', 'ArrowLeft'])
 const NEXT = new Set(['ArrowDown', 'ArrowRight'])
 
-/** Whether a pointer event landed outside the dialog's box — on its backdrop. */
+/**
+ * Whether a pointer event landed outside the dialog's box — on its backdrop. An event whose target
+ * is inside the dialog never counts: a native popup (a `<select>` list, autofill) can extend past
+ * the box and still report coordinates out there.
+ */
 function isOutside(dialog: HTMLElement, event: PointerEvent) {
+  if (event.target instanceof Node && dialog.contains(event.target)) return false
   const box = dialog.getBoundingClientRect()
   return (
     event.clientX < box.left ||
@@ -43,8 +48,11 @@ function isOutside(dialog: HTMLElement, event: PointerEvent) {
  * across the top on a phone) and one pane at a time, at a fixed height — so switching panes swaps
  * the content without the window jumping in size under the pointer.
  *
- * A native `<dialog>` opened with `showModal()`, so focus containment, Escape, the inert background
- * and returning focus to the opener all come from the platform. Which pane is open is the caller's
+ * A native `<dialog>` opened with `showModal()`, so focus containment, Escape and the inert
+ * background come from the platform. Returning focus does not: the dialog is opened by a menu link
+ * whose item has already unmounted (so the platform would restore to `<body>`), and it is closed by
+ * unmounting, which skips the native close steps. So focus goes back to the account menu's trigger
+ * — the control the student used to get here. Which pane is open is the caller's
  * state (the URL — see `ProfileDialogHost`), so a reload or the Back button lands in the same place.
  */
 export function ProfileDialog({
@@ -60,8 +68,9 @@ export function ProfileDialog({
   const baseId = useId()
   const tabId = (value: ProfileTab) => `${baseId}-tab-${value}`
   const panelId = `${baseId}-panel`
-  const { account } = useAuth()
-  const name = [account?.first_name, account?.last_name].filter(Boolean).join(' ')
+  // The tab list is a column beside the pane from `sm` up and a row above it on a phone; the
+  // announced orientation follows what is on screen. Both arrow axes work either way.
+  const sideBySide = useMediaQuery('(min-width: 640px)')
 
   // Always the latest `onClose`, so the document listeners below attach once.
   const onCloseRef = useRef(onClose)
@@ -75,6 +84,17 @@ export function ProfileDialog({
   useEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  // Focus back to the account menu's trigger on the way out. Only on a real unmount: StrictMode's
+  // simulated one leaves the dialog in the document, and moving focus then would pull it out of a
+  // dialog that is staying open.
+  useEffect(() => {
+    const dialog = ref.current
+    return () => {
+      if (dialog?.isConnected) return
+      document.querySelector<HTMLElement>('[data-account-trigger]')?.focus()
+    }
   }, [])
 
   // Backdrop dismissal by geometry, on the document — not an `onClick` checking
@@ -148,34 +168,27 @@ export function ProfileDialog({
       </button>
       <nav
         aria-label="Profile and settings"
-        // `pr-12` on a phone: the tab row ends before the close button instead of scrolling under it.
-        className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]/45 pr-12 sm:flex sm:w-56 sm:flex-col sm:border-r sm:border-b-0 sm:pr-0"
+        // `pr-11` on a phone: the tab row ends before the close button instead of scrolling under it.
+        className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]/45 pr-11 sm:flex sm:w-56 sm:flex-col sm:border-r sm:border-b-0 sm:pr-0"
       >
-        {/* Whose account this is — the reason anyone opens a profile. Beside the panes, above
-            none of them, so it never scrolls away. Not on a phone: the height goes to the pane. */}
-        <div className="hidden items-center gap-3 px-4 pt-5 pb-4 sm:flex">
-          <span
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15"
-            aria-hidden="true"
-          >
-            <UserRound className="size-4.5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">{name || 'Your account'}</span>
-            <span className="block truncate text-xs text-[var(--color-fg-muted)]">
-              {account?.email}
-            </span>
-          </span>
-        </div>
+        {/* What this window is, not whose: no name or email here. It sits beside the Profile pane,
+            which is the pseudonymous view of the transcript, and a name beside it would break
+            that on a technicality (docs/design/account-settings.md, *New rule*). The account menu
+            and the Account pane already say who is signed in. Not on a phone: the height goes to
+            the pane. */}
+        <p className="hidden px-5 pt-6 pb-3 text-xs font-medium tracking-wide text-[var(--color-fg-muted)] uppercase sm:block">
+          Profile &amp; settings
+        </p>
 
         <div
           role="tablist"
           aria-label="Profile sections"
-          aria-orientation="vertical"
+          aria-orientation={sideBySide ? 'vertical' : 'horizontal'}
           onKeyDown={handleTabKeyDown}
-          // A row of labels on a phone (icons dropped so all four fit 360px beside the close
-          // button); it can still scroll sideways, without a scrollbar, on anything narrower.
-          className="flex gap-0.5 overflow-x-auto p-2 [scrollbar-width:none] sm:flex-col sm:gap-1 sm:overflow-visible sm:px-2 sm:pt-0 sm:pb-2"
+          // A row of labels on a phone, icons dropped and padding trimmed so all four fit 360px
+          // beside the close button. Narrower than that it scrolls sideways, without a scrollbar,
+          // which would cost the row a line of height.
+          className="flex overflow-x-auto px-1 py-2 [scrollbar-width:none] sm:flex-col sm:gap-1 sm:overflow-visible sm:px-2 sm:pt-0 sm:pb-2"
         >
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
@@ -188,7 +201,7 @@ export function ProfileDialog({
               tabIndex={tab === value ? 0 : -1}
               onClick={() => onTabChange(value)}
               className={cn(
-                'flex h-9 shrink-0 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-sm transition-colors duration-150 ease-fluid sm:px-3',
+                'flex h-9 shrink-0 items-center gap-2.5 rounded-[var(--radius-md)] px-2 text-sm transition-colors duration-150 ease-fluid sm:px-3',
                 tab === value
                   ? 'bg-[var(--color-surface)] font-medium text-[var(--color-fg)] shadow-[var(--shadow-sm)]'
                   : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/60 hover:text-[var(--color-fg)]',

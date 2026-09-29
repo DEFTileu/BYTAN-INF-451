@@ -29,10 +29,14 @@ thing in an account menu is how a student loses a half-built timetable during a 
    programme and year.
 
 > **Update:** `Profile` and `Settings` no longer navigate to `/profile` and `/settings`. They are
-> search-only links (`?panel=profile`, `?panel=settings`) that open one dialog with two tabs over the
-> current screen, so the assistant's conversation is not unmounted (`docs/design/student-profile.md`,
-> *Which surface*). The old routes redirect. Where this spec says "route change" for these two items,
-> read "the dialog opens"; the menu still closes with the navigation.
+> search-only links (`?panel=profile`, `?panel=settings`, added to the screen's own query by
+> `panelLink` in `frontend/src/routes/panelLink.ts`) that open one dialog over the current screen,
+> with four panes — Profile, Account, Password, Studies; `settings` opens Account — so the
+> assistant's conversation is not unmounted (`docs/design/student-profile.md`, *Which surface*). The
+> old routes redirect. Where this spec says "route change" or `PROFILE_PATH` / `SETTINGS_PATH` for
+> these two items, read "the dialog opens" and `panelLink(search, …)`; the menu still closes with the
+> navigation, and the dialog returns focus to this menu's trigger (`data-account-trigger`) when it
+> closes.
 4. **Theme** — applies instantly, from the menu itself. It is deliberately *not* on the settings
    screen, where it would become a saved form field (`docs/design/account-settings.md`).
 5. **Log out** — last, separated by a divider.
@@ -171,18 +175,18 @@ island also creates a containing block that a nested fixed element cannot escape
 | Item | Element | Icon | State |
 |---|---|---|---|
 | Account header | `<div role="presentation">`, not an item | avatar | never focusable, never activatable |
-| `Profile` | `<Link to={PROFILE_PATH}>` `role="menuitem"` | `UserRound` | enabled |
-| `Settings` | `<Link to={SETTINGS_PATH}>` `role="menuitem"` | `Settings` | enabled |
+| `Profile` | `<Link to={panelLink(search, 'profile')}>` `role="menuitem"` | `UserRound` | enabled |
+| `Settings` | `<Link to={panelLink(search, 'settings')}>` `role="menuitem"` | `Settings` | enabled |
 | `Theme` | `<button role="menuitem" aria-haspopup="menu">` | `Sun`/`Moon` per *resolved* theme | enabled — opens the three choices |
 | — divider — | `<div role="separator">` | | |
 | `Log out` | `<button role="menuitem">` | `LogOut` | enabled; in-flight state below |
 
 Icons are Lucide, 16px, `aria-hidden`, `--color-fg-muted`. No emoji.
 
-### `Settings` — a link to the settings screen
+### `Settings` — a link to the settings panes
 
-`<Link to={SETTINGS_PATH}>` (`/settings`), exactly like `Profile`: a navigation, so an `<a>`, and it
-closes the menu with the route change. No second line.
+`<Link to={panelLink(search, 'settings')}>`, exactly like `Profile`: a navigation, so an `<a>`, and it
+closes the menu as it opens the profile dialog on its Account pane. No second line.
 
 Until BYTAN-54 built the settings screen this row was `aria-disabled` with the reason
 `No settings to change yet`, kept at full height so the menu would not restructure when the screen
@@ -376,7 +380,7 @@ information the panel's presence does not.
 |---|---|
 | `Log out` in-flight spinner | `Loader2` from `lucide-react`, exactly as `frontend/src/components/ui/Button.tsx` uses it |
 | All icons | `lucide-react` — `UserRound`, `Settings`, `Sun`, `Moon`, `LogOut`, `ChevronDown`, `ChevronRight`, `Check` |
-| `Profile` / `Settings` destinations | `PROFILE_PATH`, `SETTINGS_PATH`, `frontend/src/routes/paths.ts` |
+| `Profile` / `Settings` destinations | `panelLink` (`frontend/src/routes/panelLink.ts`) over `ACCOUNT_PANEL_PARAM` in `frontend/src/routes/paths.ts` |
 | Logout behaviour | `frontend/src/features/auth/useLogout.ts` (since BYTAN-54 it also clears the query cache — see `Log out`) |
 | Identity source | `useAuth()` → `account.email`, `account.created_at` |
 | Class merging | `cn`, `frontend/src/lib/cn.ts` |
