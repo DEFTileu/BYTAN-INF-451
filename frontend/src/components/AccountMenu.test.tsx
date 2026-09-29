@@ -594,6 +594,12 @@ describe('AccountMenu', () => {
       await waitFor(() => expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument())
       await user.click(theme)
       expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument()
+      // Pinning is a commitment, so focus moves into the submenu as a click-open would.
+      expect(
+        within(screen.getByRole('menu', { name: 'Theme' })).getByRole('menuitemradio', {
+          name: /^Light/,
+        }),
+      ).toHaveFocus()
 
       await user.pointer({ target: screen.getByRole('menuitem', { name: 'Profile' }) })
       await new Promise((resolve) => setTimeout(resolve, 250))
@@ -606,11 +612,13 @@ describe('AccountMenu', () => {
 
     it('picking a theme keeps the submenu open, so a second pick needs no reopening', async () => {
       const user = await openMenu()
-      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+      // Opened by hover only — nothing pinned it yet. This is the original bug's path.
+      await user.hover(screen.getByRole('menuitem', { name: 'Theme' }))
+      await waitFor(() => expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument())
       const sub = () => within(screen.getByRole('menu', { name: 'Theme' }))
 
       await user.click(sub().getByRole('menuitemradio', { name: /^Dark/ }))
-      // The theme cross-fade can move the pointer "off" the submenu; a pick pinned it.
+      // The theme cross-fade can move the pointer "off" the submenu; the pick itself pinned it.
       await user.pointer({ target: screen.getByRole('menuitem', { name: 'Profile' }) })
       await new Promise((resolve) => setTimeout(resolve, 250))
 

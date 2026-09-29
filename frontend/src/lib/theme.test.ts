@@ -107,6 +107,32 @@ describe('initTheme — following the device on every screen', () => {
   })
 })
 
+describe('useTheme — setPreference', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (document as { startViewTransition?: unknown }).startViewTransition
+  })
+
+  it('fades only when the painted theme actually changes', async () => {
+    stubDevice()
+    window.localStorage.clear()
+    await freshTheme()
+    const { useTheme } = await import('@/hooks/useTheme')
+    const start = vi.fn((callback: () => void) => callback())
+    Object.assign(document, { startViewTransition: start })
+    const { result } = renderHook(() => useTheme())
+
+    // Light device, System → Light: the same frame either way, so no transition.
+    act(() => result.current.setPreference('light'))
+    expect(start).not.toHaveBeenCalled()
+
+    // Light → Dark repaints the page: one cross-fade.
+    act(() => result.current.setPreference('dark'))
+    expect(start).toHaveBeenCalledOnce()
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+  })
+})
+
 describe('withThemeTransition', () => {
   afterEach(() => {
     vi.restoreAllMocks()

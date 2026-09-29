@@ -556,6 +556,9 @@ export function MenuSub({
 
   function handleItemClick() {
     if (inert) return
+    // A deliberate click outranks any hover timer still pending: without this, coming back onto a
+    // pinned `Theme` and clicking it closed the submenu, then the enter-timer reopened it unpinned.
+    window.clearTimeout(hoverTimer.current)
     // Open but only by hover: the click means "keep this", not "close it again".
     if (open && !pinned.current) {
       pinned.current = true
@@ -679,6 +682,7 @@ export function MenuSub({
           onKeyDown={handleSubKeyDown}
           // A pick inside pins it, so the theme can be changed twice in a row without reopening.
           onClickCapture={() => {
+            window.clearTimeout(hoverTimer.current)
             pinned.current = true
           }}
           className={cn(
