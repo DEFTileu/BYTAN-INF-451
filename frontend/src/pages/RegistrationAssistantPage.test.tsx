@@ -181,6 +181,9 @@ describe('RegistrationAssistantPage', () => {
 
     await answerElective(user)
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
+    // The canvas's plan follows the answers: every step done once both are in.
+    const plan = screen.getByRole('list', { name: 'Registration plan' })
+    expect(within(plan).getByText(/Review timetable/)).toHaveTextContent('Review timetable, done')
   })
 
   it('does not complete the semester with only a partial required answer', async () => {
