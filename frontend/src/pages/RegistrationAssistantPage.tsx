@@ -454,23 +454,6 @@ export function RegistrationAssistantPage() {
             aria-labelledby="chat-heading"
             className="chat-pane relative flex min-w-0 flex-col overflow-hidden"
           >
-            {/* On the conversation's right edge, beside the schedule's border — inside the chat
-                pane, so it is laid out with it and never scrolls, and the schedule pane's markup
-                stays the schedule's own. Only while both panes are side by side. */}
-            {canvasOpen && !canvasExpanded ? (
-              <ResizeHandle
-                label="Resize conversation and schedule"
-                controls="chat-pane"
-                value={chatWidth}
-                min={340}
-                // The schedule keeps at least 360px: less and a day column cannot hold a slot.
-                max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
-                measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
-                onResize={setChatWidth}
-                onReset={() => setChatWidth(null)}
-                className="right-0 hidden lg:flex"
-              />
-            ) : null}
             {/* The page still needs exactly one <h1>, and the pane still needs the name that
                 `aria-labelledby` points at — neither has to be on screen. A conversation does not
                 need a label telling you it is a conversation. */}
@@ -662,6 +645,24 @@ export function RegistrationAssistantPage() {
                 {lastAnnouncement}
               </p>
             </div>
+            {/* On the conversation's right edge, beside the schedule's border — inside the chat
+                pane, so it is laid out with it and never scrolls, and the schedule pane's markup
+                stays the schedule's own. Last in the pane so it follows the chat's own controls in the
+                tab order. Only while both panes are side by side. */}
+            {canvasOpen && !canvasExpanded ? (
+              <ResizeHandle
+                label="Resize conversation and schedule"
+                controls="chat-pane"
+                value={chatWidth}
+                min={340}
+                // The schedule keeps at least 360px: less and a day column cannot hold a slot.
+                max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
+                measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
+                onResize={setChatWidth}
+                onReset={() => setChatWidth(null)}
+                className="right-0 hidden lg:flex"
+              />
+            ) : null}
           </section>
 
           {canvasOpen && (
