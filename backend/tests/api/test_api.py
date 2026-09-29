@@ -64,10 +64,25 @@ def test_every_listed_course_carries_its_sections_as_in_the_fixture(client):
     assert sum(len(c["sections"]) for c in listed.values()) == len(rows)
 
 
-def test_listed_sections_put_lectures_before_practices(client):
+KIND_DISPLAY_ORDER = ["N", "P", "L"]
+
+
+def test_listed_sections_run_lecture_then_practice_then_lab(client):
     for course in _all_courses(client).values():
-        kinds = [s["kind"] for s in course["sections"]]
-        assert kinds == sorted(kinds), course["code"]  # "N" < "P"
+        keys = [KIND_DISPLAY_ORDER.index(s["kind"]) for s in course["sections"]]
+        assert keys == sorted(keys), course["code"]
+
+
+def test_one_course_sections_run_in_the_same_order_as_the_list(client):
+    # The three endpoints reach the sections by different paths — the list sorts in the service,
+    # the two single-course ones in the domain catalog — and a lab section tells them apart:
+    # ordered by id alone, "…-01L" comes before "…-01N".
+    for code in _all_courses(client):
+        detail = client.get(f"/api/v1/courses/{code}").json()["sections"]
+        listed = client.get(f"/api/v1/courses/{code}/sections").json()
+        for sections in (detail, listed):
+            keys = [KIND_DISPLAY_ORDER.index(s["kind"]) for s in sections]
+            assert keys == sorted(keys), code
 
 
 def test_listed_slots_run_by_weekday_then_start_time(client):
@@ -213,6 +228,24 @@ def test_infeasible_timetable_is_a_200_naming_the_blocking_pair(client):
     body = response.json()
     if not body["found"]:
         assert body["blocking_pairs"], "no timetable and no explanation is not an answer"
+
+
+def test_required_free_day_hard_constraint_excludes_sections_on_that_day(client):
+    """INF372's only lecture meets on Wednesday, so a hard Wednesday day-off must make it
+    unavailable — the request-level wiring of ``required_free_days`` into the domain."""
+
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={
+            "course_codes": ["INF372"],
+            "preferences": {"required_free_days": ["wednesday"]},
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["found"] is False
+    assert body["unavailable_courses"] == ["INF372"]
 
 
 def test_recommendations_carry_their_reasons(client):

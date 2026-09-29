@@ -5,7 +5,7 @@ Spec for BYTAN-15 (user story #4). Extends the existing `/courses` page (`Course
 (`.claude/skills/design-system/SKILL.md`).
 
 Data: each item of `GET /courses` is a `CourseListItemRead` — the course plus `sections`, already
-ordered **lecture (N) first, then practice (P), each by section number**
+ordered **lecture (N), then practice (P), then lab (L), each by section number**
 (`backend/app/schemas/catalog.py`). The frontend renders that order; it does not re-sort sections.
 
 ## 1. User goal

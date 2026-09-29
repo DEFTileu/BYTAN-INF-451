@@ -249,7 +249,7 @@ export const getCourse = <ThrowOnError extends boolean = false>(
   })
 
 /**
- * List the lecture and practice sections of one course
+ * List the lecture, practice and lab sections of one course
  */
 export const listCourseSections = <ThrowOnError extends boolean = false>(
   options: Options<ListCourseSectionsData, ThrowOnError>,
