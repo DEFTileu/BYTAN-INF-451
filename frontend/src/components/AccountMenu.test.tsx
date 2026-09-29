@@ -171,6 +171,29 @@ describe('AccountMenu', () => {
     expect(menu).not.toHaveAttribute('data-pointer-opened')
   })
 
+  it('a key pressed inside the Theme submenu brings the ring back too', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.click(getTrigger())
+    await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+    expect(screen.getAllByRole('menu')[0]).toHaveAttribute('data-pointer-opened')
+
+    // The submenu stops these keys from bubbling; the panel still has to hear them.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getAllByRole('menu')[0]).not.toHaveAttribute('data-pointer-opened')
+  })
+
+  it('opened with ArrowDown on the trigger, the ring shows at once', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    getTrigger().focus()
+    await user.keyboard('{ArrowDown}')
+
+    expect(screen.getByRole('menu')).not.toHaveAttribute('data-pointer-opened')
+  })
+
   it('opened from the keyboard, the ring shows at once', async () => {
     const user = userEvent.setup()
     renderMenu()

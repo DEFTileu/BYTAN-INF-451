@@ -106,7 +106,9 @@ export function Menu({
   // Opened by a pointer: focus still lands on the first item, so the keyboard can take over at
   // any moment, but the browser counts that programmatic focus as `:focus-visible` and draws a
   // ring on an item the student never chose. `data-pointer-opened` hides it (index.css) until the
-  // first key press, which is exactly when a ring starts meaning something.
+  // first key press, which is exactly when a ring starts meaning something. `detail` also counts a
+  // screen reader's or Voice Control's virtual click as a pointer one; their users get the ring
+  // back on the first key they press, like everyone else.
   const [pointerOpened, setPointerOpened] = useState(false)
   const [position, setPosition] = useState<PanelPosition | null>(null)
   // The submenu's *markup* differs between the two forms, so this cannot be a Tailwind variant.
@@ -290,7 +292,6 @@ export function Menu({
   }
 
   function handlePanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    setPointerOpened(false)
     if (event.key === 'Escape') {
       event.preventDefault()
       close(true)
@@ -341,6 +342,10 @@ export function Menu({
                 // the panel instead of dropping them on <body>.
                 tabIndex={-1}
                 data-pointer-opened={pointerOpened || undefined}
+                // Capture, not bubble: `MenuSub` stops propagation for the keys it handles, so a
+                // bubbling handler never heard an arrow pressed inside the Theme submenu and the
+                // ring stayed hidden while the student was using the keyboard.
+                onKeyDownCapture={() => setPointerOpened(false)}
                 onKeyDown={handlePanelKeyDown}
                 style={
                   {

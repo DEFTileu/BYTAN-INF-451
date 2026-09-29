@@ -295,7 +295,8 @@ body {
 [role='menu'][data-pointer-opened] :focus-visible {
   outline: none;
 }
-[role='menu'][data-pointer-opened] :focus-visible:not(:hover) {
+/* Items only: anything else that someday carries its own background keeps it while focused. */
+[role='menu'][data-pointer-opened] [role^='menuitem']:focus-visible:not(:hover) {
   background-color: transparent;
 }
 
