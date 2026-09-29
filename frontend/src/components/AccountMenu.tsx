@@ -1,10 +1,12 @@
 import { Check, ChevronDown, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
 
+import { useLocation } from 'react-router-dom'
+
 import { Menu, MenuItem, MenuLabel, MenuSeparator, MenuSub } from '@/components/ui/Menu'
 import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
-import { PROFILE_PATH, SETTINGS_PATH } from '@/routes/paths'
+import { panelLink } from '@/routes/panelLink'
 
 /** The trigger's chevron flips while the menu is open: it points at what closing will do. */
 const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-expanded:rotate-180'
@@ -31,7 +33,8 @@ const THEME_CHOICES: ReadonlyArray<{
  * It owns no data and no session: `email`/`createdAt` come from `useAuth()` at the call site and
  * logout stays in `useLogout`, so this renders a session it never mutates.
  *
- * `Settings` opens the account settings screen (docs/design/account-settings.md).
+ * `Profile` and `Settings` open the profile dialog on that tab, over the current screen — search-only
+ * links, so the conversation underneath stays mounted (docs/design/student-profile.md).
  */
 export function AccountMenu({
   email,
@@ -51,6 +54,8 @@ export function AccountMenu({
   collapsed?: boolean
 }) {
   const { preference, resolved, system, setPreference } = useTheme()
+  // The screen's own query survives opening the profile dialog over it.
+  const { search } = useLocation()
   const created = formatAccountDate(createdAt)
 
   return (
@@ -71,6 +76,8 @@ export function AccountMenu({
           <button
             {...props}
             type="button"
+            // Where the profile dialog returns focus when it closes (ProfileDialog).
+            data-account-trigger=""
             // The email is in the name as well as on screen, so the 360px avatar-only trigger is
             // not a nameless icon and the name still contains its visible label (WCAG 2.5.3).
             aria-label={`Your account, ${email}`}
@@ -91,6 +98,8 @@ export function AccountMenu({
           <button
             {...props}
             type="button"
+            // Where the profile dialog returns focus when it closes (ProfileDialog).
+            data-account-trigger=""
             aria-label={`Your account, ${email}`}
             className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
           >
@@ -129,9 +138,9 @@ export function AccountMenu({
         </span>
       </MenuLabel>
 
-      <MenuItem icon={UserRound} label="Profile" to={PROFILE_PATH} />
+      <MenuItem icon={UserRound} label="Profile" to={panelLink(search, 'profile')} />
 
-      <MenuItem icon={Settings} label="Settings" to={SETTINGS_PATH} />
+      <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}

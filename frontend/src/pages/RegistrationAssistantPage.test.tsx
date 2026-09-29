@@ -1,37 +1,46 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
+import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
-const { getCurrentAccount, logout } = vi.hoisted(() => ({
+const { getCurrentAccount, getStudentProfile, logout } = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
+  getStudentProfile: vi.fn(),
   logout: vi.fn(),
 }))
 
-vi.mock('@/api/generated', () => ({ getCurrentAccount, logout }))
+vi.mock('@/api/generated', () => ({ getCurrentAccount, getStudentProfile, logout }))
 
 /**
  * The sidebar's account menu reads the session and its `Profile` item is a `<Link>`, so the page
- * needs a query client, the auth provider and a router in scope. In the app all three are above it:
- * this screen only mounts behind `ProtectedRoute`.
+ * needs a query client, the auth provider and a router in scope. In the app all three are above it,
+ * and it mounts behind `ProtectedRoute` — which is also what opens the profile dialog over it.
  */
-function renderPage() {
+async function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter>
-          <RegistrationAssistantPage />
+        <MemoryRouter initialEntries={['/assistant']}>
+          <Routes>
+            <Route element={<ProtectedRoute />}>
+              <Route path="/assistant" element={<RegistrationAssistantPage />} />
+            </Route>
+          </Routes>
         </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   )
+  // `ProtectedRoute` renders the page only once the session check resolves.
+  await screen.findByRole('button', { name: /Your account/ })
+  return view
 }
 
 beforeEach(() => {
@@ -39,6 +48,19 @@ beforeEach(() => {
   logout.mockReset()
   getCurrentAccount.mockResolvedValue({
     data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
+    response: { ok: true, status: 200 },
+  })
+  getStudentProfile.mockResolvedValue({
+    data: {
+      program: 'Information Systems',
+      year: 3,
+      credit_limit: 30,
+      earned_credits: 0,
+      passed_count: 0,
+      failed_count: 0,
+      completed: [],
+      unknown_codes: [],
+    },
     response: { ok: true, status: 200 },
   })
 })
@@ -60,7 +82,7 @@ async function answerElective(user: ReturnType<typeof userEvent.setup>) {
 describe('RegistrationAssistantPage', () => {
   it('walks the required -> elective flow to the completion message', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
     await answerRequired(user)
     expect(
@@ -73,7 +95,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('does not complete the semester with only a partial required answer', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
     await user.click(screen.getByRole('checkbox', { name: /Database Systems/ }))
     await user.click(screen.getByRole('button', { name: 'Submit' }))
@@ -83,7 +105,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('echoes a composer message as a user bubble and clears the input', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
     const input = screen.getByPlaceholderText('Ask BYTAN…')
     await user.type(input, 'What electives are left?')
@@ -95,7 +117,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('does not send an empty composer message', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
@@ -105,7 +127,7 @@ describe('RegistrationAssistantPage', () => {
 
   it('keeps a completed chat answered after switching away and back', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
     await answerRequired(user)
     await answerElective(user)
@@ -125,18 +147,39 @@ describe('RegistrationAssistantPage', () => {
 
   it('opens the account menu from the sidebar, and the profile is an item inside it', async () => {
     const user = userEvent.setup()
-    renderPage()
+    await renderPage()
 
-    // The bottom row is no longer a direct link to /profile — it is the account menu's trigger
-    // (docs/design/account-menu.md). /profile stays reachable, one item in.
+    // The bottom row is the account menu's trigger (docs/design/account-menu.md); the profile is
+    // one item in, and opens as a dialog over this page rather than navigating away from it.
     const trigger = await screen.findByRole('button', { name: /Your account/ })
     expect(screen.queryByRole('link', { name: /Your profile/ })).not.toBeInTheDocument()
 
     await user.click(trigger)
 
     const profile = screen.getByRole('menuitem', { name: 'Profile' })
-    expect(profile).toHaveAttribute('href', '/profile')
+    expect(profile).toHaveAttribute('href', '/assistant?panel=profile')
     // Focus lands there on open, so it is still a two-keystroke path.
     expect(profile).toHaveFocus()
+  })
+
+  it('Profile opens as a dialog over the chat, and closing it keeps the conversation', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+
+    await answerRequired(user)
+
+    await user.click(screen.getByRole('button', { name: /Your account/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Profile' }))
+
+    expect(screen.getByRole('dialog', { name: 'Your profile and settings' })).toBeInTheDocument()
+    expect(await screen.findByText('Information Systems')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // A /profile route used to unmount this page, and the answered question went with it.
+    expect(
+      screen.getByText('Choose one course from the Data Science elective group.'),
+    ).toBeInTheDocument()
   })
 })

@@ -9,7 +9,7 @@ import { AccountMenu } from '@/components/AccountMenu'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { useAuth } from '@/features/auth/useAuth'
 import { useProfile } from '@/features/profile/useProfile'
-import { AccountSettingsPage } from '@/pages/AccountSettingsPage'
+import { AccountSettings } from '@/features/account/AccountSettings'
 
 const api = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
@@ -66,7 +66,7 @@ function MenuFromSession() {
 }
 
 /**
- * Another screen reading the profile at the same time — `/profile`'s own query, mounted, so a
+ * Another screen reading the profile at the same time — the Profile tab's own query, mounted, so a
  * studies save's invalidation of it is observable as a refetch the student would see.
  */
 function ProfileProgramme() {
@@ -82,20 +82,19 @@ async function renderPage({ withProfile = false } = {}) {
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/settings']}>
+        {/* The settings tab of the profile dialog, over the assistant as the account menu opens it. */}
+        <MemoryRouter initialEntries={['/assistant?panel=settings']}>
           <Routes>
             <Route
-              path="/settings"
+              path="/assistant"
               element={
                 <>
                   <MenuFromSession />
                   {withProfile ? <ProfileProgramme /> : null}
-                  <AccountSettingsPage />
+                  <AccountSettings />
                 </>
               }
             />
-            <Route path="/profile" element={<h1>Profile page</h1>} />
-            <Route path="/assistant" element={<h1>Assistant page</h1>} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -161,17 +160,13 @@ beforeEach(() => {
   })
 })
 
-describe('AccountSettingsPage', () => {
-  it('default: one h1, four sections in order, a back link, and every Save says why it is off', async () => {
+describe('AccountSettings', () => {
+  it('default: four sections in order, and every Save says why it is off', async () => {
     await renderPage()
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Account settings' })).toBeInTheDocument()
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
     ).toEqual(['Name', 'Email', 'Password', 'Studies'])
-    expect(
-      screen.getByRole('link', { name: 'Back to the registration assistant' }),
-    ).toHaveAttribute('href', '/assistant')
 
     await screen.findByDisplayValue('Information Systems')
     for (const name of ['Name', 'Email', 'Password', 'Studies'] as const) {
@@ -605,7 +600,7 @@ describe('AccountSettingsPage', () => {
       expect(studies.queryByText(/^Saving this links/)).not.toBeInTheDocument()
       expect(
         studies.getByRole('link', { name: 'See your profile and transcript' }),
-      ).toHaveAttribute('href', '/profile')
+      ).toHaveAttribute('href', '/assistant?panel=profile')
     })
 
     it('saves programme and year', async () => {

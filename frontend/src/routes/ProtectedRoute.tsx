@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useAuth } from '@/features/auth/useAuth'
+import { ProfileDialogHost } from '@/features/profile/ProfileDialogHost'
 import { LOGIN_PATH, NEXT_PARAM } from '@/routes/paths'
 
 /**
@@ -13,7 +14,8 @@ import { LOGIN_PATH, NEXT_PARAM } from '@/routes/paths'
  *    either header, and never a redirect that then bounces back once the session resolves;
  *  - resolved, no session → redirect to `/login?next=<here>`, so the student lands back where
  *    they were headed after logging in;
- *  - resolved, session present → render the protected tree (`<Outlet />`, typically `AppLayout`).
+ *  - resolved, session present → render the protected tree (`<Outlet />`, typically `AppLayout`),
+ *    plus the profile/settings dialog, which opens over any protected screen from `?panel=`.
  */
 export function ProtectedRoute() {
   const { isLoading, isAuthenticated } = useAuth()
@@ -45,5 +47,10 @@ export function ProtectedRoute() {
     return <Navigate to={`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`} replace />
   }
 
-  return <Outlet />
+  return (
+    <>
+      <Outlet />
+      <ProfileDialogHost />
+    </>
+  )
 }
