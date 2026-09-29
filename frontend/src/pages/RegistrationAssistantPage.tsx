@@ -1,10 +1,20 @@
-import { useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type CSSProperties,
+  type ComponentProps,
+} from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
   CheckCircle2,
   Circle,
   Maximize2,
+  MessageCircleQuestion,
   Plus,
   Send,
   UserRound,
@@ -19,12 +29,14 @@ import { BrandMark } from '@/components/ui/BrandMark'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
 import { LOGIN_PATH } from '@/routes/paths'
 import {
   QuestionCard,
   type QuestionAnswer,
+  type QuestionDraft,
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
 import '@/styles/workspace.css'
@@ -143,6 +155,16 @@ function toOption(section: Section, disabledReason?: string): QuestionOption {
  */
 const RAIL_BUDGET_PX = 12 + 340 + 360 + 2
 
+/** The two questions this conversation asks, as keys for the drafts the page holds. */
+type QuestionKey = 'required' | 'elective'
+/** Answers in progress, per question. Chat-scoped, like the answers and the messages. */
+type QuestionDrafts = Partial<Record<QuestionKey, QuestionDraft>>
+
+/** A question nobody has touched yet starts from whatever that group already has committed. */
+function seededDraft(committed: string[]): QuestionDraft {
+  return { selected: committed, other: '' }
+}
+
 export function RegistrationAssistantPage() {
   // The sidebar's account menu needs the identity to show and a way out. Same contract as
   // `AppLayout`: the mutation lives in `useLogout`, the navigation on settle lives here.
@@ -158,12 +180,28 @@ export function RegistrationAssistantPage() {
   // the assistant reply stays canned (there is no backend yet), but the student's own words must
   // still show up in the thread. Chat-scoped, same as the sections and question answers above.
   const [composerMessages, setComposerMessages] = useState<string[]>([])
+  /**
+   * What the student has ticked and typed into the open question but not yet submitted.
+   *
+   * Held here rather than inside the card, because the card is not always the same card: crossing
+   * 1024px moves it between the thread and the composer dock — two different subtrees — and React
+   * remounts it on the way. A rotated tablet must not throw away a half-made decision.
+   *
+   * Cleared when the question is answered or skipped, so reopening one starts from what was
+   * actually committed rather than from a draft the student abandoned — and carried per chat, like
+   * every other piece of conversation state below: a draft left in one chat must never be offered
+   * as the answer to another chat's question, whose committed sections it would then replace.
+   */
+  const [drafts, setDrafts] = useState<QuestionDrafts>({})
   const [lastAnnouncement, setLastAnnouncement] = useState('')
   const composerFormRef = useRef<HTMLFormElement>(null)
   // Below 1024px only one pane fits, and the conversation is the one that must be there: it holds
   // the composer and the open question. The schedule is then opened on demand.
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
+  // The pane whose arrival animation is running, below 1024px where one replaces the other. It
+  // carries the class and nothing else; `showPane` moves focus itself.
+  const [arrivingPane, setArrivingPane] = useState<'chat' | 'schedule' | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
   // Dragged pane widths, desktop only (the handles are not rendered below 1024px, where the layout
   // is a rail or a drawer and there is nothing to resize). `null` keeps the CSS default.
@@ -173,6 +211,32 @@ export function RegistrationAssistantPage() {
   const historyRef = useRef<HTMLElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const chatPaneRef = useRef<HTMLElement>(null)
+  const chatHeadingRef = useRef<HTMLHeadingElement>(null)
+  const scheduleHeadingRef = useRef<HTMLHeadingElement>(null)
+  const threadRef = useRef<HTMLDivElement>(null)
+  const pendingRef = useRef<HTMLDivElement>(null)
+  const affordanceRef = useRef<HTMLButtonElement>(null)
+  /**
+   * ≥1024px is the only layout where the conversation and the schedule are on screen together —
+   * the same breakpoint the grid uses in RegistrationAssistantPage.css. Two things depend on it
+   * that no class can express, because both change the *markup*, not its styling:
+   *
+   * 1. where the open question is rendered — in the thread, under the message that asks it, or
+   *    docked above the composer. A class could only hide one of two copies, and two live copies
+   *    of the same question mean two "Submit" buttons in the accessibility tree.
+   * 2. whether the thread still needs its schedule entry, or whether the canvas beside it already
+   *    is the schedule.
+   *
+   * Same use as `Menu` and `ProfileDialog`. Unlike `isSplitViewport()` above this is kept in sync,
+   * because it decides where a control lives rather than which pane the student opened.
+   */
+  const splitView = useMediaQuery('(min-width: 1024px)')
+  // Withholds the pane class on top of the global rule in index.css, never the other way round
+  // (docs/design-system.md, "Motion — both surfaces").
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  // True once the open question has scrolled out of the thread's viewport, which is the only time
+  // the compact affordance above the composer has a job to do.
+  const [pendingOutOfView, setPendingOutOfView] = useState(false)
   const [chats, setChats] = useState([
     {
       id: 1,
@@ -180,6 +244,7 @@ export function RegistrationAssistantPage() {
       sections: [] as string[],
       requiredAnswer: undefined as QuestionAnswer | undefined,
       electiveAnswer: undefined as QuestionAnswer | undefined,
+      drafts: {} as QuestionDrafts,
       messages: [] as string[],
     },
   ])
@@ -197,6 +262,7 @@ export function RegistrationAssistantPage() {
             sections: selected,
             requiredAnswer,
             electiveAnswer,
+            drafts,
             messages: composerMessages,
           }
         : item,
@@ -204,11 +270,16 @@ export function RegistrationAssistantPage() {
   }
 
   function switchChat(id: number) {
+    // The row for the chat already on screen is a no-op, not a reload. Without this, the restore
+    // below reads the snapshot taken on the way *in* to this chat — wiping whatever has been
+    // ticked, typed or answered since.
+    if (id === activeChat) return
     setChats((items) => snapshotActiveChat(items))
     const target = chats.find((item) => item.id === id)
     setSelected(target?.sections ?? [])
     setRequiredAnswer(target?.requiredAnswer)
     setElectiveAnswer(target?.electiveAnswer)
+    setDrafts(target?.drafts ?? {})
     setComposerMessages(target?.messages ?? [])
     setActiveChat(id)
   }
@@ -231,6 +302,7 @@ export function RegistrationAssistantPage() {
         sections: [],
         requiredAnswer: undefined,
         electiveAnswer: undefined,
+        drafts: {},
         messages: [],
       },
     ])
@@ -238,9 +310,39 @@ export function RegistrationAssistantPage() {
     setSelected([])
     setRequiredAnswer(undefined)
     setElectiveAnswer(undefined)
+    setDrafts({})
     setComposerMessages([])
     setCanvasOpen(true)
   }
+
+  /**
+   * Every way the student moves between the conversation and the schedule. Above 1024px the two
+   * are side by side, so this only rearranges the row: nothing arrives and focus stays put.
+   */
+  function showPane(pane: 'chat' | 'schedule') {
+    // `flushSync` so the receiving heading exists and is focusable below: the schedule is not
+    // rendered yet, and the conversation is still `display: none`. Focus hangs off the press, not
+    // off a state value — a value can be set to what it already holds, and then nothing moves.
+    // Nothing here suspends today; if these routes are ever code-split, this has to be revisited.
+    flushSync(() => {
+      setCanvasOpen(pane === 'schedule')
+      setCanvasExpanded(false)
+      if (!splitView && !reduceMotion) setArrivingPane(pane)
+    })
+    if (splitView) return
+    const heading = pane === 'chat' ? chatHeadingRef.current : scheduleHeadingRef.current
+    heading?.focus()
+  }
+
+  /**
+   * Drops the class once its own animation has finished, so no pane sits on a held
+   * `transform: none` from the fill mode. Guarded on the target: both panes carry descendants that
+   * animate — the question card's choices, the timetable's landing sections — and those bubble.
+   */
+  function endArrival(event: AnimationEvent<HTMLElement>) {
+    if (event.target === event.currentTarget) setArrivingPane(null)
+  }
+
   const allRequired = requiredSections.every((section) => selected.includes(section.id))
   const electiveSelected = electiveSections.some((section) => selected.includes(section.id))
   const activeSections = useMemo(
@@ -248,6 +350,25 @@ export function RegistrationAssistantPage() {
     [selected],
   )
   const completed = Number(allRequired) + Number(electiveSelected)
+
+  /** The draft in progress for a question, seeded from what that group already has committed. */
+  function draftFor(key: QuestionKey, committed: string[]): QuestionDraft {
+    return drafts[key] ?? seededDraft(committed)
+  }
+
+  /** Applied to the newest draft rather than to this render's copy, so batched changes compose. */
+  function updateDraft(
+    key: QuestionKey,
+    committed: string[],
+    update: (current: QuestionDraft) => QuestionDraft,
+  ) {
+    setDrafts((current) => ({ ...current, [key]: update(current[key] ?? seededDraft(committed)) }))
+  }
+
+  /** Answered or skipped: there is no answer in progress any more. */
+  function clearDraft(key: QuestionKey) {
+    setDrafts((current) => ({ ...current, [key]: undefined }))
+  }
 
   /** Commit an answer: the submitted ids replace whatever that group had selected before. */
   function commit(group: Section[], answer: QuestionAnswer) {
@@ -258,6 +379,18 @@ export function RegistrationAssistantPage() {
     ])
   }
 
+  // What each group already has on the timetable, and so what a fresh draft starts from: reopening
+  // pre-ticks it, which makes "Change" an edit rather than a redo. Derived rather than stored —
+  // `selected` is already the single source of truth for what was committed. The card's own
+  // `initialSelected` is not passed with it: it seeds state the card only keeps when the caller
+  // does not, and here the page does.
+  const requiredCommitted = selected.filter((id) =>
+    requiredSections.some((section) => section.id === id),
+  )
+  const electiveCommitted = selected.filter((id) =>
+    electiveSections.some((section) => section.id === id),
+  )
+
   // Both questions defined once, so the same definition renders either docked above the composer
   // (while open) or inline in the thread (once answered) without duplicating its options.
   const requiredQuestion: ComponentProps<typeof QuestionCard> = {
@@ -265,16 +398,18 @@ export function RegistrationAssistantPage() {
     mode: 'multi',
     options: requiredSections.map((section) => toOption(section)),
     answer: requiredAnswer,
-    // Reopening pre-ticks whatever is actually on the timetable, so "Change" edits the answer
-    // instead of making the student build it again from nothing. Derived rather than stored:
-    // `selected` is already the single source of truth for what was committed.
-    initialSelected: selected.filter((id) => requiredSections.some((section) => section.id === id)),
+    draft: draftFor('required', requiredCommitted),
+    onDraftChange: (update) => updateDraft('required', requiredCommitted, update),
     onSubmit: (answer) => {
       setRequiredAnswer(answer)
       commit(requiredSections, answer)
+      clearDraft('required')
       setLastAnnouncement(`Required courses updated: ${answer.selected.length} selected.`)
     },
-    onSkip: () => setRequiredAnswer({ selected: [] }),
+    onSkip: () => {
+      setRequiredAnswer({ selected: [] })
+      clearDraft('required')
+    },
     onReopen: () => setRequiredAnswer(undefined),
   }
 
@@ -287,20 +422,32 @@ export function RegistrationAssistantPage() {
     // answerable row in it.
     options: electiveSections.map((section) => toOption(section)),
     answer: electiveAnswer,
-    initialSelected: selected.filter((id) => electiveSections.some((section) => section.id === id)),
+    draft: draftFor('elective', electiveCommitted),
+    onDraftChange: (update) => updateDraft('elective', electiveCommitted, update),
     onSubmit: (answer) => {
       setElectiveAnswer(answer)
       commit(electiveSections, answer)
+      clearDraft('elective')
       setLastAnnouncement(`Elective updated: ${answer.selected.length} selected.`)
     },
-    onSkip: () => setElectiveAnswer({ selected: [] }),
+    onSkip: () => {
+      setElectiveAnswer({ selected: [] })
+      clearDraft('elective')
+    },
     onReopen: () => setElectiveAnswer(undefined),
   }
 
   /**
-   * The assistant asks one thing at a time. The open question is docked above the composer, where
-   * the student is already looking and typing — not buried in the thread, which scrolls away as
-   * soon as the next message arrives.
+   * The assistant asks one thing at a time.
+   *
+   * Below 1024px it is docked above the composer: the conversation is the only pane on screen,
+   * the composer is where the student is already looking, and a question buried in the thread
+   * scrolls away as soon as the next message arrives.
+   *
+   * At 1024px and up the thread is a narrow column beside the schedule, and docking split the
+   * decision in two — the instruction at the top, the question it refers to pinned a screen-height
+   * below it, with nothing in between. There it stays in the thread, directly under the message
+   * that asks it, and the affordance above the composer shrinks to one line that leads back to it.
    */
   const activeQuestion =
     requiredAnswer === undefined
@@ -308,6 +455,78 @@ export function RegistrationAssistantPage() {
       : electiveAnswer === undefined
         ? electiveQuestion
         : undefined
+
+  // While a question is open there is no answer to change, and the X skips it. One set of props
+  // for both placements, so moving across the breakpoint never changes what the card can do.
+  const openQuestionProps: ComponentProps<typeof QuestionCard> | null = activeQuestion
+    ? { ...activeQuestion, onReopen: undefined, onDismiss: activeQuestion.onSkip }
+    : null
+
+  // Which question is currently in the thread, or `null` when none is — the question text is what
+  // identifies it, so the observer below re-runs when the thread moves on to the next one.
+  const threadQuestion = splitView && activeQuestion ? activeQuestion.question : null
+  /**
+   * The thread's own way into the schedule. It is the only one below 640px, where the header that
+   * carries the calendar button is hidden — so it goes away exactly in the one layout that already
+   * shows the whole canvas beside the conversation, and stays everywhere else.
+   */
+  const showScheduleShortcut = !(splitView && canvasOpen)
+
+  useEffect(() => {
+    // A newly opened question starts in view: it has just been rendered where the student is
+    // reading. Without this, the affordance for the question before it would still be on screen
+    // until the observer's first callback corrected it.
+    setPendingOutOfView(false)
+    const node = threadQuestion === null ? null : pendingRef.current
+    if (!node) return
+    if (typeof IntersectionObserver === 'undefined') {
+      // No observer to ask. Showing the affordance costs one line; hiding it could leave the
+      // student with no way back to the question, so the fallback is to show it.
+      setPendingOutOfView(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const outOfView = entry !== undefined && !entry.isIntersecting
+        setPendingOutOfView(outOfView)
+        // The affordance is about to be removed. A student who had tabbed to it and then scrolled
+        // with a wheel or a trackpad would be left with focus on <body>; hand it to the question
+        // instead, which is where pressing the affordance would have put it.
+        if (
+          !outOfView &&
+          affordanceRef.current !== null &&
+          document.activeElement === affordanceRef.current
+        ) {
+          node.focus({ preventScroll: true })
+        }
+      },
+      { root: threadRef.current },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [threadQuestion])
+
+  /** Bring the open question back on screen and hand it focus, so the keyboard follows the eye. */
+  function revealPendingQuestion() {
+    const node = pendingRef.current
+    if (!node) return
+    // No `behavior: 'smooth'`: a programmatic smooth scroll ignores `prefers-reduced-motion`.
+    node.scrollIntoView({ block: 'center' })
+    // `preventScroll`, because `focus()` scrolls the element into view the way `block: 'nearest'`
+    // would — which would undo the centring above for a question taller than the thread.
+    node.focus({ preventScroll: true })
+  }
+
+  /**
+   * The open question as it sits in the thread. The ref is what the affordance above the composer
+   * scrolls to and focuses. The key is not what keeps one question's answer out of the next one —
+   * the drafts above are per question and per chat for that — it is what makes the next question
+   * arrive as a new card: collapsed reset, entrance animation replayed.
+   */
+  const threadQuestionSlot =
+    threadQuestion === null || openQuestionProps === null ? null : (
+      <QuestionCard key={threadQuestion} {...openQuestionProps} ref={pendingRef} />
+    )
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[var(--color-bg)] p-2 sm:p-3">
@@ -469,7 +688,11 @@ export function RegistrationAssistantPage() {
             ref={chatPaneRef}
             id="chat-pane"
             aria-labelledby="chat-heading"
-            className="chat-pane relative flex min-w-0 flex-col overflow-hidden"
+            className={cn(
+              'chat-pane relative flex min-w-0 flex-col overflow-hidden',
+              arrivingPane === 'chat' && 'pane-arriving',
+            )}
+            onAnimationEnd={endArrival}
           >
             {/* On the conversation's right edge, beside the schedule's border — inside the chat
                 pane, so it is laid out with it and never scrolls, and the schedule pane's markup
@@ -491,7 +714,18 @@ export function RegistrationAssistantPage() {
             {/* The page still needs exactly one <h1>, and the pane still needs the name that
                 `aria-labelledby` points at — neither has to be on screen. A conversation does not
                 need a label telling you it is a conversation. */}
-            <h1 id="chat-heading" className="sr-only">
+            {/* Revealed while it holds keyboard focus, so a switch back to the conversation shows a
+                ring the way the schedule's visible heading does. Absolute, so the thread stays put,
+                and centred, which below 640px is the one strip of the header holding no control.
+                `pointer-events-none` regardless: tapping the chip would not move focus off a
+                `tabindex="-1"` heading, so it would never clear itself and whatever it covered
+                would stay unreachable by touch. */}
+            <h1
+              id="chat-heading"
+              ref={chatHeadingRef}
+              tabIndex={-1}
+              className="sr-only focus-visible:not-sr-only focus-visible:pointer-events-none focus-visible:absolute focus-visible:top-2 focus-visible:left-1/2 focus-visible:z-10 focus-visible:-translate-x-1/2 focus-visible:rounded-[var(--radius-sm)] focus-visible:bg-[var(--color-surface)] focus-visible:px-2 focus-visible:py-1 focus-visible:text-sm focus-visible:font-semibold focus-visible:shadow-[var(--shadow-sm)]"
+            >
               Registration assistant
             </h1>
 
@@ -502,10 +736,7 @@ export function RegistrationAssistantPage() {
                 type="button"
                 aria-label={canvasOpen ? 'Hide schedule' : 'Open schedule'}
                 aria-expanded={canvasOpen}
-                onClick={() => {
-                  setCanvasOpen(!canvasOpen)
-                  setCanvasExpanded(false)
-                }}
+                onClick={() => showPane(canvasOpen ? 'chat' : 'schedule')}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
               >
                 <CalendarDays className="size-5" aria-hidden="true" />
@@ -540,35 +771,38 @@ export function RegistrationAssistantPage() {
               </button>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+            <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
               <div className="mx-auto max-w-2xl space-y-5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCanvasOpen(true)
-                    setCanvasExpanded(false)
-                  }}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-[var(--color-border)]/60 bg-[var(--color-surface)]/65 p-3 text-left"
-                >
-                  <CalendarDays className="text-[var(--color-primary)]" size={22} />
-                  <span className="flex-1 text-sm">
-                    <strong className="block">Semester schedule</strong>
-                    <span className="text-xs text-[var(--color-fg-muted)]">
-                      {activeSections.length} sections · Open canvas
+                {/* Not rendered while the canvas is open beside the conversation: the schedule is
+                    already on screen in full, and a second card claiming to be the schedule is the
+                    louder of the two. Everywhere else it stays — below 640px the header that holds
+                    the calendar button is hidden, so this is the only way in. */}
+                {showScheduleShortcut ? (
+                  <button
+                    type="button"
+                    onClick={() => showPane('schedule')}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-[var(--color-border)]/60 bg-[var(--color-surface)]/65 p-3 text-left"
+                  >
+                    <CalendarDays className="text-[var(--color-primary)]" size={22} />
+                    <span className="flex-1 text-sm">
+                      <strong className="block">Semester schedule</strong>
+                      <span className="text-xs text-[var(--color-fg-muted)]">
+                        {activeSections.length} sections · Open canvas
+                      </span>
                     </span>
-                  </span>
-                  <Maximize2 size={16} />
-                </button>
+                    <Maximize2 size={16} />
+                  </button>
+                ) : null}
                 <div className="flex items-start gap-2.5">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
                     <BrandMark className="h-2.5" />
                   </span>
-                  <div className="space-y-3">
+                  <div className="min-w-0 flex-1 space-y-3">
                     <p className="text-sm leading-6 text-[var(--color-fg)]">
                       I found <strong>3 required courses</strong> in your study plan. Choose the
                       sections you want and I’ll build the timetable on the right.
                     </p>
-                    {requiredAnswer ? <QuestionCard {...requiredQuestion} /> : null}
+                    {requiredAnswer ? <QuestionCard {...requiredQuestion} /> : threadQuestionSlot}
                   </div>
                 </div>
 
@@ -589,7 +823,11 @@ export function RegistrationAssistantPage() {
                         <p className="text-sm leading-6 text-[var(--color-fg)]">
                           Choose <strong>1 course</strong> from the Data Science elective group.
                         </p>
-                        {electiveAnswer ? <QuestionCard {...electiveQuestion} /> : null}
+                        {electiveAnswer ? (
+                          <QuestionCard {...electiveQuestion} />
+                        ) : (
+                          threadQuestionSlot
+                        )}
                       </div>
                     </div>
                   </>
@@ -622,19 +860,36 @@ export function RegistrationAssistantPage() {
             </div>
 
             <div className="shrink-0 p-3 pt-0">
-              {activeQuestion ? (
+              {openQuestionProps !== null && threadQuestion === null ? (
                 // Capped and scrollable: a long question must never push the composer off a phone
                 // screen. 60vh leaves the input and one line of thread visible at 360px.
                 <div
-                  key={activeQuestion.question}
+                  key={openQuestionProps.question}
                   className="mb-2 max-h-[60vh] animate-ask overflow-y-auto"
                 >
-                  <QuestionCard
-                    {...activeQuestion}
-                    onReopen={undefined}
-                    onDismiss={activeQuestion.onSkip}
-                  />
+                  <QuestionCard {...openQuestionProps} />
                 </div>
+              ) : null}
+
+              {/* The desktop counterpart of that dock: one line, shown only once the question it
+                  points at has scrolled out of the thread. It is a way back to the question, not a
+                  second copy of it — the question text stays in exactly one place. */}
+              {threadQuestion !== null && pendingOutOfView ? (
+                <button
+                  type="button"
+                  ref={affordanceRef}
+                  onClick={revealPendingQuestion}
+                  className="mb-2 flex w-full items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-primary)]/35 bg-[var(--color-surface)] px-3 py-2 text-left text-xs shadow-[var(--shadow-sm)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)]"
+                >
+                  <MessageCircleQuestion
+                    className="size-4 shrink-0 text-[var(--color-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium text-[var(--color-fg)]">
+                    One question is waiting for your answer
+                  </span>
+                  <span className="shrink-0 text-[var(--color-fg-muted)]">Show it</span>
+                </button>
               ) : null}
               <form
                 ref={composerFormRef}
@@ -690,13 +945,19 @@ export function RegistrationAssistantPage() {
             <section
               id="schedule-canvas"
               aria-labelledby="schedule-heading"
-              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
+              className={cn(
+                'schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45',
+                arrivingPane === 'schedule' && 'pane-arriving',
+              )}
+              onAnimationEnd={endArrival}
             >
               <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/45 px-5">
                 <CalendarDays className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <h2
                     id="schedule-heading"
+                    ref={scheduleHeadingRef}
+                    tabIndex={-1}
                     className="truncate text-sm font-semibold text-[var(--color-fg)]"
                   >
                     Semester schedule
@@ -708,10 +969,7 @@ export function RegistrationAssistantPage() {
                 <button
                   type="button"
                   aria-label="Collapse schedule"
-                  onClick={() => {
-                    setCanvasOpen(false)
-                    setCanvasExpanded(false)
-                  }}
+                  onClick={() => showPane('chat')}
                   className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
                 >
                   <X className="size-5" aria-hidden="true" />

@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { createRef } from 'react'
+import { assert, describe, expect, it, vi } from 'vitest'
 
-import { QuestionCard, type QuestionOption } from '@/components/ui/QuestionCard'
+import { QuestionCard, type QuestionDraft, type QuestionOption } from '@/components/ui/QuestionCard'
 
 // Named rather than indexed off the array: `noUncheckedIndexedAccess` types `OPTIONS[0]` as
 // possibly undefined, and a test should not need a non-null assertion to say "the first one".
@@ -23,7 +24,10 @@ const MOB: QuestionOption = {
 }
 const OPTIONS: QuestionOption[] = [ML, VIZ, MOB]
 
-function renderCard(props: Partial<Parameters<typeof QuestionCard>[0]> = {}) {
+/** Every prop but the draft pair, which is all-or-nothing and has its own test below. */
+type CardProps = Partial<Omit<Parameters<typeof QuestionCard>[0], 'draft' | 'onDraftChange'>>
+
+function renderCard(props: CardProps = {}) {
   const onSubmit = vi.fn()
   render(
     <QuestionCard
@@ -226,6 +230,68 @@ describe('QuestionCard', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }))
 
     expect(onSubmit).toHaveBeenCalledWith({ selected: ['ml'] })
+  })
+
+  it('hands out its root, so a caller can bring the question back and give it focus', async () => {
+    const user = userEvent.setup()
+    const ref = createRef<HTMLDivElement>()
+    const { onSubmit } = renderCard({ ref })
+
+    // A thread that keeps the open question among its messages scrolls to this element and focuses
+    // it. Without the ref there is nothing to scroll to; without the focus the keyboard stays where
+    // it was, and the card's own 1-9 shortcuts stay out of reach.
+    assert(ref.current, 'the card should expose its root element')
+    ref.current.focus()
+    expect(ref.current).toHaveFocus()
+
+    await user.keyboard('2')
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+
+    expect(onSubmit).toHaveBeenCalledWith({ selected: ['viz'] })
+  })
+
+  it('lets a caller hold the answer in progress, instead of keeping it in the card', async () => {
+    const user = userEvent.setup()
+    const onDraftChange = vi.fn<(update: (current: QuestionDraft) => QuestionDraft) => void>()
+    const onSubmit = vi.fn()
+    const card = (draft: QuestionDraft) => (
+      <QuestionCard
+        question="Which sections do you want?"
+        options={OPTIONS}
+        mode="multi"
+        draft={draft}
+        onDraftChange={onDraftChange}
+        onSubmit={onSubmit}
+      />
+    )
+    const { rerender } = render(card({ selected: [], other: '' }))
+
+    await user.click(screen.getByRole('checkbox', { name: /Machine Learning/ }))
+
+    // What comes back is an updater, not a finished value — applied to whatever the caller holds
+    // at the time, so two changes inside one render compose instead of the second losing the first.
+    const update = onDraftChange.mock.calls[0]?.[0]
+    assert(update, 'the change should be reported to the caller')
+    expect(update({ selected: [], other: '' })).toEqual({ selected: ['ml'], other: '' })
+    expect(update({ selected: ['viz'], other: 'evenings' })).toEqual({
+      selected: ['viz', 'ml'],
+      other: 'evenings',
+    })
+
+    // And nothing is kept behind the caller's back: the row stays unticked until the caller hands
+    // the new draft back.
+    expect(screen.getByRole('checkbox', { name: /Machine Learning/ })).not.toBeChecked()
+
+    // Which is what lets a remount — the thread moving the card to another placement — carry on
+    // from where the student was.
+    rerender(card({ selected: ['ml', 'viz'], other: 'evening sections' }))
+
+    expect(screen.getByRole('checkbox', { name: /Machine Learning/ })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /Data Visualization/ })).toBeChecked()
+    expect(screen.getByLabelText('Your own answer')).toHaveValue('evening sections')
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    expect(onSubmit).toHaveBeenCalledWith({ selected: ['ml', 'viz'], other: 'evening sections' })
   })
 
   it('collapsing hides the options without answering the question', async () => {
