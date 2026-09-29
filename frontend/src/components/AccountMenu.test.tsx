@@ -585,12 +585,47 @@ describe('AccountMenu', () => {
       expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveFocus()
     })
 
-    it('hovering away never strands focus on <body>', async () => {
+    it('a click pins the submenu: the pointer wandering off does not close it', async () => {
       const user = await openMenu()
       const theme = screen.getByRole('menuitem', { name: 'Theme' })
 
-      // Opened by click, so focus is inside the submenu…
+      // Hover opens it first; the click on the item then means "keep this", not "close it again".
+      await user.hover(theme)
+      await waitFor(() => expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument())
       await user.click(theme)
+      expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument()
+
+      await user.pointer({ target: screen.getByRole('menuitem', { name: 'Profile' }) })
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      expect(screen.getByRole('menu', { name: 'Theme' })).toBeInTheDocument()
+
+      // A second click on the item is the deliberate close.
+      await user.click(theme)
+      expect(screen.queryByRole('menu', { name: 'Theme' })).not.toBeInTheDocument()
+    })
+
+    it('picking a theme keeps the submenu open, so a second pick needs no reopening', async () => {
+      const user = await openMenu()
+      await user.click(screen.getByRole('menuitem', { name: 'Theme' }))
+      const sub = () => within(screen.getByRole('menu', { name: 'Theme' }))
+
+      await user.click(sub().getByRole('menuitemradio', { name: /^Dark/ }))
+      // The theme cross-fade can move the pointer "off" the submenu; a pick pinned it.
+      await user.pointer({ target: screen.getByRole('menuitem', { name: 'Profile' }) })
+      await new Promise((resolve) => setTimeout(resolve, 250))
+
+      await user.click(sub().getByRole('menuitemradio', { name: /^Light/ }))
+      expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+    })
+
+    it('hovering away from a keyboard-opened submenu never strands focus on <body>', async () => {
+      const user = await openMenu()
+      const theme = screen.getByRole('menuitem', { name: 'Theme' })
+
+      // Keyboard-opened, so focus is inside the submenu but nothing pinned it…
+      await user.pointer({ target: theme })
+      theme.focus()
+      await user.keyboard('{ArrowRight}')
       const firstChoice = within(screen.getByRole('menu', { name: 'Theme' })).getByRole(
         'menuitemradio',
         { name: /^Light/ },

@@ -283,6 +283,15 @@ body {
   font-optical-sizing: auto;
 }
 
+/* A theme switch cross-fades the whole page (`withThemeTransition`, src/lib/theme.ts). The browser's
+   default is a 250ms linear-ish fade; this puts it on the app's one curve. Reduced motion never
+   gets here — the transition is not started at all. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+  animation-timing-function: var(--ease-fluid);
+}
+
 /* Never remove a focus ring without replacing it — keyboard users lose their place entirely. */
 :focus-visible {
   outline: 2px solid var(--color-primary);

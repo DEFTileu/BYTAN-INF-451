@@ -106,3 +106,45 @@ describe('initTheme — following the device on every screen', () => {
     expect(result.current.preference).toBe('system')
   })
 })
+
+describe('withThemeTransition', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    // Not in jsdom; a test that adds it takes it away again.
+    delete (document as { startViewTransition?: unknown }).startViewTransition
+  })
+
+  it('applies at once where the View Transitions API is missing', async () => {
+    const { withThemeTransition } = await freshTheme()
+    const update = vi.fn()
+    withThemeTransition(update)
+    expect(update).toHaveBeenCalledOnce()
+  })
+
+  it('cross-fades through a view transition where the browser has one', async () => {
+    const { withThemeTransition } = await freshTheme()
+    const start = vi.fn((callback: () => void) => callback())
+    Object.assign(document, { startViewTransition: start })
+    const update = vi.fn()
+
+    withThemeTransition(update)
+
+    expect(start).toHaveBeenCalledWith(update)
+    expect(update).toHaveBeenCalledOnce()
+  })
+
+  it('never animates under prefers-reduced-motion', async () => {
+    const { withThemeTransition } = await freshTheme()
+    const start = vi.fn()
+    Object.assign(document, { startViewTransition: start })
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: query.includes('reduce'), media: query }) as MediaQueryList,
+    )
+    const update = vi.fn()
+
+    withThemeTransition(update)
+
+    expect(start).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalledOnce()
+  })
+})
