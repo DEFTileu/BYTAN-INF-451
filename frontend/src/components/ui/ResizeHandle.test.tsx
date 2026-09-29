@@ -1,12 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 
-/** Holds the size the way a page would, and shows it so a test can read the outcome. */
-function Harness({ initial = null as number | null }) {
+/**
+ * Holds the size the way a page would, and shows it so a test can read the outcome. `measure`
+ * plays the layout: the pane renders at its size (220 by default), capped at `cap` the way the
+ * page's CSS caps a stored width when the window narrows.
+ */
+function Harness({ initial = null as number | null, cap = Infinity }) {
   const [size, setSize] = useState<number | null>(initial)
   return (
     <>
@@ -15,7 +19,7 @@ function Harness({ initial = null as number | null }) {
         value={size}
         min={180}
         max={360}
-        measure={() => 220}
+        measure={() => Math.min(size ?? 220, cap)}
         onResize={setSize}
         onReset={() => setSize(null)}
       />
@@ -77,6 +81,36 @@ describe('ResizeHandle', () => {
     expect(screen.getByRole('status')).toHaveTextContent('360')
     fireEvent.pointerUp(handle, { clientX: 900, pointerId: 1 })
 
+    expect(document.documentElement.dataset.resizing).toBeUndefined()
+  })
+
+  it('steps from the rendered width, not a stored one the layout has since capped', async () => {
+    const user = userEvent.setup()
+    // Stored 350, but the window narrowed and the CSS renders the pane at 300.
+    render(<Harness initial={350} cap={300} />)
+
+    screen.getByRole('separator').focus()
+    await user.keyboard('{ArrowLeft}')
+
+    // One press moves the pane that is on screen, instead of vanishing into the stored surplus.
+    expect(screen.getByRole('status')).toHaveTextContent('284')
+  })
+
+  it('reports a position before the first resize, once focused', () => {
+    render(<Harness />)
+    const handle = screen.getByRole('separator')
+    expect(handle).not.toHaveAttribute('aria-valuenow')
+
+    act(() => handle.focus())
+    expect(handle).toHaveAttribute('aria-valuenow', '220')
+  })
+
+  it('never leaves the resize state on <html> when unmounted mid-drag', () => {
+    const { unmount } = render(<Harness initial={240} />)
+    fireEvent.pointerDown(screen.getByRole('separator'), { button: 0, clientX: 500, pointerId: 1 })
+    expect(document.documentElement.dataset.resizing).toBe('true')
+
+    unmount()
     expect(document.documentElement.dataset.resizing).toBeUndefined()
   })
 })

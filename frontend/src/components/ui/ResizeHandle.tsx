@@ -1,4 +1,11 @@
-import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
 
 import { cn } from '@/lib/cn'
 
@@ -10,9 +17,11 @@ const BIG_STEP = 64
  * A vertical drag handle between two panes — a `separator` in the WAI-ARIA sense, so it is
  * focusable and resizable from the keyboard, not only by dragging.
  *
- * It owns no size: the caller holds it (`useStoredSize`) and turns it into layout. `measure` reads
- * the pane's rendered width when a drag starts, so a pane still on its CSS default (a fraction, not
- * a pixel value) can be dragged without the caller knowing its size up front.
+ * It owns no size: the caller holds it (`useStoredSize`) and turns it into layout. Every drag and
+ * key step starts from `measure()` — the pane's *rendered* width — not from the stored value: a
+ * pane still on its CSS default is a fraction, not a pixel value, and a stored width the CSS has
+ * since capped (the window narrowed) would otherwise leave the handle dead until the pointer had
+ * travelled back across the difference.
  *
  * ArrowLeft/ArrowRight nudge by 16px (64px with Shift), Home/End jump to the bounds, and Enter or a
  * double-click hands the pane back to its default.
@@ -44,6 +53,17 @@ export function ResizeHandle({
   style?: CSSProperties
 }) {
   const drag = useRef<{ startX: number; startSize: number } | null>(null)
+  // What a screen reader hears before the first resize, when there is no stored value to report.
+  const [measured, setMeasured] = useState<number | null>(null)
+
+  // A drag that ends by unmount (the viewport crossing 1024px hides the handle) never gets its
+  // pointerup; without this, <html> would keep the resize cursor and no-select for the whole app.
+  useEffect(
+    () => () => {
+      if (drag.current) delete document.documentElement.dataset.resizing
+    },
+    [],
+  )
 
   function clamp(size: number) {
     const ceiling = typeof max === 'function' ? max() : max
@@ -55,7 +75,7 @@ export function ResizeHandle({
     event.preventDefault()
     // Optional-called: jsdom has no pointer capture. Every browser BYTAN targets does.
     event.currentTarget.setPointerCapture?.(event.pointerId)
-    drag.current = { startX: event.clientX, startSize: value ?? measure() }
+    drag.current = { startX: event.clientX, startSize: measure() }
     // Held for the whole drag, so the cursor does not flicker and text is not selected as the
     // pointer crosses the panes.
     document.documentElement.dataset.resizing = 'true'
@@ -76,7 +96,7 @@ export function ResizeHandle({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const current = value ?? measure()
+    const current = measure()
     const step = event.shiftKey ? BIG_STEP : STEP
     let next: number | null = null
     if (event.key === 'ArrowLeft') next = current - step
@@ -99,7 +119,7 @@ export function ResizeHandle({
       aria-orientation="vertical"
       aria-label={label}
       aria-controls={controls}
-      aria-valuenow={value ?? undefined}
+      aria-valuenow={value ?? measured ?? undefined}
       aria-valuemin={min}
       aria-valuemax={typeof max === 'number' ? max : undefined}
       tabIndex={0}
@@ -108,6 +128,8 @@ export function ResizeHandle({
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
+      onFocus={() => setMeasured(Math.round(measure()))}
       onDoubleClick={onReset}
       onKeyDown={handleKeyDown}
       style={style}

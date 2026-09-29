@@ -17,8 +17,11 @@
 
      `--sidebar-width` / `--chat-width` are the dragged sizes (`ResizeHandle`), set inline only once
      the student has resized; until then these defaults are the design. The rail's drag floor is
-     this same 18rem, so resizing can widen it but never undo the reason above. */
-  grid-template-columns: var(--sidebar-width, 18rem) minmax(0, 1fr);
+     this same 18rem, so resizing can widen it but never undo the reason above. Its ceiling is
+     what the row can spare after the gap, the conversation's 340px, the schedule's 360px and 2px
+     of island border (714px, `RAIL_BUDGET_PX` in the page) — so a rail widened on a big screen
+     gives way when the window narrows, and a tampered stored value cannot break the layout. */
+  grid-template-columns: clamp(18rem, var(--sidebar-width, 18rem), 100% - 714px) minmax(0, 1fr);
   gap: 12px;
   height: calc(100dvh - 24px);
 }

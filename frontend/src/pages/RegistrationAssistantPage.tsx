@@ -137,6 +137,13 @@ function toOption(section: Section, disabledReason?: string): QuestionOption {
   }
 }
 
+/**
+ * What the rest of the desktop row needs besides the rail: the 12px gap, the conversation's 340px
+ * floor, the schedule's 360px floor and the conversation island's 2px of border. Mirrored by the
+ * `714px` in RegistrationAssistantPage.css.
+ */
+const RAIL_BUDGET_PX = 12 + 340 + 360 + 2
+
 export function RegistrationAssistantPage() {
   // The sidebar's account menu needs the identity to show and a way out. Same contract as
   // `AppLayout`: the mutation lives in `useLogout`, the navigation on settle lives here.
@@ -416,12 +423,20 @@ export function RegistrationAssistantPage() {
             value={sidebarWidth}
             // 18rem floor: the rail must still contain the account menu it opens (BYTAN-56).
             min={288}
-            max={440}
+            // Never so wide that the conversation and the schedule lose their floors; the CSS
+            // clamps the same budget, so narrowing the window cannot undercut it either.
+            max={() =>
+              Math.min(
+                440,
+                (workspaceRef.current?.getBoundingClientRect().width ?? 0) - RAIL_BUDGET_PX,
+              )
+            }
             measure={() => historyRef.current?.getBoundingClientRect().width ?? 288}
             onResize={setSidebarWidth}
             onReset={() => setSidebarWidth(null)}
             className="hidden lg:flex"
-            style={{ left: 'var(--sidebar-width, 18rem)' }}
+            // The same clamp as the grid column, so the handle stays on the rail's real edge.
+            style={{ left: 'clamp(18rem, var(--sidebar-width, 18rem), 100% - 714px)' }}
           />
         ) : null}
         <div
