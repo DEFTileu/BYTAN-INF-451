@@ -266,7 +266,7 @@ export function QuestionCard({
                       // clearing it hands the slot back.
                       if (mode === 'single') setDraft(value.trim() ? [OTHER_ID] : [])
                     }}
-                    className="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-fg)] transition-colors duration-150 ease-fluid placeholder:text-[var(--color-fg-subtle)] hover:border-[var(--color-border-strong)]"
+                    className="h-11 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-fg)] transition-colors duration-150 ease-fluid placeholder:text-[var(--color-fg-subtle)] hover:border-[var(--color-border-strong)] sm:h-8"
                   />
                 </OptionRow>
               ) : null}
@@ -393,7 +393,9 @@ function OptionRow({
           // 44px row around a one-line label left its top and bottom dead to a thumb. Compact on
           // a pointer, 44px on a phone — docs/design-system.md, mobile.
           'flex min-h-11 items-center gap-2.5 py-1 sm:min-h-8',
-          !children && 'min-w-0 flex-1',
+          // The "Other" row draws only its badge here (the field sits beside the label), so the
+          // label gets a 44px width of its own on a phone rather than the badge's 20px.
+          children ? 'min-w-11 justify-center sm:min-w-0' : 'min-w-0 flex-1',
           disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         )}
       >
