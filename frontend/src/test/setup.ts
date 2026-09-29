@@ -77,3 +77,12 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     this.dispatchEvent(new Event('close'))
   }
 }
+
+/**
+ * jsdom has no layout, so it implements no `scrollIntoView` at all — a component that brings its
+ * own content back on screen would throw here. A no-op is enough: what a test can assert is that
+ * focus moved, not that anything scrolled.
+ */
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = function scrollIntoView() {}
+}

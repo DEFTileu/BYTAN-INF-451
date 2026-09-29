@@ -1,5 +1,5 @@
 import { Check, ChevronDown, MessageCircleQuestion, X } from 'lucide-react'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent, type Ref } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -23,6 +23,36 @@ export interface QuestionAnswer {
   /** Free text from the "Other" row, trimmed. Absent when the row was left empty. */
   other?: string
 }
+
+/**
+ * What the student has picked and typed but not yet submitted.
+ *
+ * Opaque to the caller: `selected` holds option ids plus, possibly, the card's own marker for the
+ * "Other" row, so a caller must hold this value and hand it back rather than read it. It exists so
+ * a thread that re-renders the same question somewhere else — a viewport crossing a breakpoint
+ * moves the card between two subtrees, which remounts it — can keep the answer in progress instead
+ * of silently dropping it.
+ */
+export interface QuestionDraft {
+  selected: string[]
+  other: string
+}
+
+/**
+ * Who holds the answer in progress — the card, or the caller. All or nothing: a `draft` with no
+ * `onDraftChange` would render a card that shows the caller's value and can never change it, so
+ * the type does not allow one without the other.
+ *
+ * The caller takes it when the same open question is rendered in more than one place, because the
+ * card is then not always the same card. It receives an updater rather than a value for the same
+ * reason `useState` does: two changes inside one render must not lose the first.
+ */
+export type QuestionDraftControl =
+  | {
+      draft: QuestionDraft
+      onDraftChange: (update: (current: QuestionDraft) => QuestionDraft) => void
+    }
+  | { draft?: undefined; onDraftChange?: undefined }
 
 const OTHER_ID = '__other__'
 /** Only 1–9 get a shortcut; a tenth option would need a two-key sequence nobody would discover. */
@@ -57,6 +87,7 @@ function staggerDelay(index: number) {
  * composer the student types into. Tab reaches the card, and from there the digits work.
  */
 export function QuestionCard({
+  ref,
   question,
   options,
   mode,
@@ -64,11 +95,18 @@ export function QuestionCard({
   submitLabel = 'Submit',
   answer,
   initialSelected,
+  draft,
+  onDraftChange,
   onSubmit,
   onSkip,
   onDismiss,
   onReopen,
 }: {
+  /**
+   * The card's root — the focusable element described below. A thread that keeps an open question
+   * among its messages uses it to scroll that question back into view and hand it focus.
+   */
+  ref?: Ref<HTMLDivElement>
   question: string
   options: QuestionOption[]
   mode: 'single' | 'multi'
@@ -76,27 +114,41 @@ export function QuestionCard({
   submitLabel?: string
   /** Set once answered: the card becomes a record of the answer and stops accepting input. */
   answer?: QuestionAnswer
-  /** Pre-ticked option ids. Used when a question is reopened, so "Change" is an edit, not a redo. */
+  /**
+   * Pre-ticked option ids. Used when a question is reopened, so "Change" is an edit, not a redo.
+   * The seed for the card's own draft; ignored when the caller holds the draft itself, which then
+   * seeds it instead.
+   */
   initialSelected?: string[]
   onSubmit: (answer: QuestionAnswer) => void
   onSkip?: () => void
   onDismiss?: () => void
   /** Given only where an answer can still be changed; without it the record has no controls. */
   onReopen?: () => void
-}) {
+} & QuestionDraftControl) {
   const groupName = useId()
   const questionId = `${groupName}-question`
-  const [draft, setDraft] = useState<string[]>(() => initialSelected ?? [])
-  const [other, setOther] = useState('')
+  const [ownDraft, setOwnDraft] = useState<QuestionDraft>(() => ({
+    selected: initialSelected ?? [],
+    other: '',
+  }))
   const [collapsed, setCollapsed] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
+
+  // One of the two, never a mix: a caller either holds the draft or it does not.
+  const current = draft ?? ownDraft
+  const other = current.other
+
+  function updateDraft(update: (current: QuestionDraft) => QuestionDraft) {
+    if (onDraftChange === undefined) setOwnDraft(update)
+    else onDraftChange(update)
+  }
 
   const answered = answer !== undefined
   const otherFilled = allowOther && other.trim().length > 0
   // "Other" ticked with an empty field is not an answer — it is an empty one. Submit stays inert
   // and the hint below says what is missing, rather than accepting a blank and calling it a choice.
-  const realSelection = draft.filter((id) => id !== OTHER_ID)
-  const otherChosen = draft.includes(OTHER_ID)
+  const realSelection = current.selected.filter((id) => id !== OTHER_ID)
+  const otherChosen = current.selected.includes(OTHER_ID)
   const canSubmit = realSelection.length > 0 || otherFilled
   const hint = canSubmit
     ? null
@@ -107,12 +159,24 @@ export function QuestionCard({
         : 'Pick at least one to continue.'
 
   function toggle(optionId: string) {
-    setDraft((current) => {
-      if (mode === 'single') return current.includes(optionId) ? [] : [optionId]
-      return current.includes(optionId)
-        ? current.filter((id) => id !== optionId)
-        : [...current, optionId]
-    })
+    updateDraft((value) => ({
+      ...value,
+      selected:
+        mode === 'single'
+          ? value.selected.includes(optionId)
+            ? []
+            : [optionId]
+          : value.selected.includes(optionId)
+            ? value.selected.filter((id) => id !== optionId)
+            : [...value.selected, optionId],
+    }))
+  }
+
+  function onOtherChange(text: string) {
+    updateDraft((value) => ({
+      selected: mode === 'single' ? (text.trim() ? [OTHER_ID] : []) : value.selected,
+      other: text,
+    }))
   }
 
   function submit() {
@@ -151,7 +215,7 @@ export function QuestionCard({
 
   return (
     <div
-      ref={rootRef}
+      ref={ref}
       onKeyDown={handleKeyDown}
       // Focusable so the thread can move focus to a newly asked question; -1 keeps it out of the
       // tab sequence, since the controls inside are already tab stops of their own.
@@ -236,7 +300,7 @@ export function QuestionCard({
                   mode={mode}
                   groupName={groupName}
                   shortcut={index < MAX_SHORTCUT ? index + 1 : undefined}
-                  checked={draft.includes(option.id)}
+                  checked={current.selected.includes(option.id)}
                   onToggle={() => toggle(option.id)}
                 />
               ))}
@@ -248,7 +312,7 @@ export function QuestionCard({
                   mode={mode}
                   groupName={groupName}
                   shortcut={options.length < MAX_SHORTCUT ? options.length + 1 : undefined}
-                  checked={draft.includes(OTHER_ID) || otherFilled}
+                  checked={current.selected.includes(OTHER_ID) || otherFilled}
                   onToggle={() => toggle(OTHER_ID)}
                   titleHidden
                 >
@@ -261,10 +325,9 @@ export function QuestionCard({
                     // pick this row, which silently changed a `single` answer on the way past.
                     onChange={(event) => {
                       const value = event.target.value
-                      setOther(value)
                       // In `single`, free text competes with the options: it takes the slot, and
                       // clearing it hands the slot back.
-                      if (mode === 'single') setDraft(value.trim() ? [OTHER_ID] : [])
+                      onOtherChange(value)
                     }}
                     className="h-11 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-fg)] transition-colors duration-150 ease-fluid placeholder:text-[var(--color-fg-subtle)] hover:border-[var(--color-border-strong)] sm:h-8"
                   />
