@@ -1,7 +1,6 @@
-"""Application settings.
+"""Application settings, read from the environment and ``.env``.
 
-Read from the environment (and `.env` when present). Never hard-code a secret here; never commit a
-filled `.env`. See `.env.example` for the documented keys.
+Never hard-code a secret here; ``.env.example`` documents the keys.
 """
 
 from __future__ import annotations
@@ -29,11 +28,15 @@ class Settings(BaseSettings):
     secret_key: str = "CHANGEME"
     cors_origins: List[str] = ["http://localhost:5173"]
 
-    #: "fixture" reads fixtures/synthetic/; "live" uses the SDU adapter.
-    #: Fixture is the default so a fresh clone works with no database and no credentials.
+    #: How long a session cookie (app.core.session) stays valid. Two weeks is long enough that a
+    #: student is not dropped mid-registration-window, short enough that a stolen cookie expires.
+    session_token_expire_minutes: int = 60 * 24 * 14
+
+    #: "fixture" reads fixtures/synthetic/, "live" uses the SDU adapter. Fixture is the default
+    #: so a fresh clone works with no database and no credentials.
     bytan_data_source: str = "fixture"
 
-    #: "fake" is a scripted model used by the eval suite and by local development.
+    #: "fake" is the scripted model used by evals and local development.
     bytan_llm_provider: str = "fake"
     bytan_llm_model: str = ""
     bytan_llm_api_key: str = ""

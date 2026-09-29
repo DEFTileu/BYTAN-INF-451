@@ -5,10 +5,8 @@ import { CourseList } from '@/features/courses/CourseList'
 import { useCourses } from '@/features/courses/useCourses'
 
 /**
- * The semester's catalog.
- *
- * The search term lives in the URL, not in component state: a student who filters and shares the
- * link, or reloads, expects the filter to still be there.
+ * The semester's catalog. The search term lives in the URL so it survives a reload or a shared
+ * link.
  */
 export function CoursesPage() {
   const [params, setParams] = useSearchParams()
@@ -28,7 +26,10 @@ export function CoursesPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold text-[var(--color-fg)]">Course catalog</h1>
         <p className="text-[var(--color-fg-muted)]">
-          Everything offered this semester. Open a course to see its sections and what it requires.
+          Everything offered this semester, with lecture and practice times and free seats.
+        </p>
+        <p className="text-sm text-[var(--color-fg-muted)]">
+          Eligibility uses the demo student shown in your profile, checking each course separately.
         </p>
       </header>
 
@@ -50,12 +51,13 @@ export function CoursesPage() {
         />
       </div>
 
-      {/* Announce the result count to a screen reader once loading settles. */}
+      {/* Announce the result count once loading settles. */}
       <p className="sr-only" role="status">
         {isPending ? 'Loading courses' : `${data?.total ?? 0} courses found`}
       </p>
 
       <CourseList
+        showEligibility
         courses={data?.items ?? []}
         isLoading={isPending}
         error={error}

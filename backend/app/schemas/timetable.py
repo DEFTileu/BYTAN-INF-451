@@ -133,7 +133,7 @@ class BuildTimetableRequest(BaseModel):
 
 
 class BuildTimetableResponse(BaseModel):
-    """Zero timetables is a successful answer, not an error — read ``blocking_pairs``."""
+    """Zero timetables is a successful answer; read ``blocking_pairs``."""
 
     found: bool
     timetables: List[TimetableRead] = []

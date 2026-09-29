@@ -9,11 +9,8 @@ export interface CourseFilters {
 }
 
 /**
- * The semester's course catalog.
- *
- * `staleTime` is a deliberate choice per query: the catalog does not change while a student is
- * browsing, so re-fetching it on every focus change would be noise. The registration cart, by
- * contrast, would use a much shorter one.
+ * The semester's course catalog. `staleTime` is per-query on purpose: the catalog is stable while
+ * a student browses, the registration cart would not be.
  */
 export function useCourses(filters: CourseFilters = {}) {
   return useQuery({

@@ -1,8 +1,7 @@
 """Recommendation API models.
 
-Every recommendation ships the signals that produced its score. The UI renders those; it never
-invents an explanation of its own, because two explanation paths eventually disagree and the wrong
-one ends up on screen.
+Every recommendation ships the signals that produced its score; the UI renders those rather than
+inventing an explanation of its own.
 """
 
 from __future__ import annotations

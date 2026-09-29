@@ -1,7 +1,6 @@
 """BYTAN API — Intelligent Course Registration Assistant.
 
-The HTTP layer is thin on purpose: routes parse input, call one service, and map the result.
-Academic rules live in ``app.domain``; see ``docs/architecture.md``.
+Routes parse input, call one service and map the result; academic rules live in ``app.domain``.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import api_router
 from app.core.config import get_settings
 from app.core.errors import BytanError
+from app.core.session import assert_can_issue_sessions
 from app.schemas.common import ErrorDetail, ErrorResponse, HealthResponse
 
 VERSION = "0.1.0"
@@ -28,12 +28,15 @@ live SDU portal.
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Refuse to start production on the placeholder secret key rather than silently issuing
+    # forgeable session cookies (app.core.session, CLAUDE.md §11).
+    assert_can_issue_sessions(settings)
 
     app = FastAPI(
         title="BYTAN API",
         description=DESCRIPTION,
         version=VERSION,
-        # Interactive docs are a development aid, not something to expose in production.
+        # A development aid, not something to expose in production.
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None,
     )

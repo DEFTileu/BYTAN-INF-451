@@ -1,10 +1,7 @@
 """Loads the committed synthetic dataset into domain objects.
 
-This is the offline data source — `BYTAN_DATA_SOURCE=fixture`, the default. It is what makes the
-demo runnable after the SDU registration window closes, and what the domain tests read.
-
-Parsing lives here, not in the domain: the engines take domain objects and never know where they
-came from.
+The offline data source (``BYTAN_DATA_SOURCE=fixture``, the default) that keeps the demo running
+after the registration window closes. Parsing lives here, never in the domain.
 """
 
 from __future__ import annotations
@@ -13,10 +10,11 @@ import json
 from datetime import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
+from app.domain.eligibility.graph import validate_prerequisite_graph
 from app.domain.models import (
     Catalog,
     CompletedCourse,
@@ -42,6 +40,20 @@ def _load(directory: Path, name: str) -> List[Dict[str, Any]]:
         raise NotFoundError(f"fixture file missing: {path}")
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def _load_prerequisites(
+    directory: Path, course_codes: Iterable[str]
+) -> Dict[str, PrerequisiteRule]:
+    rules = (
+        PrerequisiteRule(
+            course_code=row["course_code"],
+            requires=tuple(row.get("requires", ())),
+            corequires=tuple(row.get("corequires", ())),
+        )
+        for row in _load(directory, "prerequisites")
+    )
+    return validate_prerequisite_graph(course_codes, rules)
 
 
 def _build_catalog(directory: Path) -> Catalog:
@@ -78,14 +90,7 @@ def _build_catalog(directory: Path) -> Catalog:
             enrolled=int(row.get("enrolled", 0)),
         )
 
-    prerequisites = {
-        row["course_code"]: PrerequisiteRule(
-            course_code=row["course_code"],
-            requires=tuple(row.get("requires", ())),
-            corequires=tuple(row.get("corequires", ())),
-        )
-        for row in _load(directory, "prerequisites")
-    }
+    prerequisites = _load_prerequisites(directory, courses)
 
     return Catalog(courses=courses, sections=sections, prerequisites=prerequisites)
 
@@ -113,11 +118,7 @@ def _build_students(directory: Path) -> Dict[str, Student]:
 
 
 class FixtureRepository:
-    """Read-only access to the synthetic dataset.
-
-    Cached per directory: the fixture does not change while the process runs, and re-reading it on
-    every request would show up immediately in the timetable endpoints.
-    """
+    """Read-only access to the synthetic dataset, cached per directory."""
 
     def __init__(self, directory: Optional[Path] = None) -> None:
         self.directory = Path(directory) if directory else get_settings().fixtures_dir

@@ -1,9 +1,7 @@
 """The domain layer must stay pure.
 
-``app.domain`` is where the graded algorithms live. It takes dataclasses and returns dataclasses.
-The moment it imports SQLAlchemy, FastAPI or the AI package, the algorithms stop being testable in
-milliseconds and stop being defensible at the exam — so this is checked mechanically rather than
-left to review.
+Checked mechanically rather than left to review: the moment ``app.domain`` imports a framework or
+does I/O, the graded algorithms stop being testable in milliseconds.
 """
 
 from __future__ import annotations
@@ -31,8 +29,7 @@ FORBIDDEN_PREFIXES = (
     "app.core",
 )
 
-#: Non-determinism has the same effect as I/O: the same input stops producing the same output,
-#: and an eval or a demo can no longer rely on it.
+#: Non-determinism has the same effect as I/O: the same input stops producing the same output.
 FORBIDDEN_MODULES = ("random", "secrets", "uuid")
 
 
@@ -61,7 +58,7 @@ def test_domain_imports_nothing_it_should_not():
 
 
 def test_domain_does_not_read_the_clock():
-    """A rule that depends on "now" cannot be reproduced in a test or a demo. Inject it instead."""
+    """A rule that depends on "now" cannot be reproduced in a test. Inject it instead."""
 
     offences = []
     for path in _domain_files():

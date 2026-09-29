@@ -1,6 +1,9 @@
 ## Jira
 
-BYTAN-XXX
+https://bytan.atlassian.net/browse/BYTAN-XXX
+
+<!-- Paste the real link. The key also belongs in the branch name, every commit and this title,
+     so the tracker and the code stay joined after the squash merge. -->
 
 ## What changed
 
@@ -24,6 +27,14 @@ BYTAN-XXX
 - [ ] Manual QA completed / N/A
 - [ ] Given/When/Then scenarios pass / N/A
 
+## Independent pre-creation review
+
+- [ ] `code-review` skill used by an independent `bytan-code-reviewer` before PR creation
+- [ ] Blocker and Required findings resolved; review covers the final diff
+
+<!-- Reviewer, base/HEAD SHAs, working-tree state (including new files), verdict, findings and
+     actual check results. Repeat affected review after relevant changes. -->
+
 ## API / Data Contract
 
 - [ ] No API contract change
@@ -39,3 +50,7 @@ BYTAN-XXX
 ## Notes
 
 <!-- risks, known limitations, follow-up work, anything left unchecked above and why -->
+
+---
+
+Reviewer: @DEFTileu. When this merges, run `/done BYTAN-XXX` — nothing marks itself done.

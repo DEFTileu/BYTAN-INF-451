@@ -32,7 +32,6 @@ web UI and a conversational assistant. The student always makes the final decisi
 |---|---|
 | **Jira (BYTAN)** — execution tracker | https://bytan.atlassian.net/browse/BYTAN |
 | **GitHub** — code | https://github.com/DEFTileu/BYTAN-INF-451 |
-| Trello board (BYTAN) — graded course artifact | https://trello.com/b/6Ga8sBtp/bytan |
 | Our user-story sheet (BYTAN) — course backlog | https://docs.google.com/spreadsheets/d/1ESr--O2f3eqb9-60THlUHsBDp0n42Z8FidnnsC8jBNQ/edit?gid=0#gid=0 |
 | Grading sheet | https://docs.google.com/spreadsheets/d/1ugaDfqwvUCnsWtuKB8OvkZLSd0gDhKaOfEVJVzf2Mvc/edit?gid=884893187#gid=884893187 |
 | Course materials (Drive) | https://drive.google.com/drive/folders/16K14MloBo7lErvVuj0ao7IM2xSVVcOf_ |
@@ -47,13 +46,16 @@ Never invent the state of any of these. Read the live source before you write to
 | Issue status, assignee, blockers, execution progress | **Jira** (`BYTAN`) |
 | Code, branches, commits, PRs, reviews, CI, merge history | **GitHub** |
 | Course product backlog (graded user-story template) | **Google Sheets** user-story sheet; `docs/backlog.md` is a snapshot |
-| Graded project-management board | **Trello** |
 | Course facts (deadlines, grading, templates) | `docs/syllabus.md`, `docs/lectures/*.md` |
 | Architecture, technical decisions, API/design conventions, agent rules | this repository's Markdown |
 
-Jira is engineering execution; Trello and the Sheet are graded course artifacts. Keep them in
-sync, do not replace one with another. There is no `jira-status.md` mirror in this repo — live
-Jira is authoritative.
+**Jira is the only board.** Trello was dropped by team decision on 2026-09-18; do not re-introduce
+it, and do not mirror issues anywhere. The Google user-story sheet stays — it is the graded course
+artifact with the lecturer's 14-column template, and Jira does not replace it. Keep the two in
+sync: a story on the board exists in the sheet, and vice versa.
+
+There is no `jira-status.md` mirror in this repo — live Jira is authoritative. If the Atlassian
+MCP is not connected in your session, say so and stop rather than guessing board state.
 
 ## 4. Hard invariants
 
@@ -61,6 +63,8 @@ Jira is authoritative.
    a branch and a pull request. Never push to `main`, never force-push `main`, never self-merge.
    A human merges.
 2. **One Jira issue → one branch → one PR.**
+   Before creating any PR, including Draft, run an independent `bytan-code-reviewer` pass using
+   `.claude/skills/code-review/SKILL.md` and resolve its Blocker and Required findings.
 3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites, credit limits,
    timetable conflicts, timetable construction and recommendation scoring live in
    `backend/app/domain/` and are testable without a model call. Never move a domain rule into a
@@ -70,8 +74,8 @@ Jira is authoritative.
 5. **Only the SDU adapter knows what SDU responses look like.** Everything else reads normalized
    internal models or fixtures.
 6. **BYTAN never auto-registers a student in the live SDU portal.**
-7. **Nothing is sent outward** — email, Trello card, Jira transition on someone else's issue,
-   Google form — without a human saying go.
+7. **Nothing is sent outward** — email, a Jira transition on someone else's issue, a Google form —
+   without a human saying go.
 
 ## 5. Technology baseline
 
@@ -87,7 +91,24 @@ No Redux. No vector database unless a real retrieval need is demonstrated
 
 Setup and commands: [README.md](README.md).
 
-## 6. Skills — read the one that matches your task
+## 6. How a task starts
+
+A developer hands over a task; the agent runs it end to end and leaves Jira current.
+
+```text
+/task BYTAN-21              …or…  /task "why does the timetable ignore my free Friday?"
+```
+
+`/task` is the orchestrator (`.claude/commands/task.md`): it resolves the issue, checks Definition
+of Ready, transitions it, branches, routes to the right subagent, verifies, opens the PR with
+`@DEFTileu` as reviewer, and **stops before the merge**.
+
+`/done BYTAN-21` is the other half — it verifies the PR is actually merged and the Definition of
+Done is met, then moves the issue to `Готово`. Nothing marks itself done.
+
+Both are thin: the rules live in the skills below, and the orchestrator only sequences them.
+
+## 7. Skills — read the one that matches your task
 
 Detailed rules live in `.claude/skills/`, not here. Do not duplicate them into this file.
 
@@ -100,9 +121,10 @@ Detailed rules live in `.claude/skills/`, not here. Do not duplicate them into t
 | `api-contract` | changing or consuming the HTTP contract |
 | `ai-ml-engineering` | anything under `backend/app/ai/` |
 | `design-system` | UI/UX decisions, new screens |
+| `code-review` | independent review before creating any PR (including Draft), and after relevant changes before handover |
 | `qa-gate` | before marking anything ready for review or done |
 
-## 7. The lecture rule
+## 8. The lecture rule
 
 **Never read `.pdf` or `.pptx` from `docs/` during normal work.** They are heavy, they burn
 context, and they are already processed.
@@ -115,22 +137,6 @@ context, and they are already processed.
   re-reading the binary every time.
 - Processed files must stay faithful: keep definitions, template columns, deadlines, grading rules
   and links verbatim; never invent content; mark image-only slides as such.
-
-## 8. Trello (MCP) rules
-
-The Trello board is a graded artifact. If the Trello MCP tools are not available in your session,
-say so and stop instead of guessing board state.
-
-- Board: **BYTAN** — https://trello.com/b/6Ga8sBtp/bytan
-- Before creating anything: **list boards → lists → cards first**. Never assume a list or card.
-- One Trello card = one user story. Card title = `#<story-id> <story_title>`.
-- Card description carries the full week-01 user story template
-  (`docs/lectures/week-01-practice-01.md`): description, estimation, HC/HV classification, user
-  role, pre-requirements, QA test, responsible person, iteration, deadline.
-- Assign a member and a due date on every card — the sprint deliverable is graded on this.
-- Moving a card is a status change: only when a human says the work is done.
-- Never delete cards or lists. Archive only when explicitly asked.
-- Keep the board and `weeks/sprint-XX/` in sync.
 
 ## 9. Spreadsheets (course backlog, grading sheet)
 
@@ -171,6 +177,12 @@ transcript data, private student IDs, or any secret.
 
 - Do the task that was asked. Implement the issue, make only the supporting changes it needs, and
   do not "improve everything while here". A large unrelated refactor becomes its own Jira issue.
+- Comment only where the "why" is invisible in the code — a workaround, a non-obvious constraint, a
+  decision that looks wrong until it is explained; a Tailwind arbitrary value like `w-[437px]` is
+  exactly that case. Rationale for a design choice belongs in the PR body and the issue's PR-ready
+  comment, not in a module header. Existing comments are not a cleanup target.
+- When you are asked to justify your choices, the justification goes in your report and the PR
+  body, never into the source.
 - If a course requirement conflicts with the request, say so in one or two sentences and continue.
 - Cite a course claim as `docs/lectures/week-01-practice-01.md:LINE`. If it is not in a processed
   file or the syllabus, it is not a course fact.

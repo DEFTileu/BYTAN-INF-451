@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies.services import get_catalog_service
 from app.domain.models import SectionKind
-from app.schemas.catalog import CourseDetailRead, CourseListResponse, CourseRead, SectionRead
+from app.schemas.catalog import (
+    CourseDetailRead,
+    CourseListItemRead,
+    CourseListResponse,
+    CourseRead,
+    SectionRead,
+)
 from app.services.catalog import CatalogService
 
 router = APIRouter(prefix="/courses", tags=["catalog"])
@@ -18,7 +24,7 @@ router = APIRouter(prefix="/courses", tags=["catalog"])
     "",
     response_model=CourseListResponse,
     operation_id="list_courses",
-    summary="List courses offered this semester",
+    summary="List courses offered this semester, each with its sections",
 )
 def list_courses(
     department: Optional[str] = Query(default=None),
@@ -30,8 +36,15 @@ def list_courses(
     courses, total = service.list_courses(
         department=department, search=search, limit=limit, offset=offset
     )
+    sections = service.sections_by_course(c.code for c in courses)
     return CourseListResponse(
-        items=[CourseRead.from_domain(c) for c in courses],
+        items=[
+            CourseListItemRead(
+                **CourseRead.from_domain(c).model_dump(),
+                sections=[SectionRead.from_domain(s) for s in sections[c.code]],
+            )
+            for c in courses
+        ],
         total=total,
         limit=limit,
         offset=offset,

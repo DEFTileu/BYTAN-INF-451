@@ -1,14 +1,22 @@
-import type { CourseRead } from '@/api/generated'
+import type { CourseListItemRead } from '@/api/generated'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
+import { CourseEligibility } from '@/features/courses/CourseEligibility'
+import { SectionList } from '@/features/courses/SectionList'
 
-export function CourseCard({ course }: { course: CourseRead }) {
+export function CourseCard({
+  course,
+  showEligibility = false,
+}: {
+  course: CourseListItemRead
+  showEligibility?: boolean
+}) {
   return (
-    <Card className="flex flex-col gap-2">
+    <Card className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-mono text-sm text-[var(--color-fg-muted)]">{course.code}</p>
-          <h3 className="text-base font-semibold text-[var(--color-fg)]">{course.title}</h3>
+          <h2 className="text-base font-semibold text-[var(--color-fg)]">{course.title}</h2>
         </div>
         <Badge tone={course.kind === 'mandatory' ? 'info' : 'neutral'}>
           {course.kind === 'mandatory' ? 'Mandatory' : 'Elective'}
@@ -27,6 +35,12 @@ export function CourseCard({ course }: { course: CourseRead }) {
           </div>
         ) : null}
       </dl>
+
+      {showEligibility ? <CourseEligibility courseCode={course.code} /> : null}
+
+      <div className="border-t border-[var(--color-border)] pt-3">
+        <SectionList sections={course.sections} />
+      </div>
     </Card>
   )
 }

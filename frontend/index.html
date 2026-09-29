@@ -3,11 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The square logo carries its own dark plate, so the tab icon holds up against both a light
+         and a dark browser chrome without a second file. iOS ignores an SVG `apple-touch-icon`, so
+         the home-screen icon is a 180px raster of the same artwork.
+
+         The raster is declared as `rel="icon"` first and the SVG second on purpose: a browser that
+         cannot render an SVG favicon would otherwise fall back to requesting `/favicon.ico`, which
+         this app does not ship, and show nothing. Declaring the supported format first and letting
+         a capable browser override it with the later SVG is the documented ordering. It costs no
+         extra request — it is the same file the `apple-touch-icon` below already points at. -->
+    <link rel="icon" type="image/png" sizes="180x180" href="/brand/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/brand/bytan-logo.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
     <title>BYTAN — course registration assistant</title>
+    <!-- Headings face. Preloaded because it is above the fold on every auth screen; `crossorigin`
+         is required even same-origin for fonts, or the preload is fetched a second time. -->
+    <link
+      rel="preload"
+      href="/fonts/fraunces-latin-var.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <meta
       name="description"
       content="BYTAN helps SDU students check eligibility, spot timetable conflicts and build a conflict-free schedule."
     />
+
+    <!-- Paints the stored theme before the first frame. This has to run here, synchronously in
+         <head>, and not in the bundle: React mounts after the first paint, so a dark-theme student
+         would see a white flash on every load. `src/lib/theme.ts` owns the same logic for the rest
+         of the app's life — this is the one deliberate copy of it, kept to the few lines that
+         cannot wait for a module to load. Storage access is wrapped because Safari's private mode
+         throws on it rather than returning null. -->
+    <script>
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('bytan.theme')
+        } catch (error) {
+          stored = null
+        }
+        var preference = stored === 'light' || stored === 'dark' ? stored : 'system'
+        var resolved =
+          preference === 'system'
+            ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : preference
+        document.documentElement.setAttribute('data-theme', resolved)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

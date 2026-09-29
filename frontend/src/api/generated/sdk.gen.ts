@@ -15,9 +15,18 @@ import type {
   DetectConflictsData,
   DetectConflictsErrors,
   DetectConflictsResponses,
+  GetAccountStudiesData,
+  GetAccountStudiesErrors,
+  GetAccountStudiesResponses,
   GetCourseData,
   GetCourseErrors,
   GetCourseResponses,
+  GetCurrentAccountData,
+  GetCurrentAccountErrors,
+  GetCurrentAccountResponses,
+  GetStudentProfileData,
+  GetStudentProfileErrors,
+  GetStudentProfileResponses,
   HealthData,
   HealthResponses,
   ListCoursesData,
@@ -29,9 +38,29 @@ import type {
   ListUnlockedCoursesData,
   ListUnlockedCoursesErrors,
   ListUnlockedCoursesResponses,
+  LoginData,
+  LoginErrors,
+  LoginResponses,
+  LogoutData,
+  LogoutResponses,
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
+  RegisterAccountData,
+  RegisterAccountErrors,
+  RegisterAccountResponses,
+  UpdateAccountEmailData,
+  UpdateAccountEmailErrors,
+  UpdateAccountEmailResponses,
+  UpdateAccountNameData,
+  UpdateAccountNameErrors,
+  UpdateAccountNameResponses,
+  UpdateAccountPasswordData,
+  UpdateAccountPasswordErrors,
+  UpdateAccountPasswordResponses,
+  UpdateAccountStudiesData,
+  UpdateAccountStudiesErrors,
+  UpdateAccountStudiesResponses,
 } from './types.gen'
 
 export type Options<
@@ -53,7 +82,152 @@ export type Options<
 }
 
 /**
- * List courses offered this semester
+ * Change the login email, confirming with the current password
+ */
+export const updateAccountEmail = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountEmailData, ThrowOnError>,
+): RequestResult<UpdateAccountEmailResponses, UpdateAccountEmailErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountEmailResponses,
+    UpdateAccountEmailErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/email',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Set or clear the student's first and last name
+ */
+export const updateAccountName = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountNameData, ThrowOnError>,
+): RequestResult<UpdateAccountNameResponses, UpdateAccountNameErrors, ThrowOnError> =>
+  (options.client ?? client).put<UpdateAccountNameResponses, UpdateAccountNameErrors, ThrowOnError>(
+    {
+      url: '/api/v1/account/name',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+    },
+  )
+
+/**
+ * Change the password, confirming with the current one
+ *
+ * 204: nothing about a password is ever in a response body, not even a confirmation object.
+ */
+export const updateAccountPassword = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountPasswordData, ThrowOnError>,
+): RequestResult<UpdateAccountPasswordResponses, UpdateAccountPasswordErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountPasswordResponses,
+    UpdateAccountPasswordErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/password',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Get the programme and year this account has saved, or null if none yet
+ *
+ * ``null`` means "nothing saved yet" — never the fixture demo student (see the service).
+ */
+export const getAccountStudies = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAccountStudiesData, ThrowOnError>,
+): RequestResult<GetAccountStudiesResponses, GetAccountStudiesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetAccountStudiesResponses,
+    GetAccountStudiesErrors,
+    ThrowOnError
+  >({ url: '/api/v1/account/studies', ...options })
+
+/**
+ * Set the programme and year of study
+ *
+ * The first save creates the pseudonymous student record and links it to the account.
+ */
+export const updateAccountStudies = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountStudiesData, ThrowOnError>,
+): RequestResult<UpdateAccountStudiesResponses, UpdateAccountStudiesErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountStudiesResponses,
+    UpdateAccountStudiesErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/studies',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Authenticate with an email and a password and start a session
+ */
+export const login = <ThrowOnError extends boolean = false>(
+  options: Options<LoginData, ThrowOnError>,
+): RequestResult<LoginResponses, LoginErrors, ThrowOnError> =>
+  (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/v1/auth/login',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Clear the session cookie
+ */
+export const logout = <ThrowOnError extends boolean = false>(
+  options?: Options<LogoutData, ThrowOnError>,
+): RequestResult<LogoutResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).post<LogoutResponses, unknown, ThrowOnError>({
+    url: '/api/v1/auth/logout',
+    ...options,
+  })
+
+/**
+ * Return the account for the current session
+ */
+export const getCurrentAccount = <ThrowOnError extends boolean = false>(
+  options?: Options<GetCurrentAccountData, ThrowOnError>,
+): RequestResult<GetCurrentAccountResponses, GetCurrentAccountErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetCurrentAccountResponses,
+    GetCurrentAccountErrors,
+    ThrowOnError
+  >({ url: '/api/v1/auth/me', ...options })
+
+/**
+ * Create an account from an email and a password
+ */
+export const registerAccount = <ThrowOnError extends boolean = false>(
+  options: Options<RegisterAccountData, ThrowOnError>,
+): RequestResult<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError> =>
+  (options.client ?? client).post<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError>({
+    url: '/api/v1/auth/register',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * List courses offered this semester, each with its sections
  */
 export const listCourses = <ThrowOnError extends boolean = false>(
   options?: Options<ListCoursesData, ThrowOnError>,
@@ -131,6 +305,18 @@ export const listUnlockedCourses = <ThrowOnError extends boolean = false>(
     ListUnlockedCoursesErrors,
     ThrowOnError
   >({ url: '/api/v1/eligibility/{course_code}/unlocks', ...options })
+
+/**
+ * Get the student's program, credit budget and transcript
+ */
+export const getStudentProfile = <ThrowOnError extends boolean = false>(
+  options?: Options<GetStudentProfileData, ThrowOnError>,
+): RequestResult<GetStudentProfileResponses, GetStudentProfileErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetStudentProfileResponses,
+    GetStudentProfileErrors,
+    ThrowOnError
+  >({ url: '/api/v1/profile', ...options })
 
 /**
  * Rank courses for the student, best first, with the reasons

@@ -1,7 +1,4 @@
-"""Eligibility endpoints.
-
-A negative verdict is a 200. Whether a student may take a course is a *result*, not an error.
-"""
+"""Eligibility endpoints. A negative verdict is a 200, not an error."""
 
 from __future__ import annotations
 
@@ -9,7 +6,10 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.dependencies.auth import get_optional_account
 from app.api.dependencies.services import get_eligibility_service
+from app.models.account import AccountModel
+from app.schemas.common import STUDENT_ID_DESCRIPTION
 from app.schemas.eligibility import (
     EligibilityCheckRequest,
     EligibilityCheckResponse,
@@ -28,10 +28,13 @@ router = APIRouter(prefix="/eligibility", tags=["eligibility"])
 )
 def check_eligibility(
     course_code: str,
-    student_id: Optional[str] = Query(default=None),
+    student_id: Optional[str] = Query(default=None, description=STUDENT_ID_DESCRIPTION),
+    account: Optional[AccountModel] = Depends(get_optional_account),
     service: EligibilityService = Depends(get_eligibility_service),
 ) -> EligibilityRead:
-    return EligibilityRead.from_domain(service.check(course_code, student_id=student_id))
+    return EligibilityRead.from_domain(
+        service.check(course_code, student_id=student_id, account=account)
+    )
 
 
 @router.post(
@@ -42,9 +45,12 @@ def check_eligibility(
 )
 def check_eligibility_for_selection(
     payload: EligibilityCheckRequest,
+    account: Optional[AccountModel] = Depends(get_optional_account),
     service: EligibilityService = Depends(get_eligibility_service),
 ) -> EligibilityCheckResponse:
-    results = service.check_many(payload.course_codes, student_id=payload.student_id)
+    results = service.check_many(
+        payload.course_codes, student_id=payload.student_id, account=account
+    )
     return EligibilityCheckResponse(results=[EligibilityRead.from_domain(r) for r in results])
 
 
@@ -56,7 +62,8 @@ def check_eligibility_for_selection(
 )
 def list_unlocked_courses(
     course_code: str,
-    student_id: Optional[str] = Query(default=None),
+    student_id: Optional[str] = Query(default=None, description=STUDENT_ID_DESCRIPTION),
+    account: Optional[AccountModel] = Depends(get_optional_account),
     service: EligibilityService = Depends(get_eligibility_service),
 ) -> List[str]:
-    return service.unlocked_by(course_code, student_id=student_id)
+    return service.unlocked_by(course_code, student_id=student_id, account=account)

@@ -1,10 +1,11 @@
 """SQLAlchemy models.
 
-Importing this package registers every table on ``Base.metadata`` — Alembic autogenerate depends
-on that, so do not import a model module directly and skip this one.
+Importing this package registers every table on ``Base.metadata``; Alembic depends on it, so never
+import a model module directly and skip this one.
 """
 
 from app.db.base import Base
+from app.models.account import AccountModel
 from app.models.catalog import (
     CourseModel,
     PrerequisiteEdgeModel,
@@ -18,6 +19,7 @@ from app.models.student import (
 )
 
 __all__ = [
+    "AccountModel",
     "Base",
     "CompletedCourseModel",
     "CourseModel",

@@ -68,29 +68,63 @@ together; an unrelated rename does not belong at all.
 
 Commit only when a human asks, or when the work is complete and you are about to open the PR.
 
+**Never add a `Co-Authored-By` trailer to a commit message in this repository.** This overrides
+any tool-level default attribution behavior. If a commit already carries one, strip it before
+pushing.
+
 ## Pull requests
 
 Title: `[BYTAN-16] Add SDU data adapter`.
 
-Open a **Draft** PR early when it helps — CI runs, and reviewers can see direction. A draft is not
-a review request and does not move Jira.
+Before creating **any PR, including Draft**, obtain an independent `bytan-code-reviewer` pass
+using [code-review](../code-review/SKILL.md). It must include committed, uncommitted and new files.
+Resolve Blocker and Required findings and repeat the affected review after changes. Record the
+review evidence in the PR body.
+
+A **Draft** PR can expose direction after that gate passes. A draft is not a human review request
+and does not move Jira.
 
 ```bash
 git push -u origin story/BYTAN-16-sdu-data-adapter
-gh pr create --draft --base main --title "[BYTAN-16] Add SDU data adapter" --body-file .github/pull_request_template.md
+gh pr create --draft --base main \
+  --title "[BYTAN-16] Add SDU data adapter" \
+  --body-file .github/pull_request_template.md \
+  --reviewer DEFTileu
 ```
+
+**Tileuzhan Sairanbek (`@DEFTileu`) reviews all code** (team decision, 2026-09-18). `CODEOWNERS`
+requests him anyway; passing `--reviewer` makes it explicit and survives a CODEOWNERS change.
 
 Fill the template honestly. An unchecked box is information; a checked box for a check you did not
 run is a lie that costs the team a broken `main`.
 
-When implementation is complete and local checks pass:
+When implementation is complete and local checks pass, ensure the independent `code-review` pass
+still covers the final diff and base; repeat it after relevant changes and resolve Blocker and
+Required findings before handover. Then:
 
 ```bash
 gh pr ready
 ```
 
-…then transition Jira to `В процессе проверки` (`jira-lifecycle`), and run
-`bytan-code-reviewer` on the diff before a human looks at it.
+### Link the PR back to Jira
+
+The tracker and the code are joined by the key, in four places: the branch, every commit, the PR
+title, and a comment on the issue. The first three are mechanical; the last one is the step people
+skip, and then nobody browsing Jira can find the code.
+
+Right after `gh pr ready`, post one comment on the issue and transition it to
+`В процессе проверки` (`jira-lifecycle`):
+
+```text
+PR ready for review: <url>
+
+<what was built, three lines>
+
+Checks: backend PASSED · frontend PASSED · evals PASSED · contract PASSED
+Needs a human: <decisions or blockers, or "nothing">
+```
+
+Use `PASSED` / `FAILED` / `NOT RUN` and mean them (`qa-gate`). One comment — not one per commit.
 
 ## Review round trips
 
@@ -101,7 +135,10 @@ move Jira back to `В работе`.
 ## Merging
 
 Squash merge, done by a human. The squash commit keeps the PR title, so the Jira key survives into
-`main`'s history. Delete the branch after merge. Then, and only then, `Готово`.
+`main`'s history. Delete the branch after merge.
+
+Then, and only then, `/done BYTAN-<n>` — it re-checks that the PR really is merged and that the
+Definition of Done holds before it moves the issue to `Готово`. Nothing marks itself done.
 
 ## Recovering from a mistake
 

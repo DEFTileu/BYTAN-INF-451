@@ -5,7 +5,14 @@ from datetime import time
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
+import app.models  # noqa: F401 - importing registers every table on Base.metadata
+from app.db.base import Base
+from app.db.session import get_session
 from app.domain.models import (
     Catalog,
     CompletedCourse,
@@ -24,7 +31,7 @@ from app.repositories.fixtures import FixtureRepository
 
 @pytest.fixture(scope="session")
 def repository() -> FixtureRepository:
-    """The committed synthetic dataset — no database, no network."""
+    """The committed synthetic dataset: no database, no network."""
 
     return FixtureRepository()
 
@@ -40,14 +47,58 @@ def student(repository: FixtureRepository) -> Student:
 
 
 @pytest.fixture(scope="session")
-def client() -> Iterator[TestClient]:
-    with TestClient(fastapi_app) as test_client:
-        yield test_client
+def test_db_engine() -> Engine:
+    """An in-memory SQLite database for the story that write — accounts, for now.
+
+    A single shared connection (``StaticPool``) so every session in the process sees the same
+    in-memory database; a fresh ``:memory:`` database per connection would look empty to anyone
+    but the connection that created it.
+    """
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    return engine
+
+
+@pytest.fixture
+def client(test_db_engine: Engine) -> Iterator[TestClient]:
+    """A fresh ``TestClient`` per test function.
+
+    ``test_db_engine`` (the in-memory SQLite database) is session-scoped and shared, which is why
+    account tests use distinct emails per test — that part is fine, rows never need to disappear
+    between tests. But ``TestClient`` wraps an ``httpx`` client with its own cookie jar, and
+    BYTAN-13's session cookie is exactly the kind of state that jar was never meant to carry
+    across unrelated tests: a session-scoped client would let a login in one test leak a valid
+    cookie into the next test's "no session" assertions. Function scope gives every test a clean
+    cookie jar while still sharing the underlying database.
+    """
+
+    test_session_factory = sessionmaker(
+        bind=test_db_engine, autoflush=False, expire_on_commit=False, future=True
+    )
+
+    def _override_get_session() -> Iterator[Session]:
+        session = test_session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    # Every other endpoint reads fixtures/synthetic/ and never touches this override.
+    fastapi_app.dependency_overrides[get_session] = _override_get_session
+    try:
+        with TestClient(fastapi_app) as test_client:
+            yield test_client
+    finally:
+        fastapi_app.dependency_overrides.pop(get_session, None)
 
 
 # --- small hand-built catalogs -----------------------------------------------
-# The fixture is a realistic semester. These are minimal worlds where one behaviour is the only
-# thing that can explain a failure.
+# Minimal worlds where one behaviour is the only thing that can explain a failure.
 
 
 def slot(day: Weekday, start: str, end: str) -> TimeSlot:

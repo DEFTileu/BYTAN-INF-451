@@ -5,6 +5,102 @@ export type ClientOptions = {
 }
 
 /**
+ * AccountEmailUpdate
+ *
+ * Change the login email. Requires the current password in the same request.
+ */
+export type AccountEmailUpdate = {
+  /**
+   * Current Password
+   *
+   * The account's current password, verified against the stored hash. A wrong one fails with the same generic invalid_credentials as a wrong login, and reveals nothing about which field was wrong.
+   */
+  current_password: string
+  /**
+   * Email
+   *
+   * The new address. Must be @sdu.edu.kz and must not already belong to another account — the same normalization and the same domain rule registration uses (app.core.email).
+   */
+  email: string
+}
+
+/**
+ * AccountNameUpdate
+ *
+ * A full replacement of the name, not a patch.
+ *
+ * Both keys are required and both are nullable, so ``null`` unambiguously means "clear this".
+ * An optional key would make an omitted field and an explicitly-cleared field look identical on
+ * the wire, and the API would have to guess which the student meant.
+ */
+export type AccountNameUpdate = {
+  /**
+   * First Name
+   *
+   * Trimmed; blank or whitespace-only is stored as null. Null clears it.
+   */
+  first_name: string | null
+  /**
+   * Last Name
+   *
+   * Trimmed; blank or whitespace-only is stored as null. Null clears it.
+   */
+  last_name: string | null
+}
+
+/**
+ * AccountPasswordUpdate
+ *
+ * Change the password. Requires the current password in the same request.
+ */
+export type AccountPasswordUpdate = {
+  /**
+   * Current Password
+   *
+   * The account's current password, verified against the stored hash. A wrong one fails with the same generic invalid_credentials as a wrong login, and reveals nothing about which field was wrong.
+   */
+  current_password: string
+  /**
+   * New Password
+   *
+   * At least 8 characters, matching the registration policy.
+   */
+  new_password: string
+}
+
+/**
+ * AccountRead
+ *
+ * The account, minus anything secret. Never the password, never the hash.
+ */
+export type AccountRead = {
+  /**
+   * Created At
+   */
+  created_at: string
+  /**
+   * Email
+   */
+  email: string
+  /**
+   * First Name
+   *
+   * Null when the student has not given one. BYTAN never derives it from the email address.
+   */
+  first_name?: string | null
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Last Name
+   *
+   * Null when the student has not given one.
+   */
+  last_name?: string | null
+}
+
+/**
  * BlockingPairRead
  */
 export type BlockingPairRead = {
@@ -48,7 +144,7 @@ export type BuildTimetableRequest = {
 /**
  * BuildTimetableResponse
  *
- * Zero timetables is a successful answer, not an error — read ``blocking_pairs``.
+ * Zero timetables is a successful answer; read ``blocking_pairs``.
  */
 export type BuildTimetableResponse = {
   /**
@@ -75,6 +171,46 @@ export type BuildTimetableResponse = {
    * Requested courses with no open section this semester.
    */
   unavailable_courses?: Array<string>
+}
+
+/**
+ * CompletedCourseRead
+ */
+export type CompletedCourseRead = {
+  /**
+   * Code
+   */
+  code: string
+  /**
+   * Credits
+   *
+   * Credit value from the catalog. Null — not 0 — when the course is not in the catalog: BYTAN does not know its weight and does not guess one.
+   */
+  credits?: number | null
+  /**
+   * Earned Credits
+   *
+   * What this attempt contributes to the total: 0 unless it passed with known credits.
+   */
+  earned_credits: number
+  /**
+   * Grade
+   *
+   * As reported by the portal, e.g. "A-", "F", "IP" (in progress).
+   */
+  grade?: string | null
+  /**
+   * Passed
+   *
+   * False for a failed attempt, which still counts as attempted.
+   */
+  passed: boolean
+  /**
+   * Title
+   *
+   * The catalog title, or null when this semester's catalog has no such course.
+   */
+  title?: string | null
 }
 
 /**
@@ -162,31 +298,11 @@ export type CourseDetailRead = {
 }
 
 /**
- * CourseListResponse
+ * CourseListItemRead
+ *
+ * A catalog row: the course plus its sections, so the list page needs one request.
  */
-export type CourseListResponse = {
-  /**
-   * Items
-   */
-  items: Array<CourseRead>
-  /**
-   * Limit
-   */
-  limit: number
-  /**
-   * Offset
-   */
-  offset: number
-  /**
-   * Total
-   */
-  total: number
-}
-
-/**
- * CourseRead
- */
-export type CourseRead = {
+export type CourseListItemRead = {
   /**
    * Code
    */
@@ -206,9 +322,37 @@ export type CourseRead = {
    */
   kind: string
   /**
+   * Sections
+   *
+   * Lecture ("N") sections first, then practice ("P"), each by section number; each section's slots run Monday to Saturday, then by start time. An empty list means no sections are offered for this course this semester; the course is still listed.
+   */
+  sections: Array<SectionRead>
+  /**
    * Title
    */
   title: string
+}
+
+/**
+ * CourseListResponse
+ */
+export type CourseListResponse = {
+  /**
+   * Items
+   */
+  items: Array<CourseListItemRead>
+  /**
+   * Limit
+   */
+  limit: number
+  /**
+   * Offset
+   */
+  offset: number
+  /**
+   * Total
+   */
+  total: number
 }
 
 /**
@@ -224,7 +368,7 @@ export type EligibilityCheckRequest = {
   /**
    * Student Id
    *
-   * Omit to use the default fixture student.
+   * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
    */
   student_id?: string | null
 }
@@ -262,6 +406,41 @@ export type EligibilityRead = {
 }
 
 /**
+ * ErrorDetail
+ */
+export type ErrorDetail = {
+  /**
+   * Code
+   *
+   * Stable snake_case identifier. Safe for the client to branch on.
+   */
+  code: string
+  /**
+   * Details
+   *
+   * Optional structured context.
+   */
+  details?: {
+    [key: string]: unknown
+  }
+  /**
+   * Message
+   *
+   * Human-readable English. May change between releases.
+   */
+  message: string
+}
+
+/**
+ * ErrorResponse
+ *
+ * The envelope for every error BYTAN raises deliberately.
+ */
+export type ErrorResponse = {
+  error: ErrorDetail
+}
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -293,6 +472,24 @@ export type HealthResponse = {
    * Version
    */
   version: string
+}
+
+/**
+ * LoginRequest
+ */
+export type LoginRequest = {
+  /**
+   * Email
+   *
+   * Matched case-insensitively against the stored account.
+   */
+  email: string
+  /**
+   * Password
+   *
+   * Checked as-is against the stored hash. No length policy is enforced here — a wrong password of any length fails the same generic way.
+   */
+  password: string
 }
 
 /**
@@ -434,6 +631,24 @@ export type RecommendationResponse = {
 }
 
 /**
+ * RegisterRequest
+ */
+export type RegisterRequest = {
+  /**
+   * Email
+   *
+   * Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.
+   */
+  email: string
+  /**
+   * Password
+   *
+   * At least 8 characters. Checked as-is — BYTAN never sees an SDU password, so there is no portal policy to match.
+   */
+  password: string
+}
+
+/**
  * SectionKind
  *
  * At SDU a course is taken as a lecture section, a practice section, and — where the course
@@ -512,6 +727,107 @@ export type SignalRead = {
 }
 
 /**
+ * StudentProfileRead
+ */
+export type StudentProfileRead = {
+  /**
+   * Completed
+   *
+   * Every attempted course, sorted by code.
+   */
+  completed?: Array<CompletedCourseRead>
+  /**
+   * Credit Limit
+   *
+   * Maximum credits the student may register in one semester.
+   */
+  credit_limit: number
+  /**
+   * Earned Credits
+   *
+   * Sum of credits from passed courses the catalog knows. Computed in app.domain.profile; clients render it rather than summing the list themselves.
+   */
+  earned_credits: number
+  /**
+   * Failed Count
+   */
+  failed_count: number
+  /**
+   * Passed Count
+   */
+  passed_count: number
+  /**
+   * Program
+   */
+  program: string
+  /**
+   * Unknown Codes
+   *
+   * Attempted codes missing from this semester's catalog. Excluded from earned_credits and listed so the total stays explainable.
+   */
+  unknown_codes?: Array<string>
+  /**
+   * Year
+   *
+   * Year of study, 1-based.
+   */
+  year: number
+}
+
+/**
+ * StudentStudiesRead
+ *
+ * What the settings screen shows back after a save.
+ *
+ * Deliberately not the whole profile: the transcript is a separate, larger read
+ * (``GET /api/v1/profile``), and a settings form that writes two fields has no business
+ * re-delivering it. No student handle appears here, for the reason
+ * ``app.schemas.profile`` gives.
+ */
+export type StudentStudiesRead = {
+  /**
+   * Credit Limit
+   *
+   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default.
+   */
+  credit_limit: number
+  /**
+   * Program
+   */
+  program: string
+  /**
+   * Year
+   *
+   * Year of study, 1-based.
+   */
+  year: number
+}
+
+/**
+ * StudentStudiesUpdate
+ *
+ * Program and year of study.
+ *
+ * These live on ``StudentModel``, not on the account: they are academic facts the domain engines
+ * read, and they stay on the pseudonymous side of the schema. Both are required together — a
+ * programme without a year is not a usable academic standing.
+ */
+export type StudentStudiesUpdate = {
+  /**
+   * Program
+   *
+   * The degree programme as the student names it, e.g. "Information Systems".
+   */
+  program: string
+  /**
+   * Year
+   *
+   * Year of study, 1-based, 1-6.
+   */
+  year: number
+}
+
+/**
  * TimeSlotRead
  */
 export type TimeSlotRead = {
@@ -582,6 +898,264 @@ export type ValidationError = {
    */
   type: string
 }
+
+export type UpdateAccountEmailData = {
+  body: AccountEmailUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/account/email'
+}
+
+export type UpdateAccountEmailErrors = {
+  /**
+   * The address is not an @sdu.edu.kz one (code: validation_error).
+   */
+  400: ErrorResponse
+  /**
+   * Either there is no valid session (code: not_authenticated) or the current password is wrong (code: invalid_credentials). The invalid_credentials response is identical to a failed login — nothing says which field was wrong.
+   */
+  401: ErrorResponse
+  /**
+   * Another account already uses that address (code: email_already_registered).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAccountEmailError = UpdateAccountEmailErrors[keyof UpdateAccountEmailErrors]
+
+export type UpdateAccountEmailResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type UpdateAccountEmailResponse =
+  UpdateAccountEmailResponses[keyof UpdateAccountEmailResponses]
+
+export type UpdateAccountNameData = {
+  body: AccountNameUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/account/name'
+}
+
+export type UpdateAccountNameErrors = {
+  /**
+   * No valid session (code: not_authenticated).
+   */
+  401: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAccountNameError = UpdateAccountNameErrors[keyof UpdateAccountNameErrors]
+
+export type UpdateAccountNameResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type UpdateAccountNameResponse = UpdateAccountNameResponses[keyof UpdateAccountNameResponses]
+
+export type UpdateAccountPasswordData = {
+  body: AccountPasswordUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/account/password'
+}
+
+export type UpdateAccountPasswordErrors = {
+  /**
+   * Either there is no valid session (code: not_authenticated) or the current password is wrong (code: invalid_credentials). The invalid_credentials response is identical to a failed login — nothing says which field was wrong.
+   */
+  401: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAccountPasswordError =
+  UpdateAccountPasswordErrors[keyof UpdateAccountPasswordErrors]
+
+export type UpdateAccountPasswordResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type UpdateAccountPasswordResponse =
+  UpdateAccountPasswordResponses[keyof UpdateAccountPasswordResponses]
+
+export type GetAccountStudiesData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/account/studies'
+}
+
+export type GetAccountStudiesErrors = {
+  /**
+   * No valid session (code: not_authenticated).
+   */
+  401: ErrorResponse
+}
+
+export type GetAccountStudiesError = GetAccountStudiesErrors[keyof GetAccountStudiesErrors]
+
+export type GetAccountStudiesResponses = {
+  /**
+   * Response Get Account Studies
+   *
+   * Successful Response
+   */
+  200: StudentStudiesRead | null
+}
+
+export type GetAccountStudiesResponse = GetAccountStudiesResponses[keyof GetAccountStudiesResponses]
+
+export type UpdateAccountStudiesData = {
+  body: StudentStudiesUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/account/studies'
+}
+
+export type UpdateAccountStudiesErrors = {
+  /**
+   * No valid session (code: not_authenticated).
+   */
+  401: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAccountStudiesError = UpdateAccountStudiesErrors[keyof UpdateAccountStudiesErrors]
+
+export type UpdateAccountStudiesResponses = {
+  /**
+   * Successful Response
+   */
+  200: StudentStudiesRead
+}
+
+export type UpdateAccountStudiesResponse =
+  UpdateAccountStudiesResponses[keyof UpdateAccountStudiesResponses]
+
+export type LoginData = {
+  body: LoginRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/login'
+}
+
+export type LoginErrors = {
+  /**
+   * The email or password is wrong (code: invalid_credentials). The response is identical whether the email is unknown or the password is wrong.
+   */
+  401: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type LoginError = LoginErrors[keyof LoginErrors]
+
+export type LoginResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type LoginResponse = LoginResponses[keyof LoginResponses]
+
+export type LogoutData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/auth/logout'
+}
+
+export type LogoutResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses]
+
+export type GetCurrentAccountData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/auth/me'
+}
+
+export type GetCurrentAccountErrors = {
+  /**
+   * No valid session — the cookie is missing, malformed or expired (code: not_authenticated).
+   */
+  401: ErrorResponse
+}
+
+export type GetCurrentAccountError = GetCurrentAccountErrors[keyof GetCurrentAccountErrors]
+
+export type GetCurrentAccountResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type GetCurrentAccountResponse = GetCurrentAccountResponses[keyof GetCurrentAccountResponses]
+
+export type RegisterAccountData = {
+  body: RegisterRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/register'
+}
+
+export type RegisterAccountErrors = {
+  /**
+   * The address is not an @sdu.edu.kz one (code: validation_error).
+   */
+  400: ErrorResponse
+  /**
+   * The email is already registered (code: email_already_registered).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type RegisterAccountError = RegisterAccountErrors[keyof RegisterAccountErrors]
+
+export type RegisterAccountResponses = {
+  /**
+   * Successful Response
+   */
+  201: AccountRead
+}
+
+export type RegisterAccountResponse = RegisterAccountResponses[keyof RegisterAccountResponses]
 
 export type ListCoursesData = {
   body?: never
@@ -735,6 +1309,8 @@ export type CheckEligibilityData = {
   query?: {
     /**
      * Student Id
+     *
+     * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
      */
     student_id?: string | null
   }
@@ -770,6 +1346,8 @@ export type ListUnlockedCoursesData = {
   query?: {
     /**
      * Student Id
+     *
+     * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
      */
     student_id?: string | null
   }
@@ -797,12 +1375,46 @@ export type ListUnlockedCoursesResponses = {
 export type ListUnlockedCoursesResponse =
   ListUnlockedCoursesResponses[keyof ListUnlockedCoursesResponses]
 
+export type GetStudentProfileData = {
+  body?: never
+  path?: never
+  query?: {
+    /**
+     * Student Id
+     *
+     * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
+     */
+    student_id?: string | null
+  }
+  url: '/api/v1/profile'
+}
+
+export type GetStudentProfileErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type GetStudentProfileError = GetStudentProfileErrors[keyof GetStudentProfileErrors]
+
+export type GetStudentProfileResponses = {
+  /**
+   * Successful Response
+   */
+  200: StudentProfileRead
+}
+
+export type GetStudentProfileResponse = GetStudentProfileResponses[keyof GetStudentProfileResponses]
+
 export type RecommendCoursesData = {
   body?: never
   path?: never
   query?: {
     /**
      * Student Id
+     *
+     * Which student to answer for. Omitted: the signed-in account's own student record when it has saved its studies, otherwise the fixture's default demo student (also the answer with no session). Given: a fixture (synthetic) student by handle. A stored student's handle is honoured only for that student's own signed-in account; for anyone else it is a 404 exactly like an unknown handle.
      */
     student_id?: string | null
     /**

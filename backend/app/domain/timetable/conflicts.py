@@ -1,7 +1,6 @@
 """Timetable conflict detection.
 
-Two sections conflict when any of their time slots overlap. ``end`` is exclusive, so 10:00–11:00
-and 11:00–12:00 are back-to-back, not a clash — the boundary case this module exists to get right.
+``end`` is exclusive: 10:00-11:00 and 11:00-12:00 are back to back, not a clash.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from app.domain.models import Section, TimeSlot
 
 @dataclass(frozen=True)
 class Conflict:
-    """One overlapping pair, with the slots that overlap so the UI can point at them."""
+    """One overlapping pair, with the slots that overlap."""
 
     first_section_id: str
     second_section_id: str
@@ -37,7 +36,7 @@ class Conflict:
 
 
 def first_overlap(a: Section, b: Section) -> Optional[Tuple[TimeSlot, TimeSlot]]:
-    """The first overlapping slot pair, or ``None``. Used for early cut-off in the solver."""
+    """The first overlapping slot pair, or ``None``. Used for the solver's early cut-off."""
 
     for slot_a in a.slots:
         for slot_b in b.slots:
@@ -51,11 +50,7 @@ def sections_conflict(a: Section, b: Section) -> bool:
 
 
 def find_conflicts(sections: Sequence[Section]) -> Tuple[Conflict, ...]:
-    """Every conflicting pair in a selection.
-
-    Returns all of them, not just the first: a student who picked four clashing sections wants to
-    see all four problems, not to fix one and be told about the next.
-    """
+    """Every conflicting pair in a selection, not just the first."""
 
     conflicts: List[Conflict] = []
     for a, b in combinations(sections, 2):

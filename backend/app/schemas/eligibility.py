@@ -1,8 +1,7 @@
 """Eligibility API models.
 
-A negative verdict is a **successful** response: 200 with ``eligible: false`` and the reasons.
-Returning it as an HTTP error would make "you are not allowed to take this" indistinguishable from
-"the request was broken".
+A negative verdict is a successful 200 with reasons; an HTTP error would make "not allowed"
+indistinguishable from "request broken".
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.domain.eligibility.rules import EligibilityResult, Reason
+from app.schemas.common import STUDENT_ID_DESCRIPTION
 
 
 class ReasonRead(BaseModel):
@@ -58,9 +58,7 @@ class EligibilityCheckRequest(BaseModel):
         description="Checked in order; credits accumulate, so the course that pushes the "
         "selection over the limit is the one that gets the blocking reason.",
     )
-    student_id: Optional[str] = Field(
-        default=None, description="Omit to use the default fixture student."
-    )
+    student_id: Optional[str] = Field(default=None, description=STUDENT_ID_DESCRIPTION)
 
 
 class EligibilityCheckResponse(BaseModel):

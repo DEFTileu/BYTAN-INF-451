@@ -1,7 +1,6 @@
 """Shared API models: the error envelope and pagination.
 
-These are the contract's types. Field names are snake_case and the generated TypeScript client
-keeps them — one name per field, end to end.
+Field names stay snake_case; the generated TypeScript client keeps them.
 """
 
 from __future__ import annotations
@@ -39,3 +38,14 @@ class HealthResponse(BaseModel):
     environment: str
     data_source: str = Field(description='"fixture" (offline dataset) or "live" (SDU adapter).')
     version: str
+
+
+#: The ``student_id`` description on every endpoint that accepts one. One string, because the rule
+#: it describes (``app.services.students.StudentResolver``) is one rule — four copies would drift.
+STUDENT_ID_DESCRIPTION = (
+    "Which student to answer for. Omitted: the signed-in account's own student record when it has "
+    "saved its studies, otherwise the fixture's default demo student (also the answer with no "
+    "session). Given: a fixture (synthetic) student by handle. A stored student's handle is "
+    "honoured only for that student's own signed-in account; for anyone else it is a 404 exactly "
+    "like an unknown handle."
+)

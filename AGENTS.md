@@ -29,12 +29,12 @@ and Nurdaulet's Jira account (tracked as BYTAN-38). Do not guess either — ask 
 |---|---|---|
 | **Jira** (`bytan.atlassian.net`) | execution tracker — status, assignee, blockers | site invite from the repo owner |
 | **GitHub** (`DEFTileu/BYTAN-INF-451`) | code, PRs, CI | collaborator invite |
-| **Trello MCP** | the board is a graded artifact | Trello API key + token, then `claude mcp add` (CLI) or connector settings (desktop) |
-| **Atlassian MCP** | lets your agent read/write BYTAN issues | Atlassian connector in your Claude client |
+| **Atlassian MCP** | lets your agent read and write BYTAN issues — `/task` does not work without it | Atlassian connector in your Claude client |
 
-Verify the Trello MCP by asking the agent to list boards — the **BYTAN** board
-(https://trello.com/b/6Ga8sBtp/bytan) must appear. Verify the Atlassian MCP by asking it to read
-`BYTAN-1`.
+Verify the Atlassian MCP by asking the agent to read `BYTAN-1`. Without it every agent is required
+to stop rather than guess board state, so this is not optional.
+
+Trello is gone (team decision, 2026-09-18). One board: Jira.
 
 ## 2. What roles a Scrum project actually needs
 
@@ -45,7 +45,7 @@ Two different things are called "role" in this course — do not mix them up.
 | Role | How many | Responsibility | Ours |
 |---|---|---|---|
 | **Product Owner** | 1 | Owns the product backlog and priorities, decides *what* is built and in which order, talks to the customer (= lecturer), accepts or rejects the sprint result. Must attend every Sprint Planning and Demo (week 01 slide). | **Nurdaulet Berdikul** |
-| **Scrum Master** | 1 | Runs the ceremonies (planning, daily, review/demo, retrospective), keeps the Trello board and the story sheet clean, removes blockers, assembles the sprint hand-in. Not a boss — a facilitator. | **Toleubek Yerassyl** |
+| **Scrum Master** | 1 | Runs the ceremonies (planning, daily, review/demo, retrospective), keeps the Jira board and the story sheet clean, removes blockers, assembles the sprint hand-in. Not a boss — a facilitator. | **Toleubek Yerassyl** |
 | **Development Team** | 3–9 | Self-organizing, cross-functional; estimates stories, does design + code + test, delivers a working increment each sprint. | **Bakdaulet, Alpamys, Tileuzhan** |
 
 With 5 people the standard split is exactly this: 1 PO + 1 SM + 3 developers. Everything else
@@ -84,7 +84,7 @@ column. For *Intelligent Course Registration Assistant*:
 | Eligibility checking | Alpamys Naukan | prerequisites, co-requisites, credit limits, program rules |
 | Registration assistant (chatbot) | Tileuzhan Sairanbek | conversational entry point over the three engines above |
 | Backlog & documentation | Nurdaulet Berdikul (PO) | goal → EPIC → story → feature, per week 01 template |
-| Board, sprints, hand-ins | Toleubek Yerassyl (SM) | Jira ↔ Trello ↔ `weeks/sprint-XX/` stay in sync |
+| Board, sprints, hand-ins | Toleubek Yerassyl (SM) | Jira, the user-story sheet and `weeks/sprint-XX/` stay in sync |
 
 ## 4. Backlog
 
@@ -106,8 +106,51 @@ Pick one agent per unit of work; do not run three of them at the same file.
 | [`bytan-product-designer`](.claude/agents/bytan-product-designer.md) | user flows, information hierarchy, UX states, responsive behaviour, accessibility, design tokens, implementation-ready specs | ship generic marketing aesthetics into an application flow |
 | [`bytan-code-reviewer`](.claude/agents/bytan-code-reviewer.md) | reviewing a diff against the Jira acceptance criteria — architecture fit, contract compatibility, tests, privacy, scope creep | approve its own implementation work |
 
-**Rule:** the agent that wrote the code does not review it. Run `bytan-code-reviewer` on the diff
-before the PR is marked ready, and a human still merges.
+### Order, for a story that spans layers
+
+Most real stories touch more than one. `/task` runs them in this order, and the order is not
+arbitrary:
+
+```text
+bytan-product-designer      a substantial new screen → the spec goes into the Jira issue
+        ↓                   (a screen built without a spec gets rebuilt)
+bytan-backend-engineer      schemas, routes, domain, migration, `make api`
+        ↓                   (the frontend needs the generated client to exist)
+bytan-frontend-engineer     UI against that client
+        ↓
+bytan-code-reviewer         pre-review of the whole diff
+        ↓
+@DEFTileu                   human review
+        ↓
+human merge  →  /done BYTAN-<n>  →  Готово
+```
+
+`bytan-ai-ml-engineer` slots in where `backend/app/ai/` is touched — after the services it calls
+exist, never before.
+
+Still **one issue, one branch, one PR** across all of them. Split by layer in the commits, not in
+the branches: a schema change and the client regenerated from it belong in the same PR, or `main`
+holds a contract nobody can satisfy.
+
+If the backend implementation is not ready but the frontend is blocked on it, land the Pydantic
+schema plus a route returning fixture data first, as its own small PR. The frontend needs the
+*schema*, not the logic.
+
+### Review
+
+Before creating **any PR, including Draft**, the independent `bytan-code-reviewer` must use
+[code-review](.claude/skills/code-review/SKILL.md). Fix Blocker and Required findings and repeat
+the affected review after changes. This gate also applies to documentation and process changes.
+
+**Tileuzhan Sairanbek (`@DEFTileu`) reviews all code** (team decision, 2026-09-18). `CODEOWNERS`
+requests him automatically; `/task` also sets him as reviewer on the PR.
+
+`bytan-code-reviewer` is the pass that runs **before** him, not instead of him. Its job is to catch
+the blockers so a human is not spending review time on a missing migration. An agent never approves
+its own work, and an agent never merges.
+
+TODO(team): decide who reviews when Tileuzhan is the author — GitHub will not request review from
+the PR author, so those PRs currently have no reviewer assigned.
 
 ## 6. Course playbooks
 
@@ -127,15 +170,10 @@ Never summarise away a template, deadline, link or grading rule.
 Works with the Product Owner. Turns the project goal into EPICs → user stories → features, keeps
 `docs/project-brief.md` authoritative, and fills every column of the week 01 user story template.
 Estimations and HC/HV classification are proposed by the agent, **decided** by the team. Mirrors
-the result into Jira and Trello — it does not invent items that exist in neither.
-
-### Trello agent
-Reads the board before writing to it, mirrors backlog items as cards (title `#<id> <title>`, full
-template in the description, member + due date set), and never moves, archives or deletes a card
-without an explicit instruction. If the Trello MCP is unavailable, it reports that and stops.
+the result into Jira and the user-story sheet — it does not invent items that exist in neither.
 
 ### Sprint deliverable agent
-Assembles `weeks/sprint-XX/` from Jira, the board and the sprint's stories: sprint goal, backlog
+Assembles `weeks/sprint-XX/` from Jira and the sprint's stories: sprint goal, backlog
 snapshot, what was done, demo notes, retrospective, next sprint plan. Cross-checks the grading
 sheet before writing any date. Marks anything unverified as `TODO(team)` rather than inventing it.
 
@@ -146,4 +184,5 @@ sheet before writing any date. Marks anything unverified as `TODO(team)` rather 
 - No fabricated deadlines, grades, instructor statements, board state or Jira state.
 - No direct change to `main` — branch, PR, human merge. See
   [`.claude/skills/git-pr-workflow/SKILL.md`](.claude/skills/git-pr-workflow/SKILL.md).
-- Nothing is sent outward (email, Trello card, Google form) without a human saying go.
+- Nothing is sent outward (email, a Google form, a Jira transition on someone else's issue)
+  without a human saying go.

@@ -67,6 +67,10 @@ Tests must not need a live SDU portal or a model call.
 
 ## Finishing
 
+Before creating any PR, including Draft, ask the orchestrator for an independent
+`bytan-code-reviewer` pass using `.claude/skills/code-review/SKILL.md`. Resolve Blocker and
+Required findings and repeat the affected review after changes; retain evidence for the PR body.
+
 Run what CI runs: `ruff check`, `ruff format --check`, `pytest`, and the OpenAPI export. Fix
 failures; never report an unrun check as passing.
 

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+
+from app.core.config import FIXTURES_DIR
+
 
 def test_health_reports_the_data_source(client):
     response = client.get("/health")
@@ -28,6 +32,77 @@ def test_search_filters_by_code_or_title(client):
 
     assert [c["code"] for c in by_code["items"]] == ["INF451"]
     assert [c["code"] for c in by_title["items"]] == ["INF264"]
+
+
+def _fixture_rows(name):
+    with (FIXTURES_DIR / f"{name}.json").open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _all_courses(client):
+    body = client.get("/api/v1/courses", params={"limit": 200}).json()
+    assert body["total"] == len(body["items"])
+    return {c["code"]: c for c in body["items"]}
+
+
+def test_every_listed_course_carries_its_sections_as_in_the_fixture(client):
+    listed = _all_courses(client)
+    rows = _fixture_rows("sections")
+
+    assert set(listed) == {c["code"] for c in _fixture_rows("courses")}
+    for row in rows:
+        course = listed[row["course_code"]]
+        shown = {s["id"]: s for s in course["sections"]}[row["id"]]
+        assert shown["kind"] == row["kind"]
+        assert shown["number"] == row["number"]
+        assert shown["capacity"] == row["capacity"]
+        assert shown["enrolled"] == row["enrolled"]
+        assert shown["free_seats"] == max(row["capacity"] - row["enrolled"], 0)
+        assert [(t["weekday"], t["start"][:5], t["end"][:5]) for t in shown["slots"]] == [
+            (t["weekday"], t["start"], t["end"]) for t in row["slots"]
+        ]
+    assert sum(len(c["sections"]) for c in listed.values()) == len(rows)
+
+
+def test_listed_sections_run_lecture_then_practice_then_lab(client):
+    order = ["N", "P", "L"]
+    for course in _all_courses(client).values():
+        keys = [order.index(s["kind"]) for s in course["sections"]]
+        assert keys == sorted(keys), course["code"]
+
+
+def test_listed_slots_run_by_weekday_then_start_time(client):
+    days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+    for course in _all_courses(client).values():
+        for section in course["sections"]:
+            keys = [(days.index(t["weekday"]), t["start"]) for t in section["slots"]]
+            assert keys == sorted(keys), section["id"]
+
+
+def test_inf451_lists_both_a_lecture_and_a_practice(client):
+    inf451 = _all_courses(client)["INF451"]
+    assert {s["kind"] for s in inf451["sections"]} == {"N", "P"}
+
+
+def test_a_course_without_sections_is_still_listed_with_an_empty_list(client):
+    listed = _all_courses(client)
+    with_sections = {row["course_code"] for row in _fixture_rows("sections")}
+    without = [code for code in listed if code not in with_sections]
+
+    assert without, "the synthetic fixture should keep at least one course with no sections"
+    for code in without:
+        assert listed[code]["sections"] == []
+
+
+def test_paging_and_search_still_carry_sections(client):
+    page = client.get("/api/v1/courses", params={"limit": 2, "offset": 1}).json()
+    everything = client.get("/api/v1/courses", params={"limit": 200}).json()["items"]
+    found = client.get("/api/v1/courses", params={"search": "INF451"}).json()["items"]
+
+    assert [c["code"] for c in page["items"]] == [c["code"] for c in everything[1:3]]
+    assert page["items"] == everything[1:3]
+    assert [c["code"] for c in found] == ["INF451"]
+    assert found[0]["sections"]
 
 
 def test_unknown_course_returns_the_error_envelope(client):
