@@ -357,6 +357,9 @@ export function RegistrationAssistantPage() {
                 onClick={() => switchChat(chat.id)}
                 className={cn(
                   'mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm',
+                  // Collapsed to the rail the icon is the whole button, so it sits in the middle
+                  // like the toggle and New chat above it.
+                  !sidebarOpen && 'justify-center px-0',
                   activeChat === chat.id && 'bg-[var(--color-primary)]/10',
                 )}
               >
