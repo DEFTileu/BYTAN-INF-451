@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Bot,
@@ -17,8 +17,10 @@ import {
 } from 'lucide-react'
 
 import { AccountMenu } from '@/components/AccountMenu'
+import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
+import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
 import { LOGIN_PATH } from '@/routes/paths'
 import {
@@ -157,6 +159,14 @@ export function RegistrationAssistantPage() {
   const [canvasOpen, setCanvasOpen] = useState(isSplitViewport)
   const [canvasExpanded, setCanvasExpanded] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(isSplitViewport)
+  // Dragged pane widths, desktop only (the handles are not rendered below 1024px, where the layout
+  // is a rail or a drawer and there is nothing to resize). `null` keeps the CSS default.
+  const [sidebarWidth, setSidebarWidth] = useStoredSize('bytan.assistant.sidebar-width')
+  const [chatWidth, setChatWidth] = useStoredSize('bytan.assistant.chat-width')
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const historyRef = useRef<HTMLElement>(null)
+  const conversationRef = useRef<HTMLDivElement>(null)
+  const chatPaneRef = useRef<HTMLElement>(null)
   const [chats, setChats] = useState([
     {
       id: 1,
@@ -315,11 +325,22 @@ export function RegistrationAssistantPage() {
         />
       ) : null}
 
-      <div className={cn('registration-workspace', !sidebarOpen && 'sidebar-collapsed')}>
+      <div
+        ref={workspaceRef}
+        className={cn('registration-workspace', !sidebarOpen && 'sidebar-collapsed')}
+        style={
+          {
+            '--sidebar-width': sidebarWidth ? `${sidebarWidth}px` : undefined,
+            '--chat-width': chatWidth ? `${chatWidth}px` : undefined,
+          } as CSSProperties
+        }
+      >
         {/* `animate-drawer` only has somewhere to travel from on a phone, where the island is
             fixed to the left edge; at wider widths it is a grid column that never moves, and the
             keyframe resolves to no offset. */}
         <aside
+          ref={historyRef}
+          id="chat-history"
           className="workspace-island history-island max-sm:animate-drawer"
           aria-label="Chat history and profile"
         >
@@ -387,14 +408,34 @@ export function RegistrationAssistantPage() {
             ) : null}
           </div>
         </aside>
+        {sidebarOpen ? (
+          // Sits in the 12px gap between the two islands, so it never covers either one.
+          <ResizeHandle
+            label="Resize chat history"
+            controls="chat-history"
+            value={sidebarWidth}
+            // 18rem floor: the rail must still contain the account menu it opens (BYTAN-56).
+            min={288}
+            max={440}
+            measure={() => historyRef.current?.getBoundingClientRect().width ?? 288}
+            onResize={setSidebarWidth}
+            onReset={() => setSidebarWidth(null)}
+            className="hidden lg:flex"
+            style={{ left: 'var(--sidebar-width, 18rem)' }}
+          />
+        ) : null}
         <div
+          ref={conversationRef}
           className={cn(
             'workspace-island conversation-island',
             canvasOpen && 'canvas-open',
             canvasExpanded && canvasOpen && 'canvas-expanded',
+            chatWidth !== null && 'chat-resized',
           )}
         >
           <section
+            ref={chatPaneRef}
+            id="chat-pane"
             aria-labelledby="chat-heading"
             className="chat-pane flex min-w-0 flex-col overflow-hidden"
           >
@@ -595,8 +636,24 @@ export function RegistrationAssistantPage() {
             <section
               id="schedule-canvas"
               aria-labelledby="schedule-heading"
-              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
+              className="schedule-pane relative flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
             >
+              {/* On the schedule's own left edge, over its border — inside the pane, so it is laid
+                  out with it and never scrolls. Only while both panes are side by side. */}
+              {canvasExpanded ? null : (
+                <ResizeHandle
+                  label="Resize conversation and schedule"
+                  controls="chat-pane"
+                  value={chatWidth}
+                  min={340}
+                  // The schedule keeps at least 360px: less and a day column cannot hold a slot.
+                  max={() => (conversationRef.current?.getBoundingClientRect().width ?? 1000) - 360}
+                  measure={() => chatPaneRef.current?.getBoundingClientRect().width ?? 420}
+                  onResize={setChatWidth}
+                  onReset={() => setChatWidth(null)}
+                  className="left-0 hidden lg:flex"
+                />
+              )}
               <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/45 px-5">
                 <CalendarDays className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
                 <div className="min-w-0 flex-1">

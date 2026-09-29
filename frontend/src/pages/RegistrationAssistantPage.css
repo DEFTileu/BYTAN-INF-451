@@ -13,8 +13,12 @@
      288 − 26 of border and padding = 262px of interior holds that panel's 16rem with 6px spare
      (docs/design/chat-registration-prototype.md, "The history rail is 18rem"). It also buys the
      conversation titles 222px of text instead of 154px. The conversation keeps its 340px floor
-     below; the 68px comes out of the schedule canvas, which is the pane the page already hides. */
-  grid-template-columns: 18rem minmax(0, 1fr);
+     below; the 68px comes out of the schedule canvas, which is the pane the page already hides.
+
+     `--sidebar-width` / `--chat-width` are the dragged sizes (`ResizeHandle`), set inline only once
+     the student has resized; until then these defaults are the design. The rail's drag floor is
+     this same 18rem, so resizing can widen it but never undo the reason above. */
+  grid-template-columns: var(--sidebar-width, 18rem) minmax(0, 1fr);
   gap: 12px;
   height: calc(100dvh - 24px);
 }
@@ -33,6 +37,15 @@
 }
 .conversation-island.canvas-open {
   grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1.4fr);
+}
+/* A dragged conversation width is a ceiling the window can still undercut: narrow the window after
+   widening the chat and the schedule keeps its 360px instead of being squeezed out. Desktop only and
+   never while the schedule is expanded — both of those layouts have one column, and this selector
+   outranks theirs. */
+@media (min-width: 1024px) {
+  .conversation-island.canvas-open.chat-resized:not(.canvas-expanded) {
+    grid-template-columns: minmax(340px, min(var(--chat-width), 100% - 360px)) minmax(0, 1fr);
+  }
 }
 .conversation-island.canvas-expanded {
   grid-template-columns: minmax(0, 1fr);
