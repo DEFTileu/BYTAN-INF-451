@@ -177,6 +177,12 @@ transcript data, private student IDs, or any secret.
 
 - Do the task that was asked. Implement the issue, make only the supporting changes it needs, and
   do not "improve everything while here". A large unrelated refactor becomes its own Jira issue.
+- Comment only where the "why" is invisible in the code — a workaround, a non-obvious constraint, a
+  decision that looks wrong until it is explained; a Tailwind arbitrary value like `w-[437px]` is
+  exactly that case. Rationale for a design choice belongs in the PR body and the issue's PR-ready
+  comment, not in a module header. Existing comments are not a cleanup target.
+- When you are asked to justify your choices, the justification goes in your report and the PR
+  body, never into the source.
 - If a course requirement conflicts with the request, say so in one or two sentences and continue.
 - Cite a course claim as `docs/lectures/week-01-practice-01.md:LINE`. If it is not in a processed
   file or the syllabus, it is not a course fact.
