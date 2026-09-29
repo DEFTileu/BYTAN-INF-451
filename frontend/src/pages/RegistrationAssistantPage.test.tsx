@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
@@ -143,6 +143,65 @@ describe('RegistrationAssistantPage', () => {
     // (a summary list), not reopen as a pending question the student has to redo.
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
+  })
+
+  it('collapsed rail: the logo takes the top slot and the toggle stays keyboard-operable', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    await user.click(within(sidebar).getByRole('button', { name: 'Collapse history' }))
+
+    const toggle = within(sidebar).getByRole('button', { name: 'Open history' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    // Both the mark and the "Open history" chevron are in that slot; which of the two is painted
+    // is `.rail-toggle-*` in the page stylesheet (hover/focus on a pointer device, the chevron
+    // outright under `@media (hover: none)`). Both are decorative, so the button keeps one name.
+    const mark = toggle.querySelector('img')
+    expect(mark).not.toBeNull()
+    expect(mark).toHaveAttribute('src', '/brand/bytan-mark.svg')
+    expect(toggle.querySelector('.rail-toggle-chevron')).not.toBeNull()
+    expect(within(toggle).queryByRole('img')).not.toBeInTheDocument()
+
+    // Focus is half of that reveal, so the button has to take it and act on a keypress. (Whether
+    // the cross-fade actually paints is a CSS question jsdom cannot answer — see the PR notes.)
+    toggle.focus()
+    expect(toggle).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(within(sidebar).getByRole('button', { name: 'Collapse history' })).toBeInTheDocument()
+  })
+
+  it('brand: the logo reaches the rail, the phone top bar and both assistant avatars, all decorative', async () => {
+    const user = userEvent.setup()
+    const { container } = await renderPage()
+
+    const MARK = 'img[src="/brand/bytan-mark.svg"]'
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    // The phone header is `sm:hidden` — styled away above 640px, but still in the DOM for jsdom.
+    const phoneBar = screen.getByRole('button', { name: 'Open chat history' }).closest('header')
+    assert(phoneBar, 'the phone top bar should be a <header>')
+
+    // Rail header + phone top bar + the first assistant turn's avatar. jsdom reports 1024px, so
+    // the rail starts open and its header — not the collapse toggle — is what carries the mark.
+    expect(container.querySelectorAll(MARK)).toHaveLength(3)
+    expect(sidebar.querySelectorAll(MARK)).toHaveLength(1)
+    expect(phoneBar.querySelectorAll(MARK)).toHaveLength(1)
+
+    // The second assistant turn only exists once the first question is answered, so the fourth
+    // mark has to be driven to: asserting it on first paint would pass with that avatar deleted.
+    await answerRequired(user)
+    expect(container.querySelectorAll(MARK)).toHaveLength(4)
+    expect(sidebar.querySelectorAll(MARK)).toHaveLength(1)
+    expect(phoneBar.querySelectorAll(MARK)).toHaveLength(1)
+
+    // All four are decorative: `alt=""` keeps an `<img>` out of the accessibility tree, so no
+    // avatar or mark announces the product name beside the wordmark that already does. (The
+    // `queryAllByRole` line is the weaker half — a lucide `<svg>` has no `img` role to begin
+    // with — so the `alt` assertion below is what actually holds the marks to it.)
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    container.querySelectorAll(MARK).forEach((mark) => expect(mark).toHaveAttribute('alt', ''))
   })
 
   it('opens the account menu from the sidebar, and the profile is an item inside it', async () => {

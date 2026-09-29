@@ -1,14 +1,12 @@
 import { useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Bot,
   CalendarDays,
   CheckCircle2,
   Circle,
   Maximize2,
   Plus,
   Send,
-  Sparkles,
   UserRound,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,6 +15,7 @@ import {
 } from 'lucide-react'
 
 import { AccountMenu } from '@/components/AccountMenu'
+import { BrandMark } from '@/components/ui/BrandMark'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
@@ -352,15 +351,33 @@ export function RegistrationAssistantPage() {
           aria-label="Chat history and profile"
         >
           <div className="flex items-center justify-between gap-2 p-3">
-            {sidebarOpen && <span className="px-2 text-sm font-semibold tracking-wide">BYTAN</span>}
+            {sidebarOpen && (
+              <span className="flex items-center gap-2 px-2 text-sm font-semibold tracking-wide">
+                <BrandMark />
+                BYTAN
+              </span>
+            )}
             <button
               type="button"
-              className="workspace-icon"
+              className="workspace-icon rail-toggle"
               aria-label={sidebarOpen ? 'Collapse history' : 'Open history'}
               aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(!sidebarOpen)}
             >
-              {sidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+              {sidebarOpen ? (
+                <PanelLeftClose size={18} aria-hidden="true" />
+              ) : (
+                /* Collapsed, the rail's top slot is the logo, and hover or keyboard focus reveals
+                   what the button actually does — except on a touch screen, which has neither and
+                   where the chevron is shown outright. The stacking, the cross-fade and that
+                   fallback are `.rail-toggle-*` in RegistrationAssistantPage.css, which is also
+                   where the reasoning lives. Neither icon is ever the button's accessible name;
+                   that stays the `aria-label` above. */
+                <>
+                  <BrandMark className="rail-toggle-mark h-3.5" />
+                  <PanelLeftOpen size={18} aria-hidden="true" className="rail-toggle-chevron" />
+                </>
+              )}
             </button>
           </div>
           <button
@@ -507,7 +524,12 @@ export function RegistrationAssistantPage() {
               >
                 <PanelLeftOpen className="size-5" aria-hidden="true" />
               </button>
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">BYTAN</span>
+              {/* `truncate` belongs on the text, not on this flex container: `text-overflow`
+                  does not reach the anonymous flex item a bare text node becomes. */}
+              <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+                <BrandMark />
+                <span className="truncate">BYTAN</span>
+              </span>
               <button
                 type="button"
                 onClick={newChat}
@@ -538,8 +560,8 @@ export function RegistrationAssistantPage() {
                   <Maximize2 size={16} />
                 </button>
                 <div className="flex items-start gap-2.5">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12 text-[var(--color-primary)]">
-                    <Bot className="size-4" aria-hidden="true" />
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                    <BrandMark className="h-2.5" />
                   </span>
                   <div className="space-y-3">
                     <p className="text-sm leading-6 text-[var(--color-fg)]">
@@ -560,8 +582,8 @@ export function RegistrationAssistantPage() {
                     </div>
 
                     <div className="flex items-start gap-2.5">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12 text-[var(--color-primary)]">
-                        <Sparkles className="size-4" aria-hidden="true" />
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                        <BrandMark className="h-2.5" />
                       </span>
                       <div className="min-w-0 flex-1 space-y-3">
                         <p className="text-sm leading-6 text-[var(--color-fg)]">

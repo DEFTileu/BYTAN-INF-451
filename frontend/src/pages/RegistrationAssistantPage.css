@@ -77,6 +77,46 @@
   }
 }
 
+/* The rail's collapse toggle. Collapsed, its top slot is the logo, and hover or keyboard focus
+   cross-fades it to the "Open history" chevron so the slot still reads as a control. Both live in
+   `.workspace-icon`'s single grid cell, so the swap happens in place and the rail never reflows.
+   Neither ever becomes the button's accessible name — that stays the `aria-label` in the markup.
+
+   The fallback below is the load-bearing part. 640–1023px forces the 68px rail (see the tablet
+   block) and the rail starts collapsed there, because the page's `isSplitViewport()` only opens it
+   at ≥1024px. A touch screen has no hover and rarely a visible focus ring, and Tailwind scopes
+   `hover:` under `@media (hover: hover)` — so on a tablet that reveal never fires and the student
+   is left tapping what looks like a logo. Where there is no hover, the chevron is simply what is
+   shown: the brand still reaches every assistant avatar, and a control has to look like one.
+   `(hover: none)` rather than `(pointer: coarse)` because the missing hover is the actual problem.
+
+   Opacity only, 150ms; the global `prefers-reduced-motion` rule in index.css flattens it. */
+.rail-toggle-mark,
+.rail-toggle-chevron {
+  grid-column: 1;
+  grid-row: 1;
+  transition: opacity 150ms ease;
+}
+.rail-toggle-chevron {
+  opacity: 0;
+}
+.rail-toggle:hover .rail-toggle-mark,
+.rail-toggle:focus-visible .rail-toggle-mark {
+  opacity: 0;
+}
+.rail-toggle:hover .rail-toggle-chevron,
+.rail-toggle:focus-visible .rail-toggle-chevron {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rail-toggle-mark {
+    opacity: 0;
+  }
+  .rail-toggle-chevron {
+    opacity: 1;
+  }
+}
+
 /* Tablet only: the history island narrows to an icon rail. Scoped to a range rather than
    `max-width` so the phone rules below never have to undo it. */
 @media (min-width: 640px) and (max-width: 1023px) {
