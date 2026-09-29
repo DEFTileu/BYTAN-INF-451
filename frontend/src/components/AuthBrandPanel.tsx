@@ -1,5 +1,7 @@
-import { Check, GraduationCap } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { Link } from 'react-router-dom'
+
+import { BrandMark } from '@/components/ui/BrandMark'
 
 /**
  * The brand half of the signed-out split shell (`AuthLayout`).
@@ -42,7 +44,7 @@ export function AuthBrandPanel({ headline }: { headline: string }) {
         to="/"
         className="inline-flex w-fit items-center gap-2.5 text-[var(--color-brand-panel-fg)] animate-rise"
       >
-        <GraduationCap className="size-5" strokeWidth={1.5} aria-hidden="true" />
+        <BrandMark />
         <span className="text-sm font-semibold tracking-[0.18em] uppercase">BYTAN</span>
       </Link>
 

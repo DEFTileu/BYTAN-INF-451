@@ -45,7 +45,7 @@ export interface MenuTriggerProps {
   'aria-haspopup': 'menu'
   'aria-expanded': boolean
   'aria-controls': string | undefined
-  onClick: () => void
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
 }
 
@@ -103,6 +103,13 @@ export function Menu({
   const pendingFocusRef = useRef(false)
   const [open, setOpen] = useState(false)
   const [landOn, setLandOn] = useState<'first' | 'last'>('first')
+  // Opened by a pointer: focus still lands on the first item, so the keyboard can take over at
+  // any moment, but the browser counts that programmatic focus as `:focus-visible` and draws a
+  // ring on an item the student never chose. `data-pointer-opened` hides it (index.css) until the
+  // first key press, which is exactly when a ring starts meaning something. `detail` also counts a
+  // screen reader's or Voice Control's virtual click as a pointer one; their users get the ring
+  // back on the first key they press, like everyone else.
+  const [pointerOpened, setPointerOpened] = useState(false)
   const [position, setPosition] = useState<PanelPosition | null>(null)
   // The submenu's *markup* differs between the two forms, so this cannot be a Tailwind variant.
   const isDesktop = useMediaQuery('(min-width: 640px)')
@@ -241,13 +248,15 @@ export function Menu({
     setPosition(null)
   }, [pathname])
 
-  function openWith(landing: 'first' | 'last') {
+  function openWith(landing: 'first' | 'last', viaPointer = false) {
+    setPointerOpened(viaPointer)
     setLandOn(landing)
     pendingFocusRef.current = true
     setOpen(true)
   }
 
   function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    setPointerOpened(false)
     if (!open) {
       // Enter and Space are not handled here: on a real <button> they already produce a click, and
       // clicking is specified to open on the first item — the same thing this would do, twice.
@@ -310,7 +319,8 @@ export function Menu({
         'aria-haspopup': 'menu',
         'aria-expanded': open,
         'aria-controls': open ? panelId : undefined,
-        onClick: () => (open ? close(true) : openWith('first')),
+        // `detail` counts pointer clicks; a click synthesised by Enter/Space on the button is 0.
+        onClick: (event) => (open ? close(true) : openWith('first', event.detail > 0)),
         onKeyDown: handleTriggerKeyDown,
       })}
 
@@ -331,6 +341,11 @@ export function Menu({
                 // Focusable so a click on the non-interactive account header keeps keystrokes in
                 // the panel instead of dropping them on <body>.
                 tabIndex={-1}
+                data-pointer-opened={pointerOpened || undefined}
+                // Capture, not bubble: `MenuSub` stops propagation for the keys it handles, so a
+                // bubbling handler never heard an arrow pressed inside the Theme submenu and the
+                // ring stayed hidden while the student was using the keyboard.
+                onKeyDownCapture={() => setPointerOpened(false)}
                 onKeyDown={handlePanelKeyDown}
                 style={
                   {
@@ -516,6 +531,12 @@ export function MenuSub({
   const [landFocus, setLandFocus] = useState(false)
   const [flipped, setFlipped] = useState(false)
   const [raised, setRaised] = useState(false)
+  // Pinned once the student commits to the submenu — a click on its item, or a pick inside it.
+  // From then on only a deliberate act closes it; the pointer wandering off does not. Without this,
+  // a click on a hover-opened `Theme` *closed* it (the click toggled what hover had just opened),
+  // and picking a theme closed it too: the theme cross-fade lays a snapshot over the page, the
+  // pointer "leaves" the wrapper, and the hover-close timer fired.
+  const pinned = useRef(false)
 
   const inert = menu.busy
   const inline = menu.inline
@@ -524,6 +545,7 @@ export function MenuSub({
 
   useLayoutEffect(() => {
     if (!open) {
+      pinned.current = false
       setFlipped(false)
       setRaised(false)
       return
@@ -547,9 +569,19 @@ export function MenuSub({
     }
   }, [open, inline, landFocus])
 
-  function toggle(withFocus: boolean) {
+  function handleItemClick() {
     if (inert) return
-    setLandFocus(withFocus && !open)
+    // A deliberate click outranks any hover timer still pending: without this, coming back onto a
+    // pinned `Theme` and clicking it closed the submenu, then the enter-timer reopened it unpinned.
+    window.clearTimeout(hoverTimer.current)
+    // Open but only by hover: the click means "keep this", not "close it again".
+    if (open && !pinned.current) {
+      pinned.current = true
+      setLandFocus(true)
+      return
+    }
+    pinned.current = !open
+    setLandFocus(!open)
     setOpen(!open)
   }
 
@@ -608,7 +640,7 @@ export function MenuSub({
   }
 
   function handlePointerLeave(event: ReactPointerEvent<HTMLDivElement>) {
-    if (inline || event.pointerType !== 'mouse') return
+    if (inline || event.pointerType !== 'mouse' || pinned.current) return
     window.clearTimeout(hoverTimer.current)
     // Closes when the pointer leaves the item *and* the submenu — both are inside this wrapper.
     hoverTimer.current = window.setTimeout(closeSub, HOVER_OPEN_MS)
@@ -633,9 +665,13 @@ export function MenuSub({
         aria-expanded={open}
         aria-controls={open ? subId : undefined}
         aria-disabled={inert || undefined}
-        onClick={() => toggle(true)}
+        onClick={handleItemClick}
         onKeyDown={handleItemKeyDown}
-        className={itemClassName({ disabled: inert, indented: false })}
+        className={cn(
+          itemClassName({ disabled: inert, indented: false }),
+          // The item stays lit while its submenu is out, so the two read as one.
+          open && 'bg-[var(--color-surface-muted)]',
+        )}
       >
         <span className="mt-px grid size-4 shrink-0 place-items-center text-[var(--color-fg-muted)]">
           {Icon ? <Icon className="size-4" aria-hidden="true" /> : null}
@@ -643,9 +679,10 @@ export function MenuSub({
         <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
         <ChevronRight
           className={cn(
-            'mt-px size-4 shrink-0 text-[var(--color-fg-muted)]',
-            // Inline it is a disclosure, so the chevron points at what it opened.
-            inline && open && 'rotate-90',
+            'mt-px size-4 shrink-0 text-[var(--color-fg-muted)] transition-transform duration-200 ease-fluid',
+            // Inline it is a disclosure, so the chevron turns to point at what it opened. As a
+            // flyout it points at the flyout, and nudges toward it while it is out.
+            open && (inline ? 'rotate-90' : 'translate-x-0.5 text-[var(--color-primary)]'),
           )}
           aria-hidden="true"
         />
@@ -658,6 +695,11 @@ export function MenuSub({
           role="menu"
           aria-labelledby={labelId}
           onKeyDown={handleSubKeyDown}
+          // A pick inside pins it, so the theme can be changed twice in a row without reopening.
+          onClickCapture={() => {
+            window.clearTimeout(hoverTimer.current)
+            pinned.current = true
+          }}
           className={cn(
             'py-1',
             inline

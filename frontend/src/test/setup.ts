@@ -21,6 +21,24 @@ if (typeof window.matchMedia !== 'function') {
 }
 
 /**
+ * jsdom has no `PointerEvent`, so `fireEvent.pointerDown` falls back to a bare `Event` and drops
+ * `clientX`/`clientY` — which a drag handler (`ResizeHandle`) reads. A `MouseEvent` carries the
+ * coordinates; that is all these handlers read.
+ */
+if (typeof window.PointerEvent === 'undefined') {
+  class PointerEventStub extends MouseEvent {
+    readonly pointerId: number
+    readonly pointerType: string
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init)
+      this.pointerId = init.pointerId ?? 1
+      this.pointerType = init.pointerType ?? 'mouse'
+    }
+  }
+  window.PointerEvent = PointerEventStub as unknown as typeof PointerEvent
+}
+
+/**
  * `localStorage` is missing here too — Node gates its own global behind `--localstorage-file`, and
  * that shadows the one jsdom would otherwise install ("localStorage is not available because
  * --localstorage-file was not provided"). The theme store reads and writes it, and swallows the
@@ -44,4 +62,27 @@ if (typeof window.localStorage === 'undefined') {
       },
     },
   })
+}
+
+/**
+ * jsdom has `HTMLDialogElement` but no top layer: `showModal()` and `close()` are missing. This is
+ * just enough of them for a component that opens a dialog modally to render and close in a test.
+ */
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+}
+
+/**
+ * jsdom has no layout, so it implements no `scrollIntoView` at all — a component that brings its
+ * own content back on screen would throw here. A no-op is enough: what a test can assert is that
+ * focus moved, not that anything scrolled.
+ */
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = function scrollIntoView() {}
 }

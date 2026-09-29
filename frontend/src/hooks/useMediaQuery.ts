@@ -7,6 +7,10 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
  * submenu is a side flyout or an inline disclosure, which changes the *markup*, not just its
  * styling. Anything a class can express stays a Tailwind responsive variant.
  *
+ * `(prefers-reduced-motion: reduce)` is the one query that is read here despite being expressible
+ * in CSS, and only ever to withhold motion the global rule in index.css would otherwise flatten.
+ * That carve-out and the test it has to pass are in docs/design-system.md, under Motion.
+ *
  * `matchMedia` is absent in jsdom, so the hook reports `false` rather than throwing: a test
  * environment gets the mobile/light branch unless it stubs `window.matchMedia` itself.
  */

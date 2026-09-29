@@ -60,6 +60,12 @@ rather than duplicating any of it.
 
 ## Which surface
 
+> **Update:** superseded — settings is now the **Settings tab of the profile dialog**, opened over the
+> current screen from the account menu (`?panel=settings`), not a `/settings` route; `/settings`
+> redirects to it. The dialog carries its own close control, so the back control below is gone. The
+> four sections and every rule in them are unchanged (`frontend/src/features/account/AccountSettings.tsx`).
+> See `docs/design/student-profile.md`, *Which surface*. The original reasoning is kept below.
+
 A **workspace surface**, like `/profile` and `/assistant` — an island on the ambient background,
 outside `AppLayout`'s navbar, reusing `frontend/src/styles/workspace.css`.
 

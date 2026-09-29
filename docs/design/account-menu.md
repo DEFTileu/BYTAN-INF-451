@@ -25,8 +25,18 @@ thing in an account menu is how a student loses a half-built timetable during a 
 1. **Who you are signed in as** — the email, in the header. This is the whole reason a student opens
    an account menu at all: confirming the session belongs to them before they trust a verdict.
 2. **Profile** — the student's record and transcript.
-3. **Settings** — the account settings screen (`/settings`, `docs/design/account-settings.md`):
-   name, email, password, programme and year.
+3. **Settings** — the account settings (`docs/design/account-settings.md`): name, email, password,
+   programme and year.
+
+> **Update:** `Profile` and `Settings` no longer navigate to `/profile` and `/settings`. They are
+> search-only links (`?panel=profile`, `?panel=settings`, added to the screen's own query by
+> `panelLink` in `frontend/src/routes/panelLink.ts`) that open one dialog over the current screen,
+> with four panes — Profile, Account, Password, Studies; `settings` opens Account — so the
+> assistant's conversation is not unmounted (`docs/design/student-profile.md`, *Which surface*). The
+> old routes redirect. Where this spec says "route change" or `PROFILE_PATH` / `SETTINGS_PATH` for
+> these two items, read "the dialog opens" and `panelLink(search, …)`; the menu still closes with the
+> navigation, and the dialog returns focus to this menu's trigger (`data-account-trigger`) when it
+> closes.
 4. **Theme** — applies instantly, from the menu itself. It is deliberately *not* on the settings
    screen, where it would become a saved form field (`docs/design/account-settings.md`).
 5. **Log out** — last, separated by a divider.
@@ -165,18 +175,18 @@ island also creates a containing block that a nested fixed element cannot escape
 | Item | Element | Icon | State |
 |---|---|---|---|
 | Account header | `<div role="presentation">`, not an item | avatar | never focusable, never activatable |
-| `Profile` | `<Link to={PROFILE_PATH}>` `role="menuitem"` | `UserRound` | enabled |
-| `Settings` | `<Link to={SETTINGS_PATH}>` `role="menuitem"` | `Settings` | enabled |
+| `Profile` | `<Link to={panelLink(search, 'profile')}>` `role="menuitem"` | `UserRound` | enabled |
+| `Settings` | `<Link to={panelLink(search, 'settings')}>` `role="menuitem"` | `Settings` | enabled |
 | `Theme` | `<button role="menuitem" aria-haspopup="menu">` | `Sun`/`Moon` per *resolved* theme | enabled — opens the three choices |
 | — divider — | `<div role="separator">` | | |
 | `Log out` | `<button role="menuitem">` | `LogOut` | enabled; in-flight state below |
 
 Icons are Lucide, 16px, `aria-hidden`, `--color-fg-muted`. No emoji.
 
-### `Settings` — a link to the settings screen
+### `Settings` — a link to the settings panes
 
-`<Link to={SETTINGS_PATH}>` (`/settings`), exactly like `Profile`: a navigation, so an `<a>`, and it
-closes the menu with the route change. No second line.
+`<Link to={panelLink(search, 'settings')}>`, exactly like `Profile`: a navigation, so an `<a>`, and it
+closes the menu as it opens the profile dialog on its Account pane. No second line.
 
 Until BYTAN-54 built the settings screen this row was `aria-disabled` with the reason
 `No settings to change yet`, kept at full height so the menu would not restructure when the screen
@@ -300,8 +310,11 @@ Focus is managed with **`tabindex="-1"` on every item and `tabindex="0"` on the 
 | `ArrowRight`, `Enter`, `Space` on `Theme` | Open, focus the first submenu item (`Light`). |
 | `ArrowLeft`, `Escape` in the submenu | Close the submenu, focus returns to `Theme`. The parent menu stays open. |
 | `ArrowDown`/`ArrowUp` in the submenu | Move among all three choices; wraps at both ends. |
-| Hover on `Theme` (**mouse** pointer, ≥ `sm`) | Opens after ~150ms; closes when the pointer leaves both `Theme` and the submenu. Hover never *moves focus*. Guarded on `pointerType === 'mouse'`: a touch pointer fires enter → down → up → leave → click, so an unguarded hover made the submenu impossible to open by tap on a touch laptop. A hover-out while focus is inside the submenu returns focus to `Theme` first — unmounting the focused element drops focus to `<body>`, from where a portalled menu receives no keys at all. |
+| Hover on `Theme` (**mouse** pointer, ≥ `sm`) | Opens after ~150ms; while it is only hover-opened, closes when the pointer leaves both `Theme` and the submenu. Hover never *moves focus*. Guarded on `pointerType === 'mouse'`: a touch pointer fires enter → down → up → leave → click, so an unguarded hover made the submenu impossible to open by tap on a touch laptop. A hover-out while focus is inside the submenu returns focus to `Theme` first — unmounting the focused element drops focus to `<body>`, from where a portalled menu receives no keys at all. |
 | `ArrowDown`/`ArrowUp` on the parent menu while the submenu is open | Closes the submenu and moves in the parent. |
+| Click on `Theme` while hover-opened | **Pins** it and focuses `Light` — the click means "keep this", not "close it again" (BYTAN-60: it used to toggle shut). A second click on `Theme` is the deliberate close. |
+| A pick inside the submenu | Applies the theme and **pins** the submenu, so a second pick needs no reopening. The theme cross-fade lays a snapshot over the page, which reads as the pointer leaving; unpinned, the hover-close timer used to shut it mid-choice. |
+| Pointer leaves a **pinned** submenu, or hovers a sibling item | Nothing — a deliberate choice rather than the native-menu habit of switching on sibling hover: only a click on `Theme`, `ArrowLeft`/`Escape`, parent-menu arrows or dismissing the menu close it. |
 
 The submenu is a nested `role="menu"` labelled by the `Theme` item. It opens to the side on desktop
 (flipping left when it would leave the viewport) and **inline, expanded in place, below `Theme`** at
@@ -370,7 +383,7 @@ information the panel's presence does not.
 |---|---|
 | `Log out` in-flight spinner | `Loader2` from `lucide-react`, exactly as `frontend/src/components/ui/Button.tsx` uses it |
 | All icons | `lucide-react` — `UserRound`, `Settings`, `Sun`, `Moon`, `LogOut`, `ChevronDown`, `ChevronRight`, `Check` |
-| `Profile` / `Settings` destinations | `PROFILE_PATH`, `SETTINGS_PATH`, `frontend/src/routes/paths.ts` |
+| `Profile` / `Settings` destinations | `panelLink` (`frontend/src/routes/panelLink.ts`) over `ACCOUNT_PANEL_PARAM` in `frontend/src/routes/paths.ts` |
 | Logout behaviour | `frontend/src/features/auth/useLogout.ts` (since BYTAN-54 it also clears the query cache — see `Log out`) |
 | Identity source | `useAuth()` → `account.email`, `account.created_at` |
 | Class merging | `cn`, `frontend/src/lib/cn.ts` |

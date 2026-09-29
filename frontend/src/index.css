@@ -61,13 +61,20 @@
      pop    — a choice registered; the check mark confirms the press
      drawer — history came in from the left edge it is anchored to
      veil   — the backdrop behind that drawer
-     menu   — an overlay menu opened, anchored to the control that opened it */
+     menu   — an overlay menu opened, anchored to the control that opened it
+     option — a question's choices arrive, staggered in reading order (the delay is inline)
+     pane   — below 1024px the conversation and the schedule replace each other; the arriving one
+              comes from the side it occupies when both fit */
   --animate-ask: ask 280ms var(--ease-fluid) both;
   --animate-land: land 260ms var(--ease-fluid) both;
   --animate-pop: pop 140ms var(--ease-back) both;
   --animate-drawer: drawer 240ms var(--ease-fluid) both;
   --animate-veil: veil 200ms var(--ease-fluid) both;
   --animate-menu: menu 140ms var(--ease-fluid) both;
+  --animate-pane: pane 220ms var(--ease-fluid) both;
+  /* `backwards`, not `both`: it holds the from-state through the stagger delay, then lets go — a
+     held `transform: none` would override the row's own press scale for as long as it is mounted. */
+  --animate-option: option 200ms var(--ease-fluid) backwards;
 
   @keyframes rise {
     from {
@@ -103,6 +110,17 @@
     }
   }
 
+  /* A few pixels only: a row that travels further reads as sliding into place, not arriving.
+     No `to`: it animates to the element's own computed values, so a disabled row fades up to its
+     60% rather than to full opacity and then dropping — which would show a locked option as
+     available for 200ms. */
+  @keyframes option {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 0.25rem, 0);
+    }
+  }
+
   @keyframes land {
     from {
       opacity: 0;
@@ -120,6 +138,21 @@
     }
     to {
       transform: scale(1);
+    }
+  }
+
+  /* Which side the pane comes from is the one thing this keyframe cannot know — the same reason
+     `menu` takes an offset — so each pane sets it in RegistrationAssistantPage.css. 1.25rem rather
+     than the drawer's 2rem: the pane is as wide as the island, and a longer travel would open a
+     visible gutter beside it. */
+  @keyframes pane {
+    from {
+      opacity: 0;
+      transform: translate3d(var(--pane-enter-offset, 1.25rem), 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
     }
   }
 
@@ -276,6 +309,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Set by `ResizeHandle` for the length of a drag: the resize cursor everywhere the pointer goes,
+   and no text selection as it sweeps across the panes. */
+:root[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
 /* Optical sizing is the reason Fraunces is here: the same face draws a finer, more editorial
    letterform at display sizes and thickens up at small ones. Browsers apply it from the opsz
    axis automatically; this is only an explicit opt-in so it survives a reset. */
@@ -283,10 +323,30 @@ body {
   font-optical-sizing: auto;
 }
 
+/* A theme switch cross-fades the whole page (`withThemeTransition`, src/lib/theme.ts). The browser's
+   default is a 250ms linear-ish fade; this puts it on the app's one curve. Reduced motion never
+   gets here — the transition is not started at all. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+  animation-timing-function: var(--ease-fluid);
+}
+
 /* Never remove a focus ring without replacing it — keyboard users lose their place entirely. */
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* A menu opened by pointer puts focus on its first item for the keyboard's sake; until a key is
+   pressed that focus is not something the student did, so it draws neither the ring nor the focus
+   highlight (hover still highlights). `Menu` removes the attribute on the first key press. */
+[role='menu'][data-pointer-opened] :focus-visible {
+  outline: none;
+}
+/* Items only: anything else that someday carries its own background keeps it while focused. */
+[role='menu'][data-pointer-opened] [role^='menuitem']:focus-visible:not(:hover) {
+  background-color: transparent;
 }
 
 /* Film grain for the auth brand panel. Fixed to its (non-scrolling) parent and pointer-events-none
@@ -307,6 +367,8 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Staggers are inline delays; with a `backwards` fill they would still hold content invisible. */
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }

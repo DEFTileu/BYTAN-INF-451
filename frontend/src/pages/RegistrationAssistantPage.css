@@ -13,8 +13,15 @@
      288 − 26 of border and padding = 262px of interior holds that panel's 16rem with 6px spare
      (docs/design/chat-registration-prototype.md, "The history rail is 18rem"). It also buys the
      conversation titles 222px of text instead of 154px. The conversation keeps its 340px floor
-     below; the 68px comes out of the schedule canvas, which is the pane the page already hides. */
-  grid-template-columns: 18rem minmax(0, 1fr);
+     below; the 68px comes out of the schedule canvas, which is the pane the page already hides.
+
+     `--sidebar-width` / `--chat-width` are the dragged sizes (`ResizeHandle`), set inline only once
+     the student has resized; until then these defaults are the design. The rail's drag floor is
+     this same 18rem, so resizing can widen it but never undo the reason above. Its ceiling is
+     what the row can spare after the gap, the conversation's 340px, the schedule's 360px and 2px
+     of island border (714px, `RAIL_BUDGET_PX` in the page) — so a rail widened on a big screen
+     gives way when the window narrows, and a tampered stored value cannot break the layout. */
+  grid-template-columns: clamp(18rem, var(--sidebar-width, 18rem), 100% - 714px) minmax(0, 1fr);
   gap: 12px;
   height: calc(100dvh - 24px);
 }
@@ -33,6 +40,15 @@
 }
 .conversation-island.canvas-open {
   grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1.4fr);
+}
+/* A dragged conversation width is a ceiling the window can still undercut: narrow the window after
+   widening the chat and the schedule keeps its 360px instead of being squeezed out. Desktop only and
+   never while the schedule is expanded — both of those layouts have one column, and this selector
+   outranks theirs. */
+@media (min-width: 1024px) {
+  .conversation-island.canvas-open.chat-resized:not(.canvas-expanded) {
+    grid-template-columns: minmax(340px, min(var(--chat-width), 100% - 360px)) minmax(0, 1fr);
+  }
 }
 .conversation-island.canvas-expanded {
   grid-template-columns: minmax(0, 1fr);
@@ -59,6 +75,87 @@
   .schedule-pane {
     border-left: 0;
   }
+
+  /* The page sets `pane-arriving` on the switch and drops it on `animationend`. It does not have
+     to re-apply it between switches: the schedule is remounted by the switch and the conversation
+     is revealed from `display: none`, and both of those restart a CSS animation on their own. */
+  .chat-pane.pane-arriving,
+  .schedule-pane.pane-arriving {
+    animation: var(--animate-pane);
+  }
+  .chat-pane.pane-arriving {
+    --pane-enter-offset: -1.25rem;
+  }
+}
+
+/* The rail's collapse toggle. Collapsed, its top slot is the logo, and hover or keyboard focus
+   cross-fades it to the "Open history" chevron so the slot still reads as a control. Both live in
+   `.workspace-icon`'s single grid cell, so the swap happens in place and the rail never reflows.
+   Neither ever becomes the button's accessible name — that stays the `aria-label` in the markup.
+
+   The fallback below is the load-bearing part. 640–1023px forces the 68px rail (see the tablet
+   block) and the rail starts collapsed there, because the page's `isSplitViewport()` only opens it
+   at ≥1024px. A touch screen has no hover and rarely a visible focus ring, and Tailwind scopes
+   `hover:` under `@media (hover: hover)` — so on a tablet that reveal never fires and the student
+   is left tapping what looks like a logo. Where there is no hover, the chevron is simply what is
+   shown: the brand still reaches every assistant avatar, and a control has to look like one.
+   `(hover: none)` rather than `(pointer: coarse)` because the missing hover is the actual problem.
+
+   Opacity only, 150ms; the global `prefers-reduced-motion` rule in index.css flattens it. */
+.rail-toggle-mark,
+.rail-toggle-chevron {
+  grid-column: 1;
+  grid-row: 1;
+  transition: opacity 150ms ease;
+}
+.rail-toggle-chevron {
+  opacity: 0;
+}
+.rail-toggle:hover .rail-toggle-mark,
+.rail-toggle:focus-visible .rail-toggle-mark {
+  opacity: 0;
+}
+.rail-toggle:hover .rail-toggle-chevron,
+.rail-toggle:focus-visible .rail-toggle-chevron {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rail-toggle-mark {
+    opacity: 0;
+  }
+  .rail-toggle-chevron {
+    opacity: 1;
+  }
+}
+
+/* Desktop: opening the history rail. The width change itself is instant — layout is never animated
+   (docs/design-system.md, "transform and opacity only") — so the labels that arrive with it carry
+   the motion instead: a short stagger, top to bottom, that says "the rail opened". Each of these
+   only mounts while the rail is open, so the animation plays on opening and never on collapse.
+   Structural selectors, because the header is also being restyled elsewhere and a class on every
+   label would be one more thing to keep in step. */
+@media (min-width: 1024px) {
+  .history-island > div:first-child > span,
+  .history-island > button > span,
+  .history-island nav > p,
+  .history-island nav button > span,
+  .history-island > div:last-child button > span:not(:first-child),
+  .history-island > div:last-child button > svg {
+    animation: var(--animate-option);
+  }
+  .history-island > button > span {
+    animation-delay: 25ms;
+  }
+  .history-island nav > p {
+    animation-delay: 50ms;
+  }
+  .history-island nav button > span {
+    animation-delay: 75ms;
+  }
+  .history-island > div:last-child button > span:not(:first-child),
+  .history-island > div:last-child button > svg {
+    animation-delay: 100ms;
+  }
 }
 
 /* Tablet only: the history island narrows to an icon rail. Scoped to a range rather than
@@ -77,6 +174,11 @@
   .history-island > button {
     font-size: 0;
     gap: 0;
+  }
+  /* The tablet rail hides the chat titles whatever `sidebarOpen` says, so centre the icon here too. */
+  .history-island nav button {
+    justify-content: center;
+    padding-inline: 0;
   }
 }
 

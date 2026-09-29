@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 
 /**
- * One group on the settings screen: a labelled region with its `<h2>` and one-line description.
- * Sections are separated by hairlines drawn by the page, never wrapped in a `Card`
+ * One group of settings: a labelled region with its `<h2>` and one-line description, then its
+ * form. In the profile dialog each pane shows one or two of these; where two share a pane the
+ * pane draws the hairline between them — never a `Card` around each
  * (docs/design/account-settings.md, *Desktop layout*).
  */
 export function SettingsSection({
@@ -18,9 +19,9 @@ export function SettingsSection({
 }) {
   const headingId = `${id}-heading`
   return (
-    <section aria-labelledby={headingId} className="space-y-4 py-5 first:pt-0 last:pb-0">
+    <section aria-labelledby={headingId} className="space-y-5 py-6 first:pt-0 last:pb-0">
       <div className="space-y-1">
-        <h2 id={headingId} className="text-sm font-semibold text-[var(--color-fg)]">
+        <h2 id={headingId} className="text-base font-semibold text-[var(--color-fg)]">
           {title}
         </h2>
         <p className="text-sm text-[var(--color-fg-muted)]">{description}</p>

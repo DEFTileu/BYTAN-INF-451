@@ -34,17 +34,10 @@ export function SaveRow({
   const showReason = Boolean(disabledReason) && !isSaving && !savedMessage
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <Button
-          type="submit"
-          isLoading={isSaving}
-          disabled={Boolean(disabledReason)}
-          aria-describedby={showReason ? reasonId : undefined}
-          className="w-full sm:w-auto"
-        >
-          {isSaving ? 'Saving…' : 'Save'}
-        </Button>
+    // A footer, not another block of fields: hairline above, the reason or confirmation on the
+    // left where the eye finishes reading the form, Save on the right where a form ends.
+    <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         {savedMessage ? (
           <p className="flex items-center gap-1.5 text-sm text-[var(--color-success)]">
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
@@ -55,11 +48,22 @@ export function SaveRow({
             {disabledReason}
           </p>
         ) : null}
+        <Button
+          type="submit"
+          isLoading={isSaving}
+          disabled={Boolean(disabledReason)}
+          aria-describedby={showReason ? reasonId : undefined}
+          // Full-width 44px on a phone (touch target); a compact trailing button above `sm`.
+          // `ml-auto` keeps it trailing when there is no text beside it (while saving).
+          className="w-full sm:ml-auto sm:h-9 sm:w-auto sm:px-4 sm:text-sm"
+        >
+          {isSaving ? 'Saving…' : 'Save'}
+        </Button>
       </div>
       <p className="sr-only" role="status">
         {savedMessage ?? ''}
       </p>
-      {note ? <p className="text-sm text-[var(--color-fg-muted)]">{note}</p> : null}
+      {note ? <p className="text-xs text-[var(--color-fg-muted)]">{note}</p> : null}
       {children}
     </div>
   )

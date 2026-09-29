@@ -1,5 +1,5 @@
-import { Check, ChevronDown, X } from 'lucide-react'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { Check, ChevronDown, MessageCircleQuestion, X } from 'lucide-react'
+import { useId, useState, type KeyboardEvent, type Ref } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -24,9 +24,50 @@ export interface QuestionAnswer {
   other?: string
 }
 
+/**
+ * What the student has picked and typed but not yet submitted.
+ *
+ * Opaque to the caller: `selected` holds option ids plus, possibly, the card's own marker for the
+ * "Other" row, so a caller must hold this value and hand it back rather than read it. It exists so
+ * a thread that re-renders the same question somewhere else — a viewport crossing a breakpoint
+ * moves the card between two subtrees, which remounts it — can keep the answer in progress instead
+ * of silently dropping it.
+ */
+export interface QuestionDraft {
+  selected: string[]
+  other: string
+}
+
+/**
+ * Who holds the answer in progress — the card, or the caller. All or nothing: a `draft` with no
+ * `onDraftChange` would render a card that shows the caller's value and can never change it, so
+ * the type does not allow one without the other.
+ *
+ * The caller takes it when the same open question is rendered in more than one place, because the
+ * card is then not always the same card. It receives an updater rather than a value for the same
+ * reason `useState` does: two changes inside one render must not lose the first.
+ */
+export type QuestionDraftControl =
+  | {
+      draft: QuestionDraft
+      onDraftChange: (update: (current: QuestionDraft) => QuestionDraft) => void
+    }
+  | { draft?: undefined; onDraftChange?: undefined }
+
 const OTHER_ID = '__other__'
 /** Only 1–9 get a shortcut; a tenth option would need a two-key sequence nobody would discover. */
 const MAX_SHORTCUT = 9
+/**
+ * Choices arrive one after another, in reading order. The stagger stops growing after the fifth
+ * row, so a long list still settles inside the 300ms product-motion budget (docs/design-system.md):
+ * 4 × 25ms of delay plus the 200ms `option` animation.
+ */
+const STAGGER_MS = 25
+const STAGGER_STEPS = 4
+
+function staggerDelay(index: number) {
+  return { animationDelay: `${Math.min(index, STAGGER_STEPS) * STAGGER_MS}ms` }
+}
 
 /**
  * The assistant's structured question: a list of options the student answers, then submits.
@@ -46,6 +87,7 @@ const MAX_SHORTCUT = 9
  * composer the student types into. Tab reaches the card, and from there the digits work.
  */
 export function QuestionCard({
+  ref,
   question,
   options,
   mode,
@@ -53,11 +95,18 @@ export function QuestionCard({
   submitLabel = 'Submit',
   answer,
   initialSelected,
+  draft,
+  onDraftChange,
   onSubmit,
   onSkip,
   onDismiss,
   onReopen,
 }: {
+  /**
+   * The card's root — the focusable element described below. A thread that keeps an open question
+   * among its messages uses it to scroll that question back into view and hand it focus.
+   */
+  ref?: Ref<HTMLDivElement>
   question: string
   options: QuestionOption[]
   mode: 'single' | 'multi'
@@ -65,36 +114,69 @@ export function QuestionCard({
   submitLabel?: string
   /** Set once answered: the card becomes a record of the answer and stops accepting input. */
   answer?: QuestionAnswer
-  /** Pre-ticked option ids. Used when a question is reopened, so "Change" is an edit, not a redo. */
+  /**
+   * Pre-ticked option ids. Used when a question is reopened, so "Change" is an edit, not a redo.
+   * The seed for the card's own draft; ignored when the caller holds the draft itself, which then
+   * seeds it instead.
+   */
   initialSelected?: string[]
   onSubmit: (answer: QuestionAnswer) => void
   onSkip?: () => void
   onDismiss?: () => void
   /** Given only where an answer can still be changed; without it the record has no controls. */
   onReopen?: () => void
-}) {
+} & QuestionDraftControl) {
   const groupName = useId()
   const questionId = `${groupName}-question`
-  const [draft, setDraft] = useState<string[]>(() => initialSelected ?? [])
-  const [other, setOther] = useState('')
+  const [ownDraft, setOwnDraft] = useState<QuestionDraft>(() => ({
+    selected: initialSelected ?? [],
+    other: '',
+  }))
   const [collapsed, setCollapsed] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
+
+  // One of the two, never a mix: a caller either holds the draft or it does not.
+  const current = draft ?? ownDraft
+  const other = current.other
+
+  function updateDraft(update: (current: QuestionDraft) => QuestionDraft) {
+    if (onDraftChange === undefined) setOwnDraft(update)
+    else onDraftChange(update)
+  }
 
   const answered = answer !== undefined
   const otherFilled = allowOther && other.trim().length > 0
   // "Other" ticked with an empty field is not an answer — it is an empty one. Submit stays inert
   // and the hint below says what is missing, rather than accepting a blank and calling it a choice.
-  const realSelection = draft.filter((id) => id !== OTHER_ID)
-  const otherChosen = draft.includes(OTHER_ID)
+  const realSelection = current.selected.filter((id) => id !== OTHER_ID)
+  const otherChosen = current.selected.includes(OTHER_ID)
   const canSubmit = realSelection.length > 0 || otherFilled
+  const hint = canSubmit
+    ? null
+    : otherChosen
+      ? 'Type your answer, or pick an option.'
+      : mode === 'single'
+        ? 'Pick one option to continue.'
+        : 'Pick at least one to continue.'
 
   function toggle(optionId: string) {
-    setDraft((current) => {
-      if (mode === 'single') return current.includes(optionId) ? [] : [optionId]
-      return current.includes(optionId)
-        ? current.filter((id) => id !== optionId)
-        : [...current, optionId]
-    })
+    updateDraft((value) => ({
+      ...value,
+      selected:
+        mode === 'single'
+          ? value.selected.includes(optionId)
+            ? []
+            : [optionId]
+          : value.selected.includes(optionId)
+            ? value.selected.filter((id) => id !== optionId)
+            : [...value.selected, optionId],
+    }))
+  }
+
+  function onOtherChange(text: string) {
+    updateDraft((value) => ({
+      selected: mode === 'single' ? (text.trim() ? [OTHER_ID] : []) : value.selected,
+      other: text,
+    }))
   }
 
   function submit() {
@@ -133,32 +215,23 @@ export function QuestionCard({
 
   return (
     <div
-      ref={rootRef}
+      ref={ref}
       onKeyDown={handleKeyDown}
       // Focusable so the thread can move focus to a newly asked question; -1 keeps it out of the
       // tab sequence, since the controls inside are already tab stops of their own.
       tabIndex={-1}
       className={cn(
-        'rounded-[var(--radius-md)] border',
+        'overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] transition-colors duration-200 ease-fluid',
         // An answered question is a record, not a control. It reads as a quieter surface so it is
         // not mistaken for something still waiting to be filled in.
-        answered
-          ? 'border-transparent bg-[var(--color-surface-muted)]'
-          : 'border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]',
+        answered ? 'bg-[var(--color-surface-muted)]' : 'bg-[var(--color-surface)]',
       )}
     >
-      <div className="flex items-start gap-2 px-4 pt-3.5 pb-1">
-        <p
-          id={questionId}
-          className={cn(
-            'min-w-0 flex-1 text-sm',
-            answered
-              ? 'font-medium text-[var(--color-fg-muted)]'
-              : 'font-semibold text-[var(--color-fg)]',
-          )}
-        >
-          {question}
-        </p>
+      {/* A thin label strip, not a heading: it says what kind of thing this is, and holds the
+          card-level controls so they never compete with the question text for space. */}
+      <div className="flex h-11 items-center gap-1.5 border-b sm:h-8 border-[var(--color-border)] pr-1 pl-3 text-xs text-[var(--color-fg-muted)]">
+        <MessageCircleQuestion className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="mr-auto">{answered ? 'Answered' : 'Question'}</span>
 
         {answered ? (
           // No collapse control here: with the options gone there is nothing left to collapse, and
@@ -167,7 +240,7 @@ export function QuestionCard({
             <button
               type="button"
               onClick={onReopen}
-              className="shrink-0 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-[var(--color-primary)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]"
+              className="h-11 rounded-[var(--radius-sm)] px-2 text-xs font-medium sm:h-6 text-[var(--color-primary)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]"
             >
               Change
             </button>
@@ -179,11 +252,11 @@ export function QuestionCard({
               onClick={() => setCollapsed((value) => !value)}
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Expand question' : 'Collapse question'}
-              className="grid size-7 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]"
+              className={HEADER_ICON_BUTTON}
             >
               <ChevronDown
                 className={cn(
-                  'size-4 transition-transform duration-200 ease-fluid',
+                  'size-3.5 transition-transform duration-200 ease-fluid',
                   collapsed && '-rotate-90',
                 )}
                 aria-hidden="true"
@@ -194,86 +267,115 @@ export function QuestionCard({
                 type="button"
                 onClick={onDismiss}
                 aria-label="Dismiss question"
-                className="grid size-7 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]"
+                className={HEADER_ICON_BUTTON}
               >
-                <X className="size-4" aria-hidden="true" />
+                <X className="size-3.5" aria-hidden="true" />
               </button>
             ) : null}
           </>
         )}
       </div>
 
-      {answered ? (
-        <AnsweredSummary options={options} answer={answer} />
-      ) : collapsed ? null : (
-        <>
-          <fieldset aria-labelledby={questionId} className="space-y-1.5 px-3 pt-1.5 pb-3">
-            {options.map((option, index) => (
-              <OptionRow
-                key={option.id}
-                option={option}
-                mode={mode}
-                groupName={groupName}
-                shortcut={index < MAX_SHORTCUT ? index + 1 : undefined}
-                checked={draft.includes(option.id)}
-                onToggle={() => toggle(option.id)}
-              />
-            ))}
+      <div className="space-y-2 px-3 py-2.5">
+        <p
+          id={questionId}
+          className={cn(
+            'text-sm',
+            answered ? 'text-[var(--color-fg-muted)]' : 'text-[var(--color-fg)]',
+          )}
+        >
+          {question}
+        </p>
 
-            {allowOther ? (
-              <OptionRow
-                option={{ id: OTHER_ID, title: 'Other' }}
-                mode={mode}
-                groupName={groupName}
-                shortcut={options.length < MAX_SHORTCUT ? options.length + 1 : undefined}
-                checked={draft.includes(OTHER_ID) || otherFilled}
-                onToggle={() => toggle(OTHER_ID)}
-              >
-                <input
-                  type="text"
-                  value={other}
-                  aria-label="Your own answer"
-                  placeholder="Type your own answer here"
-                  // Typing is the choice — not focusing. Merely tabbing through the field used to
-                  // pick this row, which silently changed a `single` answer on the way past.
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setOther(value)
-                    // In `single`, free text competes with the options: it takes the slot, and
-                    // clearing it hands the slot back.
-                    if (mode === 'single') setDraft(value.trim() ? [OTHER_ID] : [])
-                  }}
-                  className="mt-2 h-10 w-full rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] transition-colors duration-150 ease-fluid placeholder:text-[var(--color-fg-subtle)]"
+        {answered ? (
+          <AnsweredSummary options={options} answer={answer} />
+        ) : collapsed ? null : (
+          <>
+            <fieldset aria-labelledby={questionId} className="space-y-px">
+              {options.map((option, index) => (
+                <OptionRow
+                  key={option.id}
+                  index={index}
+                  option={option}
+                  mode={mode}
+                  groupName={groupName}
+                  shortcut={index < MAX_SHORTCUT ? index + 1 : undefined}
+                  checked={current.selected.includes(option.id)}
+                  onToggle={() => toggle(option.id)}
                 />
-              </OptionRow>
-            ) : null}
-          </fieldset>
+              ))}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border)] px-3 py-2.5">
-            {/* The reason Submit is inert is in text, never only in the button's dimmed state. */}
-            {!canSubmit ? (
-              <p className="mr-auto text-xs text-[var(--color-fg-muted)]">
-                {otherChosen
-                  ? 'Type your answer, or pick an option.'
-                  : mode === 'single'
-                    ? 'Pick one option to continue.'
-                    : 'Pick at least one to continue.'}
-              </p>
-            ) : null}
-            {onSkip ? (
-              <Button type="button" variant="secondary" size="sm" onClick={onSkip}>
-                Skip
+              {allowOther ? (
+                <OptionRow
+                  index={options.length}
+                  option={{ id: OTHER_ID, title: 'Other' }}
+                  mode={mode}
+                  groupName={groupName}
+                  shortcut={options.length < MAX_SHORTCUT ? options.length + 1 : undefined}
+                  checked={current.selected.includes(OTHER_ID) || otherFilled}
+                  onToggle={() => toggle(OTHER_ID)}
+                  titleHidden
+                >
+                  <input
+                    type="text"
+                    value={other}
+                    aria-label="Your own answer"
+                    placeholder="Other — type your own answer"
+                    // Typing is the choice — not focusing. Merely tabbing through the field used to
+                    // pick this row, which silently changed a `single` answer on the way past.
+                    onChange={(event) => {
+                      const value = event.target.value
+                      // In `single`, free text competes with the options: it takes the slot, and
+                      // clearing it hands the slot back.
+                      onOtherChange(value)
+                    }}
+                    className="h-11 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-fg)] transition-colors duration-150 ease-fluid placeholder:text-[var(--color-fg-subtle)] hover:border-[var(--color-border-strong)] sm:h-8"
+                  />
+                </OptionRow>
+              ) : null}
+            </fieldset>
+
+            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+              {/* The reason Submit is inert is in text, never only in the button's dimmed state. */}
+              {hint ? (
+                // Keyed by its text, so a changed reason arrives visibly instead of swapping in place.
+                <p
+                  key={hint}
+                  className="mr-auto animate-option text-xs text-[var(--color-fg-muted)]"
+                >
+                  {hint}
+                </p>
+              ) : null}
+              {onSkip ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-11 px-2 sm:h-7"
+                  onClick={onSkip}
+                >
+                  Skip
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                className="h-11 px-2.5 sm:h-7"
+                disabled={!canSubmit}
+                onClick={submit}
+              >
+                {submitLabel}
               </Button>
-            ) : null}
-            <Button type="button" size="sm" disabled={!canSubmit} onClick={submit}>
-              {submitLabel}
-            </Button>
-          </div>
-        </>
-      )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }
+
+const HEADER_ICON_BUTTON =
+  'grid size-11 shrink-0 place-items-center rounded-[var(--radius-sm)] sm:size-6 text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]'
 
 function AnsweredSummary({
   options,
@@ -287,63 +389,78 @@ function AnsweredSummary({
     .map((option) => option.title)
   if (answer.other) titles.push(answer.other)
 
-  return (
-    <div className="px-4 pb-3.5">
-      {titles.length === 0 ? (
-        <p className="text-sm text-[var(--color-fg-muted)]">Skipped.</p>
-      ) : (
-        // A list, not a row of chips: these are what was answered, and nothing here is pressable.
-        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {titles.map((title) => (
-            <li
-              key={title}
-              className="inline-flex items-center gap-1.5 text-sm text-[var(--color-fg)]"
-            >
-              <Check className="size-3.5 shrink-0 text-[var(--color-success)]" aria-hidden="true" />
-              {title}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+  return titles.length === 0 ? (
+    <p className="animate-option text-sm text-[var(--color-fg-muted)]">Skipped.</p>
+  ) : (
+    // A list, not a row of chips: these are what was answered, and nothing here is pressable.
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {titles.map((title, index) => (
+        <li
+          key={title}
+          style={staggerDelay(index)}
+          className="inline-flex animate-option items-center gap-1.5 text-sm text-[var(--color-fg)]"
+        >
+          <Check className="size-3.5 shrink-0 text-[var(--color-success)]" aria-hidden="true" />
+          {title}
+        </li>
+      ))}
+    </ul>
   )
 }
 
 function OptionRow({
+  index,
   option,
   mode,
   groupName,
   shortcut,
   checked,
   onToggle,
+  titleHidden = false,
   children,
 }: {
+  /** Position in the list, for the entrance stagger. */
+  index: number
   option: QuestionOption
   mode: 'single' | 'multi'
   groupName: string
   shortcut?: number
   checked: boolean
   onToggle: () => void
+  /** The title stays the control's accessible name but is not drawn — the "Other" row shows its field instead. */
+  titleHidden?: boolean
   children?: React.ReactNode
 }) {
   const disabled = Boolean(option.disabledReason)
 
   return (
     <div
+      style={staggerDelay(index)}
       className={cn(
-        // 44px minimum touch target comes from the padding plus two text lines.
-        'rounded-[var(--radius-sm)] border p-3 transition-colors duration-150 ease-fluid',
-        checked
-          ? 'border-[var(--color-primary)] bg-[var(--color-surface)]'
-          : 'border-transparent bg-[var(--color-surface-muted)] hover:border-[var(--color-border-strong)]',
-        disabled && 'opacity-60 hover:border-transparent',
+        '-mx-1.5 flex animate-option items-center gap-2 rounded-[var(--radius-sm)] px-1.5 transition-[background-color,transform] duration-150 ease-fluid',
+        // The native input is visually hidden, so the row carries its focus ring.
+        'has-[input:not([type=text]):focus-visible]:outline-2 has-[input:not([type=text]):focus-visible]:outline-[var(--color-primary)]',
+        // The press registers before the state does. Not on the "Other" row: pressing into its text
+        // field is typing, not choosing.
+        disabled
+          ? 'opacity-60'
+          : !children && 'hover:bg-[var(--color-surface-muted)] active:scale-[0.99]',
       )}
     >
-      {/* The label covers the title and the indicator, and deliberately NOT `children`: the
-          "Other" row holds a text field, and a field inside its own label hands every click and
-          caret placement to the control the label points at. */}
+      {/* The label covers the badge and title, and deliberately NOT `children`: the "Other" row
+          holds a text field, and a field inside its own label hands every click and caret
+          placement to the control the label points at. */}
       <label
-        className={cn('flex items-start gap-3', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}
+        className={cn(
+          // The height is on the label, not the row: only the label toggles the input, so a
+          // 44px row around a one-line label left its top and bottom dead to a thumb. Compact on
+          // a pointer, 44px on a phone — docs/design-system.md, mobile.
+          'flex min-h-11 items-center gap-2.5 py-1 sm:min-h-8',
+          // The "Other" row draws only its badge here (the field sits beside the label), so the
+          // label gets a 44px width of its own on a phone rather than the badge's 20px.
+          children ? 'min-w-11 justify-center sm:min-w-0' : 'min-w-0 flex-1',
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        )}
       >
         <input
           type={mode === 'single' ? 'radio' : 'checkbox'}
@@ -354,52 +471,38 @@ function OptionRow({
           className="sr-only"
         />
 
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-[var(--color-fg)]">{option.title}</span>
-          {option.description ? (
-            <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-fg-muted)]">
-              {option.description}
+        {/* The badge is the indicator: it names the 1–9 shortcut, and fills when picked. `multi`
+            swaps the digit for a tick, so a filled badge there reads as "one of several". */}
+        <span
+          aria-hidden="true"
+          className={cn(
+            'mt-px grid size-5 shrink-0 place-items-center rounded-[var(--radius-sm)] border text-xs font-medium transition-colors duration-150 ease-fluid',
+            checked
+              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-fg)]'
+              : 'border-[var(--color-border-strong)] text-[var(--color-fg-muted)]',
+          )}
+        >
+          {/* Both mount fresh when checked, so the pop plays once per press, not on re-render. */}
+          {checked && mode === 'multi' ? (
+            <Check className="size-3 animate-pop" strokeWidth={3} aria-hidden="true" />
+          ) : (
+            <span key={checked ? 'on' : 'off'} className={cn(checked && 'animate-pop')}>
+              {shortcut}
             </span>
+          )}
+        </span>
+
+        <span className={cn('min-w-0 flex-1 text-sm', titleHidden && 'sr-only')}>
+          <span className="text-[var(--color-fg)]">{option.title}</span>
+          {option.description ? (
+            <span className="text-[var(--color-fg-muted)]"> {option.description}</span>
           ) : null}
           {option.disabledReason ? (
-            <span className="mt-1 block text-xs leading-relaxed text-[var(--color-fg-muted)]">
+            <span className="mt-0.5 block text-xs text-[var(--color-fg-muted)]">
               {option.disabledReason}
             </span>
           ) : null}
         </span>
-
-        {mode === 'multi' ? (
-          <span
-            aria-hidden="true"
-            className={cn(
-              'mt-0.5 grid size-5 shrink-0 place-items-center rounded-[var(--radius-sm)] border transition-colors duration-150 ease-fluid',
-              checked
-                ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-fg)]'
-                : 'border-[var(--color-border-strong)] bg-[var(--color-surface)]',
-            )}
-          >
-            {/* Mounts only when checked, so the pop plays once per press rather than on re-render. */}
-            {checked ? (
-              <Check className="size-3 animate-pop" strokeWidth={3} aria-hidden="true" />
-            ) : null}
-          </span>
-        ) : checked ? (
-          // Round, and a dot rather than a tick. A square check here would read as a checkbox and
-          // promise that a second option can be added — which in `single` it cannot.
-          <span
-            aria-hidden="true"
-            className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-[var(--color-primary)] bg-[var(--color-surface)]"
-          >
-            <span className="size-2.5 animate-pop rounded-full bg-[var(--color-primary)]" />
-          </span>
-        ) : shortcut ? (
-          <span
-            aria-hidden="true"
-            className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] text-[11px] font-medium text-[var(--color-fg-subtle)]"
-          >
-            {shortcut}
-          </span>
-        ) : null}
       </label>
 
       {children}

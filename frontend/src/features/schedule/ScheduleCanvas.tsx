@@ -7,7 +7,7 @@ import {
   Minimize2,
   X,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { AnimationEventHandler, ReactNode, RefObject } from 'react'
 
 import { DayAgenda } from '@/features/schedule/DayAgenda'
 import { KIND_TONES } from '@/features/schedule/tones'
@@ -31,12 +31,18 @@ export function ScheduleCanvas({
   sections,
   steps,
   expanded,
+  arriving,
+  headingRef,
+  onArrivalEnd,
   onCollapse,
   onToggleExpand,
 }: {
   sections: ScheduleSection[]
   steps: PlanStep[]
   expanded: boolean
+  arriving: boolean
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onArrivalEnd: AnimationEventHandler<HTMLElement>
   onCollapse: () => void
   onToggleExpand: () => void
 }) {
@@ -46,13 +52,20 @@ export function ScheduleCanvas({
     <section
       id="schedule-canvas"
       aria-labelledby="schedule-heading"
-      className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
+      className={cn(
+        'schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45',
+        arriving && 'pane-arriving',
+      )}
+      onAnimationEnd={onArrivalEnd}
     >
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--color-border)]/60 pr-2 pl-5">
         <CalendarDays className="size-5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2
             id="schedule-heading"
+            ref={headingRef}
+            // Focused by the page when this pane replaces the conversation below 1024px.
+            tabIndex={-1}
             className="truncate text-sm font-semibold text-[var(--color-fg)]"
           >
             Semester schedule

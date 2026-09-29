@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ScheduleCanvas, type PlanStep } from '@/features/schedule/ScheduleCanvas'
@@ -33,8 +34,17 @@ const STEPS: PlanStep[] = [
 ]
 
 function renderCanvas(sections: ScheduleSection[] = [DB, ML]) {
-  const props = { onCollapse: vi.fn(), onToggleExpand: vi.fn() }
-  render(<ScheduleCanvas sections={sections} steps={STEPS} expanded={false} {...props} />)
+  const props = { onCollapse: vi.fn(), onToggleExpand: vi.fn(), onArrivalEnd: vi.fn() }
+  render(
+    <ScheduleCanvas
+      sections={sections}
+      steps={STEPS}
+      expanded={false}
+      arriving={false}
+      headingRef={createRef<HTMLHeadingElement>()}
+      {...props}
+    />,
+  )
   return props
 }
 

@@ -6,6 +6,7 @@ import {
   refreshTheme,
   resolveTheme,
   storePreference,
+  withThemeTransition,
   subscribeToTheme,
   systemTheme,
   type ResolvedTheme,
@@ -65,8 +66,12 @@ export function useTheme(): {
   }, [resolved])
 
   const setPreference = useCallback((next: ThemePreference) => {
+    const before = resolveTheme(readStoredPreference())
     storePreference(next)
-    refreshTheme()
+    // Only fade when the screen actually changes: Light → System on a light device repaints
+    // nothing, and a cross-fade between two identical frames would just be a 250ms stall.
+    if (resolveTheme(next) === before) refreshTheme()
+    else withThemeTransition(refreshTheme)
   }, [])
 
   return { preference, resolved, system, setPreference }
