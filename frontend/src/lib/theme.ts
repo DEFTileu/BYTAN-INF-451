@@ -73,6 +73,27 @@ export function applyTheme(resolved: ResolvedTheme): void {
   document.documentElement.setAttribute('data-theme', resolved)
 }
 
+/**
+ * Run a theme change as one cross-fade of the whole page, rather than a hard cut.
+ *
+ * A View Transition snapshots the page, applies `update`, and fades between the two — one
+ * compositor animation instead of transitioning `color`/`background` on every element, which would
+ * restyle the whole tree for 250ms. Its timing lives in `src/index.css` (`::view-transition-*`).
+ *
+ * Skipped outright under `prefers-reduced-motion`, and where the API is missing the change simply
+ * applies at once — the fade is a courtesy, never a precondition for switching.
+ */
+export function withThemeTransition(update: () => void): void {
+  const reduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduced || typeof document.startViewTransition !== 'function') {
+    update()
+    return
+  }
+  document.startViewTransition(update)
+}
+
 /** Call an effect whenever the device's colour scheme changes. Returns the unsubscribe. */
 export function subscribeToSystemTheme(onChange: () => void): () => void {
   if (typeof window.matchMedia !== 'function') return () => {}

@@ -6,6 +6,9 @@ import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
 import { PROFILE_PATH, SETTINGS_PATH } from '@/routes/paths'
 
+/** The trigger's chevron flips while the menu is open: it points at what closing will do. */
+const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-expanded:rotate-180'
+
 /** Order matters: the two explicit choices first, then the one that defers to the device. */
 const THEME_CHOICES: ReadonlyArray<{
   value: ThemePreference
@@ -71,7 +74,7 @@ export function AccountMenu({
             // The email is in the name as well as on screen, so the 360px avatar-only trigger is
             // not a nameless icon and the name still contains its visible label (WCAG 2.5.3).
             aria-label={`Your account, ${email}`}
-            className="flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-1 text-sm hover:bg-[var(--color-surface-muted)] sm:min-h-0 sm:py-1"
+            className="group flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-1 text-sm hover:bg-[var(--color-surface-muted)] sm:min-h-0 sm:py-1"
           >
             <Avatar />
             {/* Dropped below `sm` exactly as `UserMenu` documented: at 360px the header has no room
@@ -80,7 +83,7 @@ export function AccountMenu({
               {email}
             </span>
             <ChevronDown
-              className="hidden size-4 text-[var(--color-fg-muted)] sm:block"
+              className={cn(CHEVRON, 'hidden text-[var(--color-fg-muted)] sm:block')}
               aria-hidden="true"
             />
           </button>
@@ -89,7 +92,7 @@ export function AccountMenu({
             {...props}
             type="button"
             aria-label={`Your account, ${email}`}
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
+            className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
           >
             <Avatar />
             {collapsed ? null : (
@@ -103,7 +106,7 @@ export function AccountMenu({
                   </span>
                 </span>
                 <ChevronDown
-                  className="size-4 shrink-0 text-[var(--color-fg-subtle)]"
+                  className={cn(CHEVRON, 'shrink-0 text-[var(--color-fg-subtle)]')}
                   aria-hidden="true"
                 />
               </>

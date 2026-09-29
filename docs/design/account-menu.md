@@ -300,8 +300,11 @@ Focus is managed with **`tabindex="-1"` on every item and `tabindex="0"` on the 
 | `ArrowRight`, `Enter`, `Space` on `Theme` | Open, focus the first submenu item (`Light`). |
 | `ArrowLeft`, `Escape` in the submenu | Close the submenu, focus returns to `Theme`. The parent menu stays open. |
 | `ArrowDown`/`ArrowUp` in the submenu | Move among all three choices; wraps at both ends. |
-| Hover on `Theme` (**mouse** pointer, ≥ `sm`) | Opens after ~150ms; closes when the pointer leaves both `Theme` and the submenu. Hover never *moves focus*. Guarded on `pointerType === 'mouse'`: a touch pointer fires enter → down → up → leave → click, so an unguarded hover made the submenu impossible to open by tap on a touch laptop. A hover-out while focus is inside the submenu returns focus to `Theme` first — unmounting the focused element drops focus to `<body>`, from where a portalled menu receives no keys at all. |
+| Hover on `Theme` (**mouse** pointer, ≥ `sm`) | Opens after ~150ms; while it is only hover-opened, closes when the pointer leaves both `Theme` and the submenu. Hover never *moves focus*. Guarded on `pointerType === 'mouse'`: a touch pointer fires enter → down → up → leave → click, so an unguarded hover made the submenu impossible to open by tap on a touch laptop. A hover-out while focus is inside the submenu returns focus to `Theme` first — unmounting the focused element drops focus to `<body>`, from where a portalled menu receives no keys at all. |
 | `ArrowDown`/`ArrowUp` on the parent menu while the submenu is open | Closes the submenu and moves in the parent. |
+| Click on `Theme` while hover-opened | **Pins** it and focuses `Light` — the click means "keep this", not "close it again" (BYTAN-60: it used to toggle shut). A second click on `Theme` is the deliberate close. |
+| A pick inside the submenu | Applies the theme and **pins** the submenu, so a second pick needs no reopening. The theme cross-fade lays a snapshot over the page, which reads as the pointer leaving; unpinned, the hover-close timer used to shut it mid-choice. |
+| Pointer leaves a **pinned** submenu, or hovers a sibling item | Nothing — a deliberate choice rather than the native-menu habit of switching on sibling hover: only a click on `Theme`, `ArrowLeft`/`Escape`, parent-menu arrows or dismissing the menu close it. |
 
 The submenu is a nested `role="menu"` labelled by the `Theme` item. It opens to the side on desktop
 (flipping left when it would leave the viewport) and **inline, expanded in place, below `Theme`** at
