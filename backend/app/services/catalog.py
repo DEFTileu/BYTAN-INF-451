@@ -7,7 +7,16 @@ from datetime import time
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from app.core.errors import NotFoundError
-from app.domain.models import Catalog, Course, Section, SectionKind, Student, TimeSlot, Weekday
+from app.domain.models import (
+    KIND_ORDER,
+    Catalog,
+    Course,
+    Section,
+    SectionKind,
+    Student,
+    TimeSlot,
+    Weekday,
+)
 from app.repositories.fixtures import FixtureRepository
 
 
@@ -84,11 +93,8 @@ class CatalogService:
         return tuple(found)
 
 
-_KIND_ORDER = {SectionKind.LECTURE: 0, SectionKind.PRACTICE: 1, SectionKind.LAB: 2}
-
-
 def _section_order(section: Section) -> Tuple[int, str, str]:
-    return (_KIND_ORDER[section.kind], section.number, section.id)
+    return (KIND_ORDER[section.kind], section.number, section.id)
 
 
 _WEEKDAY_ORDER = {day: index for index, day in enumerate(Weekday)}

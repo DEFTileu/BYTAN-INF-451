@@ -64,11 +64,25 @@ def test_every_listed_course_carries_its_sections_as_in_the_fixture(client):
     assert sum(len(c["sections"]) for c in listed.values()) == len(rows)
 
 
+KIND_DISPLAY_ORDER = ["N", "P", "L"]
+
+
 def test_listed_sections_run_lecture_then_practice_then_lab(client):
-    order = ["N", "P", "L"]
     for course in _all_courses(client).values():
-        keys = [order.index(s["kind"]) for s in course["sections"]]
+        keys = [KIND_DISPLAY_ORDER.index(s["kind"]) for s in course["sections"]]
         assert keys == sorted(keys), course["code"]
+
+
+def test_one_course_sections_run_in_the_same_order_as_the_list(client):
+    # The three endpoints reach the sections by different paths — the list sorts in the service,
+    # the two single-course ones in the domain catalog — and a lab section tells them apart:
+    # ordered by id alone, "…-01L" comes before "…-01N".
+    for code in _all_courses(client):
+        detail = client.get(f"/api/v1/courses/{code}").json()["sections"]
+        listed = client.get(f"/api/v1/courses/{code}/sections").json()
+        for sections in (detail, listed):
+            keys = [KIND_DISPLAY_ORDER.index(s["kind"]) for s in sections]
+            assert keys == sorted(keys), code
 
 
 def test_listed_slots_run_by_weekday_then_start_time(client):

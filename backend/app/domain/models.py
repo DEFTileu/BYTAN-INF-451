@@ -29,6 +29,11 @@ class SectionKind(str, Enum):
     LAB = "L"
 
 
+# Declaration order is the order a course is taken, and the order sections are listed in. A fourth
+# kind added to the enum above is ordered last without touching anything here.
+KIND_ORDER = {kind: index for index, kind in enumerate(SectionKind)}
+
+
 class CourseKind(str, Enum):
     MANDATORY = "mandatory"
     ELECTIVE = "elective"
@@ -184,4 +189,4 @@ class Catalog:
         found = [s for s in self.sections.values() if s.course_code == code]
         if kind is not None:
             found = [s for s in found if s.kind == kind]
-        return tuple(sorted(found, key=lambda s: s.id))
+        return tuple(sorted(found, key=lambda s: (KIND_ORDER[s.kind], s.id)))
