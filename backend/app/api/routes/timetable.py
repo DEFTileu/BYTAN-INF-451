@@ -6,8 +6,9 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies.accounts import get_account_settings_service
 from app.api.dependencies.auth import get_optional_account
-from app.api.dependencies.services import get_account_settings_service, get_timetable_service
+from app.api.dependencies.services import get_timetable_service
 from app.models.account import AccountModel
 from app.schemas.timetable import (
     BuildTimetableRequest,
