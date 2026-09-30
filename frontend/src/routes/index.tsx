@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router-dom'
 
 import { AppLayout } from '@/components/AppLayout'
+import { AdminPage } from '@/pages/AdminPage'
 import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -8,6 +9,7 @@ import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import {
+  ADMIN_PATH,
   ASSISTANT_PATH,
   LOGIN_PATH,
   PROFILE_PANEL_LINK,
@@ -42,6 +44,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="/courses" replace /> },
           { path: 'courses', element: <CoursesPage /> },
+          { path: ADMIN_PATH.slice(1), element: <AdminPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

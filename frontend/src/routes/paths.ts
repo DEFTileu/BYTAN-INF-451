@@ -35,3 +35,5 @@ export const ASSISTANT_PATH = '/assistant'
 export const ACCOUNT_PANEL_PARAM = 'panel'
 export const PROFILE_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=profile`
 export const SETTINGS_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=settings`
+
+export const ADMIN_PATH = '/admin'

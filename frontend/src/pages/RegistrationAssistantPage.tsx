@@ -635,6 +635,7 @@ export function RegistrationAssistantPage() {
                 collapsed={!sidebarOpen}
                 email={account.email}
                 createdAt={account.created_at}
+                isAdmin={account.is_admin}
                 onLogout={handleLogout}
                 isLoggingOut={logoutMutation.isPending}
               />
