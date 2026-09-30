@@ -725,6 +725,76 @@ export type RegisterRequest = {
 }
 
 /**
+ * SduLoginRequest
+ */
+export type SduLoginRequest = {
+  /**
+   * Password
+   *
+   * The SDU portal password. Forwarded to the portal and never stored or logged.
+   */
+  password: string
+  /**
+   * Student Id
+   *
+   * The SDU student number. Forwarded to the portal and used to derive the account e-mail (<student_id>@stu.sdu.edu.kz).
+   */
+  student_id: string
+}
+
+/**
+ * SduLoginResponse
+ */
+export type SduLoginResponse = {
+  /**
+   * Set when signed in; the session cookie was issued.
+   */
+  account?: AccountRead | null
+  /**
+   * Challenge Id
+   *
+   * Set when requires_2fa; pass it to the verify step.
+   */
+  challenge_id?: string | null
+  /**
+   * Requires 2Fa
+   *
+   * True when the portal e-mailed a code; no session exists yet.
+   */
+  requires_2fa: boolean
+}
+
+/**
+ * SduVerifyRequest
+ */
+export type SduVerifyRequest = {
+  /**
+   * Challenge Id
+   *
+   * The opaque id returned by the sign-in step that asked for a code.
+   */
+  challenge_id: string
+  /**
+   * Code
+   *
+   * The 2FA code the portal e-mailed. The password is resent because the portal needs username, password and code together.
+   */
+  code: string
+  /**
+   * Password
+   *
+   * The SDU portal password. Forwarded to the portal and never stored or logged.
+   */
+  password: string
+  /**
+   * Student Id
+   *
+   * The SDU student number. Forwarded to the portal and used to derive the account e-mail (<student_id>@stu.sdu.edu.kz).
+   */
+  student_id: string
+}
+
+/**
  * SectionKind
  *
  * At SDU a course is taken as a lecture section, a practice section, and — where the course
@@ -1301,6 +1371,88 @@ export type RegisterAccountResponses = {
 }
 
 export type RegisterAccountResponse = RegisterAccountResponses[keyof RegisterAccountResponses]
+
+export type SduLoginData = {
+  body: SduLoginRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/sdu/login'
+}
+
+export type SduLoginErrors = {
+  /**
+   * Wrong student number or password (code: invalid_credentials).
+   */
+  401: ErrorResponse
+  /**
+   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled).
+   */
+  403: ErrorResponse
+  /**
+   * A local BYTAN account already uses this e-mail (code: local_account_exists).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+  /**
+   * The SDU portal is unreachable or timed out (code: data_unavailable).
+   */
+  503: ErrorResponse
+}
+
+export type SduLoginError = SduLoginErrors[keyof SduLoginErrors]
+
+export type SduLoginResponses = {
+  /**
+   * Successful Response
+   */
+  200: SduLoginResponse
+}
+
+export type SduLoginResponse2 = SduLoginResponses[keyof SduLoginResponses]
+
+export type SduVerifyData = {
+  body: SduVerifyRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/sdu/verify'
+}
+
+export type SduVerifyErrors = {
+  /**
+   * Wrong or expired code, or a used or unknown challenge (code: invalid_credentials).
+   */
+  401: ErrorResponse
+  /**
+   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled).
+   */
+  403: ErrorResponse
+  /**
+   * A local BYTAN account already uses this e-mail (code: local_account_exists).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+  /**
+   * The SDU portal is unreachable or timed out (code: data_unavailable).
+   */
+  503: ErrorResponse
+}
+
+export type SduVerifyError = SduVerifyErrors[keyof SduVerifyErrors]
+
+export type SduVerifyResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccountRead
+}
+
+export type SduVerifyResponse = SduVerifyResponses[keyof SduVerifyResponses]
 
 export type ListCoursesData = {
   body?: never

@@ -6,13 +6,19 @@ decides whether an ``sdu`` account is refused (5) or reaches the explicit not-ye
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy.orm import sessionmaker
 
-from app.api.dependencies.data_source import get_data_source_ceiling
+from app.api.dependencies.data_source import get_data_source_ceiling, get_sdu_settings
+from app.core.config import Settings
 from app.core.session import SESSION_COOKIE_NAME, create_session_token
+from app.core.session_crypto import SessionCipher
 from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod, new_account_id
+from app.models.portal import PortalSessionModel
 
 #: Every route that reads catalog or student data, as (method, path, kwargs).
 DATA_ROUTES = [
@@ -100,9 +106,27 @@ def test_sdu_account_under_live_fails_explicitly_instead_of_serving_fixtures(
     client, test_db_engine, ceiling, method, path, kwargs
 ):
     ceiling("live")
-    _sign_in_cookie(client, _make_account(test_db_engine, AuthMethod.SDU))
+    key = Fernet.generate_key().decode()
+    fastapi_app.dependency_overrides[get_sdu_settings] = lambda: Settings(
+        _env_file=None, sdu_session_key=key
+    )
+    try:
+        account_id = _make_account(test_db_engine, AuthMethod.SDU)
+        factory = sessionmaker(bind=test_db_engine, expire_on_commit=False, future=True)
+        with factory() as session:
+            session.add(
+                PortalSessionModel(
+                    account_id=account_id,
+                    encrypted_phpsessid=SessionCipher(key).encrypt("sess"),
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                )
+            )
+            session.commit()
+        _sign_in_cookie(client, account_id)
 
-    response = getattr(client, method)(path, **kwargs)
+        response = getattr(client, method)(path, **kwargs)
+    finally:
+        fastapi_app.dependency_overrides.pop(get_sdu_settings, None)
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "sdu_source_unavailable"

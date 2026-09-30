@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     # A schema must not depend on the persistence layer at runtime; the mapping below is written
@@ -18,6 +18,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
 
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     email: EmailStr = Field(
         description="Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and "
         "stored as the account key; see app.core.email."
@@ -31,6 +33,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     email: EmailStr = Field(description="Matched case-insensitively against the stored account.")
     password: str = Field(
         max_length=128,
@@ -69,3 +73,48 @@ class AccountRead(BaseModel):
             first_name=account.first_name,
             last_name=account.last_name,
         )
+
+
+class SduLoginRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    student_id: str = Field(
+        min_length=1,
+        max_length=32,
+        pattern=r"^[A-Za-z0-9._-]+$",
+        description="The SDU student number. Forwarded to the portal and used to derive the "
+        "account e-mail (<student_id>@stu.sdu.edu.kz).",
+    )
+    password: str = Field(
+        min_length=1,
+        max_length=128,
+        description="The SDU portal password. Forwarded to the portal and never stored or logged.",
+    )
+
+
+class SduVerifyRequest(SduLoginRequest):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    challenge_id: str = Field(
+        min_length=1,
+        max_length=128,
+        description="The opaque id returned by the sign-in step that asked for a code.",
+    )
+    code: str = Field(
+        min_length=1,
+        max_length=32,
+        description="The 2FA code the portal e-mailed. The password is resent because the portal "
+        "needs username, password and code together.",
+    )
+
+
+class SduLoginResponse(BaseModel):
+    requires_2fa: bool = Field(
+        description="True when the portal e-mailed a code; no session exists yet."
+    )
+    challenge_id: Optional[str] = Field(
+        default=None, description="Set when requires_2fa; pass it to the verify step."
+    )
+    account: Optional[AccountRead] = Field(
+        default=None, description="Set when signed in; the session cookie was issued."
+    )

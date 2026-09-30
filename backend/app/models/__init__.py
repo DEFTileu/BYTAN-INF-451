@@ -12,6 +12,7 @@ from app.models.catalog import (
     SectionModel,
     TimeSlotModel,
 )
+from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.models.student import (
     CompletedCourseModel,
     RegistrationCartItemModel,
@@ -23,6 +24,8 @@ __all__ = [
     "Base",
     "CompletedCourseModel",
     "CourseModel",
+    "PortalChallengeModel",
+    "PortalSessionModel",
     "PrerequisiteEdgeModel",
     "RegistrationCartItemModel",
     "SectionModel",

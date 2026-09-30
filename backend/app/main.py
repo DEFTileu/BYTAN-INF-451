@@ -6,6 +6,7 @@ Routes parse input, call one service and map the result; academic rules live in 
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -13,6 +14,7 @@ from app.api.routes import api_router
 from app.core.config import get_settings
 from app.core.errors import BytanError
 from app.core.session import assert_can_issue_sessions
+from app.core.session_crypto import assert_sdu_session_key
 from app.schemas.common import ErrorDetail, ErrorResponse, HealthResponse
 
 VERSION = "0.1.0"
@@ -31,6 +33,7 @@ def create_app() -> FastAPI:
     # Refuse to start production on the placeholder secret key rather than silently issuing
     # forgeable session cookies (app.core.session, CLAUDE.md §11).
     assert_can_issue_sessions(settings)
+    assert_sdu_session_key(settings)
 
     app = FastAPI(
         title="BYTAN API",
@@ -59,6 +62,14 @@ def create_app() -> FastAPI:
                 error=ErrorDetail(code=exc.code, message=exc.message, details=exc.details)
             ).model_dump(),
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """FastAPI's default body echoes each error's ``input`` (the whole request body for a
+        missing field), which would put a password into responses and logs."""
+
+        errors = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.get(
         "/health",
