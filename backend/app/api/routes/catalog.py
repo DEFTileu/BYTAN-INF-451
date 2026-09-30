@@ -7,7 +7,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies.services import get_catalog_service
-from app.domain.models import SectionKind
+from app.domain.models import SectionKind, Weekday
 from app.schemas.catalog import (
     CourseDetailRead,
     CourseListItemRead,
@@ -30,7 +30,7 @@ def list_courses(
     department: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, description="Matches course code or title."),
     credits: Optional[int] = Query(default=None, ge=0, description="Filter by credit value."),
-    weekday: Optional[str] = Query(
+    weekday: Optional[Weekday] = Query(
         default=None, description="Filter by weekday of course sections (monday–saturday)."
     ),
     limit: int = Query(default=50, ge=1, le=200),

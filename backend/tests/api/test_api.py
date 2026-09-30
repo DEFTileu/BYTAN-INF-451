@@ -34,35 +34,63 @@ def test_search_filters_by_code_or_title(client):
     assert [c["code"] for c in by_title["items"]] == ["INF264"]
 
 
-def test_filter_by_credits(client):
-    response = client.get("/api/v1/courses", params={"credits": 5})
+def test_filter_by_credits_returns_only_matching_courses(client):
+    courses_by_credits = _fixture_rows("courses")
+    credits_to_test = 5
+    expected = {c["code"] for c in courses_by_credits if c["credits"] == credits_to_test}
 
+    response = client.get("/api/v1/courses", params={"credits": credits_to_test, "limit": 200})
     body = response.json()
+
     assert response.status_code == 200
-    assert all(c["credits"] == 5 for c in body["items"])
-    assert body["total"] > 0
+    assert body["total"] == len(expected)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == expected
 
 
-def test_filter_by_weekday(client):
-    response = client.get("/api/v1/courses", params={"weekday": "monday"})
+def test_filter_by_weekday_returns_only_courses_with_sections_on_that_day(client):
+    sections_data = _fixture_rows("sections")
+    weekday_to_test = "monday"
+    course_codes_with_day = {
+        s["course_code"]
+        for s in sections_data
+        if any(slot["weekday"] == weekday_to_test for slot in s["slots"])
+    }
 
+    response = client.get("/api/v1/courses", params={"weekday": weekday_to_test, "limit": 200})
     body = response.json()
+
     assert response.status_code == 200
-    assert body["total"] > 0
-    for course in body["items"]:
-        weekdays = {slot["weekday"] for section in course["sections"] for slot in section["slots"]}
-        assert "monday" in weekdays
+    assert body["total"] == len(course_codes_with_day)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == course_codes_with_day
 
 
 def test_filters_combine_as_intersection(client):
-    response = client.get("/api/v1/courses", params={"credits": 5, "weekday": "monday"})
+    courses_by_credits = _fixture_rows("courses")
+    sections_data = _fixture_rows("sections")
+    credits_to_test = 5
+    weekday_to_test = "monday"
+    courses_with_credits = {
+        c["code"] for c in courses_by_credits if c["credits"] == credits_to_test
+    }
+    courses_with_day = {
+        s["course_code"]
+        for s in sections_data
+        if any(slot["weekday"] == weekday_to_test for slot in s["slots"])
+    }
+    expected = courses_with_credits & courses_with_day
 
+    response = client.get(
+        "/api/v1/courses",
+        params={"credits": credits_to_test, "weekday": weekday_to_test, "limit": 200},
+    )
     body = response.json()
+
     assert response.status_code == 200
-    for course in body["items"]:
-        assert course["credits"] == 5
-        weekdays = {slot["weekday"] for section in course["sections"] for slot in section["slots"]}
-        assert "monday" in weekdays
+    assert body["total"] == len(expected)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == expected
 
 
 def test_filter_with_no_results(client):
@@ -74,13 +102,79 @@ def test_filter_with_no_results(client):
     assert body["total"] == 0
 
 
-def test_invalid_weekday_returns_no_results(client):
-    response = client.get("/api/v1/courses", params={"weekday": "invalid"})
+def test_invalid_weekday_returns_422(client):
+    response = client.get("/api/v1/courses", params={"weekday": "mondey"})
 
+    assert response.status_code == 422
+
+
+def test_course_with_multiple_sections_only_one_matching_day_is_included(client):
+    sections_data = _fixture_rows("sections")
+    courses_multiple_sections = {}
+    for s in sections_data:
+        if s["course_code"] not in courses_multiple_sections:
+            courses_multiple_sections[s["course_code"]] = []
+        courses_multiple_sections[s["course_code"]].append(s)
+
+    multi_section_course = next(
+        (code for code, secs in courses_multiple_sections.items() if len(secs) > 1), None
+    )
+    if multi_section_course:
+        weekday_to_test = "monday"
+        sections_with_day = [
+            s
+            for s in courses_multiple_sections[multi_section_course]
+            if any(slot["weekday"] == weekday_to_test for slot in s["slots"])
+        ]
+        if sections_with_day:
+            response = client.get(
+                "/api/v1/courses", params={"weekday": weekday_to_test, "limit": 200}
+            )
+            body = response.json()
+            returned_codes = {c["code"] for c in body["items"]}
+            assert multi_section_course in returned_codes
+
+
+def test_filter_combined_with_search(client):
+    response = client.get(
+        "/api/v1/courses", params={"weekday": "monday", "search": "INF", "limit": 200}
+    )
     body = response.json()
+
     assert response.status_code == 200
-    assert body["items"] == []
-    assert body["total"] == 0
+    for course in body["items"]:
+        assert "INF" in course["code"]
+        weekdays = {slot["weekday"] for section in course["sections"] for slot in section["slots"]}
+        assert "monday" in weekdays
+
+
+def test_filter_combined_with_department(client):
+    courses_data = _fixture_rows("courses")
+    test_dept = courses_data[0].get("department")
+    if test_dept:
+        response = client.get(
+            "/api/v1/courses", params={"department": test_dept, "credits": 5, "limit": 200}
+        )
+        body = response.json()
+
+        assert response.status_code == 200
+        for course in body["items"]:
+            assert course["department"] == test_dept
+            assert course["credits"] == 5
+
+
+def test_filter_total_stays_correct_under_pagination(client):
+    response = client.get("/api/v1/courses", params={"credits": 5, "limit": 200})
+    body = response.json()
+    total_unfiltered = body["total"]
+
+    page1 = client.get("/api/v1/courses", params={"credits": 5, "limit": 3, "offset": 0}).json()
+    page2 = client.get("/api/v1/courses", params={"credits": 5, "limit": 3, "offset": 3}).json()
+
+    assert page1["total"] == total_unfiltered
+    assert page2["total"] == total_unfiltered
+    assert len(page1["items"]) == min(3, total_unfiltered)
+    assert len(page2["items"]) == max(0, total_unfiltered - 3)
 
 
 def _fixture_rows(name):

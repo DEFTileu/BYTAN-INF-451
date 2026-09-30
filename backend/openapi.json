@@ -1237,6 +1237,18 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Weekday": {
+        "enum": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ],
+        "title": "Weekday",
+        "type": "string"
       }
     }
   },
@@ -1726,7 +1738,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/Weekday"
                 },
                 {
                   "type": "null"
