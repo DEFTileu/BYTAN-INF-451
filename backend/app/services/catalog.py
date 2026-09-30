@@ -18,10 +18,11 @@ from app.domain.models import (
     Weekday,
 )
 from app.repositories.fixtures import FixtureRepository
+from app.repositories.protocols import DataRepository
 
 
 class CatalogService:
-    def __init__(self, repository: Optional[FixtureRepository] = None) -> None:
+    def __init__(self, repository: Optional[DataRepository] = None) -> None:
         self._repository = repository or FixtureRepository()
 
     def catalog(self) -> Catalog:

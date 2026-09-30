@@ -16,8 +16,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, status
 
+from app.api.dependencies.accounts import get_account_settings_service
 from app.api.dependencies.auth import get_current_account
-from app.api.dependencies.services import get_account_settings_service
 from app.models.account import AccountModel
 from app.models.student import StudentModel
 from app.schemas.account import (

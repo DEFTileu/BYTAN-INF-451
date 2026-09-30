@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response, status
 
+from app.api.dependencies.accounts import get_account_service
 from app.api.dependencies.auth import get_current_account
-from app.api.dependencies.services import get_account_service
 from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
 from app.models.account import AccountModel
 from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest

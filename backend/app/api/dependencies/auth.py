@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import Depends, Request
 
-from app.api.dependencies.services import get_account_service
+from app.api.dependencies.accounts import get_account_service
 from app.core.errors import NotAuthenticatedError
 from app.core.session import SESSION_COOKIE_NAME, decode_session_token
 from app.models.account import AccountModel
