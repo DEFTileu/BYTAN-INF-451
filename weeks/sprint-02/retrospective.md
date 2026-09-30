@@ -28,15 +28,17 @@ seven hand-ins are therefore unsubmitted or unmerged. Discuss who owns getting a
 once it is written, and whether "written" is being mistaken for "delivered".
 
 **The declared drop candidate is the story that slipped.** BYTAN-41 said that if the sprint slipped,
-story #8 would be dropped before the adapter or the data model. #8 is the one story not merged. The
-plan predicted the outcome correctly — discuss whether it was an actual decision taken during the
-sprint or something that simply happened.
+story #8 would be dropped before the adapter or the data model. #8 is the one story that has not
+merged as of 2026-10-01; its PR is open and could still land. The plan anticipated which story
+would be last — discuss whether that reflects an actual decision taken during the sprint or
+something that simply happened.
 
 **Story #8 shipped in two halves, and only one of them landed.** Its server contract merged on
 2026-09-30; the interface was opened as PR #54 about eleven hours later and is still unmerged. The
 gap in time is small, but a backend that no screen uses is not visible to a student and not
-demonstrable, so for the length of the sprint the story looked delivered in Jira terms and was not.
-Discuss whether a story should count as started when only one layer is in progress.
+demonstrable. The board understated it rather than overstating it: the merged contract made the
+work look landed on GitHub while BYTAN-19 still read `К выполнению` until the night of
+2026-09-30. Discuss whether a story should count as started when only one layer is in progress.
 
 **A stale local checkout misled the initial assessment of #8.** The working copy was 47 commits
 behind `origin/main`, so the already-merged filter contract looked absent. Discuss a habit of
