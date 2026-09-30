@@ -68,3 +68,16 @@ class DataUnavailableError(BytanError):
 
     code = "data_unavailable"
     status_code = 503
+
+
+class SduSourceDisabledError(BytanError):
+    """An ``sdu`` account made a request while ``BYTAN_DATA_SOURCE=fixture`` (offline ceiling)."""
+
+    code = "sdu_source_disabled"
+    status_code = 403
+
+
+class SduSourceUnavailableError(DataUnavailableError):
+    """The SDU door is open (``live``) but no SDU client exists yet to read the data."""
+
+    code = "sdu_source_unavailable"

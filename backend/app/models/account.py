@@ -19,11 +19,12 @@ free of them so the pseudonymous half of the schema remains pseudonymous (CLAUDE
 
 from __future__ import annotations
 
+import enum
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -39,13 +40,27 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class AuthMethod(str, enum.Enum):
+    """The door an account signs in through; stored on the row, never in the session token."""
+
+    LOCAL = "local"
+    SDU = "sdu"
+
+
 class AccountModel(Base):
     __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint("auth_method IN ('local', 'sdu')", name="ck_accounts_auth_method"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_account_id)
     #: Always lower-cased/normalized before it is stored; see app.services.auth.
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: NULL for an ``sdu`` account: it signs in through the portal and has no local password.
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    auth_method: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=AuthMethod.LOCAL.value, server_default=text("'local'")
+    )
     #: Optional, and NULL rather than "" when unset — "the student has not told us their name" and
     #: "the student's name is the empty string" are different facts. The service normalizes a blank
     #: submission to NULL so only one of them is ever representable.
