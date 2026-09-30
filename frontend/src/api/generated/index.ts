@@ -158,4 +158,5 @@ export type {
   UpdateAccountStudiesResponse,
   UpdateAccountStudiesResponses,
   ValidationError,
+  Weekday,
 } from './types.gen'

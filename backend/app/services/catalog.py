@@ -38,6 +38,8 @@ class CatalogService:
         *,
         department: Optional[str] = None,
         search: Optional[str] = None,
+        credits: Optional[int] = None,
+        weekday: Optional[Weekday] = None,
         limit: int = 50,
         offset: int = 0,
     ) -> Tuple[List[Course], int]:
@@ -50,6 +52,15 @@ class CatalogService:
             courses = [
                 c for c in courses if needle in c.code.casefold() or needle in c.title.casefold()
             ]
+        if credits is not None:
+            courses = [c for c in courses if c.credits == credits]
+        if weekday:
+            course_codes = {
+                s.course_code
+                for s in self.catalog().sections.values()
+                if any(slot.weekday == weekday for slot in s.slots)
+            }
+            courses = [c for c in courses if c.code in course_codes]
 
         courses.sort(key=lambda c: c.code)
         return courses[offset : offset + limit], len(courses)
