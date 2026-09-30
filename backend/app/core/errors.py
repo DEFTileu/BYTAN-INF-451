@@ -81,3 +81,22 @@ class SduSourceUnavailableError(DataUnavailableError):
     """The SDU door is open (``live``) but no SDU client exists yet to read the data."""
 
     code = "sdu_source_unavailable"
+
+
+class SduSessionExpiredError(NotAuthenticatedError):
+    """The stored portal session is missing or past its TTL; the student must sign in again."""
+
+    code = "sdu_session_expired"
+
+
+class SduAccountConflictError(ConflictError):
+    """The SDU e-mail already belongs to a local account. Never merged silently."""
+
+    code = "local_account_exists"
+
+
+class SduSessionKeyMissingError(BytanError):
+    """``SDU_SESSION_KEY`` is absent or not a valid Fernet key while the SDU door is open."""
+
+    code = "sdu_session_key_missing"
+    status_code = 500

@@ -9,11 +9,13 @@ from app.api.routes import (
     eligibility,
     profile,
     recommendations,
+    sdu_auth,
     timetable,
 )
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
+api_router.include_router(sdu_auth.router)
 api_router.include_router(account.router)
 api_router.include_router(catalog.router)
 api_router.include_router(eligibility.router)
