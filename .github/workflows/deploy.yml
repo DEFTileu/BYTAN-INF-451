@@ -50,16 +50,18 @@ jobs:
             # one, so the new content is written in place, and put back if nginx rejects it.
             NGINX_CONF=/home/ubuntu/projects/bytan-nginx/zz-bytan.conf
             reload_nginx() {
-              mkdir -p "$(dirname "$NGINX_CONF")"
-              touch "$NGINX_CONF"
               local previous_conf
-              previous_conf=$(cat "$NGINX_CONF")
-              cat deploy/nginx/bytan.conf > "$NGINX_CONF"
-              if docker exec sdu_platform_nginx nginx -t && \
+              if ! { [[ -f deploy/nginx/bytan.conf ]] && mkdir -p "$(dirname "$NGINX_CONF")" && \
+                     touch "$NGINX_CONF" && previous_conf=$(cat "$NGINX_CONF"); }; then
+                echo '::warning::Could not prepare the BYTAN nginx config; sdu_platform_nginx untouched.'
+                return 0
+              fi
+              if cat deploy/nginx/bytan.conf > "$NGINX_CONF" && \
+                 docker exec sdu_platform_nginx nginx -t && \
                  docker exec sdu_platform_nginx nginx -s reload; then
                 echo 'Reloaded sdu_platform_nginx.'
               else
-                printf '%s\n' "$previous_conf" > "$NGINX_CONF"
+                printf '%s\n' "$previous_conf" > "$NGINX_CONF" || true
                 echo '::warning::Could not reload sdu_platform_nginx; kept its previous BYTAN config.'
               fi
             }
