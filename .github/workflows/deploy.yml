@@ -45,15 +45,22 @@ jobs:
             previous_api=$(docker inspect bytan_api --format '{{.Config.Image}}' 2>/dev/null || true)
             previous_web=$(docker inspect bytan_web --format '{{.Config.Image}}' 2>/dev/null || true)
 
-            # The shared nginx resolves bytan-api/bytan-web once at startup, and every `up` below
-            # recreates those containers with new IPs, so without a reload it keeps proxying to the
-            # old ones and serves 502.
+            # sdu_platform_nginx bind-mounts NGINX_CONF, a file outside this checkout: `git reset`
+            # swaps the inode of deploy/nginx/bytan.conf and a file bind mount would keep the old
+            # one, so the new content is written in place, and put back if nginx rejects it.
+            NGINX_CONF=/home/ubuntu/projects/bytan-nginx/zz-bytan.conf
             reload_nginx() {
+              mkdir -p "$(dirname "$NGINX_CONF")"
+              touch "$NGINX_CONF"
+              local previous_conf
+              previous_conf=$(cat "$NGINX_CONF")
+              cat deploy/nginx/bytan.conf > "$NGINX_CONF"
               if docker exec sdu_platform_nginx nginx -t && \
                  docker exec sdu_platform_nginx nginx -s reload; then
                 echo 'Reloaded sdu_platform_nginx.'
               else
-                echo '::warning::Could not reload sdu_platform_nginx; the public site may serve 502 until it is reloaded.'
+                printf '%s\n' "$previous_conf" > "$NGINX_CONF"
+                echo '::warning::Could not reload sdu_platform_nginx; kept its previous BYTAN config.'
               fi
             }
 
