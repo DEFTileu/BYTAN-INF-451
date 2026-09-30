@@ -1,11 +1,9 @@
 """End-to-end: raw transcript -> parse -> anonymize -> write -> load via FixtureRepository.
 
 Confirms the adapter's output is schema-compatible with what the rest of the project actually
-reads (``app.repositories.fixtures.FixtureRepository``), not just "looks right" by eye. The
-sections/prerequisites side is out of scope for BYTAN-16 (see ``app/repositories/sdu/
-sections.py``), so this test supplies empty-but-valid ``sections.json``/``prerequisites.json``
-alongside the adapter's own output — exactly what a developer running the real CLI would need to
-add by hand before the directory is a complete, loadable dataset.
+reads (``app.repositories.fixtures.FixtureRepository``), not just "looks right" by eye. Sections
+are covered in ``test_sections.py``; this test supplies empty-but-valid ``sections.json`` and
+``prerequisites.json`` (the adapter does not produce prerequisites).
 """
 
 from __future__ import annotations
@@ -37,8 +35,7 @@ def test_adapter_output_loads_through_the_fixture_repository(
 
     write_courses(courses, tmp_path)
     write_students([student], tmp_path)
-    # Not produced by the BYTAN-16 adapter yet (app/repositories/sdu/sections.py) - a real
-    # export directory needs these added by hand before FixtureRepository can load it.
+    # FixtureRepository needs both files present to load the directory.
     (tmp_path / "sections.json").write_text("[]\n", encoding="utf-8")
     (tmp_path / "prerequisites.json").write_text("[]\n", encoding="utf-8")
 
