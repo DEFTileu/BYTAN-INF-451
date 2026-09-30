@@ -27,6 +27,7 @@ from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod, new_account_id
 from app.models.portal import PortalSessionModel
 from app.repositories.sdu.portal.http import PortalHttp
+from tests.accounts import create_account_for_client
 from tests.repositories.sdu.portal.fakes import (
     COURSE_REG_PAGE,
     LOGIN_PAGE,
@@ -76,10 +77,7 @@ def ceiling():
 @pytest.mark.parametrize("value", ["fixture", "live"])
 def test_local_account_reads_fixtures_under_either_ceiling(client, test_db_engine, ceiling, value):
     ceiling(value)
-    client.post(
-        "/api/v1/auth/register",
-        json={"email": f"local.{value}@sdu.edu.kz", "password": "correct-horse"},
-    )
+    create_account_for_client(client, f"local.{value}@sdu.edu.kz", "correct-horse")
     assert (
         client.post(
             "/api/v1/auth/login",

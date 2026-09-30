@@ -3,10 +3,10 @@ import type { ReactNode } from 'react'
 import { AuthBrandPanel } from '@/components/AuthBrandPanel'
 
 /**
- * The shared shell for Register and Login (docs/design/auth-register-login.md §1.6).
+ * The shared shell for the signed-out screens (docs/design/auth-register-login.md §1.6).
  *
  * Deliberately not `AppLayout` — auth screens have no nav and no user menu, and a logged-out
- * visitor should never see the authenticated chrome while creating an account.
+ * visitor should never see the authenticated chrome while signing in.
  *
  * Laid out as an editorial split: brand on the left, the task on the right. The panel comes first
  * in the DOM because on desktop it is first in the visual order too, so tab order and reading

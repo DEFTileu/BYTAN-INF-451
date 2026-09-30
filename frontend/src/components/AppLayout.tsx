@@ -6,7 +6,7 @@ import { buttonClassName } from '@/components/ui/buttonVariants'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
 import { cn } from '@/lib/cn'
-import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
+import { LOGIN_PATH } from '@/routes/paths'
 
 const NAV = [{ to: '/courses', label: 'Courses' }]
 
@@ -81,17 +81,9 @@ export function AppLayout() {
                 isLoggingOut={logoutMutation.isPending}
               />
             ) : (
-              <>
-                <Link to={LOGIN_PATH} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
-                  Log in
-                </Link>
-                <Link
-                  to={REGISTER_PATH}
-                  className={buttonClassName({ variant: 'primary', size: 'sm' })}
-                >
-                  Get started
-                </Link>
-              </>
+              <Link to={LOGIN_PATH} className={buttonClassName({ variant: 'primary', size: 'sm' })}>
+                Log in
+              </Link>
             )}
           </div>
         </div>

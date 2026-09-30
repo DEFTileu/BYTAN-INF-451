@@ -16,6 +16,7 @@ from app.models.app_setting import AppSettingModel
 from app.repositories.sdu.portal.http import PortalHttp
 from app.services.admin import AdminPolicy
 from app.services.app_settings import AppSettingsStore
+from tests.accounts import DEFAULT_TEST_PW, create_account_for_client
 
 from ..repositories.sdu.portal.fake_portal import FakePortal
 
@@ -151,8 +152,8 @@ def test_scenario_4_anonymous_gets_401(client, deployment):
 def test_scenario_4_a_local_account_gets_403(client, deployment):
     _as_student_portal(deployment)
     email = f"{ADMIN_ID}-local@sdu.edu.kz"
-    client.post("/api/v1/auth/register", json={"email": email, "password": "correct-horse"})
-    client.post("/api/v1/auth/login", json={"email": email, "password": "correct-horse"})
+    create_account_for_client(client, email)
+    client.post("/api/v1/auth/login", json={"email": email, "password": DEFAULT_TEST_PW})
 
     for response in (
         client.get("/api/v1/admin/settings"),

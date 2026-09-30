@@ -1,21 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createBrowserRouter } from 'react-router-dom'
 
+import { createQueryClient } from '@/api/queryClient'
 import { AuthProvider } from '@/features/auth/AuthProvider'
+import { handleSduSessionExpired } from '@/features/auth/session'
 import { routes } from '@/routes'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // A 4xx will not become a 2xx on retry.
-      retry: (failureCount, error) => {
-        const status = (error as { status?: number }).status ?? 500
-        return status >= 500 && failureCount < 2
-      },
-      refetchOnWindowFocus: false,
-    },
-  },
-})
+const queryClient = createQueryClient(() => handleSduSessionExpired(router.navigate, queryClient))
 
 const router = createBrowserRouter(routes)
 

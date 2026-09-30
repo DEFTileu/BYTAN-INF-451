@@ -14,6 +14,7 @@ import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
 const api = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
+  getSignInMethods: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   getAccountStudies: vi.fn(),
@@ -133,7 +134,7 @@ async function logIn(user: ReturnType<typeof userEvent.setup>, account: AccountR
     signedIn = account
     return ok(account)
   })
-  await user.type(screen.getByLabelText(/^Email/), account.email)
+  await user.type(await screen.findByLabelText(/^Email/), account.email)
   await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
   await user.click(screen.getByRole('button', { name: 'Log in' }))
 }
@@ -142,6 +143,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
   signedIn = A
+  api.getSignInMethods.mockImplementation(() =>
+    ok({ sdu: { available: false }, email: { available: true } }),
+  )
   api.getCurrentAccount.mockImplementation(() => (signedIn ? ok(signedIn) : notAuthenticated()))
   api.logout.mockImplementation(() => {
     signedIn = null

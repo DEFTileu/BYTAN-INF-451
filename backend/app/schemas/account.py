@@ -39,8 +39,7 @@ PROGRAM_MAX_LENGTH = 120
 YEAR_MIN = 1
 YEAR_MAX = 6
 
-#: Matches ``RegisterRequest.password``: the same policy for setting a password as for choosing
-#: one at registration.
+#: The policy for a new password.
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 
@@ -91,8 +90,7 @@ class AccountEmailUpdate(BaseModel):
     )
     email: EmailStr = Field(
         description="The new address. Must be @sdu.edu.kz and must not already belong to another "
-        "account — the same normalization and the same domain rule registration uses "
-        "(app.core.email)."
+        "account — the domain rule is app.core.email's."
     )
 
 
@@ -105,7 +103,7 @@ class AccountPasswordUpdate(BaseModel):
     new_password: str = Field(
         min_length=PASSWORD_MIN_LENGTH,
         max_length=PASSWORD_MAX_LENGTH,
-        description="At least 8 characters, matching the registration policy.",
+        description="At least 8 characters, the password policy.",
     )
 
 

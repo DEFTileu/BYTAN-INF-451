@@ -19,7 +19,7 @@ export type AccountEmailUpdate = {
   /**
    * Email
    *
-   * The new address. Must be @sdu.edu.kz and must not already belong to another account — the same normalization and the same domain rule registration uses (app.core.email).
+   * The new address. Must be @sdu.edu.kz and must not already belong to another account — the domain rule is app.core.email's.
    */
   email: string
 }
@@ -63,7 +63,7 @@ export type AccountPasswordUpdate = {
   /**
    * New Password
    *
-   * At least 8 characters, matching the registration policy.
+   * At least 8 characters, the password policy.
    */
   new_password: string
 }
@@ -749,24 +749,6 @@ export type RecommendationResponse = {
 }
 
 /**
- * RegisterRequest
- */
-export type RegisterRequest = {
-  /**
-   * Email
-   *
-   * Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.
-   */
-  email: string
-  /**
-   * Password
-   *
-   * At least 8 characters. Checked as-is — BYTAN never sees an SDU password, so there is no portal policy to match.
-   */
-  password: string
-}
-
-/**
  * SduLoginRequest
  */
 export type SduLoginRequest = {
@@ -886,6 +868,30 @@ export type SectionRead = {
    * Slots
    */
   slots?: Array<TimeSlotRead>
+}
+
+/**
+ * SignInMethod
+ */
+export type SignInMethod = {
+  /**
+   * Available
+   */
+  available: boolean
+}
+
+/**
+ * SignInMethods
+ */
+export type SignInMethods = {
+  /**
+   * Always available: existing accounts on fixtures.
+   */
+  email: SignInMethod
+  /**
+   * True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key.
+   */
+  sdu: SignInMethod
 }
 
 /**
@@ -1444,38 +1450,21 @@ export type GetCurrentAccountResponses = {
 
 export type GetCurrentAccountResponse = GetCurrentAccountResponses[keyof GetCurrentAccountResponses]
 
-export type RegisterAccountData = {
-  body: RegisterRequest
+export type GetSignInMethodsData = {
+  body?: never
   path?: never
   query?: never
-  url: '/api/v1/auth/register'
+  url: '/api/v1/auth/methods'
 }
 
-export type RegisterAccountErrors = {
-  /**
-   * The address is not an @sdu.edu.kz one (code: validation_error).
-   */
-  400: ErrorResponse
-  /**
-   * The email is already registered (code: email_already_registered).
-   */
-  409: ErrorResponse
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError
-}
-
-export type RegisterAccountError = RegisterAccountErrors[keyof RegisterAccountErrors]
-
-export type RegisterAccountResponses = {
+export type GetSignInMethodsResponses = {
   /**
    * Successful Response
    */
-  201: AccountRead
+  200: SignInMethods
 }
 
-export type RegisterAccountResponse = RegisterAccountResponses[keyof RegisterAccountResponses]
+export type GetSignInMethodsResponse = GetSignInMethodsResponses[keyof GetSignInMethodsResponses]
 
 export type SduLoginData = {
   body: SduLoginRequest

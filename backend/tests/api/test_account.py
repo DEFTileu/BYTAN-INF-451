@@ -21,6 +21,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.account import AccountModel
 from app.models.student import StudentModel
+from tests.accounts import create_account_for_client
 
 PASSWORD = "correct-horse"
 
@@ -31,10 +32,9 @@ def session_factory(test_db_engine):
 
 
 def sign_in(client, email: str, password: str = PASSWORD) -> dict:
-    """Register ``email`` and leave the client holding a valid session cookie."""
+    """Create ``email`` and leave the client holding a valid session cookie."""
 
-    created = client.post("/api/v1/auth/register", json={"email": email, "password": password})
-    assert created.status_code == 201, created.text
+    create_account_for_client(client, email, password)
     logged_in = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert logged_in.status_code == 200, logged_in.text
     return logged_in.json()

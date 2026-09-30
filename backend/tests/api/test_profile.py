@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.services.account import derive_student_id
+from tests.accounts import create_account_for_client
 
 
 def test_profile_returns_the_program_year_and_credit_budget(client):
@@ -88,8 +89,7 @@ PASSWORD = "correct-horse"
 
 
 def _sign_in(client, email: str) -> dict:
-    created = client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD})
-    assert created.status_code == 201, created.text
+    create_account_for_client(client, email, PASSWORD)
     logged_in = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert logged_in.status_code == 200, logged_in.text
     return logged_in.json()

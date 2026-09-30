@@ -1,11 +1,9 @@
 /**
  * Route path constants for redirects that more than one screen needs to agree on.
  *
- * Written once so BYTAN-13 (login) plugs in cleanly: register's success redirect and login's
- * "New to BYTAN?" link both point at `LOGIN_PATH`, and login's own success redirect should use
- * `DEFAULT_AUTHENTICATED_PATH` rather than a hardcoded `/courses`.
+ * Written once so login's success redirect uses `DEFAULT_AUTHENTICATED_PATH` rather than a
+ * hardcoded `/courses`.
  */
-export const REGISTER_PATH = '/register'
 export const LOGIN_PATH = '/login'
 
 /** Query param `ProtectedRoute` writes and `LoginForm`/`LoginPage` read for the redirect-back target. */
@@ -37,3 +35,7 @@ export const PROFILE_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=profile`
 export const SETTINGS_PANEL_LINK = `?${ACCOUNT_PANEL_PARAM}=settings`
 
 export const ADMIN_PATH = '/admin'
+
+/** Query param `LoginPage` reads to say why the student is back on the login screen. */
+export const REASON_PARAM = 'reason'
+export const SDU_SESSION_EXPIRED_REASON = 'sdu_session_expired'

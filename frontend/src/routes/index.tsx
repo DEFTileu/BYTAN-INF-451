@@ -6,20 +6,17 @@ import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
-import { RegisterPage } from '@/pages/RegisterPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import {
   ADMIN_PATH,
   ASSISTANT_PATH,
   LOGIN_PATH,
   PROFILE_PANEL_LINK,
-  REGISTER_PATH,
   SETTINGS_PANEL_LINK,
 } from '@/routes/paths'
 
 export const routes: RouteObject[] = [
   // Auth screens use `AuthLayout`, not `AppLayout` — they sit outside the authenticated shell.
-  { path: REGISTER_PATH, element: <RegisterPage /> },
   { path: LOGIN_PATH, element: <LoginPage /> },
   {
     path: '/',
