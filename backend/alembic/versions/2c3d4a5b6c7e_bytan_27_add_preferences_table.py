@@ -9,7 +9,7 @@ delimited string would corrupt them. The table is new, so adding it to an existi
 Reversible: upgrade creates, downgrade drops the table only.
 
 Revision ID: 2c3d4a5b6c7e
-Revises: 19ee7fef1a6b
+Revises: ed1e7495bd59
 Create Date: 2026-09-30 16:00:00.000000
 """
 
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 
 
 revision: str = '2c3d4a5b6c7e'
-down_revision: Union[str, None] = '19ee7fef1a6b'
+down_revision: Union[str, None] = 'ed1e7495bd59'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
