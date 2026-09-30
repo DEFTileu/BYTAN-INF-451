@@ -57,13 +57,18 @@ def build_candidate_pool(student: Student, catalog: Catalog) -> CandidatePool:
     codes = sorted(set(catalog.courses) | set(student.study_plan))
     offered = {code for code in codes if catalog.sections_for(code)}
 
-    # Co-requisites are checked against the courses that could be taken at all, so two courses
-    # that require each other are not both locked out by an empty cart.
-    takeable = tuple(
-        code
-        for code in sorted(offered)
-        if check_eligibility(code, student, catalog, selected_codes=tuple(offered)).eligible
-    )
+    # Co-requisites are checked against a cart that starts as every offered course and only
+    # shrinks: drop each failing course until stable, so a chain is only as takeable as its end.
+    takeable = tuple(sorted(offered))
+    while True:
+        kept = tuple(
+            code
+            for code in takeable
+            if check_eligibility(code, student, catalog, selected_codes=takeable).eligible
+        )
+        if kept == takeable:
+            break
+        takeable = kept
 
     candidates: List[Candidate] = []
     excluded: List[ExcludedCourse] = []

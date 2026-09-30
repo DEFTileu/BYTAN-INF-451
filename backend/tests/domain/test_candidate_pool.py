@@ -151,6 +151,72 @@ def test_corequisite_that_is_not_takeable_locks_the_course():
     assert _reasons(pool, "B2") == {ReasonCode.MISSING_COREQUISITE}
 
 
+def test_offered_corequisite_locked_by_a_prerequisite_locks_the_course():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        "X9",
+        A1=PrerequisiteRule(course_code="A1", requires=("X9",)),
+        B2=PrerequisiteRule(course_code="B2", corequires=("A1",)),
+    )
+
+    pool = build_candidate_pool(_student(), catalog)
+
+    assert pool.candidate_codes == ("X9",)
+    assert _reasons(pool, "A1") == {ReasonCode.MISSING_PREREQUISITE}
+    assert _reasons(pool, "B2") == {ReasonCode.MISSING_COREQUISITE}
+
+
+def test_corequisite_chain_ending_in_a_locked_course_excludes_the_whole_chain():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        "C3",
+        "X9",
+        A1=PrerequisiteRule(course_code="A1", corequires=("B2",)),
+        B2=PrerequisiteRule(course_code="B2", corequires=("C3",)),
+        C3=PrerequisiteRule(course_code="C3", requires=("X9",)),
+    )
+
+    pool = build_candidate_pool(_student(), catalog)
+
+    assert pool.candidate_codes == ("X9",)
+    assert {e.course_code for e in pool.excluded} == {"A1", "B2", "C3"}
+
+
+def test_mutual_corequisites_that_are_both_takeable_are_both_candidates():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        A1=PrerequisiteRule(course_code="A1", corequires=("B2",)),
+        B2=PrerequisiteRule(course_code="B2", corequires=("A1",)),
+    )
+
+    assert build_candidate_pool(_student(), catalog).candidate_codes == ("A1", "B2")
+
+
+def test_mutual_corequisites_with_one_locked_are_both_excluded():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        "X9",
+        A1=PrerequisiteRule(course_code="A1", corequires=("B2",)),
+        B2=PrerequisiteRule(course_code="B2", corequires=("A1",), requires=("X9",)),
+    )
+
+    pool = build_candidate_pool(_student(), catalog)
+
+    assert pool.candidate_codes == ("X9",)
+    assert {e.course_code for e in pool.excluded} == {"A1", "B2"}
+
+
+def test_course_whose_corequisite_was_already_passed_is_a_candidate():
+    catalog = _catalog("A1", "B2", B2=PrerequisiteRule(course_code="B2", corequires=("A1",)))
+    student = _student(completed=(CompletedCourse(code="A1"),))
+
+    assert build_candidate_pool(student, catalog).candidate_codes == ("B2",)
+
+
 def test_study_plan_course_missing_from_the_catalog_is_excluded_as_unknown():
     pool = build_candidate_pool(_student(study_plan=("GHOST1",)), _catalog("A1"))
 
