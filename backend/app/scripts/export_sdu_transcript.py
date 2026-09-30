@@ -1,14 +1,12 @@
 """Read a raw SDU transcript export from ``fixtures/local/`` and write a normalized fixture.
 
-This is the transcript/study-plan half of the BYTAN-16 SDU adapter. It does not touch the
-course-catalog/sections side of the portal — see ``app/repositories/sdu/sections.py`` for why
-that is out of scope here.
+This is the transcript/study-plan half of the BYTAN-16 SDU adapter; sections are exported by
+``app.scripts.export_sdu_sections``.
 
 It writes into ``fixtures/local/`` by default, never into ``fixtures/synthetic/``: promoting an
 export to the committed synthetic fixture is a deliberate, manual step a human takes after
 reviewing the anonymized output (see ``fixtures/README.md``). The output directory only ever
-gets ``courses.json`` and ``students.json`` — ``sections.json`` and ``prerequisites.json`` are
-not produced by this script and are not required for it to run.
+gets ``courses.json`` and ``students.json``.
 
 Usage::
 
@@ -70,8 +68,8 @@ def run(
         shown_dir = output_dir
     print(
         f"wrote {len(courses)} courses and 1 student ({student.id}) to {shown_dir}.\n"
-        "sections.json and prerequisites.json were NOT written — the sections side of the "
-        "adapter is not implemented yet (app/repositories/sdu/sections.py, BYTAN-16 follow-up)."
+        "sections.json comes from app.scripts.export_sdu_sections; prerequisites.json is not "
+        "produced by the adapter."
     )
 
 

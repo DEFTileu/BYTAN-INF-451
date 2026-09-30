@@ -57,5 +57,11 @@ on the adapter.
 - keep the catalog (codes, titles, credits, section times) — that is not personal data;
 - no credentials, cookies or session tokens, in any file, ever.
 
+**Sections export.** Save each raw SearchCourse response as `local/sections-raw<anything>.json`
+and run `python -m app.scripts.export_sdu_sections` from `backend/`. It writes
+`local/sections.json` with every `instructor` replaced by `Instructor NN` (numbered by first
+appearance). When promoting it to `synthetic/`, every section's `course_code` must exist in
+`courses.json` — reconcile the two files first.
+
 The rules in full: `docs/project-brief.md` and `CLAUDE.md` §11. The reviewer checks `/fixtures/`
 for privacy on every PR (`.github/CODEOWNERS`).
