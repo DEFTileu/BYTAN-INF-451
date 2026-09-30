@@ -29,8 +29,9 @@ from sqlalchemy.orm import Session
 from app.core.email import normalize_sdu_email
 from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError, NotFoundError
 from app.core.security import hash_password, verify_password
+from app.domain.models import Preferences, Weekday
 from app.models.account import AccountModel
-from app.models.student import StudentModel
+from app.models.student import StudentModel, PreferenceModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.students import StudentRepository
 from app.services.auth import INVALID_CREDENTIALS_MESSAGE
@@ -228,3 +229,76 @@ class AccountSettingsService:
             student.year = year
         account.student_id = student_id
         return student
+
+    def get_preferences(self, account: AccountModel) -> Optional[Preferences]:
+        """Get the student's timetable preferences, or ``None`` if not set.
+
+        Only accessed via ``account.student_id``, so one account can never read another's record.
+        """
+
+        if account.student_id is None:
+            return None
+
+        pref_model = self._session.execute(
+            select(PreferenceModel).where(PreferenceModel.student_id == account.student_id)
+        ).scalar_one_or_none()
+
+        if pref_model is None:
+            return None
+
+        preferred_free_days = (
+            tuple(Weekday(d) for d in pref_model.preferred_free_days.split(",") if d)
+            if pref_model.preferred_free_days
+            else ()
+        )
+        preferred_instructors = (
+            tuple(i.strip() for i in pref_model.preferred_instructors.split(",") if i.strip())
+            if pref_model.preferred_instructors
+            else ()
+        )
+
+        return Preferences(
+            earliest_start=pref_model.earliest_start,
+            latest_end=pref_model.latest_end,
+            preferred_free_days=preferred_free_days,
+            preferred_instructors=preferred_instructors,
+            max_credits=pref_model.max_credits,
+        )
+
+    def save_preferences(self, account: AccountModel, preferences: Preferences) -> Preferences:
+        """Create or update the student's timetable preferences.
+
+        Returns the saved preferences as a domain model.
+        """
+
+        if account.student_id is None:
+            raise NotFoundError("account has no linked student record")
+
+        pref_model = self._session.execute(
+            select(PreferenceModel).where(PreferenceModel.student_id == account.student_id)
+        ).scalar_one_or_none()
+
+        preferred_free_days_str = ",".join(d.value for d in preferences.preferred_free_days)
+        preferred_instructors_str = ",".join(preferences.preferred_instructors)
+
+        if pref_model is None:
+            pref_model = PreferenceModel(
+                student_id=account.student_id,
+                earliest_start=preferences.earliest_start,
+                latest_end=preferences.latest_end,
+                preferred_free_days=preferred_free_days_str,
+                preferred_instructors=preferred_instructors_str,
+                max_credits=preferences.max_credits,
+            )
+            self._session.add(pref_model)
+        else:
+            pref_model.earliest_start = preferences.earliest_start
+            pref_model.latest_end = preferences.latest_end
+            pref_model.preferred_free_days = preferred_free_days_str
+            pref_model.preferred_instructors = preferred_instructors_str
+            pref_model.max_credits = preferences.max_credits
+
+        self._session.commit()
+        self._session.refresh(pref_model)
+
+        return preferences

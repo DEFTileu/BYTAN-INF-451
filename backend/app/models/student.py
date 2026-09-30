@@ -6,9 +6,10 @@ national id is stored.
 
 from __future__ import annotations
 
+from datetime import time
 from typing import List, Optional
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Time, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -27,6 +28,9 @@ class StudentModel(Base):
     )
     cart: Mapped[List[RegistrationCartItemModel]] = relationship(
         back_populates="student", cascade="all, delete-orphan"
+    )
+    preferences: Mapped[Optional[PreferenceModel]] = relationship(
+        back_populates="student", cascade="all, delete-orphan", uselist=False
     )
 
 
@@ -65,3 +69,21 @@ class RegistrationCartItemModel(Base):
     student: Mapped[StudentModel] = relationship(back_populates="cart")
 
     __table_args__ = (UniqueConstraint("student_id", "section_id", name="uq_cart_item"),)
+
+
+class PreferenceModel(Base):
+    """A student's timetable preferences — soft constraints for scheduling."""
+
+    __tablename__ = "preferences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[str] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    earliest_start: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    latest_end: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    preferred_free_days: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    preferred_instructors: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    max_credits: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    student: Mapped[StudentModel] = relationship(back_populates="preferences")

@@ -12,9 +12,12 @@ Everything here is a request model. The responses are ``AccountRead``
 
 from __future__ import annotations
 
+from datetime import time
 from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.domain.models import Weekday
 
 #: ``accounts.first_name``/``last_name`` are ``String(80)``; the API caps at the same number so a
 #: too-long name is a 422 on the contract rather than a database error at commit time.
@@ -147,3 +150,84 @@ class StudentStudiesRead(BaseModel):
         description="Maximum credits the student may register in one semester. Not settable here — "
         "it is an academic policy value, not a preference, so it keeps the stored default."
     )
+
+
+class PreferenceRead(BaseModel):
+    """Student's timetable preferences returned from ``GET /account/preferences``."""
+
+    earliest_start: Optional[time] = Field(
+        default=None,
+        description="Earliest time the student is willing to start classes, e.g. 08:00. "
+        "Null means no constraint.",
+    )
+    latest_end: Optional[time] = Field(
+        default=None,
+        description="Latest time the student is willing to end classes, e.g. 17:00. "
+        "Null means no constraint.",
+    )
+    preferred_free_days: list[Weekday] = Field(
+        default_factory=list,
+        description="Weekdays the student prefers free (soft constraint, ranks timetables). "
+        "Empty list means no preference.",
+    )
+    preferred_instructors: list[str] = Field(
+        default_factory=list,
+        description="Names of instructors the student prefers, if known. "
+        "Empty list means no preference.",
+    )
+    max_credits: Optional[int] = Field(
+        default=None,
+        description="Maximum total credits the student wants to register in this semester. "
+        "Null means no preference (defaults to the account's credit_limit).",
+    )
+
+
+class PreferenceUpdate(BaseModel):
+    """Update student's timetable preferences via ``PUT /account/preferences``."""
+
+    earliest_start: Optional[time] = Field(
+        default=None,
+        description="Earliest time the student is willing to start classes. "
+        "Null clears the constraint.",
+    )
+    latest_end: Optional[time] = Field(
+        default=None,
+        description="Latest time the student is willing to end classes. "
+        "Null clears the constraint.",
+    )
+    preferred_free_days: list[Weekday] = Field(
+        default_factory=list,
+        description="Weekdays the student prefers to have free. Empty list clears all.",
+    )
+    preferred_instructors: list[str] = Field(
+        default_factory=list,
+        description="Names of preferred instructors. Empty list clears all.",
+    )
+    max_credits: Optional[int] = Field(
+        default=None,
+        description="Maximum total credits to register. Null clears this preference.",
+    )
+
+    @field_validator("earliest_start", "latest_end", mode="before")
+    @classmethod
+    def _validate_time(cls, value: object) -> object:
+        """Accept time objects and HH:MM strings."""
+
+        if value is None or isinstance(value, time):
+            return value
+        if isinstance(value, str):
+            try:
+                return time.fromisoformat(value)
+            except ValueError as e:
+                raise ValueError(f"Invalid time format: {value}. Use HH:MM or HH:MM:SS") from e
+        raise ValueError(f"Expected time, got {type(value).__name__}")
+
+    @field_validator("earliest_start")
+    @classmethod
+    def _validate_earliest_start(cls, value: object, info) -> object:
+        """Ensure earliest_start < latest_end if both are set."""
+
+        latest_end = info.data.get("latest_end")
+        if value is not None and latest_end is not None and value >= latest_end:
+            raise ValueError("earliest_start must be before latest_end")
+        return value

@@ -703,6 +703,67 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "PreferenceRead": {
+        "description": "Student's timetable preferences returned from ``GET /account/preferences``.",
+        "properties": {
+          "earliest_start": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest time the student is willing to start classes, e.g. 08:00. Null means no constraint.",
+            "title": "Earliest Start"
+          },
+          "latest_end": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest time the student is willing to end classes, e.g. 17:00. Null means no constraint.",
+            "title": "Latest End"
+          },
+          "max_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum total credits the student wants to register in this semester. Null means no preference (defaults to the account's credit_limit).",
+            "title": "Max Credits"
+          },
+          "preferred_free_days": {
+            "description": "Weekdays the student prefers free (soft constraint, ranks timetables). Empty list means no preference.",
+            "items": {
+              "$ref": "#/components/schemas/Weekday"
+            },
+            "title": "Preferred Free Days",
+            "type": "array"
+          },
+          "preferred_instructors": {
+            "description": "Names of instructors the student prefers, if known. Empty list means no preference.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Instructors",
+            "type": "array"
+          }
+        },
+        "title": "PreferenceRead",
+        "type": "object"
+      },
       "PreferenceScoreRead": {
         "properties": {
           "contribution": {
@@ -734,6 +795,67 @@
           "detail"
         ],
         "title": "PreferenceScoreRead",
+        "type": "object"
+      },
+      "PreferenceUpdate": {
+        "description": "Update student's timetable preferences via ``PUT /account/preferences``.",
+        "properties": {
+          "earliest_start": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest time the student is willing to start classes. Null clears the constraint.",
+            "title": "Earliest Start"
+          },
+          "latest_end": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest time the student is willing to end classes. Null clears the constraint.",
+            "title": "Latest End"
+          },
+          "max_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum total credits to register. Null clears this preference.",
+            "title": "Max Credits"
+          },
+          "preferred_free_days": {
+            "description": "Weekdays the student prefers to have free. Empty list clears all.",
+            "items": {
+              "$ref": "#/components/schemas/Weekday"
+            },
+            "title": "Preferred Free Days",
+            "type": "array"
+          },
+          "preferred_instructors": {
+            "description": "Names of preferred instructors. Empty list clears all.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Instructors",
+            "type": "array"
+          }
+        },
+        "title": "PreferenceUpdate",
         "type": "object"
       },
       "PreferencesRequest": {
@@ -1237,6 +1359,18 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Weekday": {
+        "enum": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ],
+        "title": "Weekday",
+        "type": "string"
       }
     }
   },
@@ -1409,6 +1543,96 @@
           }
         },
         "summary": "Change the password, confirming with the current one",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/account/preferences": {
+      "get": {
+        "description": "``null`` means \"nothing saved yet\" \u2014 no linked student record or no preferences.",
+        "operationId": "get_account_preferences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PreferenceRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Account Preferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session (code: not_authenticated)."
+          }
+        },
+        "summary": "Get the student's timetable preferences, or null if not set",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "Create or replace the student's preferences for timetable scheduling.",
+        "operationId": "update_account_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid session (code: not_authenticated)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set the student's timetable preferences",
         "tags": [
           "account"
         ]

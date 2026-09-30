@@ -435,3 +435,160 @@ def test_the_settings_routes_declare_their_error_responses(client):
     assert "401" in schema["paths"]["/api/v1/account/password"]["put"]["responses"]
     assert "401" in schema["paths"]["/api/v1/account/studies"]["put"]["responses"]
     assert "401" in schema["paths"]["/api/v1/account/studies"]["get"]["responses"]
+    assert "401" in schema["paths"]["/api/v1/account/preferences"]["get"]["responses"]
+    assert "401" in schema["paths"]["/api/v1/account/preferences"]["put"]["responses"]
+
+
+# --- preferences -------------------------------------------------------------------
+
+
+def test_preferences_start_as_null(client):
+    """No preferences are set until the student saves them."""
+    sign_in(client, "pref.empty@sdu.edu.kz")
+    response = client.get("/api/v1/account/studies", json={"program": "CS", "year": 2})
+    assert response.status_code == 200
+
+    response = client.get("/api/v1/account/preferences")
+
+    assert response.status_code == 200
+    assert response.json() is None
+
+
+def test_preferences_are_saved_and_returned(client):
+    """Preferences can be set and retrieved."""
+    sign_in(client, "pref.save@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+    response = client.put(
+        "/api/v1/account/preferences",
+        json={
+            "earliest_start": "08:00",
+            "latest_end": "17:00",
+            "preferred_free_days": ["monday", "friday"],
+            "preferred_instructors": ["Dr. Smith", "Prof. Jones"],
+            "max_credits": 18,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["earliest_start"] == "08:00:00"
+    assert body["latest_end"] == "17:00:00"
+    assert body["preferred_free_days"] == ["monday", "friday"]
+    assert body["preferred_instructors"] == ["Dr. Smith", "Prof. Jones"]
+    assert body["max_credits"] == 18
+
+
+def test_preferences_can_be_partial(client):
+    """Some preferences can be omitted."""
+    sign_in(client, "pref.partial@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+    response = client.put(
+        "/api/v1/account/preferences",
+        json={
+            "earliest_start": "09:00",
+            "latest_end": None,
+            "preferred_free_days": [],
+            "preferred_instructors": [],
+            "max_credits": None,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["earliest_start"] == "09:00:00"
+    assert body["latest_end"] is None
+    assert body["preferred_free_days"] == []
+    assert body["preferred_instructors"] == []
+    assert body["max_credits"] is None
+
+
+def test_preferences_are_updated_not_duplicated(client, session_factory):
+    """Saving preferences twice updates the same record, not creates two."""
+    sign_in(client, "pref.update@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+    client.put(
+        "/api/v1/account/preferences",
+        json={"earliest_start": "08:00", "latest_end": None, "preferred_free_days": [], "preferred_instructors": [], "max_credits": None},
+    )
+
+    response = client.put(
+        "/api/v1/account/preferences",
+        json={"earliest_start": "09:00", "latest_end": "16:00", "preferred_free_days": ["wednesday"], "preferred_instructors": [], "max_credits": 20},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["earliest_start"] == "09:00:00"
+    assert body["latest_end"] == "16:00:00"
+
+    with session_factory() as session:
+        from app.models.student import PreferenceModel
+        count = session.query(PreferenceModel).count()
+        assert count == 1
+
+
+def test_preferences_are_retrieved_correctly(client):
+    """Preferences saved are retrieved unchanged."""
+    sign_in(client, "pref.retrieve@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+    client.put(
+        "/api/v1/account/preferences",
+        json={
+            "earliest_start": "08:00",
+            "latest_end": "17:00",
+            "preferred_free_days": ["monday", "friday"],
+            "preferred_instructors": ["Dr. Smith"],
+            "max_credits": 18,
+        },
+    )
+
+    response = client.get("/api/v1/account/preferences")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["earliest_start"] == "08:00:00"
+    assert body["latest_end"] == "17:00:00"
+    assert body["preferred_free_days"] == ["monday", "friday"]
+    assert body["preferred_instructors"] == ["Dr. Smith"]
+    assert body["max_credits"] == 18
+
+
+def test_preferences_validation_rejects_invalid_earliest_start(client):
+    """Validation: earliest_start must be before latest_end if both set."""
+    sign_in(client, "pref.validate1@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+    response = client.put(
+        "/api/v1/account/preferences",
+        json={
+            "earliest_start": "17:00",
+            "latest_end": "08:00",
+            "preferred_free_days": [],
+            "preferred_instructors": [],
+            "max_credits": None,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_preferences_require_student_record(client):
+    """Cannot save preferences without a linked student record."""
+    sign_in(client, "pref.nostudent@sdu.edu.kz")
+
+    response = client.put(
+        "/api/v1/account/preferences",
+        json={
+            "earliest_start": "08:00",
+            "latest_end": None,
+            "preferred_free_days": [],
+            "preferred_instructors": [],
+            "max_credits": None,
+        },
+    )
+
+    assert response.status_code == 404

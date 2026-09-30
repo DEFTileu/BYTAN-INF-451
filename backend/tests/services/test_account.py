@@ -207,3 +207,105 @@ def test_a_taken_email_is_refused_by_the_service(session_factory):
             AccountSettingsService(session).update_email(
                 mover, current_password="correct-horse", new_email="svc.email.taken@sdu.edu.kz"
             )
+
+
+# --- preferences ---------------------------------------------------------------
+
+
+def test_preferences_are_none_before_being_set(session_factory):
+    from app.domain.models import Preferences
+
+    with session_factory() as session:
+        account = _account(session, "svc.pref.empty@sdu.edu.kz")
+        service = AccountSettingsService(session)
+        service.save_studies(account, program="CS", year=2)
+
+        prefs = service.get_preferences(account)
+
+        assert prefs is None
+
+
+def test_preferences_are_saved_and_retrieved(session_factory):
+    from datetime import time
+    from app.domain.models import Preferences, Weekday
+
+    with session_factory() as session:
+        account = _account(session, "svc.pref.save@sdu.edu.kz")
+        service = AccountSettingsService(session)
+        service.save_studies(account, program="CS", year=2)
+
+        prefs_to_save = Preferences(
+            earliest_start=time(8, 0),
+            latest_end=time(17, 0),
+            preferred_free_days=(Weekday.MONDAY, Weekday.FRIDAY),
+            preferred_instructors=("Dr. Smith", "Prof. Jones"),
+            max_credits=18,
+        )
+
+        saved = service.save_preferences(account, prefs_to_save)
+
+        assert saved.earliest_start == time(8, 0)
+        assert saved.latest_end == time(17, 0)
+        assert saved.preferred_free_days == (Weekday.MONDAY, Weekday.FRIDAY)
+        assert saved.preferred_instructors == ("Dr. Smith", "Prof. Jones")
+        assert saved.max_credits == 18
+
+
+def test_preferences_are_updated_not_duplicated(session_factory):
+    from datetime import time
+    from app.domain.models import Preferences, Weekday
+    from app.models.student import PreferenceModel
+
+    with session_factory() as session:
+        account = _account(session, "svc.pref.update@sdu.edu.kz")
+        service = AccountSettingsService(session)
+        service.save_studies(account, program="CS", year=2)
+
+        prefs1 = Preferences(
+            earliest_start=time(8, 0),
+            latest_end=None,
+            preferred_free_days=(),
+            preferred_instructors=(),
+            max_credits=None,
+        )
+        service.save_preferences(account, prefs1)
+
+        prefs2 = Preferences(
+            earliest_start=time(9, 0),
+            latest_end=time(16, 0),
+            preferred_free_days=(Weekday.WEDNESDAY,),
+            preferred_instructors=(),
+            max_credits=20,
+        )
+        service.save_preferences(account, prefs2)
+
+        count = session.query(PreferenceModel).filter(
+            PreferenceModel.student_id == account.student_id
+        ).count()
+        assert count == 1
+
+        retrieved = service.get_preferences(account)
+        assert retrieved.earliest_start == time(9, 0)
+        assert retrieved.latest_end == time(16, 0)
+        assert retrieved.max_credits == 20
+
+
+def test_preferences_require_a_student_record(session_factory):
+    from datetime import time
+    from app.core.errors import NotFoundError
+    from app.domain.models import Preferences
+
+    with session_factory() as session:
+        account = _account(session, "svc.pref.nostudent@sdu.edu.kz")
+        service = AccountSettingsService(session)
+
+        prefs = Preferences(
+            earliest_start=time(8, 0),
+            latest_end=None,
+            preferred_free_days=(),
+            preferred_instructors=(),
+            max_credits=None,
+        )
+
+        with pytest.raises(NotFoundError):
+            service.save_preferences(account, prefs)
