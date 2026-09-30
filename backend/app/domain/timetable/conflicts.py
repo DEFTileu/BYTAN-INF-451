@@ -50,10 +50,14 @@ def sections_conflict(a: Section, b: Section) -> bool:
 
 
 def find_conflicts(sections: Sequence[Section]) -> Tuple[Conflict, ...]:
-    """Every conflicting pair in a selection, not just the first."""
+    """Every conflicting pair in a selection, not just the first.
 
+    A section listed twice is one section: it never conflicts with itself.
+    """
+
+    unique = list({section.id: section for section in sections}.values())
     conflicts: List[Conflict] = []
-    for a, b in combinations(sections, 2):
+    for a, b in combinations(unique, 2):
         overlap = first_overlap(a, b)
         if overlap is not None:
             first, second = overlap
