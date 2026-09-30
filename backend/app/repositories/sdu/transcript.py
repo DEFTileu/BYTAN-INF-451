@@ -41,7 +41,7 @@ not bugs):
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, List, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from app.domain.models import CompletedCourse, Course, CourseKind, Student
 
@@ -151,7 +151,7 @@ def build_student(
     student_id: str,
     program: str,
     year: int,
-    credit_limit: int,
+    credit_limit: Optional[int],
     interests: Sequence[str] = (),
 ) -> Student:
     """Assemble the normalized ``Student`` for one transcript export.

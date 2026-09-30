@@ -52,8 +52,9 @@ class CompletedCourseRead(BaseModel):
 class StudentProfileRead(BaseModel):
     program: str
     year: int = Field(description="Year of study, 1-based.")
-    credit_limit: int = Field(
-        description="Maximum credits the student may register in one semester."
+    credit_limit: Optional[int] = Field(
+        description="Maximum credits the student may register in one semester. "
+        "Null when the student has no limit."
     )
     earned_credits: int = Field(
         description=(

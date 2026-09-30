@@ -113,13 +113,17 @@ def score_course(
             )
         )
 
-    if course.credits <= remaining_credits:
+    if remaining_credits is None or course.credits <= remaining_credits:
         signals.append(
             SignalContribution(
                 signal="fits_credit_budget",
                 weight=SIGNAL_WEIGHTS["fits_credit_budget"],
                 value=1.0,
-                reason=(f"Its {course.credits} credits fit your remaining {remaining_credits}."),
+                reason=(
+                    f"Its {course.credits} credits fit your remaining {remaining_credits}."
+                    if remaining_credits is not None
+                    else f"Its {course.credits} credits fit: there is no credit limit."
+                ),
             )
         )
 
@@ -147,7 +151,11 @@ def score_course(
         course_code,
         student,
         catalog,
-        selected_credits=student.credit_limit - remaining_credits,
+        selected_credits=(
+            0
+            if student.credit_limit is None or remaining_credits is None
+            else student.credit_limit - remaining_credits
+        ),
     )
 
     score = sum(s.contribution for s in signals)

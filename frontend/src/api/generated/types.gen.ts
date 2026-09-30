@@ -885,9 +885,9 @@ export type StudentProfileRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester.
+   * Maximum credits the student may register in one semester. Null when the student has no limit.
    */
-  credit_limit: number
+  credit_limit: number | null
   /**
    * Earned Credits
    *

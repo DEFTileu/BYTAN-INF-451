@@ -1262,9 +1262,16 @@
             "type": "array"
           },
           "credit_limit": {
-            "description": "Maximum credits the student may register in one semester.",
-            "title": "Credit Limit",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum credits the student may register in one semester. Null when the student has no limit.",
+            "title": "Credit Limit"
           },
           "earned_credits": {
             "description": "Sum of credits from passed courses the catalog knows. Computed in app.domain.profile; clients render it rather than summing the list themselves.",

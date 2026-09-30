@@ -108,7 +108,7 @@ class Student:
     id: str
     program: str
     year: int
-    credit_limit: int
+    credit_limit: Optional[int]
     completed: Tuple[CompletedCourse, ...] = ()
     study_plan: Tuple[str, ...] = ()
     interests: Tuple[str, ...] = ()

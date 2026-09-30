@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+from app.domain.eligibility import ReasonCode
 from app.domain.models import (
     Catalog,
     CompletedCourse,
@@ -67,6 +70,17 @@ def test_a_course_that_does_not_fit_the_budget_loses_that_signal(simple_student,
 
     assert generous.score > tight.score
     assert not any(s.signal == "fits_credit_budget" for s in tight.signals)
+
+
+def test_with_no_credit_limit_every_course_fits_the_budget(simple_student, simple_catalog):
+    unlimited = replace(simple_student, credit_limit=None)
+
+    for code in ("B200", "C300"):
+        scored = score_course(code, unlimited, simple_catalog)
+        assert any(s.signal == "fits_credit_budget" for s in scored.signals)
+        assert not scored.eligibility or not any(
+            r.code is ReasonCode.CREDIT_LIMIT_EXCEEDED for r in scored.eligibility.reasons
+        )
 
 
 def test_unlocking_power_rewards_a_bottleneck_course():

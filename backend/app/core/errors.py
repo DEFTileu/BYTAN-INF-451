@@ -77,12 +77,6 @@ class SduSourceDisabledError(BytanError):
     status_code = 403
 
 
-class SduSourceUnavailableError(DataUnavailableError):
-    """The SDU door is open (``live``) but no SDU client exists yet to read the data."""
-
-    code = "sdu_source_unavailable"
-
-
 class SduSessionExpiredError(NotAuthenticatedError):
     """The stored portal session is missing or past its TTL; the student must sign in again."""
 

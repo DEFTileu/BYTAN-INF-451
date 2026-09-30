@@ -20,7 +20,6 @@ from app.core.config import Settings
 from app.core.errors import (
     InvalidCredentialsError,
     SduAccountConflictError,
-    SduSessionExpiredError,
     SduSourceDisabledError,
 )
 from app.core.session_crypto import SessionCipher
@@ -220,14 +219,3 @@ def active_portal_session(
     if row is None:
         return None
     return SessionCipher.from_settings(settings).decrypt(row.encrypted_phpsessid)
-
-
-def ensure_portal_session(
-    db: Session, account: Optional[AccountModel], ceiling: str, settings: Settings
-) -> None:
-    """Raise 401 ``sdu_session_expired`` for an ``sdu`` account whose portal session is gone."""
-
-    if account is None or account.auth_method != AuthMethod.SDU.value or ceiling != "live":
-        return
-    if active_portal_session(db, account, settings) is None:
-        raise SduSessionExpiredError("Your SDU session has expired. Sign in again.")

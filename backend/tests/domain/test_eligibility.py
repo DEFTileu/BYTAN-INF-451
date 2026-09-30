@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from app.domain.eligibility import (
     ReasonCode,
     check_eligibility,
@@ -51,6 +53,16 @@ def test_credit_limit_is_checked_across_the_whole_selection(simple_student, simp
     assert not result.eligible
     reason = next(r for r in result.reasons if r.code is ReasonCode.CREDIT_LIMIT_EXCEEDED)
     assert reason.details["credit_limit"] == 15
+
+
+def test_a_student_with_no_credit_limit_is_never_over_it(simple_student, simple_catalog):
+    unlimited = replace(simple_student, credit_limit=None)
+
+    result = check_eligibility("B200", unlimited, simple_catalog, selected_credits=10_000)
+
+    assert result.eligible
+    assert ReasonCode.CREDIT_LIMIT_EXCEEDED not in {r.code for r in result.reasons}
+    assert not any("limit" in r.message for r in result.reasons)
 
 
 def test_credit_limit_hit_exactly_is_allowed(simple_student, simple_catalog):

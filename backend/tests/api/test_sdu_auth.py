@@ -247,7 +247,8 @@ def test_scenario_4_an_expired_portal_session_answers_401_without_relogin(
     portal = FakePortal(sid, PASSWORD)
     sdu(portal)
     _login(client, sid)
-    assert client.get("/api/v1/courses").status_code == 503  # signed in: data source not built yet
+    # The live session reaches the portal; this fake serves no course pages, hence 503.
+    assert client.get("/api/v1/courses").status_code == 503
     with _db(test_db_engine) as db:
         for row in db.execute(select(PortalSessionModel)).scalars():
             row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
