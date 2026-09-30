@@ -1,10 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ScheduleCanvas, type PlanStep } from '@/features/schedule/ScheduleCanvas'
 import type { ScheduleSection } from '@/features/schedule/types'
+import { WeekCalendar } from '@/features/schedule/WeekCalendar'
 
 const DB: ScheduleSection = {
   id: 'db',
@@ -12,8 +13,8 @@ const DB: ScheduleSection = {
   code: 'INF321',
   teacher: 'A. Nurpeisov',
   day: 'Mon',
-  start: 10,
-  end: 12,
+  slot: 2,
+  slots: 2,
   kind: 'required',
 }
 const ML: ScheduleSection = {
@@ -22,10 +23,14 @@ const ML: ScheduleSection = {
   code: 'INF431',
   teacher: 'B. Omirzak',
   day: 'Tue',
-  start: 14,
-  end: 15,
+  slot: 6,
+  slots: 1,
   kind: 'elective',
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const STEPS: PlanStep[] = [
   { label: 'Required sections', done: true },
@@ -59,10 +64,54 @@ describe('ScheduleCanvas', () => {
     expect(within(screen.getByRole('list', { name: 'Monday' })).queryByRole('listitem')).toBeNull()
   })
 
-  it('a class before 9:00 extends the grid instead of being cut off', () => {
-    renderCanvas([{ ...DB, id: 'early', start: 8, end: 10 }])
+  it('an empty week shows the 08:30 to 16:30 frame and no evening rows', () => {
+    renderCanvas([])
 
-    expect(screen.getByText('8:00')).toBeInTheDocument()
+    expect(screen.getByText('08:30')).toBeInTheDocument()
+    expect(screen.getByText('16:30')).toBeInTheDocument()
+    expect(screen.getByText('17:20')).toBeInTheDocument()
+    expect(screen.queryByText('17:30')).not.toBeInTheDocument()
+  })
+
+  it('an evening section makes the rows down to its slot appear', () => {
+    renderCanvas([{ ...DB, id: 'late', slot: 13, slots: 2 }])
+
+    expect(screen.getByText('17:30')).toBeInTheDocument()
+    expect(screen.getByText('21:30')).toBeInTheDocument()
+    expect(screen.getByText('23:20')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Monday' })).toHaveTextContent('21:30–23:20')
+  })
+
+  it('a Saturday section renders in the Saturday list', () => {
+    renderCanvas([{ ...DB, id: 'sat', day: 'Sat' }])
+
+    const saturday = screen.getByRole('list', { name: 'Saturday' })
+    expect(within(saturday).getByRole('listitem')).toHaveTextContent('Database Systems')
+    expect(screen.getByRole('region', { name: 'Saturday' })).toBeInTheDocument()
+  })
+
+  it('a section over several slots is one block, not one card per slot', () => {
+    renderCanvas([{ ...DB, slot: 0, slots: 3 }])
+
+    const monday = screen.getByRole('list', { name: 'Monday' })
+    expect(within(monday).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(monday).getByRole('listitem')).toHaveTextContent('08:30–11:20')
+    expect(within(monday).getByRole('listitem')).toHaveStyle({ gridRow: '1 / span 3' })
+  })
+
+  it("highlights today's column, and nothing on a Sunday", () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 8, 30, 12)) // Wednesday
+    const { unmount } = render(<WeekCalendar sections={[]} />)
+    expect(screen.getByText('Wed')).toHaveClass('text-[var(--color-primary)]')
+    expect(screen.getByText('Tue')).not.toHaveClass('text-[var(--color-primary)]')
+    unmount()
+
+    vi.setSystemTime(new Date(2026, 9, 4, 12)) // Sunday
+    render(<WeekCalendar sections={[]} />)
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+      expect(screen.getByText(day)).not.toHaveClass('text-[var(--color-primary)]')
+    }
   })
 
   it('states the plan in words, not only with check marks', () => {
@@ -77,7 +126,7 @@ describe('ScheduleCanvas', () => {
     renderCanvas()
 
     expect(screen.getByText('Sections').nextElementSibling).toHaveTextContent('2')
-    // 10–12 plus 14–15.
+    // Two slots plus one.
     expect(screen.getByText('Hours a week').nextElementSibling).toHaveTextContent('3')
   })
 
@@ -88,7 +137,7 @@ describe('ScheduleCanvas', () => {
     const item = within(monday).getByRole('listitem')
     expect(item).toHaveTextContent('Database Systems')
     expect(item).toHaveTextContent('INF321')
-    expect(item).toHaveTextContent('10:00–12:00')
+    expect(item).toHaveTextContent('10:30–12:20')
     expect(item).toHaveTextContent('Required')
 
     const tuesday = screen.getByRole('list', { name: 'Tuesday' })

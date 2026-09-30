@@ -20,7 +20,7 @@ export function EventBlock({
   section: ScheduleSection
   /** `grid`: a narrow day column, so code and time get a line each. `agenda`: a full-width row. */
   layout: 'grid' | 'agenda'
-  /** One hour tall in the grid: room for the course and one detail line only. */
+  /** One slot tall in the grid: room for the course and one detail line only. */
   compact?: boolean
   className?: string
   style?: CSSProperties
@@ -32,11 +32,12 @@ export function EventBlock({
     <li
       style={style}
       className={cn(
-        'relative animate-land overflow-hidden rounded-[var(--radius-sm)] py-1.5 pr-2 pl-3.5',
-        tone.tint,
+        'relative isolate animate-land overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface)] py-1.5 pr-2 pl-3.5',
         className,
       )}
     >
+      {/* Over an opaque base, so the grid's hairlines do not show through the text. */}
+      <span aria-hidden="true" className={cn('absolute inset-0 -z-10', tone.tint)} />
       <span
         aria-hidden="true"
         className={cn('absolute inset-y-1 left-1 w-[3px] rounded-full', tone.bar)}
