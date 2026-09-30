@@ -1,4 +1,14 @@
-import { Check, ChevronDown, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, UserRound } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  LogOut,
+  Monitor,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+  UserRound,
+} from 'lucide-react'
 
 import { useLocation } from 'react-router-dom'
 
