@@ -17,6 +17,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies.accounts import get_account_settings_service
+from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
 from app.domain.models import Preferences
 from app.models.account import AccountModel
@@ -33,6 +34,7 @@ from app.schemas.account import (
 from app.schemas.auth import AccountRead
 from app.schemas.common import ErrorResponse
 from app.services.account import AccountSettingsService
+from app.services.admin import AdminPolicy
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -70,9 +72,10 @@ def update_account_name(
     body: AccountNameUpdate,
     account: AccountModel = Depends(get_current_account),
     service: AccountSettingsService = Depends(get_account_settings_service),
+    policy: AdminPolicy = Depends(get_admin_policy),
 ) -> AccountRead:
     updated = service.update_name(account, first_name=body.first_name, last_name=body.last_name)
-    return AccountRead.from_model(updated)
+    return AccountRead.from_model(updated, policy.is_admin(updated))
 
 
 @router.put(
@@ -97,11 +100,12 @@ def update_account_email(
     body: AccountEmailUpdate,
     account: AccountModel = Depends(get_current_account),
     service: AccountSettingsService = Depends(get_account_settings_service),
+    policy: AdminPolicy = Depends(get_admin_policy),
 ) -> AccountRead:
     updated = service.update_email(
         account, current_password=body.current_password, new_email=body.email
     )
-    return AccountRead.from_model(updated)
+    return AccountRead.from_model(updated, policy.is_admin(updated))
 
 
 @router.put(

@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.core.errors import (
     InvalidCredentialsError,
     SduAccountConflictError,
+    SduSignInClosedError,
     SduSourceDisabledError,
 )
 from app.core.session_crypto import SessionCipher
@@ -28,6 +29,7 @@ from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.sdu.portal.auth import LoginOutcome, PortalAuth
 from app.repositories.sdu.portal.http import PortalHttp
+from app.services.app_settings import AppSettingsStore
 
 SDU_EMAIL_DOMAIN = "stu.sdu.edu.kz"
 
@@ -53,6 +55,13 @@ def sdu_email(student_id: str) -> str:
     return f"{student_id.strip().lower()}@{SDU_EMAIL_DOMAIN}"
 
 
+def sdu_student_number(email: str) -> Optional[str]:
+    """The student number inside an ``sdu_email`` address, or ``None`` for any other address."""
+
+    local, _, domain = email.strip().lower().partition("@")
+    return local if domain == SDU_EMAIL_DOMAIN and local else None
+
+
 class SduAuthService:
     def __init__(
         self,
@@ -69,7 +78,7 @@ class SduAuthService:
         self._now = now
 
     def login(self, student_id: str, password: str) -> SduLoginResult:
-        cipher = self._require_open_door()
+        cipher = self._require_open_door(student_id)
         result = self._portal.login(student_id, password)
 
         if result.outcome is LoginOutcome.REJECTED:
@@ -84,7 +93,7 @@ class SduAuthService:
         return SduLoginResult(account=self._complete(student_id, result.phpsessid, cipher))
 
     def verify(self, challenge_id: str, student_id: str, password: str, code: str) -> AccountModel:
-        cipher = self._require_open_door()
+        cipher = self._require_open_door(student_id)
         phpsessid = self._consume_challenge(challenge_id, student_id, cipher)
         if phpsessid is None:
             raise InvalidCredentialsError(INVALID_SDU_CREDENTIALS_MESSAGE)
@@ -94,11 +103,15 @@ class SduAuthService:
             raise InvalidCredentialsError(INVALID_SDU_CREDENTIALS_MESSAGE)
         return self._complete(student_id, result.phpsessid, cipher)
 
-    def _require_open_door(self) -> SessionCipher:
+    def _require_open_door(self, student_id: str) -> SessionCipher:
         if self._ceiling != "live":
             raise SduSourceDisabledError(
                 "SDU portal sign-in is disabled in this deployment (BYTAN_DATA_SOURCE=fixture)."
             )
+        # Decided before any portal call: a portal login sends the student a 2FA e-mail.
+        is_admin = student_id.strip().lower() in self._settings.admin_student_ids
+        if not is_admin and not AppSettingsStore(self._session).sdu_sign_in_open():
+            raise SduSignInClosedError("SDU sign-in is not open to students right now.")
         return SessionCipher.from_settings(self._settings)
 
     def _open_challenge(self, student_id: str, phpsessid: str, cipher: SessionCipher) -> str:
