@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Iterable, List
 
-from app.domain.models import CompletedCourse, Course, Student
+from app.domain.models import CompletedCourse, Course, Section, Student
 
 
 def course_to_json(course: Course) -> dict:
@@ -46,6 +46,31 @@ def student_to_json(student: Student) -> dict:
     }
 
 
+def section_to_json(section: Section) -> dict:
+    slots = []
+    for slot in section.slots:
+        slot_row: dict = {
+            "weekday": slot.weekday.value,
+            "start": slot.start.strftime("%H:%M"),
+            "end": slot.end.strftime("%H:%M"),
+        }
+        if slot.room:
+            slot_row["room"] = slot.room
+        slots.append(slot_row)
+    row: dict = {
+        "id": section.id,
+        "course_code": section.course_code,
+        "kind": section.kind.value,
+        "number": section.number,
+        "capacity": section.capacity,
+        "enrolled": section.enrolled,
+        "slots": slots,
+    }
+    if section.instructor:
+        row["instructor"] = section.instructor
+    return row
+
+
 def write_courses(courses: Iterable[Course], output_dir: Path) -> Path:
     path = output_dir / "courses.json"
     payload: List[dict] = [course_to_json(c) for c in courses]
@@ -56,5 +81,12 @@ def write_courses(courses: Iterable[Course], output_dir: Path) -> Path:
 def write_students(students: Iterable[Student], output_dir: Path) -> Path:
     path = output_dir / "students.json"
     payload: List[dict] = [student_to_json(s) for s in students]
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def write_sections(sections: Iterable[Section], output_dir: Path) -> Path:
+    path = output_dir / "sections.json"
+    payload: List[dict] = [section_to_json(s) for s in sections]
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
