@@ -49,7 +49,7 @@ jobs:
             # recreates those containers with new IPs, so without a reload it keeps proxying to the
             # old ones and serves 502.
             reload_nginx() {
-              if docker exec sdu_platform_nginx nginx -t >/dev/null 2>&1 && \
+              if docker exec sdu_platform_nginx nginx -t && \
                  docker exec sdu_platform_nginx nginx -s reload; then
                 echo 'Reloaded sdu_platform_nginx.'
               else
