@@ -1,81 +1,82 @@
 import type { ReactNode } from 'react'
 
 import { EventBlock } from '@/features/schedule/EventBlock'
-import { DAYS, DAY_NAMES, type ScheduleSection } from '@/features/schedule/types'
+import {
+  currentDay,
+  DAYS,
+  DAY_NAMES,
+  MIN_LAST_SLOT,
+  slotEnd,
+  slotStart,
+  type ScheduleDay,
+  type ScheduleSection,
+} from '@/features/schedule/types'
+import { cn } from '@/lib/cn'
 
-/** Height of one hour, in rem. 3.5rem = 56px: a two-hour section fits course, code/time and teacher. */
-const HOUR_REM = 3.5
-/** The morning edge of the grid unless a section starts earlier. */
-const DAY_START = 9
-/** Room above the first line and below the last, so the 9:00 and closing labels are not clipped. */
-const INSET_REM = 0.5
+/** Height of one 50-minute slot, in rem: a two-slot section fits course, code/time and teacher. */
+const ROW_REM = 3.5
+const COLUMNS =
+  'grid-cols-[3rem_repeat(6,minmax(0,1fr))] @min-[48rem]:grid-cols-[4rem_repeat(6,minmax(0,1fr))]'
 
 /**
- * The week as a calendar: a time gutter, faint hour lines, and each section positioned by its
- * start and length — so a two-hour class *looks* two hours long and a gap reads as free time.
+ * The week as SDU's own grid: one row per 50-minute slot, Monday to Saturday, and a section as one
+ * block spanning the rows of its slots. Empty cells stay blank on a hairline grid.
  *
  * Every day column is a `<ul>` labelled with the day, so the grid is also a list for a screen
  * reader (docs/design-system.md: "a timetable grid must also be readable as a list"); there is no
- * second, duplicate list beside it. Nothing here decides anything about the times — positioning a
- * returned time on screen is presentation (react-frontend: overlap belongs to the backend).
+ * second, duplicate list beside it. Nothing here decides anything about the times — placing a
+ * returned slot on screen is presentation (react-frontend: overlap belongs to the backend).
  */
 export function WeekCalendar({
   sections,
   overlay,
+  today = currentDay(),
 }: {
   sections: ScheduleSection[]
   /** Drawn over the empty grid — the empty state keeps the week's frame. */
   overlay?: ReactNode
+  /** The column to highlight; null highlights none. */
+  today?: ScheduleDay | null
 }) {
-  // Both edges follow the data, so an 8:00 class is not clipped off the top any more than a
-  // 17:00 one is off the bottom.
-  const dayStart = Math.min(DAY_START, ...sections.map((section) => section.start))
-  const dayEnd = Math.max(17, ...sections.map((section) => section.end))
-  const hours = Array.from({ length: dayEnd - dayStart + 1 }, (_, index) => dayStart + index)
-  const top = (hour: number) => `${(hour - dayStart) * HOUR_REM + INSET_REM}rem`
+  const lastSlot = Math.max(
+    MIN_LAST_SLOT,
+    ...sections.map((section) => section.slot + section.slots - 1),
+  )
+  const rows = Array.from({ length: lastSlot + 1 }, (_, index) => index)
 
   return (
     <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div
-        aria-hidden="true"
-        className="grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] border-b border-[var(--color-border)]"
-      >
+      <div aria-hidden="true" className={cn('grid border-b border-[var(--color-border)]', COLUMNS)}>
         <span />
         {DAYS.map((day) => (
-          <span
-            key={day}
-            className="py-2.5 text-center text-xs font-medium text-[var(--color-fg-muted)]"
-          >
-            {day}
+          <span key={day} className="grid place-items-center py-2">
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                day === today
+                  ? 'bg-[var(--color-primary)]/15 text-[var(--color-primary)]'
+                  : 'text-[var(--color-fg-muted)]',
+              )}
+            >
+              {DAY_NAMES[day].slice(0, 3)}
+            </span>
           </span>
         ))}
       </div>
 
-      <div
-        className="relative grid grid-cols-[3rem_repeat(5,minmax(0,1fr))]"
-        style={{ height: `${(dayEnd - dayStart) * HOUR_REM + INSET_REM * 2}rem` }}
-      >
-        {/* Hour labels sit on their line, not inside the slot below it, like a paper diary. */}
-        <div aria-hidden="true" className="relative">
-          {hours.map((hour) => (
-            <span
-              key={hour}
-              style={{ top: top(hour) }}
-              className="absolute right-2 -translate-y-1/2 text-[11px] text-[var(--color-fg-subtle)] tabular-nums"
+      <div className={cn('relative grid', COLUMNS)}>
+        <div aria-hidden="true">
+          {rows.map((slot) => (
+            <div
+              key={slot}
+              style={{ height: `${ROW_REM}rem` }}
+              className="flex flex-col items-end px-2 pt-1.5 leading-tight tabular-nums"
             >
-              {hour}:00
-            </span>
-          ))}
-        </div>
-
-        {/* Lines across the day columns only; the gutter stays clean. */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 left-12">
-          {hours.map((hour) => (
-            <span
-              key={hour}
-              style={{ top: top(hour) }}
-              className="absolute inset-x-0 border-t border-[var(--color-border)]/60"
-            />
+              <span className="text-xs text-[var(--color-fg)]">{slotStart(slot)}</span>
+              <span className="hidden text-[11px] text-[var(--color-fg-subtle)] @min-[48rem]:block">
+                {slotEnd(slot)}
+              </span>
+            </div>
           ))}
         </div>
 
@@ -83,7 +84,16 @@ export function WeekCalendar({
           <ul
             key={day}
             aria-label={DAY_NAMES[day]}
-            className="relative border-l border-[var(--color-border)]/60"
+            style={{
+              gridTemplateRows: `repeat(${rows.length}, ${ROW_REM}rem)`,
+              backgroundImage:
+                'linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-border) 0)',
+              backgroundSize: `100% ${ROW_REM}rem`,
+            }}
+            className={cn(
+              'grid border-l border-[var(--color-border)]',
+              day === today && 'bg-[var(--color-primary)]/[0.04]',
+            )}
           >
             {sections
               .filter((section) => section.day === day)
@@ -95,11 +105,10 @@ export function WeekCalendar({
                   key={section.id}
                   section={section}
                   layout="grid"
-                  compact={section.end - section.start < 2}
-                  className="absolute inset-x-1"
+                  compact={section.slots < 2}
+                  className="m-1"
                   style={{
-                    top: `calc(${top(section.start)} + 2px)`,
-                    height: `calc(${(section.end - section.start) * HOUR_REM}rem - 4px)`,
+                    gridRow: `${section.slot + 1} / span ${section.slots}`,
                     // Fills in the order the sections were chosen, 45ms apart.
                     animationDelay: `${sections.indexOf(section) * 45}ms`,
                   }}
@@ -109,7 +118,9 @@ export function WeekCalendar({
         ))}
 
         {overlay ? (
-          <div className="absolute inset-0 left-12 grid place-items-center p-4">{overlay}</div>
+          <div className="absolute inset-0 grid place-items-center p-4 pl-12 @min-[48rem]:pl-16">
+            {overlay}
+          </div>
         ) : null}
       </div>
     </div>
