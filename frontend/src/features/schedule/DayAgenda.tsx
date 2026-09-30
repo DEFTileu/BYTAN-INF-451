@@ -4,8 +4,8 @@ import { EventBlock } from '@/features/schedule/EventBlock'
 import { DAYS, DAY_NAMES, type ScheduleSection } from '@/features/schedule/types'
 
 /**
- * The narrow form of the week: only the days that have classes, in order, each a short list. Five
- * day columns need ~36rem, and a timetable reached by scrolling sideways is not accepted
+ * The narrow form of the week: only the days that have classes, in order, each a short list. Six
+ * day columns need ~42rem, and a timetable reached by scrolling sideways is not accepted
  * (docs/design-system.md), so a narrow pane — a phone, or the split view beside an open sidebar —
  * reads the same sections top to bottom instead.
  */
@@ -27,7 +27,7 @@ export function DayAgenda({ sections }: { sections: ScheduleSection[] }) {
           <ul className="space-y-1.5">
             {sections
               .filter((section) => section.day === day)
-              .sort((a, b) => a.start - b.start)
+              .sort((a, b) => a.slot - b.slot)
               .map((section) => (
                 <EventBlock
                   key={section.id}

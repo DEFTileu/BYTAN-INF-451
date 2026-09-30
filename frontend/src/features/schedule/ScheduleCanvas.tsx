@@ -46,7 +46,7 @@ export function ScheduleCanvas({
   onCollapse: () => void
   onToggleExpand: () => void
 }) {
-  const hours = sections.reduce((sum, section) => sum + section.end - section.start, 0)
+  const hours = sections.reduce((sum, section) => sum + section.slots, 0)
 
   return (
     <section
@@ -161,14 +161,14 @@ export function ScheduleCanvas({
           </div>
 
           {/* Grid or agenda by the *pane's* width, not the viewport's: beside an open sidebar at
-              ~1024px the pane is ~360px, and five day columns there left ~24px per event. */}
-          <div className="hidden @min-[36rem]:block">
+              ~1024px the pane is ~360px, and six day columns there left ~24px per event. */}
+          <div className="hidden @min-[42rem]:block">
             <WeekCalendar
               sections={sections}
               overlay={sections.length === 0 ? <EmptyWeek framed={false} /> : undefined}
             />
           </div>
-          <div className="@min-[36rem]:hidden">
+          <div className="@min-[42rem]:hidden">
             {sections.length === 0 ? <EmptyWeek framed /> : <DayAgenda sections={sections} />}
           </div>
         </div>

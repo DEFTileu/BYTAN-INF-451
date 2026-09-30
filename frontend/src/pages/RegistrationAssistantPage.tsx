@@ -37,7 +37,7 @@ import {
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
-import type { ScheduleSection } from '@/features/schedule/types'
+import { timeRange, type ScheduleSection } from '@/features/schedule/types'
 import '@/styles/workspace.css'
 import './RegistrationAssistantPage.css'
 
@@ -51,8 +51,8 @@ const SECTIONS: Section[] = [
     code: 'INF321',
     teacher: 'A. Nurpeisov',
     day: 'Mon',
-    start: 10,
-    end: 12,
+    slot: 2,
+    slots: 2,
     kind: 'required',
   },
   {
@@ -61,8 +61,8 @@ const SECTIONS: Section[] = [
     code: 'INF322',
     teacher: 'M. Sarsenov',
     day: 'Wed',
-    start: 13,
-    end: 15,
+    slot: 5,
+    slots: 2,
     kind: 'required',
   },
   {
@@ -71,8 +71,8 @@ const SECTIONS: Section[] = [
     code: 'INF451',
     teacher: 'D. Kassenova',
     day: 'Thu',
-    start: 11,
-    end: 13,
+    slot: 3,
+    slots: 2,
     kind: 'required',
   },
   {
@@ -81,8 +81,8 @@ const SECTIONS: Section[] = [
     code: 'INF431',
     teacher: 'B. Omirzak',
     day: 'Tue',
-    start: 14,
-    end: 16,
+    slot: 6,
+    slots: 2,
     kind: 'elective',
   },
   {
@@ -90,9 +90,9 @@ const SECTIONS: Section[] = [
     course: 'Data Visualization',
     code: 'INF432',
     teacher: 'S. Abdrakhman',
-    day: 'Fri',
-    start: 10,
-    end: 12,
+    day: 'Sat',
+    slot: 2,
+    slots: 2,
     kind: 'elective',
   },
   {
@@ -101,8 +101,8 @@ const SECTIONS: Section[] = [
     code: 'INF433',
     teacher: 'R. Tolegen',
     day: 'Fri',
-    start: 14,
-    end: 16,
+    slot: 6,
+    slots: 2,
     kind: 'elective',
   },
 ]
@@ -131,7 +131,7 @@ function toOption(section: Section, disabledReason?: string): QuestionOption {
   return {
     id: section.id,
     title: section.course,
-    description: `${section.code} · ${section.day} ${section.start}:00–${section.end}:00 · ${section.teacher}`,
+    description: `${section.code} · ${section.day} ${timeRange(section)} · ${section.teacher}`,
     disabledReason,
   }
 }
