@@ -445,8 +445,7 @@ def test_the_settings_routes_declare_their_error_responses(client):
 def test_preferences_start_as_null(client):
     """No preferences are set until the student saves them."""
     sign_in(client, "pref.empty@sdu.edu.kz")
-    response = client.get("/api/v1/account/studies", json={"program": "CS", "year": 2})
-    assert response.status_code == 200
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
 
     response = client.get("/api/v1/account/preferences")
 
@@ -511,12 +510,24 @@ def test_preferences_are_updated_not_duplicated(client, session_factory):
 
     client.put(
         "/api/v1/account/preferences",
-        json={"earliest_start": "08:00", "latest_end": None, "preferred_free_days": [], "preferred_instructors": [], "max_credits": None},
+        json={
+            "earliest_start": "08:00",
+            "latest_end": None,
+            "preferred_free_days": [],
+            "preferred_instructors": [],
+            "max_credits": None,
+        },
     )
 
     response = client.put(
         "/api/v1/account/preferences",
-        json={"earliest_start": "09:00", "latest_end": "16:00", "preferred_free_days": ["wednesday"], "preferred_instructors": [], "max_credits": 20},
+        json={
+            "earliest_start": "09:00",
+            "latest_end": "16:00",
+            "preferred_free_days": ["wednesday"],
+            "preferred_instructors": [],
+            "max_credits": 20,
+        },
     )
 
     assert response.status_code == 200
@@ -526,7 +537,13 @@ def test_preferences_are_updated_not_duplicated(client, session_factory):
 
     with session_factory() as session:
         from app.models.student import PreferenceModel
-        count = session.query(PreferenceModel).count()
+
+        count = (
+            session.query(PreferenceModel)
+            .join(AccountModel, AccountModel.student_id == PreferenceModel.student_id)
+            .filter(AccountModel.email == "pref.update@sdu.edu.kz")
+            .count()
+        )
         assert count == 1
 
 
@@ -592,3 +609,19 @@ def test_preferences_require_student_record(client):
     )
 
     assert response.status_code == 404
+
+
+def test_instructor_names_containing_commas_round_trip(client):
+    sign_in(client, "pref.comma@sdu.edu.kz")
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+    names = ["Surname Name, Doctor of Science", "Other Person"]
+
+    put = client.put(
+        "/api/v1/account/preferences",
+        json={"preferred_instructors": names, "preferred_free_days": ["friday"]},
+    )
+    got = client.get("/api/v1/account/preferences")
+
+    assert put.status_code == 200
+    assert got.json()["preferred_instructors"] == names
+    assert got.json()["preferred_free_days"] == ["friday"]

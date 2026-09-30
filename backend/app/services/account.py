@@ -31,7 +31,7 @@ from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError
 from app.core.security import hash_password, verify_password
 from app.domain.models import Preferences, Weekday
 from app.models.account import AccountModel
-from app.models.student import StudentModel, PreferenceModel
+from app.models.student import PreferenceModel, StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.students import StudentRepository
 from app.services.auth import INVALID_CREDENTIALS_MESSAGE
@@ -246,22 +246,11 @@ class AccountSettingsService:
         if pref_model is None:
             return None
 
-        preferred_free_days = (
-            tuple(Weekday(d) for d in pref_model.preferred_free_days.split(",") if d)
-            if pref_model.preferred_free_days
-            else ()
-        )
-        preferred_instructors = (
-            tuple(i.strip() for i in pref_model.preferred_instructors.split(",") if i.strip())
-            if pref_model.preferred_instructors
-            else ()
-        )
-
         return Preferences(
             earliest_start=pref_model.earliest_start,
             latest_end=pref_model.latest_end,
-            preferred_free_days=preferred_free_days,
-            preferred_instructors=preferred_instructors,
+            preferred_free_days=tuple(Weekday(d) for d in pref_model.preferred_free_days),
+            preferred_instructors=tuple(pref_model.preferred_instructors),
             max_credits=pref_model.max_credits,
         )
 
@@ -278,24 +267,24 @@ class AccountSettingsService:
             select(PreferenceModel).where(PreferenceModel.student_id == account.student_id)
         ).scalar_one_or_none()
 
-        preferred_free_days_str = ",".join(d.value for d in preferences.preferred_free_days)
-        preferred_instructors_str = ",".join(preferences.preferred_instructors)
+        free_days = [d.value for d in preferences.preferred_free_days]
+        instructors = list(preferences.preferred_instructors)
 
         if pref_model is None:
             pref_model = PreferenceModel(
                 student_id=account.student_id,
                 earliest_start=preferences.earliest_start,
                 latest_end=preferences.latest_end,
-                preferred_free_days=preferred_free_days_str,
-                preferred_instructors=preferred_instructors_str,
+                preferred_free_days=free_days,
+                preferred_instructors=instructors,
                 max_credits=preferences.max_credits,
             )
             self._session.add(pref_model)
         else:
             pref_model.earliest_start = preferences.earliest_start
             pref_model.latest_end = preferences.latest_end
-            pref_model.preferred_free_days = preferred_free_days_str
-            pref_model.preferred_instructors = preferred_instructors_str
+            pref_model.preferred_free_days = free_days
+            pref_model.preferred_instructors = instructors
             pref_model.max_credits = preferences.max_credits
 
         self._session.commit()

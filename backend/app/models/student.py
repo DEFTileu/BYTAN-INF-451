@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import time
 from typing import List, Optional
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Time, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Time, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -82,8 +82,8 @@ class PreferenceModel(Base):
     )
     earliest_start: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
     latest_end: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
-    preferred_free_days: Mapped[str] = mapped_column(String(64), nullable=False, default="")
-    preferred_instructors: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    preferred_free_days: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    preferred_instructors: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     max_credits: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     student: Mapped[StudentModel] = relationship(back_populates="preferences")

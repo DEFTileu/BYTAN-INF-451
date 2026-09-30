@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import time
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.domain.models import Weekday
 
@@ -222,12 +222,14 @@ class PreferenceUpdate(BaseModel):
                 raise ValueError(f"Invalid time format: {value}. Use HH:MM or HH:MM:SS") from e
         raise ValueError(f"Expected time, got {type(value).__name__}")
 
-    @field_validator("earliest_start")
-    @classmethod
-    def _validate_earliest_start(cls, value: object, info) -> object:
-        """Ensure earliest_start < latest_end if both are set."""
+    @model_validator(mode="after")
+    def _validate_window(self) -> PreferenceUpdate:
+        """Field validators run in declaration order, so the pair can only be compared here."""
 
-        latest_end = info.data.get("latest_end")
-        if value is not None and latest_end is not None and value >= latest_end:
+        if (
+            self.earliest_start is not None
+            and self.latest_end is not None
+            and self.earliest_start >= self.latest_end
+        ):
             raise ValueError("earliest_start must be before latest_end")
-        return value
+        return self

@@ -213,7 +213,6 @@ def test_a_taken_email_is_refused_by_the_service(session_factory):
 
 
 def test_preferences_are_none_before_being_set(session_factory):
-    from app.domain.models import Preferences
 
     with session_factory() as session:
         account = _account(session, "svc.pref.empty@sdu.edu.kz")
@@ -227,6 +226,7 @@ def test_preferences_are_none_before_being_set(session_factory):
 
 def test_preferences_are_saved_and_retrieved(session_factory):
     from datetime import time
+
     from app.domain.models import Preferences, Weekday
 
     with session_factory() as session:
@@ -253,6 +253,7 @@ def test_preferences_are_saved_and_retrieved(session_factory):
 
 def test_preferences_are_updated_not_duplicated(session_factory):
     from datetime import time
+
     from app.domain.models import Preferences, Weekday
     from app.models.student import PreferenceModel
 
@@ -279,9 +280,11 @@ def test_preferences_are_updated_not_duplicated(session_factory):
         )
         service.save_preferences(account, prefs2)
 
-        count = session.query(PreferenceModel).filter(
-            PreferenceModel.student_id == account.student_id
-        ).count()
+        count = (
+            session.query(PreferenceModel)
+            .filter(PreferenceModel.student_id == account.student_id)
+            .count()
+        )
         assert count == 1
 
         retrieved = service.get_preferences(account)
@@ -292,6 +295,7 @@ def test_preferences_are_updated_not_duplicated(session_factory):
 
 def test_preferences_require_a_student_record(session_factory):
     from datetime import time
+
     from app.core.errors import NotFoundError
     from app.domain.models import Preferences
 
