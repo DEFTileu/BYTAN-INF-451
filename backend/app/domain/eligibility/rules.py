@@ -141,7 +141,7 @@ def check_eligibility(
         )
 
     total = selected_credits + course.credits
-    if total > student.credit_limit:
+    if student.credit_limit is not None and total > student.credit_limit:
         reasons.append(
             Reason(
                 code=ReasonCode.CREDIT_LIMIT_EXCEEDED,

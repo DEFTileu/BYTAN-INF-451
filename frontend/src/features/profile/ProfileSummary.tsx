@@ -41,14 +41,18 @@ export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
       {/* One strip divided by hairlines, not three cards: the figures are read together. */}
       <dl className="grid grid-cols-3 divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]">
         <Figure label="Credits earned" value={profile.earned_credits} unit="in total" />
-        <Figure label="Credit limit" value={profile.credit_limit} unit="per semester" />
+        {profile.credit_limit === null ? (
+          <Figure label="Credit limit" value="None" unit="set by SDU" />
+        ) : (
+          <Figure label="Credit limit" value={profile.credit_limit} unit="per semester" />
+        )}
         <Figure label="Courses passed" value={profile.passed_count} unit={`of ${attempts}`} />
       </dl>
     </div>
   )
 }
 
-function Figure({ label, value, unit }: { label: string; value: number; unit: string }) {
+function Figure({ label, value, unit }: { label: string; value: number | string; unit: string }) {
   return (
     // `dl > div` may contain only `dt` and `dd`, so the unit lives inside the `dd` it qualifies.
     <div className="min-w-0 px-3 py-3 sm:px-4">

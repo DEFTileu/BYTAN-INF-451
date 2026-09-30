@@ -51,7 +51,7 @@ class StudentProgress:
     student_id: str
     program: str
     year: int
-    credit_limit: int
+    credit_limit: Optional[int]
     earned_credits: int
     completed: Tuple[CompletedCourseProgress, ...] = ()
     #: Attempted codes the catalog does not carry. Excluded from ``earned_credits`` — BYTAN has no
