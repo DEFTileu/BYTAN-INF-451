@@ -15,6 +15,9 @@ import type {
   DetectConflictsData,
   DetectConflictsErrors,
   DetectConflictsResponses,
+  GetAccountPreferencesData,
+  GetAccountPreferencesErrors,
+  GetAccountPreferencesResponses,
   GetAccountStudiesData,
   GetAccountStudiesErrors,
   GetAccountStudiesResponses,
@@ -58,6 +61,9 @@ import type {
   UpdateAccountPasswordData,
   UpdateAccountPasswordErrors,
   UpdateAccountPasswordResponses,
+  UpdateAccountPreferencesData,
+  UpdateAccountPreferencesErrors,
+  UpdateAccountPreferencesResponses,
   UpdateAccountStudiesData,
   UpdateAccountStudiesErrors,
   UpdateAccountStudiesResponses,
@@ -131,6 +137,41 @@ export const updateAccountPassword = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({
     url: '/api/v1/account/password',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Get the student's timetable preferences, or null if not set
+ *
+ * ``null`` means "nothing saved yet" — no linked student record or no preferences.
+ */
+export const getAccountPreferences = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAccountPreferencesData, ThrowOnError>,
+): RequestResult<GetAccountPreferencesResponses, GetAccountPreferencesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetAccountPreferencesResponses,
+    GetAccountPreferencesErrors,
+    ThrowOnError
+  >({ url: '/api/v1/account/preferences', ...options })
+
+/**
+ * Set the student's timetable preferences
+ *
+ * Create or replace the student's preferences for timetable scheduling.
+ */
+export const updateAccountPreferences = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountPreferencesData, ThrowOnError>,
+): RequestResult<UpdateAccountPreferencesResponses, UpdateAccountPreferencesErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAccountPreferencesResponses,
+    UpdateAccountPreferencesErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/account/preferences',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -331,6 +372,8 @@ export const recommendCourses = <ThrowOnError extends boolean = false>(
 
 /**
  * Build conflict-free timetables, ranked by preference
+ *
+ * Preferences in the body win; otherwise a signed-in student's saved profile is used.
  */
 export const buildTimetable = <ThrowOnError extends boolean = false>(
   options: Options<BuildTimetableData, ThrowOnError>,

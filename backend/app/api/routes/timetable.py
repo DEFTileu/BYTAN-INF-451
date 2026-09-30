@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends
 
-from app.api.dependencies.services import get_timetable_service
+from app.api.dependencies.auth import get_optional_account
+from app.api.dependencies.services import get_account_settings_service, get_timetable_service
+from app.models.account import AccountModel
 from app.schemas.timetable import (
     BuildTimetableRequest,
     BuildTimetableResponse,
@@ -12,6 +16,7 @@ from app.schemas.timetable import (
     ConflictCheckResponse,
     ConflictRead,
 )
+from app.services.account import AccountSettingsService
 from app.services.timetable import TimetableService
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
@@ -43,7 +48,14 @@ def detect_conflicts(
 def build_timetable(
     payload: BuildTimetableRequest,
     service: TimetableService = Depends(get_timetable_service),
+    account: Optional[AccountModel] = Depends(get_optional_account),
+    settings: AccountSettingsService = Depends(get_account_settings_service),
 ) -> BuildTimetableResponse:
-    preferences = payload.preferences.to_domain() if payload.preferences else None
+    """Preferences in the body win; otherwise a signed-in student's saved profile is used."""
+
+    if payload.preferences:
+        preferences = payload.preferences.to_domain()
+    else:
+        preferences = settings.get_preferences(account) if account else None
     result = service.build(payload.course_codes, preferences, limit=payload.limit)
     return BuildTimetableResponse.from_domain(result)

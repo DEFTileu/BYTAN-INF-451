@@ -18,12 +18,19 @@ from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies.accounts import get_account_settings_service
 from app.api.dependencies.auth import get_current_account
+<<<<<<< HEAD
+from app.api.dependencies.services import get_account_settings_service
+from app.domain.models import Preferences
+=======
+>>>>>>> origin/main
 from app.models.account import AccountModel
 from app.models.student import StudentModel
 from app.schemas.account import (
     AccountEmailUpdate,
     AccountNameUpdate,
     AccountPasswordUpdate,
+    PreferenceRead,
+    PreferenceUpdate,
     StudentStudiesRead,
     StudentStudiesUpdate,
 )
@@ -153,3 +160,60 @@ def update_account_studies(
 
     student = service.save_studies(account, program=body.program, year=body.year)
     return _to_studies_read(student)
+
+
+def _to_preference_read(prefs: Preferences) -> PreferenceRead:
+    return PreferenceRead(
+        earliest_start=prefs.earliest_start,
+        latest_end=prefs.latest_end,
+        preferred_free_days=list(prefs.preferred_free_days),
+        preferred_instructors=list(prefs.preferred_instructors),
+        max_credits=prefs.max_credits,
+    )
+
+
+@router.get(
+    "/preferences",
+    response_model=Optional[PreferenceRead],
+    operation_id="get_account_preferences",
+    summary="Get the student's timetable preferences, or null if not set",
+    responses=_UNAUTHENTICATED_RESPONSE,
+)
+def get_account_preferences(
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> Optional[PreferenceRead]:
+    """``null`` means "nothing saved yet" — no linked student record or no preferences."""
+
+    prefs = service.get_preferences(account)
+    return _to_preference_read(prefs) if prefs is not None else None
+
+
+@router.put(
+    "/preferences",
+    response_model=PreferenceRead,
+    operation_id="update_account_preferences",
+    summary="Set the student's timetable preferences",
+    responses={
+        **_UNAUTHENTICATED_RESPONSE,
+        404: {
+            "model": ErrorResponse,
+            "description": "The account has no student record yet (code: not_found).",
+        },
+    },
+)
+def update_account_preferences(
+    body: PreferenceUpdate,
+    account: AccountModel = Depends(get_current_account),
+    service: AccountSettingsService = Depends(get_account_settings_service),
+) -> PreferenceRead:
+    """Create or replace the student's preferences for timetable scheduling."""
+
+    prefs = Preferences(
+        earliest_start=body.earliest_start,
+        latest_end=body.latest_end,
+        preferred_free_days=tuple(body.preferred_free_days),
+        preferred_instructors=tuple(body.preferred_instructors),
+        max_credits=body.max_credits,
+    )
+    return _to_preference_read(service.save_preferences(account, prefs))
