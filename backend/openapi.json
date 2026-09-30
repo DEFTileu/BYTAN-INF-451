@@ -1936,6 +1936,43 @@
             }
           },
           {
+            "description": "Filter by credit value.",
+            "in": "query",
+            "name": "credits",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by credit value.",
+              "title": "Credits"
+            }
+          },
+          {
+            "description": "Filter by weekday of course sections (monday\u2013saturday).",
+            "in": "query",
+            "name": "weekday",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Weekday"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by weekday of course sections (monday\u2013saturday).",
+              "title": "Weekday"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,

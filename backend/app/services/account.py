@@ -79,7 +79,9 @@ class AccountSettingsService:
         and the moment they differ a client can tell a failed settings check from a failed login.
         """
 
-        if not verify_password(current_password, account.password_hash):
+        if account.password_hash is None or not verify_password(
+            current_password, account.password_hash
+        ):
             raise InvalidCredentialsError(INVALID_CREDENTIALS_MESSAGE)
 
     # --- use cases ------------------------------------------------------------------------

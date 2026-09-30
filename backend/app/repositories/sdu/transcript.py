@@ -65,8 +65,8 @@ def parse_courses(raw_rows: Iterable[Dict[str, Any]]) -> List[Course]:
     """Build catalog ``Course`` entries out of the rows the transcript happens to mention.
 
     This only ever produces courses the student has actually encountered (taken, or currently
-    offered to them) — it is not a full course catalog export. See ``app/repositories/sdu/
-    sections.py`` for why the full catalog is out of scope for BYTAN-16.
+    offered to them) — it is not a full course catalog export (the SearchCourse response
+    carries no credits, so ``sections.py`` cannot supply one).
 
     Placeholder rows are skipped (see module docstring). When the same code appears more than
     once — the transcript can repeat a code across a retake — the first occurrence's title,
@@ -159,8 +159,8 @@ def build_student(
     ``student_id`` must already be an anonymized handle — see
     ``app.repositories.sdu.anonymize.anonymize_student_id``. ``program``, ``year`` and
     ``credit_limit`` are not present anywhere in the transcript payload (there was no raw
-    sample of a profile/enrolment endpoint to source them from — see the sections.py module
-    docstring for the same kind of gap) and must be supplied by the caller.
+    sample of a profile/enrolment endpoint to source them from) and must be supplied by the
+    caller.
     """
     rows = list(raw_rows)
     return Student(

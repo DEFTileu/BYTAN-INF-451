@@ -90,10 +90,14 @@ class AccountService:
             select(AccountModel).where(AccountModel.email == normalized_email)
         ).scalar_one_or_none()
 
-        password_hash = account.password_hash if account is not None else _DUMMY_PASSWORD_HASH
+        # An sdu account has no local hash; it is verified against the dummy so the door stays shut
+        # without a timing difference.
+        password_hash = (
+            account.password_hash if account is not None and account.password_hash else None
+        ) or _DUMMY_PASSWORD_HASH
         password_ok = verify_password(password, password_hash)
 
-        if account is None or not password_ok:
+        if account is None or account.password_hash is None or not password_ok:
             raise InvalidCredentialsError(INVALID_CREDENTIALS_MESSAGE)
 
         return account

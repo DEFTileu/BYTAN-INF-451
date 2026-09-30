@@ -34,6 +34,151 @@ def test_search_filters_by_code_or_title(client):
     assert [c["code"] for c in by_title["items"]] == ["INF264"]
 
 
+def test_filter_by_credits_returns_only_matching_courses(client):
+    courses_by_credits = _fixture_rows("courses")
+    credits_to_test = 5
+    expected = {c["code"] for c in courses_by_credits if c["credits"] == credits_to_test}
+
+    response = client.get("/api/v1/courses", params={"credits": credits_to_test, "limit": 200})
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["total"] == len(expected)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == expected
+
+
+def test_filter_by_weekday_returns_only_courses_with_sections_on_that_day(client):
+    sections_data = _fixture_rows("sections")
+    weekday_to_test = "monday"
+    course_codes_with_day = {
+        s["course_code"]
+        for s in sections_data
+        if any(slot["weekday"] == weekday_to_test for slot in s["slots"])
+    }
+
+    response = client.get("/api/v1/courses", params={"weekday": weekday_to_test, "limit": 200})
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["total"] == len(course_codes_with_day)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == course_codes_with_day
+
+
+def test_filters_combine_as_intersection(client):
+    courses_by_credits = _fixture_rows("courses")
+    sections_data = _fixture_rows("sections")
+    credits_to_test = 5
+    weekday_to_test = "monday"
+    courses_with_credits = {
+        c["code"] for c in courses_by_credits if c["credits"] == credits_to_test
+    }
+    courses_with_day = {
+        s["course_code"]
+        for s in sections_data
+        if any(slot["weekday"] == weekday_to_test for slot in s["slots"])
+    }
+    expected = courses_with_credits & courses_with_day
+
+    response = client.get(
+        "/api/v1/courses",
+        params={"credits": credits_to_test, "weekday": weekday_to_test, "limit": 200},
+    )
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["total"] == len(expected)
+    returned = {c["code"] for c in body["items"]}
+    assert returned == expected
+
+
+def test_filter_with_no_results(client):
+    response = client.get("/api/v1/courses", params={"credits": 999})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["items"] == []
+    assert body["total"] == 0
+
+
+def test_invalid_weekday_returns_422(client):
+    response = client.get("/api/v1/courses", params={"weekday": "mondey"})
+
+    assert response.status_code == 422
+
+
+def test_weekday_keeps_a_course_if_any_one_of_its_sections_meets_that_day(client):
+    sections = _fixture_rows("sections")
+    per_course = {}
+    for s in sections:
+        per_course.setdefault(s["course_code"], []).append(
+            any(slot["weekday"] == "monday" for slot in s["slots"])
+        )
+    mixed = sorted(code for code, flags in per_course.items() if any(flags) and not all(flags))
+    never = sorted(code for code, flags in per_course.items() if not any(flags))
+    assert mixed and never
+
+    returned = _codes(client, weekday="monday")
+
+    assert set(mixed) <= returned
+    assert returned.isdisjoint(never)
+
+
+def test_weekday_combines_with_search_as_an_intersection(client):
+    matching_search = {
+        c["code"]
+        for c in _fixture_rows("courses")
+        if "inf" in c["code"].casefold() or "inf" in c["title"].casefold()
+    }
+    expected = matching_search & _codes_meeting_on("monday")
+    assert expected and expected != matching_search
+
+    assert _codes(client, weekday="monday", search="INF") == expected
+
+
+def test_credits_combine_with_department_as_an_intersection(client):
+    courses = _fixture_rows("courses")
+    department = "Mathematics"
+    expected = {
+        c["code"] for c in courses if c.get("department") == department and c["credits"] == 5
+    }
+    in_department = {c["code"] for c in courses if c.get("department") == department}
+    assert expected and expected != in_department
+
+    assert _codes(client, department=department, credits=5) == expected
+
+
+def test_filter_total_stays_correct_under_pagination(client):
+    expected = {c["code"] for c in _fixture_rows("courses") if c["credits"] == 5}
+    assert len(expected) > 3
+
+    seen = []
+    for offset in range(0, len(expected), 3):
+        page = client.get(
+            "/api/v1/courses", params={"credits": 5, "limit": 3, "offset": offset}
+        ).json()
+        assert page["total"] == len(expected)
+        seen.extend(c["code"] for c in page["items"])
+
+    assert len(seen) == len(set(seen))
+    assert set(seen) == expected
+
+
+def _codes(client, **params):
+    body = client.get("/api/v1/courses", params={**params, "limit": 200}).json()
+    assert body["total"] == len(body["items"])
+    return {c["code"] for c in body["items"]}
+
+
+def _codes_meeting_on(weekday):
+    return {
+        s["course_code"]
+        for s in _fixture_rows("sections")
+        if any(slot["weekday"] == weekday for slot in s["slots"])
+    }
+
+
 def _fixture_rows(name):
     with (FIXTURES_DIR / f"{name}.json").open(encoding="utf-8") as handle:
         return json.load(handle)
@@ -194,6 +339,14 @@ def test_conflict_detection_on_a_clean_selection(client):
 
     assert body["has_conflict"] is False
     assert body["conflicts"] == []
+
+
+def test_conflict_detection_ignores_a_repeated_section_id(client):
+    body = client.post(
+        "/api/v1/timetable/conflicts", json={"section_ids": ["INF351-01N", "INF351-01N"]}
+    ).json()
+
+    assert body["has_conflict"] is False
 
 
 def test_unknown_section_is_not_found(client):

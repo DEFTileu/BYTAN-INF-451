@@ -1317,6 +1317,18 @@ export type ListCoursesData = {
      */
     search?: string | null
     /**
+     * Credits
+     *
+     * Filter by credit value.
+     */
+    credits?: number | null
+    /**
+     * Weekday
+     *
+     * Filter by weekday of course sections (monday–saturday).
+     */
+    weekday?: Weekday | null
+    /**
      * Limit
      */
     limit?: number
