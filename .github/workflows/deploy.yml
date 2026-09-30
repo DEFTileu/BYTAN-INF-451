@@ -45,12 +45,25 @@ jobs:
             previous_api=$(docker inspect bytan_api --format '{{.Config.Image}}' 2>/dev/null || true)
             previous_web=$(docker inspect bytan_web --format '{{.Config.Image}}' 2>/dev/null || true)
 
+            # The shared nginx resolves bytan-api/bytan-web once at startup, and every `up` below
+            # recreates those containers with new IPs, so without a reload it keeps proxying to the
+            # old ones and serves 502.
+            reload_nginx() {
+              if docker exec sdu_platform_nginx nginx -t >/dev/null 2>&1 && \
+                 docker exec sdu_platform_nginx nginx -s reload; then
+                echo 'Reloaded sdu_platform_nginx.'
+              else
+                echo '::warning::Could not reload sdu_platform_nginx; the public site may serve 502 until it is reloaded.'
+              fi
+            }
+
             rollback() {
               echo 'Deployment failed; restoring previous images.'
               if [[ "$previous_api" == ghcr.io/deftileu/bytan-api:* ]] && \
                  [[ "$previous_web" == ghcr.io/deftileu/bytan-web:* ]]; then
                 IMAGE_TAG="${previous_api##*:}" docker compose -f docker-compose.production.yml up -d --no-deps api || true
                 IMAGE_TAG="${previous_web##*:}" docker compose -f docker-compose.production.yml up -d --no-deps web || true
+                reload_nginx
               fi
               exit 1
             }
@@ -76,6 +89,7 @@ jobs:
             for attempt in $(seq 1 18); do
               if docker run --rm --network shared_net curlimages/curl:8.10.1 -fsS http://bytan-api:8000/health >/dev/null; then
                 echo "BYTAN deployed: $IMAGE_TAG"
+                reload_nginx
                 exit 0
               fi
               sleep 5
