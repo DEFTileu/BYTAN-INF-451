@@ -899,6 +899,11 @@ export type ValidationError = {
   type: string
 }
 
+/**
+ * Weekday
+ */
+export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
+
 export type UpdateAccountEmailData = {
   body: AccountEmailUpdate
   path?: never
@@ -1171,6 +1176,18 @@ export type ListCoursesData = {
      * Matches course code or title.
      */
     search?: string | null
+    /**
+     * Credits
+     *
+     * Filter by credit value.
+     */
+    credits?: number | null
+    /**
+     * Weekday
+     *
+     * Filter by weekday of course sections (monday–saturday).
+     */
+    weekday?: Weekday | null
     /**
      * Limit
      */
