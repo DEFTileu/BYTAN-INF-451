@@ -1,10 +1,5 @@
 """BYTAN-73 add portal session tables
 
-portal_sessions holds the Fernet-encrypted PHPSESSID of a signed-in sdu account (one row per
-account, cascade-deleted with it). portal_challenges holds a pending 2FA step keyed by an opaque
-id, bound to the student through an HMAC. Neither table has a password column. Both are new, so
-downgrade simply drops them.
-
 Revision ID: 7a1b9c3d5e20
 Revises: 2c3d4a5b6c7e
 Create Date: 2026-09-30 18:00:00.000000

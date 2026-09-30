@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     # A schema must not depend on the persistence layer at runtime; the mapping below is written
@@ -18,6 +18,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
 
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     email: EmailStr = Field(
         description="Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and "
         "stored as the account key; see app.core.email."
@@ -31,6 +33,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     email: EmailStr = Field(description="Matched case-insensitively against the stored account.")
     password: str = Field(
         max_length=128,
@@ -72,6 +76,8 @@ class AccountRead(BaseModel):
 
 
 class SduLoginRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     student_id: str = Field(
         min_length=1,
         max_length=32,
@@ -87,6 +93,8 @@ class SduLoginRequest(BaseModel):
 
 
 class SduVerifyRequest(SduLoginRequest):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     challenge_id: str = Field(
         min_length=1,
         max_length=128,

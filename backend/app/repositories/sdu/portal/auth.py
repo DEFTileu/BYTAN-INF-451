@@ -45,6 +45,14 @@ def _phpsessid(client: httpx.Client) -> Optional[str]:
     return found
 
 
+def _is_signed_in_page(text: str) -> bool:
+    """Fail closed: only a page with the logout link counts. A maintenance, lockout or captcha
+    page is neither a login form nor proof of a session."""
+
+    text = strip_bom(text)
+    return "logout.php" in text and not looks_like_login_page(text)
+
+
 class PortalAuth:
     def __init__(self, http: PortalHttp) -> None:
         self._http = http
@@ -66,7 +74,9 @@ class PortalAuth:
             return LoginResult(LoginOutcome.REJECTED)
         if _VERIFY_PATH in str(response.url).lower():
             return LoginResult(LoginOutcome.NEEDS_2FA, phpsessid)
-        if response.status_code != 200 or looks_like_login_page(strip_bom(response.text)):
+        if response.status_code >= 500:
+            raise DataUnavailableError(UNREACHABLE_MESSAGE)
+        if response.status_code != 200 or not _is_signed_in_page(response.text):
             return LoginResult(LoginOutcome.REJECTED)
         return LoginResult(LoginOutcome.SIGNED_IN, phpsessid)
 
@@ -88,6 +98,8 @@ class PortalAuth:
                     "LogIn": "",
                 }
                 response = client.post(_VERIFY_PATH, data=form, headers=self._form_headers())
+                if response.status_code >= 500:
+                    raise DataUnavailableError(UNREACHABLE_MESSAGE)
                 if response.status_code != 200:
                     return LoginResult(LoginOutcome.REJECTED)
                 text = strip_bom(response.text)
@@ -100,9 +112,12 @@ class PortalAuth:
                     return LoginResult(LoginOutcome.REJECTED)
 
                 if _INDEX_PATH not in final_url:
-                    index = client.get(_INDEX_PATH)
-                    if index.status_code != 200 or looks_like_login_page(strip_bom(index.text)):
+                    response = client.get(_INDEX_PATH)
+                    text = response.text
+                    if response.status_code != 200:
                         return LoginResult(LoginOutcome.REJECTED)
+                if not _is_signed_in_page(text):
+                    return LoginResult(LoginOutcome.REJECTED)
                 # The portal may rotate the id on success; keep whichever the jar ends with.
                 return LoginResult(LoginOutcome.SIGNED_IN, _phpsessid(client) or phpsessid)
         except httpx.HTTPError:

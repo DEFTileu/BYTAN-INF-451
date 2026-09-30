@@ -8,18 +8,20 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.api.dependencies.data_source import get_data_source_ceiling, get_sdu_settings
 from app.api.dependencies.sdu import get_portal_http
 from app.core.config import Settings
 from app.core.session import SESSION_COOKIE_NAME
+from app.core.session_crypto import SessionCipher
 from app.db.base import Base
 from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod
 from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.repositories.sdu.portal.http import PortalHttp
-from app.services.sdu_auth import active_portal_session
+from app.services.sdu_auth import SduAuthService, active_portal_session
 
 from ..repositories.sdu.portal.fake_portal import FakePortal
 
@@ -346,3 +348,95 @@ def test_malformed_student_id_is_rejected_before_the_portal(client, sdu):
 
     assert response.status_code == 422
     assert portal.requests == []
+
+
+def test_a_200_maintenance_page_is_not_a_sign_in(client, test_db_engine, sdu):
+    sid = _new_student_id()
+    sdu(FakePortal(sid, PASSWORD, maintenance=True))
+
+    response = _login(client, sid)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "invalid_credentials"
+    assert SESSION_COOKIE_NAME not in client.cookies
+    with _db(test_db_engine) as db:
+        email = f"{sid}@stu.sdu.edu.kz"
+        assert db.execute(select(AccountModel).where(AccountModel.email == email)).first() is None
+
+
+@pytest.mark.parametrize(
+    "path,body",
+    [
+        ("/api/v1/auth/sdu/login", {"password": PASSWORD}),
+        ("/api/v1/auth/sdu/verify", {"student_id": "u1", "password": PASSWORD}),
+        ("/api/v1/auth/sdu/verify", {"student_id": "a@b", "password": PASSWORD, "code": "1"}),
+        ("/api/v1/auth/login", {"password": PASSWORD}),
+        ("/api/v1/auth/login", {"email": "not-an-email", "password": PASSWORD}),
+        ("/api/v1/auth/register", {"email": "x", "password": PASSWORD}),
+    ],
+)
+def test_a_422_never_echoes_the_password(client, path, body):
+    response = client.post(path, json=body)
+
+    assert response.status_code == 422
+    assert PASSWORD not in response.text
+    for error in response.json()["detail"]:
+        assert set(error) == {"loc", "msg", "type"}
+
+
+def _service(test_db_engine, portal, settings=None):
+    settings = settings or _settings()
+    return SduAuthService(
+        _db(test_db_engine),
+        PortalHttp.from_settings(settings, portal.transport()),
+        settings,
+        "live",
+    )
+
+
+def test_a_challenge_can_be_consumed_only_once_even_before_the_portal_answers(test_db_engine):
+    sid = _new_student_id()
+    portal = FakePortal(sid, PASSWORD, twofa=True)
+    cipher = SessionCipher(KEY)
+    first = _service(test_db_engine, portal)
+    challenge_id = first.login(sid, PASSWORD).challenge_id
+
+    won = first._consume_challenge(challenge_id, sid, cipher)
+    lost = _service(test_db_engine, portal)._consume_challenge(challenge_id, sid, cipher)
+
+    assert won is not None
+    assert lost is None
+
+
+def test_a_wrong_student_cannot_burn_someone_elses_challenge(test_db_engine):
+    sid = _new_student_id()
+    portal = FakePortal(sid, PASSWORD, twofa=True)
+    service = _service(test_db_engine, portal)
+    challenge_id = service.login(sid, PASSWORD).challenge_id
+
+    assert service._consume_challenge(challenge_id, _new_student_id(), SessionCipher(KEY)) is None
+    assert service._consume_challenge(challenge_id, sid, SessionCipher(KEY)) is not None
+
+
+def test_a_concurrent_double_sign_in_retries_instead_of_failing(test_db_engine, monkeypatch):
+    sid = _new_student_id()
+    service = _service(test_db_engine, FakePortal(sid, PASSWORD))
+    account = service._account_for(sid)
+    real_commit = service._session.commit
+    calls = {"n": 0}
+
+    def flaky_commit():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("insert", {}, Exception("unique(account_id)"))
+        real_commit()
+
+    monkeypatch.setattr(service._session, "commit", flaky_commit)
+
+    service._complete(sid, "sess-x", SessionCipher(KEY))
+
+    with _db(test_db_engine) as db:
+        rows = db.execute(
+            select(PortalSessionModel).where(PortalSessionModel.account_id == account.id)
+        ).all()
+        assert len(rows) == 1

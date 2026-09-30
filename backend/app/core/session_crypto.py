@@ -1,8 +1,4 @@
-"""Encryption at rest for the SDU portal session (a PHPSESSID is a bearer credential).
-
-A leaked database dump must not be enough to act as a student on the portal, so the value is
-Fernet-encrypted with a key that lives only in the environment (``SDU_SESSION_KEY``).
-"""
+"""Fernet encryption at rest for the SDU portal session id."""
 
 from __future__ import annotations
 
@@ -15,7 +11,7 @@ from app.core.errors import SduSessionKeyMissingError
 
 
 def assert_sdu_session_key(settings: Settings) -> None:
-    """Fail at startup, not on the first student's sign-in, when ``live`` has no usable key."""
+    """Fail at startup when ``live`` has no usable key."""
 
     if settings.bytan_data_source == "live":
         SessionCipher.from_settings(settings)

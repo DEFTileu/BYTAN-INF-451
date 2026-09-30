@@ -6,6 +6,7 @@ Routes parse input, call one service and map the result; academic rules live in 
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -61,6 +62,14 @@ def create_app() -> FastAPI:
                 error=ErrorDetail(code=exc.code, message=exc.message, details=exc.details)
             ).model_dump(),
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """FastAPI's default body echoes each error's ``input`` (the whole request body for a
+        missing field), which would put a password into responses and logs."""
+
+        errors = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.get(
         "/health",

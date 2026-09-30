@@ -27,7 +27,9 @@ class FakePortal:
         twofa: bool = False,
         code: str = "123456",
         down: bool = False,
+        maintenance: bool = False,
     ) -> None:
+        self.maintenance = maintenance
         self.student_id = student_id
         self.password = password
         self.twofa = twofa
@@ -62,6 +64,8 @@ class FakePortal:
             form = self._form(request)
             new_sess = sess or f"sess-{uuid.uuid4().hex}"
             cookie = {"set-cookie": f"PHPSESSID={new_sess}; path=/"}
+            if self.maintenance:
+                return httpx.Response(200, text="<html>Down for maintenance</html>", headers=cookie)
             if form.get("username") != self.student_id or form.get("password") != self.password:
                 return httpx.Response(200, text=LOGIN_PAGE, headers=cookie)
             if self.twofa:

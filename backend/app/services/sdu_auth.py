@@ -75,7 +75,8 @@ class SduAuthService:
 
         if result.outcome is LoginOutcome.REJECTED:
             raise InvalidCredentialsError(INVALID_SDU_CREDENTIALS_MESSAGE)
-        assert result.phpsessid is not None
+        if result.phpsessid is None:
+            raise InvalidCredentialsError(INVALID_SDU_CREDENTIALS_MESSAGE)
 
         if result.outcome is LoginOutcome.NEEDS_2FA:
             return SduLoginResult(
@@ -121,36 +122,53 @@ class SduAuthService:
     def _consume_challenge(
         self, challenge_id: str, student_id: str, cipher: SessionCipher
     ) -> Optional[str]:
-        """Single use: the row is deleted whether or not the code later turns out to be right, so
-        a wrong guess needs a fresh sign-in (and a fresh e-mailed code)."""
-
-        row = self._session.get(PortalChallengeModel, challenge_id)
+        row = self._session.execute(
+            select(PortalChallengeModel).where(PortalChallengeModel.id == challenge_id)
+        ).scalar_one_or_none()
         if row is None:
             return None
-        self._session.delete(row)
-        self._session.commit()
+        encrypted, expires_at = row.encrypted_phpsessid, row.expires_at
 
-        expires_at = row.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
-        bound = secrets.compare_digest(row.student_hash, anonymize_student_id(student_id))
-        if expires_at <= self._now() or not bound:
-            return None
-        return cipher.decrypt(row.encrypted_phpsessid)
-
-    def _complete(self, student_id: str, phpsessid: str, cipher: SessionCipher) -> AccountModel:
-        account = self._account_for(student_id)
-        self._session.execute(
-            delete(PortalSessionModel).where(PortalSessionModel.account_id == account.id)
-        )
-        self._session.add(
-            PortalSessionModel(
-                account_id=account.id,
-                encrypted_phpsessid=cipher.encrypt(phpsessid),
-                expires_at=self._now() + timedelta(minutes=self._settings.sdu_session_ttl_minutes),
+        # The HMAC in the WHERE clause binds the challenge to its student; a different student
+        # id deletes nothing and leaves the rightful owner's challenge intact.
+        deleted = self._session.execute(
+            delete(PortalChallengeModel).where(
+                PortalChallengeModel.id == challenge_id,
+                PortalChallengeModel.student_hash == anonymize_student_id(student_id),
             )
         )
         self._session.commit()
+        if deleted.rowcount != 1:
+            return None
+
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= self._now():
+            return None
+        return cipher.decrypt(encrypted)
+
+    def _complete(self, student_id: str, phpsessid: str, cipher: SessionCipher) -> AccountModel:
+        account = self._account_for(student_id)
+        encrypted = cipher.encrypt(phpsessid)
+        expires_at = self._now() + timedelta(minutes=self._settings.sdu_session_ttl_minutes)
+        # Two concurrent sign-ins can both insert against unique(account_id); the loser retries
+        # once, and its delete then removes the winner's row.
+        for attempt in (1, 2):
+            self._session.execute(
+                delete(PortalSessionModel).where(PortalSessionModel.account_id == account.id)
+            )
+            self._session.add(
+                PortalSessionModel(
+                    account_id=account.id, encrypted_phpsessid=encrypted, expires_at=expires_at
+                )
+            )
+            try:
+                self._session.commit()
+                break
+            except IntegrityError:
+                self._session.rollback()
+                if attempt == 2:
+                    raise
         return account
 
     def _account_for(self, student_id: str) -> AccountModel:
