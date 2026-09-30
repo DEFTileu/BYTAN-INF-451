@@ -493,6 +493,44 @@ export type LoginRequest = {
 }
 
 /**
+ * PreferenceRead
+ *
+ * Student's timetable preferences returned from ``GET /account/preferences``.
+ */
+export type PreferenceRead = {
+  /**
+   * Earliest Start
+   *
+   * Earliest time the student is willing to start classes, e.g. 08:00. Null means no constraint.
+   */
+  earliest_start?: string | null
+  /**
+   * Latest End
+   *
+   * Latest time the student is willing to end classes, e.g. 17:00. Null means no constraint.
+   */
+  latest_end?: string | null
+  /**
+   * Max Credits
+   *
+   * Maximum total credits the student wants to register in this semester. Null means no preference. Stored only; timetable building does not use it yet.
+   */
+  max_credits?: number | null
+  /**
+   * Preferred Free Days
+   *
+   * Weekdays the student prefers free (soft constraint, ranks timetables). Empty list means no preference.
+   */
+  preferred_free_days?: Array<Weekday>
+  /**
+   * Preferred Instructors
+   *
+   * Names of instructors the student prefers, if known. Empty list means no preference.
+   */
+  preferred_instructors?: Array<string>
+}
+
+/**
  * PreferenceScoreRead
  */
 export type PreferenceScoreRead = {
@@ -516,6 +554,44 @@ export type PreferenceScoreRead = {
    * Weight
    */
   weight: number
+}
+
+/**
+ * PreferenceUpdate
+ *
+ * Update student's timetable preferences via ``PUT /account/preferences``.
+ */
+export type PreferenceUpdate = {
+  /**
+   * Earliest Start
+   *
+   * Earliest time the student is willing to start classes. Null clears the constraint.
+   */
+  earliest_start?: string | null
+  /**
+   * Latest End
+   *
+   * Latest time the student is willing to end classes. Null clears the constraint.
+   */
+  latest_end?: string | null
+  /**
+   * Max Credits
+   *
+   * Maximum total credits to register. Null clears this preference.
+   */
+  max_credits?: number | null
+  /**
+   * Preferred Free Days
+   *
+   * Weekdays the student prefers to have free. Empty list clears all.
+   */
+  preferred_free_days?: Array<Weekday>
+  /**
+   * Preferred Instructors
+   *
+   * Names of preferred instructors. Empty list clears all.
+   */
+  preferred_instructors?: Array<string>
 }
 
 /**
@@ -1001,6 +1077,70 @@ export type UpdateAccountPasswordResponses = {
 
 export type UpdateAccountPasswordResponse =
   UpdateAccountPasswordResponses[keyof UpdateAccountPasswordResponses]
+
+export type GetAccountPreferencesData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/account/preferences'
+}
+
+export type GetAccountPreferencesErrors = {
+  /**
+   * No valid session (code: not_authenticated).
+   */
+  401: ErrorResponse
+}
+
+export type GetAccountPreferencesError =
+  GetAccountPreferencesErrors[keyof GetAccountPreferencesErrors]
+
+export type GetAccountPreferencesResponses = {
+  /**
+   * Response Get Account Preferences
+   *
+   * Successful Response
+   */
+  200: PreferenceRead | null
+}
+
+export type GetAccountPreferencesResponse =
+  GetAccountPreferencesResponses[keyof GetAccountPreferencesResponses]
+
+export type UpdateAccountPreferencesData = {
+  body: PreferenceUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/account/preferences'
+}
+
+export type UpdateAccountPreferencesErrors = {
+  /**
+   * No valid session (code: not_authenticated).
+   */
+  401: ErrorResponse
+  /**
+   * The account has no student record yet (code: not_found).
+   */
+  404: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAccountPreferencesError =
+  UpdateAccountPreferencesErrors[keyof UpdateAccountPreferencesErrors]
+
+export type UpdateAccountPreferencesResponses = {
+  /**
+   * Successful Response
+   */
+  200: PreferenceRead
+}
+
+export type UpdateAccountPreferencesResponse =
+  UpdateAccountPreferencesResponses[keyof UpdateAccountPreferencesResponses]
 
 export type GetAccountStudiesData = {
   body?: never
