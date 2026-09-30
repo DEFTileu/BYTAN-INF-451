@@ -56,6 +56,21 @@ def test_find_conflicts_reports_every_pair_not_just_the_first():
     assert all(conflict.describe() for conflict in conflicts)
 
 
+def test_a_section_listed_twice_does_not_conflict_with_itself():
+    a = section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00"))
+
+    assert find_conflicts([a, a]) == ()
+
+
+def test_duplicate_ids_do_not_hide_a_real_conflict():
+    a = section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00"))
+    b = section("B-01N", "B", SectionKind.LECTURE, slot(MON, "10:00", "12:00"))
+
+    conflicts = find_conflicts([a, b, a])
+
+    assert [c.section_ids for c in conflicts] == [("A-01N", "B-01N")]
+
+
 def test_no_conflicts_in_a_clean_selection():
     a = section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00"))
     b = section("B-01N", "B", SectionKind.LECTURE, slot(MON, "10:00", "11:00"))
@@ -117,6 +132,21 @@ def test_no_timetable_names_the_blocking_pair():
     pair = result.blocking_pairs[0]
     assert {pair.first_course, pair.second_course} == {"A", "B"}
     assert "overlaps" in pair.explanation
+
+
+def test_a_course_whose_only_lecture_and_practice_clash_names_that_pair():
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(MON, "10:00", "12:00")),
+    )
+
+    result = build_timetables(["A"], catalog)
+
+    assert not result.found
+    assert len(result.blocking_pairs) == 1
+    pair = result.blocking_pairs[0]
+    assert {pair.first_section_id, pair.second_section_id} == {"A-01N", "A-01P"}
+    assert pair.first_course == pair.second_course == "A"
 
 
 def test_a_pair_that_only_sometimes_clashes_is_not_blocking():
