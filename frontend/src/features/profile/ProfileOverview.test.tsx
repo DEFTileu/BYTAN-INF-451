@@ -61,6 +61,15 @@ describe('ProfileOverview', () => {
     expect(screen.getByText('21')).toBeInTheDocument()
   })
 
+  it('says there is no credit limit when SDU sets none', async () => {
+    await renderPage({ ...PROFILE, credit_limit: null })
+
+    expect(screen.getByText('Credit limit')).toBeInTheDocument()
+    expect(screen.getByText('None')).toBeInTheDocument()
+    expect(screen.getByText('set by SDU')).toBeInTheDocument()
+    expect(screen.queryByText('per semester')).not.toBeInTheDocument()
+  })
+
   it('lists the completed courses with a pass and fail tally', async () => {
     await renderPage()
 
