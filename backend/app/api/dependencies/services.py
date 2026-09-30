@@ -5,10 +5,10 @@ from __future__ import annotations
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.data_source import get_data_repository
 from app.db.session import get_session
+from app.repositories.protocols import DataRepository
 from app.repositories.students import StudentRepository
-from app.services.account import AccountSettingsService
-from app.services.auth import AccountService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
 from app.services.profile import ProfileService
@@ -17,20 +17,10 @@ from app.services.students import StudentResolver
 from app.services.timetable import TimetableService
 
 
-def get_catalog_service() -> CatalogService:
-    return CatalogService()
-
-
-def get_account_service(session: Session = Depends(get_session)) -> AccountService:
-    """Registration and login — see app/db/session.py."""
-
-    return AccountService(session)
-
-
-def get_account_settings_service(
-    session: Session = Depends(get_session),
-) -> AccountSettingsService:
-    return AccountSettingsService(session)
+def get_catalog_service(
+    repository: DataRepository = Depends(get_data_repository),
+) -> CatalogService:
+    return CatalogService(repository)
 
 
 def get_student_repository(session: Session = Depends(get_session)) -> StudentRepository:
@@ -39,6 +29,7 @@ def get_student_repository(session: Session = Depends(get_session)) -> StudentRe
 
 def get_student_resolver(
     students: StudentRepository = Depends(get_student_repository),
+    catalog: CatalogService = Depends(get_catalog_service),
 ) -> StudentResolver:
     """The one "which student?" rule (app.services.students), wired with the stored records.
 
@@ -47,7 +38,7 @@ def get_student_resolver(
     own record; the anonymous fixture path stays database-free.
     """
 
-    return StudentResolver(students=students)
+    return StudentResolver(catalog_service=catalog, students=students)
 
 
 def get_eligibility_service(
@@ -56,8 +47,10 @@ def get_eligibility_service(
     return EligibilityService(resolver=resolver)
 
 
-def get_timetable_service() -> TimetableService:
-    return TimetableService()
+def get_timetable_service(
+    catalog: CatalogService = Depends(get_catalog_service),
+) -> TimetableService:
+    return TimetableService(catalog)
 
 
 def get_recommendation_service(

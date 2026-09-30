@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
+from typing import List, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,9 +32,11 @@ class Settings(BaseSettings):
     #: student is not dropped mid-registration-window, short enough that a stolen cookie expires.
     session_token_expire_minutes: int = 60 * 24 * 14
 
-    #: "fixture" reads fixtures/synthetic/, "live" uses the SDU adapter. Fixture is the default
-    #: so a fresh clone works with no database and no credentials.
-    bytan_data_source: str = "fixture"
+    #: The ceiling on which data sources a deployment may use, not a per-request switch: "fixture"
+    #: keeps every account on fixtures/synthetic/ and the SDU door shut (a fresh clone and CI run
+    #: offline); "live" also admits accounts whose ``auth_method`` is ``sdu``. Which repository a
+    #: request reads is decided from the account (app.services.data_source).
+    bytan_data_source: Literal["fixture", "live"] = "fixture"
 
     #: "fake" is the scripted model used by evals and local development.
     bytan_llm_provider: str = "fake"
