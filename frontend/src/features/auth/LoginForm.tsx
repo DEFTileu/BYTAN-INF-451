@@ -1,22 +1,19 @@
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/Input'
 import { PasswordInput } from '@/components/ui/PasswordInput'
-import { useAuth } from '@/features/auth/useAuth'
 import { useLogin } from '@/features/auth/useLogin'
-import { resolveNextPath } from '@/lib/nextPath'
+import { useRedirectWhenAuthenticated } from '@/features/auth/useRedirectWhenAuthenticated'
 import { validateEmail } from '@/lib/validation'
-import { NEXT_PARAM } from '@/routes/paths'
 
 const LOGIN_ERROR_ID = 'login-error'
 
 // Login can't validate credentials, but it can reject malformed or non-SDU email addresses
-// (`validateEmail`, shared with registration and the settings screen).
+// (`validateEmail`, shared with the settings screen).
 
 function validatePassword(value: string): string | undefined {
   if (!value) return 'Enter your password.'
@@ -26,8 +23,8 @@ function validatePassword(value: string): string | undefined {
 /**
  * The login form (docs/design/auth-register-login.md §3).
  *
- * Owns its own field state and validation, the same idiom `RegisterForm` uses (plain `useState` +
- * pure validators — neither React Hook Form nor Zod is installed, and this is a two-field form).
+ * Owns its own field state and validation (plain `useState` + pure validators — neither React Hook
+ * Form nor Zod is installed, and this is a two-field form).
  *
  * The load-bearing rule here is the generic-credentials error: whether the server says the email
  * is unknown or the password is wrong, both arrive as the same `invalid_credentials` code, and
@@ -35,10 +32,7 @@ function validatePassword(value: string): string | undefined {
  * change that copy.
  */
 export function LoginForm() {
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
   const mutation = useLogin()
-  const { isAuthenticated } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -62,18 +56,7 @@ export function LoginForm() {
     }
   }, [mutation.isError, mutation.error])
 
-  // Redirect once the *session* is authenticated, not the instant the mutation resolves: a login
-  // mutation's own onSuccess fires before TanStack Query's cache-update notification reaches this
-  // component (the notify manager defers it), so navigating from `mutate()`'s onSuccess would race
-  // ahead of `isAuthenticated` flipping true and bounce straight back to `/login` via
-  // `ProtectedRoute`. Driving the redirect off `isAuthenticated` itself sidesteps that race — and,
-  // as a side effect, also sends an already-authenticated visitor away from `/login` if they land
-  // on it directly.
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(resolveNextPath(searchParams.get(NEXT_PARAM)), { replace: true })
-    }
-  }, [isAuthenticated, navigate, searchParams])
+  useRedirectWhenAuthenticated()
 
   function handleEmailChange(event: ChangeEvent<HTMLInputElement>) {
     const value = event.target.value

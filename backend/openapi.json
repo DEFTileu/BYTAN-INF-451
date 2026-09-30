@@ -11,7 +11,7 @@
             "type": "string"
           },
           "email": {
-            "description": "The new address. Must be @sdu.edu.kz and must not already belong to another account \u2014 the same normalization and the same domain rule registration uses (app.core.email).",
+            "description": "The new address. Must be @sdu.edu.kz and must not already belong to another account \u2014 the domain rule is app.core.email's.",
             "format": "email",
             "title": "Email",
             "type": "string"
@@ -71,7 +71,7 @@
             "type": "string"
           },
           "new_password": {
-            "description": "At least 8 characters, matching the registration policy.",
+            "description": "At least 8 characters, the password policy.",
             "maxLength": 128,
             "minLength": 8,
             "title": "New Password",
@@ -1069,29 +1069,6 @@
         "title": "RecommendationResponse",
         "type": "object"
       },
-      "RegisterRequest": {
-        "properties": {
-          "email": {
-            "description": "Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.",
-            "format": "email",
-            "title": "Email",
-            "type": "string"
-          },
-          "password": {
-            "description": "At least 8 characters. Checked as-is \u2014 BYTAN never sees an SDU password, so there is no portal policy to match.",
-            "maxLength": 128,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "email",
-          "password"
-        ],
-        "title": "RegisterRequest",
-        "type": "object"
-      },
       "SduLoginRequest": {
         "properties": {
           "password": {
@@ -1266,6 +1243,37 @@
           "free_seats"
         ],
         "title": "SectionRead",
+        "type": "object"
+      },
+      "SignInMethod": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "SignInMethod",
+        "type": "object"
+      },
+      "SignInMethods": {
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/SignInMethod",
+            "description": "Always available: existing accounts on fixtures."
+          },
+          "sdu": {
+            "$ref": "#/components/schemas/SignInMethod",
+            "description": "True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
+          }
+        },
+        "required": [
+          "sdu",
+          "email"
+        ],
+        "title": "SignInMethods",
         "type": "object"
       },
       "SignalRead": {
@@ -2096,62 +2104,22 @@
         ]
       }
     },
-    "/api/v1/auth/register": {
-      "post": {
-        "operationId": "register_account",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
-            }
-          },
-          "required": true
-        },
+    "/api/v1/auth/methods": {
+      "get": {
+        "operationId": "get_sign_in_methods",
         "responses": {
-          "201": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountRead"
+                  "$ref": "#/components/schemas/SignInMethods"
                 }
               }
             },
             "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The address is not an @sdu.edu.kz one (code: validation_error)."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The email is already registered (code: email_already_registered)."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
-        "summary": "Create an account from an email and a password",
+        "summary": "Report which sign-in doors this deployment offers",
         "tags": [
           "auth"
         ]

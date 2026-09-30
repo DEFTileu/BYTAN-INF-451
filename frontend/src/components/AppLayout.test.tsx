@@ -76,7 +76,7 @@ describe('AppLayout', () => {
     expect(within(home).queryByRole('img')).not.toBeInTheDocument()
   })
 
-  it('logged-out state: shows Log in / Get started and no Courses nav item', async () => {
+  it('logged-out state: shows Log in and no Courses nav item', async () => {
     // AppLayout supports this state directly per docs/design/auth-register-login.md §6.1, even
     // though the current route table (ProtectedRoute) never actually mounts AppLayout while
     // logged out — it redirects to /login first. Rendered here without that guard.
@@ -87,7 +87,7 @@ describe('AppLayout', () => {
     renderLayout()
 
     expect(await screen.findByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
-    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register')
+    expect(screen.queryByRole('link', { name: 'Get started' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
   })

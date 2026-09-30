@@ -13,7 +13,7 @@ Before anything else, decide which of BYTAN's two surfaces you are on. They have
 
 | | **Public** | **Product** |
 |---|---|---|
-| Where | `/`, `/login`, `/register`, onboarding, marketing pages | everything behind auth |
+| Where | `/`, `/login`, onboarding, marketing pages | everything behind auth |
 | Design | expressive, brand-led — gradients, glow, hero sections, display type, texture, depth | restrained, dense, predictable |
 | Motion | may decorate: staggered entrances, scroll reveals, parallax, ambient loops, 600–900ms | must communicate: state change, transition, feedback, loading, conflict, drag/reorder. ≤300ms |
 

@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { characterCount, validateEmail, validateNewPassword } from '@/lib/validation'
 
-// These moved out of LoginForm/RegisterForm unchanged; the strings are the contract both forms and
-// the settings screen render, so they are pinned here.
+// The strings are the contract the login form and the settings screen render, so they are pinned here.
 describe('validateEmail', () => {
   it.each([
     ['', 'Enter your email.'],

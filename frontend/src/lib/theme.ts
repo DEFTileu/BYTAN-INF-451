@@ -107,7 +107,7 @@ export function subscribeToSystemTheme(onChange: () => void): () => void {
  *
  * It lives here, not in `useTheme`, because following the device is the *page's* job, not a
  * component's. Attached from a hook, it only ran on screens that happened to mount a theme reader
- * (the account menu), so under `system` an OS switch to dark was ignored on `/login`, `/register`,
+ * (the account menu), so under `system` an OS switch to dark was ignored on `/login`,
  * `/profile` and `/settings` — which the old `@media` CSS had followed everywhere. `initTheme()`
  * runs once at bootstrap (`main.tsx`); `subscribeToTheme` goes through the same guard, so the
  * listeners are attached exactly once whichever runs first.

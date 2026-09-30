@@ -237,7 +237,7 @@ the choice on the next load beats refusing to switch.
 `useSyncExternalStore`, reading `localStorage` directly as the snapshot rather than mirroring it
 into a module variable. The store's listeners start at bootstrap (`initTheme()` in `main.tsx`), not
 on the hook's first subscriber: attached from the hook, `System` stopped following the device on
-every screen without a menu — `/login`, `/register`, `/profile`, `/settings`. The menu renders from two triggers and a second tab is a third reader; a
+every screen without a menu — `/login`, `/profile`, `/settings`. The menu renders from two triggers and a second tab is a third reader; a
 cached copy would be one more thing that can fall out of step with the DOM, with another tab, and —
 because a module holds it for the life of the process — with the next test.
 

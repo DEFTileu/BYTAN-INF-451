@@ -1,0 +1,54 @@
+"""GET /auth/methods (BYTAN-76): which sign-in doors this deployment offers."""
+
+from __future__ import annotations
+
+import pytest
+from cryptography.fernet import Fernet
+
+from app.core.config import Settings, get_settings
+from app.main import app as fastapi_app
+from app.services.sign_in_options import sign_in_methods
+
+
+def _settings(data_source: str, key: str) -> Settings:
+    return Settings(bytan_data_source=data_source, sdu_session_key=key)
+
+
+@pytest.mark.parametrize(
+    "data_source,key,sdu_available",
+    [
+        ("fixture", "", False),
+        ("fixture", Fernet.generate_key().decode(), False),
+        ("live", Fernet.generate_key().decode(), True),
+        ("live", "", False),
+        ("live", "not-a-fernet-key", False),
+    ],
+)
+def test_sign_in_methods_decision(data_source, key, sdu_available):
+    methods = sign_in_methods(_settings(data_source, key))
+
+    assert methods.sdu.available is sdu_available
+    assert methods.email.available is True
+
+
+@pytest.mark.parametrize(
+    "data_source,key,sdu_available",
+    [("fixture", "", False), ("live", Fernet.generate_key().decode(), True), ("live", "", False)],
+)
+def test_methods_endpoint_is_public_and_reports_the_deployment(
+    client, data_source, key, sdu_available
+):
+    fastapi_app.dependency_overrides[get_settings] = lambda: _settings(data_source, key)
+    try:
+        response = client.get("/api/v1/auth/methods")
+    finally:
+        fastapi_app.dependency_overrides.pop(get_settings, None)
+
+    assert response.status_code == 200
+    assert response.json() == {"sdu": {"available": sdu_available}, "email": {"available": True}}
+
+
+def test_methods_endpoint_has_a_stable_operation_id(client):
+    schema = client.get("/openapi.json").json()
+
+    assert schema["paths"]["/api/v1/auth/methods"]["get"]["operationId"] == "get_sign_in_methods"

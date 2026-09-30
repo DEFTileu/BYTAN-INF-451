@@ -312,9 +312,9 @@ ACCOUNT_EMAIL = "import.target@sdu.edu.kz"
 
 
 def _register(db_session: Session, email: str = ACCOUNT_EMAIL):
-    from app.services.auth import AccountService
+    from tests.accounts import create_account
 
-    return AccountService(db_session).register(email, "correct-horse")
+    return create_account(db_session, email)
 
 
 def _counts(db_session: Session):

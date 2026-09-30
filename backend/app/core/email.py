@@ -1,11 +1,11 @@
 """The one backend rule for what an account email is and how it is stored.
 
 BYTAN accounts belong to SDU students, so an account email must be an ``@sdu.edu.kz`` address.
-The frontend already refuses anything else in both auth forms (BYTAN-53,
-``frontend/src/features/auth/RegisterForm.tsx``, ``LoginForm.tsx``) — but a form check is a
+The frontend already refuses anything else in the e-mail login form (BYTAN-53,
+``frontend/src/features/auth/LoginForm.tsx``) — but a form check is a
 courtesy, not a rule: the API is reachable without it. This module is the server-side half, and
-it is deliberately the *only* copy in the backend, so registration (``app.services.auth``) and an
-email change (``app.services.account``) can never drift apart.
+it is deliberately the *only* copy in the backend, so every place that stores an email
+(today the email change in ``app.services.account``) uses the same rule.
 
 Normalization and validation are separate functions on purpose:
 
@@ -13,7 +13,7 @@ Normalization and validation are separate functions on purpose:
   account and therefore gets the same generic ``invalid_credentials`` as any other wrong input —
   adding a distinct 400 there would hand a client a way to probe which emails the API considers
   possible, which is exactly what BYTAN-13 set out to avoid.
-* **Registration and an email change validate**, because they decide what gets *stored*.
+* **An email change validates**, because they decide what gets *stored*.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def normalize_sdu_email(email: str) -> str:
     """Normalize ``email`` and require the SDU domain.
 
     Raises :class:`app.core.errors.ValidationError` (a 400 in the shared error envelope) rather
-    than relying on a Pydantic constraint, so registration and an email change return the same
+    than relying on a Pydantic constraint, so every caller returns the same
     code, the same envelope and the same message for the same mistake. A Pydantic pattern would
     produce a 422 with FastAPI's own validation shape instead.
     """

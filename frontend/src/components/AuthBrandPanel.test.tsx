@@ -7,7 +7,7 @@ import { AuthBrandPanel } from '@/components/AuthBrandPanel'
 function renderPanel() {
   return render(
     <MemoryRouter>
-      <AuthBrandPanel headline="Register without the guesswork" />
+      <AuthBrandPanel headline="Sign in without the guesswork" />
     </MemoryRouter>,
   )
 }

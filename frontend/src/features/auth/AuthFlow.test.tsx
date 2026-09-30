@@ -9,13 +9,14 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/pages/LoginPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
-const { getCurrentAccount, login, logout } = vi.hoisted(() => ({
+const { getCurrentAccount, getSignInMethods, login, logout } = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
+  getSignInMethods: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
 }))
 
-vi.mock('@/api/generated', () => ({ getCurrentAccount, login, logout }))
+vi.mock('@/api/generated', () => ({ getCurrentAccount, getSignInMethods, login, logout }))
 
 const ACCOUNT = { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' }
 
@@ -59,6 +60,11 @@ function renderApp(initialEntry: string) {
 
 beforeEach(() => {
   getCurrentAccount.mockReset()
+  getSignInMethods.mockReset()
+  getSignInMethods.mockResolvedValue({
+    data: { sdu: { available: false }, email: { available: true } },
+    response: { ok: true, status: 200 },
+  })
   login.mockReset()
   logout.mockReset()
 })
@@ -98,7 +104,7 @@ describe('protected route redirect-back', () => {
     renderApp('/courses')
 
     await screen.findByRole('heading', { name: 'Log in to BYTAN' })
-    await user.type(screen.getByLabelText(/^Email/), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText(/^Email/), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 

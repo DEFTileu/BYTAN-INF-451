@@ -2,6 +2,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 import { unwrap } from '@/api/client'
 import { getCurrentAccount, type AccountRead } from '@/api/generated'
+import { LOGIN_PATH, REASON_PARAM, SDU_SESSION_EXPIRED_REASON } from '@/routes/paths'
 
 /**
  * Query key for the resolved session's account.
@@ -56,4 +57,17 @@ export function resetSession(queryClient: QueryClient, account: AccountRead | nu
  */
 export function endSessionIfRejected(queryClient: QueryClient, error: { code: string }) {
   if (error.code === 'not_authenticated') resetSession(queryClient, null)
+}
+
+/**
+ * The portal session behind a request ended (`sdu_session_expired`): send the student to the login
+ * page with the reason, then end the session. Navigating first means `ProtectedRoute`'s own
+ * redirect, which carries no reason, finds them already on `/login`.
+ */
+export function handleSduSessionExpired(
+  navigate: (to: string, options: { replace: boolean }) => unknown,
+  queryClient: QueryClient,
+) {
+  void navigate(`${LOGIN_PATH}?${REASON_PARAM}=${SDU_SESSION_EXPIRED_REASON}`, { replace: true })
+  resetSession(queryClient, null)
 }

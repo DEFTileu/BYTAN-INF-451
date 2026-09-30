@@ -1,9 +1,4 @@
-"""Auth endpoints: BYTAN-12 (registration) and BYTAN-13 (login/session) QA scenarios.
-
-Registration:
-1. Unused @sdu.edu.kz email + valid password -> account created in our database, 201.
-2. Email already registered -> the API says so, and no second account is created.
-3. Not an @sdu.edu.kz address -> refused before anything is stored (app.core.email).
+"""Local login/session (BYTAN-13) and the removed self-registration (BYTAN-76).
 
 Login/session:
 1. Correct email + password -> authenticated, and the session cookie still works on a
@@ -13,108 +8,9 @@ Login/session:
 
 from __future__ import annotations
 
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
-
 from app.core.config import get_settings
 from app.core.session import SESSION_COOKIE_NAME, create_session_token
-from app.models.account import AccountModel
-
-
-def test_register_creates_an_account(client):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "new.student@sdu.edu.kz", "password": "correct-horse"},
-    )
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["email"] == "new.student@sdu.edu.kz"
-    assert body.get("id")
-    assert "created_at" in body
-    # Never the password, never the hash.
-    assert "password" not in body
-    assert "password_hash" not in body
-
-
-def test_register_normalizes_email_case(client):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "Mixed.Case@sdu.edu.kz", "password": "correct-horse"},
-    )
-
-    assert response.status_code == 201
-    assert response.json()["email"] == "mixed.case@sdu.edu.kz"
-
-
-def test_register_rejects_a_duplicate_email(client, test_db_engine):
-    payload = {"email": "duplicate@sdu.edu.kz", "password": "correct-horse"}
-
-    first = client.post("/api/v1/auth/register", json=payload)
-    assert first.status_code == 201
-
-    second = client.post("/api/v1/auth/register", json=payload)
-    assert second.status_code == 409
-    error = second.json()["error"]
-    assert error["code"] == "email_already_registered"
-
-    session_factory = sessionmaker(bind=test_db_engine, future=True)
-    with session_factory() as session:
-        rows = (
-            session.execute(
-                select(AccountModel).where(AccountModel.email == "duplicate@sdu.edu.kz")
-            )
-            .scalars()
-            .all()
-        )
-        assert len(rows) == 1, "a second account must never be created for the same email"
-
-
-def test_register_rejects_a_duplicate_email_regardless_of_case(client):
-    client.post(
-        "/api/v1/auth/register",
-        json={"email": "case-dup@sdu.edu.kz", "password": "correct-horse"},
-    )
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "Case-Dup@sdu.edu.kz", "password": "another-password"},
-    )
-
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "email_already_registered"
-
-
-def test_register_rejects_a_short_password(client):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "short-password@sdu.edu.kz", "password": "short"},
-    )
-
-    assert response.status_code == 422
-
-
-def test_register_rejects_an_invalid_email(client):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "not-an-email", "password": "correct-horse"},
-    )
-
-    assert response.status_code == 422
-
-
-def test_register_refuses_a_non_sdu_email(client):
-    """BYTAN accounts belong to SDU students, and the form check is not the rule — app.core.email
-    is, and it is the same function an email change goes through."""
-
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "student@gmail.com", "password": "correct-horse"},
-    )
-
-    assert response.status_code == 400
-    error = response.json()["error"]
-    assert error["code"] == "validation_error"
-    assert "sdu.edu.kz" in error["message"]
+from tests.accounts import create_account_for_client
 
 
 def test_login_does_not_reveal_that_a_non_sdu_email_is_impossible(client):
@@ -129,25 +25,25 @@ def test_login_does_not_reveal_that_a_non_sdu_email_is_impossible(client):
     assert response.json()["error"]["code"] == "invalid_credentials"
 
 
-def test_register_endpoint_declares_the_409_response(client):
-    schema = client.get("/openapi.json").json()
+def test_register_is_gone(client):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"email": "new.student@sdu.edu.kz", "password": "correct-horse"},
+    )
 
-    operation = schema["paths"]["/api/v1/auth/register"]["post"]
-    assert "409" in operation["responses"]
-    assert "400" in operation["responses"]
+    assert response.status_code in (404, 405)
 
 
 # --- login / session (BYTAN-13) -----------------------------------------------------------
 
 
 def _register(client, email: str, password: str = "correct-horse"):
-    response = client.post("/api/v1/auth/register", json={"email": email, "password": password})
-    assert response.status_code == 201
-    return response.json()
+    account = create_account_for_client(client, email, password)
+    return {"id": account.id, "email": account.email}
 
 
 def test_login_then_me_uses_the_session_cookie(client):
-    """QA scenario 1: register -> login -> the cookie works on a following GET /auth/me.
+    """QA scenario 1: account -> login -> the cookie works on a following GET /auth/me.
 
     This is what "the session survives a page reload" means server-side: a second, independent
     request carrying only the cookie the first request set must still resolve to the account.
@@ -160,14 +56,14 @@ def test_login_then_me_uses_the_session_cookie(client):
         json={"email": "login.success@sdu.edu.kz", "password": "correct-horse"},
     )
     assert login_response.status_code == 200
-    assert login_response.json() == account
+    assert login_response.json()["id"] == account["id"]
     assert SESSION_COOKIE_NAME in login_response.cookies
 
     # A separate request, deliberately not reusing anything from the login response but the
     # cookie jar the TestClient already carries.
     me_response = client.get("/api/v1/auth/me")
     assert me_response.status_code == 200
-    assert me_response.json() == account
+    assert me_response.json()["id"] == account["id"]
 
 
 def test_login_rejects_a_wrong_password(client):

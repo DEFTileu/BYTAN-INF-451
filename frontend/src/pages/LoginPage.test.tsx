@@ -1,0 +1,378 @@
+import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { useEffect, type ReactNode } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useNavigate,
+  useRoutes,
+  type NavigateFunction,
+} from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { unwrap } from '@/api/client'
+import { createQueryClient } from '@/api/queryClient'
+import { SduSignInForm } from '@/features/auth/SduSignInForm'
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import { handleSduSessionExpired } from '@/features/auth/session'
+import { LoginPage } from '@/pages/LoginPage'
+import { routes } from '@/routes'
+import { ProtectedRoute } from '@/routes/ProtectedRoute'
+
+const FAKE_PORTAL_PW = 'fake-pw'
+
+const api = vi.hoisted(() => ({
+  getCurrentAccount: vi.fn(),
+  getData: vi.fn(),
+  getSignInMethods: vi.fn(),
+  login: vi.fn(),
+  sduLogin: vi.fn(),
+  sduVerify: vi.fn(),
+}))
+
+vi.mock('@/api/generated', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...api,
+}))
+
+const ACCOUNT = { id: '1', email: '220101001@stu.sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' }
+
+const ok = (data: unknown) => ({ data, response: { ok: true, status: 200 } })
+const fail = (status: number, code: string) => ({
+  error: { error: { code, message: `server says ${code}` } },
+  response: { ok: false, status },
+})
+const methods = (sdu: boolean) => ok({ sdu: { available: sdu }, email: { available: true } })
+
+// jsdom's AbortSignal is not undici's, so a data router cannot navigate here; MemoryRouter can.
+let navigateRef: NavigateFunction | undefined
+
+function Shell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    navigateRef = navigate
+  }, [navigate])
+  return children
+}
+
+function renderWith(initialEntry: string, tree: ReactNode) {
+  const queryClient = createQueryClient(() =>
+    handleSduSessionExpired((to, options) => navigateRef?.(to, options), queryClient),
+  )
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <Shell>{tree}</Shell>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    ),
+  }
+}
+
+function renderLogin(initialEntry = '/login') {
+  return renderWith(
+    initialEntry,
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/courses" element={<div>Courses page</div>} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/data" element={<DataPage />} />
+      </Route>
+    </Routes>,
+  )
+}
+
+function AppRoutes() {
+  return useRoutes(routes)
+}
+
+function DataPage() {
+  const query = useQuery({ queryKey: ['data'], queryFn: () => unwrap(api.getData()), retry: false })
+  return <div>{query.isPending ? 'Loading data' : 'Data page'}</div>
+}
+
+async function fillSdu(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/^Student number/), '220101001')
+  await user.type(screen.getByLabelText(/^Portal password/), FAKE_PORTAL_PW)
+  await user.click(screen.getByRole('button', { name: /Sign in with SDU/ }))
+}
+
+beforeEach(() => {
+  Object.values(api).forEach((mock) => mock.mockReset())
+  api.getCurrentAccount.mockResolvedValue(fail(401, 'not_authenticated'))
+  api.getSignInMethods.mockResolvedValue(methods(true))
+})
+
+describe('SDU sign-in', () => {
+  it('lands in the app when the portal asks for no code', async () => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: false, account: ACCOUNT }))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+
+    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(api.sduLogin).toHaveBeenCalledWith({
+      body: { student_id: '220101001', password: FAKE_PORTAL_PW },
+    })
+  })
+
+  it('asks for the code, focuses it, and resends the password with the challenge', async () => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: true, challenge_id: 'ch-1' }))
+    api.sduVerify.mockResolvedValue(ok(ACCOUNT))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+
+    expect(await screen.findByText(/We e-mailed a code to your SDU address/)).toBeInTheDocument()
+    const code = screen.getByLabelText(/^Code/)
+    expect(code).toHaveFocus()
+    expect(code).toHaveAttribute('autocomplete', 'one-time-code')
+
+    await user.type(code, '123456')
+    await user.click(screen.getByRole('button', { name: /Verify code/ }))
+
+    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(api.sduVerify).toHaveBeenCalledWith({
+      body: {
+        student_id: '220101001',
+        password: FAKE_PORTAL_PW,
+        challenge_id: 'ch-1',
+        code: '123456',
+      },
+    })
+  })
+
+  it('returns to step 1 with a generic error and an empty password after a wrong code', async () => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: true, challenge_id: 'ch-1' }))
+    api.sduVerify.mockResolvedValue(fail(401, 'invalid_credentials'))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+    await user.type(await screen.findByLabelText(/^Code/), '000000')
+    await user.click(screen.getByRole('button', { name: /Verify code/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("That code didn't work.")
+    expect(screen.getByLabelText(/^Student number/)).toHaveValue('220101001')
+    expect(screen.getByLabelText(/^Portal password/)).toHaveValue('')
+    expect(screen.queryByLabelText(/^Code/)).not.toBeInTheDocument()
+  })
+
+  it('"Start again" leaves the code step and clears the password', async () => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: true, challenge_id: 'ch-1' }))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+    await user.click(await screen.findByRole('button', { name: 'Start again' }))
+
+    expect(screen.getByLabelText(/^Portal password/)).toHaveValue('')
+    expect(screen.queryByLabelText(/^Code/)).not.toBeInTheDocument()
+  })
+
+  it('asks for both fields before calling the API', async () => {
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await user.click(screen.getByRole('button', { name: /Sign in with SDU/ }))
+
+    expect(screen.getByText('Enter your student number and portal password.')).toBeInTheDocument()
+    expect(api.sduLogin).not.toHaveBeenCalled()
+  })
+
+  it('shows a busy submit while the request is in flight', async () => {
+    api.sduLogin.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+
+    expect(await screen.findByRole('button', { name: /Signing in/ })).toBeDisabled()
+    expect(screen.getByLabelText(/^Portal password/)).toBeDisabled()
+  })
+
+  it('exposes the SDU field autocomplete hints', async () => {
+    renderLogin()
+
+    expect(await screen.findByLabelText(/^Student number/)).toHaveAttribute(
+      'autocomplete',
+      'username',
+    )
+    expect(screen.getByLabelText(/^Portal password/)).toHaveAttribute(
+      'autocomplete',
+      'current-password',
+    )
+  })
+
+  it.each([
+    [401, 'invalid_credentials', 'Incorrect student number or password.'],
+    [403, 'sdu_source_disabled', 'SDU sign-in is currently unavailable.'],
+    [403, 'sdu_sign_in_closed', 'SDU sign-in is currently unavailable.'],
+    [409, 'local_account_exists', 'An e-mail account already uses this address.'],
+    [503, 'data_unavailable', "The SDU portal isn't responding, try again."],
+  ])('%i %s shows its message', async (status, code, message) => {
+    api.sduLogin.mockResolvedValue(fail(status, code))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByLabelText(/^Portal password/)).toHaveValue(
+      status === 503 ? FAKE_PORTAL_PW : '',
+    )
+  })
+
+  it('offers the e-mail door when an e-mail account owns the address', async () => {
+    api.sduLogin.mockResolvedValue(fail(409, 'local_account_exists'))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+    await user.click(await screen.findByRole('button', { name: 'Sign in with e-mail' }))
+
+    expect(screen.getByLabelText(/^Email/)).toBeInTheDocument()
+  })
+
+  it('keeps the password only for a portal outage, and Try again resubmits it', async () => {
+    api.sduLogin
+      .mockResolvedValueOnce(fail(503, 'data_unavailable'))
+      .mockResolvedValueOnce(ok({ requires_2fa: false, account: ACCOUNT }))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    await fillSdu(user)
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(api.sduLogin).toHaveBeenCalledTimes(2)
+    expect(api.sduLogin).toHaveBeenNthCalledWith(2, {
+      body: { student_id: '220101001', password: FAKE_PORTAL_PW },
+    })
+  })
+
+  it('empties the password and never lets it reach storage, the URL or the cache', async () => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: false, account: ACCOUNT }))
+    const user = userEvent.setup()
+    // The form sits outside <Routes>, so it stays mounted through the post-login redirect.
+    const { queryClient } = renderWith('/login', <SduSignInForm onUseEmail={() => {}} />)
+
+    await user.type(await screen.findByLabelText(/^Student number/), '220101001')
+    await user.type(screen.getByLabelText(/^Portal password/), FAKE_PORTAL_PW)
+    await user.click(screen.getByRole('button', { name: /Sign in with SDU/ }))
+
+    await waitFor(() => expect(screen.getByLabelText(/^Portal password/)).toHaveValue(''))
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toHaveLength(0))
+    const everywhere = [
+      JSON.stringify(window.localStorage),
+      JSON.stringify(window.sessionStorage),
+      window.location.href,
+      JSON.stringify(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .map((q) => q.state),
+      ),
+    ].join(' ')
+    expect(everywhere).not.toContain(FAKE_PORTAL_PW)
+  })
+})
+
+describe('when SDU sign-in is unavailable', () => {
+  it('disables the SDU form, explains why, and opens the e-mail door', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false))
+    api.login.mockResolvedValue(ok(ACCOUNT))
+    const user = userEvent.setup()
+    renderLogin()
+
+    expect(await screen.findByText("SDU sign-in isn't available on this deployment.")).toBeVisible()
+    expect(screen.getByLabelText(/^Student number/)).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Sign in with SDU/ })).toBeDisabled()
+
+    await user.type(screen.getByLabelText(/^Email/), 'student@sdu.edu.kz')
+    await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+  })
+
+  it('shows a skeleton while the sign-in options load', () => {
+    api.getSignInMethods.mockReturnValue(new Promise(() => {}))
+    renderLogin()
+
+    expect(screen.getByLabelText('Checking sign-in options')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByLabelText(/^Student number/)).not.toBeInTheDocument()
+  })
+})
+
+describe('e-mail demo door', () => {
+  it('is collapsed by default and still signs an existing account in', async () => {
+    api.login.mockResolvedValue(ok(ACCOUNT))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    expect(screen.queryByLabelText(/^Email/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sign in with e-mail (demo)' }))
+    await user.type(screen.getByLabelText(/^Email/), 'student@sdu.edu.kz')
+    await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+  })
+})
+
+describe('registration is gone', () => {
+  it('has no link to /register on the login page', async () => {
+    renderLogin()
+
+    await screen.findByLabelText(/^Student number/)
+    expect(screen.queryByRole('link', { name: /create an account|get started/i })).toBeNull()
+    expect(document.querySelector('a[href="/register"]')).toBeNull()
+  })
+
+  it('answers /register with the not-found page', async () => {
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    renderWith('/register', <AppRoutes />)
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+  })
+})
+
+describe('an expired SDU session', () => {
+  it('sends the student to the login page with a message', async () => {
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    api.getData.mockResolvedValue(fail(401, 'sdu_session_expired'))
+    renderLogin('/data')
+
+    expect(await screen.findByLabelText(/^Student number/)).toBeInTheDocument()
+    expect(screen.getByText('Your SDU session expired, sign in again.')).toBeInTheDocument()
+  })
+
+  it('leaves a plain not_authenticated 401 to the ordinary redirect, without the message', async () => {
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    api.getData.mockResolvedValue(fail(401, 'not_authenticated'))
+    renderLogin('/data')
+
+    expect(await screen.findByText('Data page')).toBeInTheDocument()
+    expect(screen.queryByText('Your SDU session expired, sign in again.')).not.toBeInTheDocument()
+  })
+})

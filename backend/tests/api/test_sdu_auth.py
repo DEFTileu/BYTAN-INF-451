@@ -23,6 +23,7 @@ from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.repositories.sdu.portal.http import PortalHttp
 from app.services.app_settings import AppSettingsStore
 from app.services.sdu_auth import SduAuthService, active_portal_session
+from tests.accounts import create_account_for_client
 
 from ..repositories.sdu.portal.fake_portal import FakePortal
 
@@ -287,7 +288,7 @@ def test_scenario_5_fixture_deployment_refuses_both_endpoints(client, sdu):
 def test_scenario_5_local_door_still_works_under_fixture(client, sdu):
     sdu(FakePortal("x", "y"), ceiling="fixture")
     email = f"{_new_student_id()}@sdu.edu.kz"
-    client.post("/api/v1/auth/register", json={"email": email, "password": "correct-horse"})
+    create_account_for_client(client, email, "correct-horse")
 
     response = client.post("/api/v1/auth/login", json={"email": email, "password": "correct-horse"})
 
@@ -299,7 +300,6 @@ def test_a_local_account_with_the_same_email_is_a_409_and_is_not_merged(
 ):
     sid = _new_student_id()
     sdu(FakePortal(sid, PASSWORD))
-    # register only admits @sdu.edu.kz, so plant the local account directly.
     with _db(test_db_engine) as db:
         db.add(AccountModel(id=uuid.uuid4().hex, email=f"{sid}@stu.sdu.edu.kz", password_hash="h"))
         db.commit()
@@ -381,7 +381,6 @@ def test_a_200_maintenance_page_is_not_a_sign_in(client, test_db_engine, sdu):
         ("/api/v1/auth/sdu/verify", {"student_id": "a@b", "password": PASSWORD, "code": "1"}),
         ("/api/v1/auth/login", {"password": PASSWORD}),
         ("/api/v1/auth/login", {"email": "not-an-email", "password": PASSWORD}),
-        ("/api/v1/auth/register", {"email": "x", "password": PASSWORD}),
     ],
 )
 def test_a_422_never_echoes_the_password(client, path, body):

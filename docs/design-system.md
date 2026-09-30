@@ -20,7 +20,7 @@ the first design question — before tokens, layout or motion, and before any ar
 
 | | **Public surfaces** | **Product surfaces** |
 |---|---|---|
-| Where | `/`, `/login`, `/register`, onboarding, and any marketing or course-project page | everything behind auth: catalog, eligibility, timetable builder, recommendations, assistant |
+| Where | `/`, `/login`, onboarding, and any marketing or course-project page | everything behind auth: catalog, eligibility, timetable builder, recommendations, assistant |
 | Who is there | a visitor deciding whether BYTAN is worth their time | a student mid-task inside a registration window |
 | Their job | understand what this is and whether to trust it | finish, and find out why a course is locked |
 | Our job | explain and convince | get out of the way |
@@ -54,7 +54,7 @@ What does not change, even here — this is the floor, not a style:
   `<h1>`, keyboard order, and `prefers-reduced-motion`.
 - **The performance rules in Motion apply unchanged.** An expressive page still has to open on a
   mid-range phone on campus wifi.
-- **Nothing may delay the task.** On `/login` and `/register` the fields are typeable and the submit
+- **Nothing may delay the task.** On `/login` the fields are typeable and the submit
   button clickable from the first frame, no matter what is still animating around them.
 - **No claim the product does not make.** Marketing copy on a public surface is held to the same
   standard as a deliverable (CLAUDE.md §12): we must be able to defend it to the instructor. Mocked

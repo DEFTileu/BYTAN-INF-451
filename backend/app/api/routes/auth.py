@@ -1,7 +1,6 @@
-"""Account registration and session endpoints.
+"""Local e-mail login and session endpoints (BYTAN-13), and the sign-in methods probe (BYTAN-76).
 
-Registration (BYTAN-12) and login/session (BYTAN-13). Authentication is against our own
-``accounts`` table only — there is no SDU single sign-on (CLAUDE.md §4, §6). The session itself is
+There is no self-registration: students arrive through SDU sign-in (``sdu_auth``). The session is
 a signed JWT carried in an httpOnly cookie (``app.core.session``); routes only set, clear or read
 it, they never contain the signing or verification logic.
 """
@@ -13,39 +12,26 @@ from fastapi import APIRouter, Depends, Response, status
 from app.api.dependencies.accounts import get_account_service
 from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
+from app.core.config import Settings, get_settings
 from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
 from app.models.account import AccountModel
-from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest
+from app.schemas.auth import AccountRead, LoginRequest, SignInMethods
 from app.schemas.common import ErrorResponse
 from app.services.admin import AdminPolicy
 from app.services.auth import AccountService
+from app.services.sign_in_options import sign_in_methods
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post(
-    "/register",
-    response_model=AccountRead,
-    status_code=status.HTTP_201_CREATED,
-    operation_id="register_account",
-    summary="Create an account from an email and a password",
-    responses={
-        400: {
-            "model": ErrorResponse,
-            "description": "The address is not an @sdu.edu.kz one (code: validation_error).",
-        },
-        409: {
-            "model": ErrorResponse,
-            "description": "The email is already registered (code: email_already_registered).",
-        },
-    },
+@router.get(
+    "/methods",
+    response_model=SignInMethods,
+    operation_id="get_sign_in_methods",
+    summary="Report which sign-in doors this deployment offers",
 )
-def register_account(
-    body: RegisterRequest,
-    service: AccountService = Depends(get_account_service),
-) -> AccountRead:
-    account = service.register(body.email, body.password)
-    return AccountRead.from_model(account)
+def get_sign_in_methods(settings: Settings = Depends(get_settings)) -> SignInMethods:
+    return sign_in_methods(settings)
 
 
 @router.post(

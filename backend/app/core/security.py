@@ -7,7 +7,7 @@ it to bcrypt, so the full password always participates in the hash regardless of
 we never have to reject or silently truncate a long passphrase. This is the same "pre-hash, then
 bcrypt" approach Django and several other frameworks use for the same reason.
 
-``hash_password`` is used by registration (BYTAN-12). ``verify_password`` is exported now so
+``hash_password`` is used when a local password is set. ``verify_password`` is exported now so
 BYTAN-13 (login/sessions) can use it without reshaping this module.
 """
 

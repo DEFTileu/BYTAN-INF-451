@@ -30,6 +30,8 @@ import type {
   GetCurrentAccountData,
   GetCurrentAccountErrors,
   GetCurrentAccountResponses,
+  GetSignInMethodsData,
+  GetSignInMethodsResponses,
   GetStudentProfileData,
   GetStudentProfileErrors,
   GetStudentProfileResponses,
@@ -52,9 +54,6 @@ import type {
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
-  RegisterAccountData,
-  RegisterAccountErrors,
-  RegisterAccountResponses,
   SduLoginData,
   SduLoginErrors,
   SduLoginResponses,
@@ -295,18 +294,14 @@ export const getCurrentAccount = <ThrowOnError extends boolean = false>(
   >({ url: '/api/v1/auth/me', ...options })
 
 /**
- * Create an account from an email and a password
+ * Report which sign-in doors this deployment offers
  */
-export const registerAccount = <ThrowOnError extends boolean = false>(
-  options: Options<RegisterAccountData, ThrowOnError>,
-): RequestResult<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError> =>
-  (options.client ?? client).post<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError>({
-    url: '/api/v1/auth/register',
+export const getSignInMethods = <ThrowOnError extends boolean = false>(
+  options?: Options<GetSignInMethodsData, ThrowOnError>,
+): RequestResult<GetSignInMethodsResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetSignInMethodsResponses, unknown, ThrowOnError>({
+    url: '/api/v1/auth/methods',
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
   })
 
 /**

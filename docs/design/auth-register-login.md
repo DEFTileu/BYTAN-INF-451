@@ -3,7 +3,11 @@
 Jira: BYTAN-12 (Register page), BYTAN-13 (Login page). Design-system source: `docs/design-system.md`
 (working-tree version) and `.claude/skills/design-system/SKILL.md`.
 
-Status: implementation-ready spec. No application code included — this document is the contract for
+Status: superseded in part by BYTAN-76 (2026-09-30): self-registration is removed and `/login`
+is the SDU portal sign-in, with e-mail sign-in as a secondary demo door. The Register sections
+below are historical.
+
+Original status: implementation-ready spec. No application code included — this document is the contract for
 the frontend engineer.
 
 ## 0. Scope and shared decisions

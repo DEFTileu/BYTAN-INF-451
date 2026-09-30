@@ -23,7 +23,7 @@ from app.domain.models import Preferences
 from app.models.student import StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.services.account import AccountSettingsService, derive_student_id
-from app.services.auth import AccountService
+from tests.accounts import create_account
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def session_factory(test_db_engine):
 
 
 def _account(session, email: str, password: str = "correct-horse"):
-    return AccountService(session).register(email, password)
+    return create_account(session, email, password)
 
 
 # --- the handle ---------------------------------------------------------------------------

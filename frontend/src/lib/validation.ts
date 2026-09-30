@@ -1,13 +1,10 @@
 /**
  * Account-credential rules shared by every form that sets or checks an email or a password.
  *
- * These were copied verbatim in `LoginForm` and `RegisterForm`; the settings screen is the third
- * caller, which is where they moved here instead of being copied again
- * (docs/design/account-settings.md, *Component mapping → New*). Moving them did not change them:
- * the strings and the order of the checks are exactly what the two auth forms shipped.
+ * Shared by `LoginForm` and the settings screen.
  *
  * They restate server rules rather than invent them — the SDU domain is `app.core.email`, the
- * password floor is `RegisterRequest`/`AccountPasswordUpdate`'s `min_length=8`. A rule enforced
+ * password floor is `AccountPasswordUpdate`'s `min_length=8`. A rule enforced
  * here and not on the server would disappear the moment anything else called the API; a rule
  * *looser* than the server's lets a value through that the server then rejects in a shape the
  * student never sees next to the field.
@@ -26,7 +23,7 @@ const EMAIL_PATTERN = new RegExp(
 )
 const SDU_EMAIL_DOMAIN = '@sdu.edu.kz'
 
-/** `RegisterRequest.password` / `AccountPasswordUpdate.new_password`: `min_length=8`. */
+/** `AccountPasswordUpdate.new_password`: `min_length=8`. */
 export const PASSWORD_MIN_LENGTH = 8
 
 /**
@@ -51,7 +48,7 @@ export function validateEmail(value: string): string | undefined {
 /**
  * A password being *chosen* (not one being checked): non-empty and at least
  * {@link PASSWORD_MIN_LENGTH} characters. `emptyMessage` lets a caller name the field it asks for
- * ("a password" at registration, "a new password" in settings) without forking the rule.
+ * ("a new password" in settings) without forking the rule.
  */
 export function validateNewPassword(
   value: string,

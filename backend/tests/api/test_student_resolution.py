@@ -25,17 +25,13 @@ from sqlalchemy.orm import sessionmaker
 from app.models.catalog import CourseModel
 from app.scripts.import_transcript import import_transcript_for_account
 from app.services.account import derive_student_id
+from tests.accounts import create_account_for_client
 
 PASSWORD = "correct-horse"
 
 
 def _sign_in(client, email: str) -> dict:
-    assert (
-        client.post(
-            "/api/v1/auth/register", json={"email": email, "password": PASSWORD}
-        ).status_code
-        == 201
-    )
+    create_account_for_client(client, email, PASSWORD)
     logged_in = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert logged_in.status_code == 200
     return logged_in.json()
