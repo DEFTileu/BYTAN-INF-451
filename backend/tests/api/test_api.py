@@ -196,6 +196,14 @@ def test_conflict_detection_on_a_clean_selection(client):
     assert body["conflicts"] == []
 
 
+def test_conflict_detection_ignores_a_repeated_section_id(client):
+    body = client.post(
+        "/api/v1/timetable/conflicts", json={"section_ids": ["INF351-01N", "INF351-01N"]}
+    ).json()
+
+    assert body["has_conflict"] is False
+
+
 def test_unknown_section_is_not_found(client):
     response = client.post("/api/v1/timetable/conflicts", json={"section_ids": ["NOPE-01N"]})
 

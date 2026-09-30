@@ -148,14 +148,12 @@ def _find_blocking_pairs(
 ) -> Tuple[BlockingPair, ...]:
     """Groups where every option of one clashes with every option of the other.
 
-    A pair that only sometimes clashes is not why the search failed.
+    A pair that only sometimes clashes is not why the search failed. Two groups of the same course
+    (its only lecture against its only practice) count: that clash blocks the course on its own.
     """
 
     pairs: List[BlockingPair] = []
     for (code_a, kind_a, options_a), (code_b, kind_b, options_b) in combinations(groups, 2):
-        if code_a == code_b:
-            continue
-
         every_pair_clashes = True
         witness = None
         for first in options_a:
