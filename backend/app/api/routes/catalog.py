@@ -29,12 +29,21 @@ router = APIRouter(prefix="/courses", tags=["catalog"])
 def list_courses(
     department: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, description="Matches course code or title."),
+    credits: Optional[int] = Query(default=None, ge=0, description="Filter by credit value."),
+    weekday: Optional[str] = Query(
+        default=None, description="Filter by weekday of course sections (monday–saturday)."
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: CatalogService = Depends(get_catalog_service),
 ) -> CourseListResponse:
     courses, total = service.list_courses(
-        department=department, search=search, limit=limit, offset=offset
+        department=department,
+        search=search,
+        credits=credits,
+        weekday=weekday,
+        limit=limit,
+        offset=offset,
     )
     sections = service.sections_by_course(c.code for c in courses)
     return CourseListResponse(

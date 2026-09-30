@@ -34,6 +34,55 @@ def test_search_filters_by_code_or_title(client):
     assert [c["code"] for c in by_title["items"]] == ["INF264"]
 
 
+def test_filter_by_credits(client):
+    response = client.get("/api/v1/courses", params={"credits": 5})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert all(c["credits"] == 5 for c in body["items"])
+    assert body["total"] > 0
+
+
+def test_filter_by_weekday(client):
+    response = client.get("/api/v1/courses", params={"weekday": "monday"})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["total"] > 0
+    for course in body["items"]:
+        weekdays = {slot["weekday"] for section in course["sections"] for slot in section["slots"]}
+        assert "monday" in weekdays
+
+
+def test_filters_combine_as_intersection(client):
+    response = client.get("/api/v1/courses", params={"credits": 5, "weekday": "monday"})
+
+    body = response.json()
+    assert response.status_code == 200
+    for course in body["items"]:
+        assert course["credits"] == 5
+        weekdays = {slot["weekday"] for section in course["sections"] for slot in section["slots"]}
+        assert "monday" in weekdays
+
+
+def test_filter_with_no_results(client):
+    response = client.get("/api/v1/courses", params={"credits": 999})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["items"] == []
+    assert body["total"] == 0
+
+
+def test_invalid_weekday_returns_no_results(client):
+    response = client.get("/api/v1/courses", params={"weekday": "invalid"})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["items"] == []
+    assert body["total"] == 0
+
+
 def _fixture_rows(name):
     with (FIXTURES_DIR / f"{name}.json").open(encoding="utf-8") as handle:
         return json.load(handle)
