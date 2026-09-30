@@ -21,6 +21,9 @@ import type {
   GetAccountStudiesData,
   GetAccountStudiesErrors,
   GetAccountStudiesResponses,
+  GetAdminSettingsData,
+  GetAdminSettingsErrors,
+  GetAdminSettingsResponses,
   GetCourseData,
   GetCourseErrors,
   GetCourseResponses,
@@ -73,6 +76,9 @@ import type {
   UpdateAccountStudiesData,
   UpdateAccountStudiesErrors,
   UpdateAccountStudiesResponses,
+  UpdateAdminSettingsData,
+  UpdateAdminSettingsErrors,
+  UpdateAdminSettingsResponses,
 } from './types.gen'
 
 export type Options<
@@ -213,6 +219,36 @@ export const updateAccountStudies = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({
     url: '/api/v1/account/studies',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Read the SDU sign-in toggle and the deployment's env status
+ */
+export const getAdminSettings = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAdminSettingsData, ThrowOnError>,
+): RequestResult<GetAdminSettingsResponses, GetAdminSettingsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetAdminSettingsResponses, GetAdminSettingsErrors, ThrowOnError>({
+    url: '/api/v1/admin/settings',
+    ...options,
+  })
+
+/**
+ * Open or close SDU sign-in for students
+ */
+export const updateAdminSettings = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAdminSettingsData, ThrowOnError>,
+): RequestResult<UpdateAdminSettingsResponses, UpdateAdminSettingsErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAdminSettingsResponses,
+    UpdateAdminSettingsErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/admin/settings',
     ...options,
     headers: {
       'Content-Type': 'application/json',

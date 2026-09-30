@@ -77,6 +77,18 @@ class SduSourceDisabledError(BytanError):
     status_code = 403
 
 
+class SduSignInClosedError(BytanError):
+    """SDU sign-in is closed to students by an admin (BYTAN-77) and the caller is not an admin."""
+
+    code = "sdu_sign_in_closed"
+    status_code = 403
+
+
+class AdminRequiredError(BytanError):
+    code = "admin_required"
+    status_code = 403
+
+
 class SduSessionExpiredError(NotAuthenticatedError):
     """The stored portal session is missing or past its TTL; the student must sign in again."""
 

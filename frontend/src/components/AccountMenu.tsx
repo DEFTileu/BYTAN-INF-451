@@ -1,4 +1,14 @@
-import { Check, ChevronDown, LogOut, Monitor, Moon, Settings, Sun, UserRound } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  LogOut,
+  Monitor,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+  UserRound,
+} from 'lucide-react'
 
 import { useLocation } from 'react-router-dom'
 
@@ -7,6 +17,7 @@ import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
 import { panelLink } from '@/routes/panelLink'
+import { ADMIN_PATH } from '@/routes/paths'
 
 /** The trigger's chevron flips while the menu is open: it points at what closing will do. */
 const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-expanded:rotate-180'
@@ -43,6 +54,7 @@ export function AccountMenu({
   isLoggingOut = false,
   trigger,
   collapsed = false,
+  isAdmin = false,
 }: {
   email: string
   /** `AccountRead.created_at`. The only other real identity field BYTAN holds. */
@@ -52,6 +64,7 @@ export function AccountMenu({
   trigger: 'navbar' | 'workspace'
   /** Workspace only: the sidebar is collapsed to its 68px rail, so the trigger is the avatar alone. */
   collapsed?: boolean
+  isAdmin?: boolean
 }) {
   const { preference, resolved, system, setPreference } = useTheme()
   // The screen's own query survives opening the profile dialog over it.
@@ -141,6 +154,8 @@ export function AccountMenu({
       <MenuItem icon={UserRound} label="Profile" to={panelLink(search, 'profile')} />
 
       <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
+
+      {isAdmin ? <MenuItem icon={ShieldCheck} label="Admin" to={ADMIN_PATH} /> : null}
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}

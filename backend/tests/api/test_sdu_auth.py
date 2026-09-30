@@ -21,6 +21,7 @@ from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod
 from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.repositories.sdu.portal.http import PortalHttp
+from app.services.app_settings import AppSettingsStore
 from app.services.sdu_auth import SduAuthService, active_portal_session
 
 from ..repositories.sdu.portal.fake_portal import FakePortal
@@ -40,13 +41,20 @@ def _settings(**overrides) -> Settings:
 
 
 @pytest.fixture
-def sdu(client):
+def sdu(client, test_db_engine):
     """Wire a fake portal and the live ceiling into the app; returns a builder."""
 
     state = {}
 
-    def _install(portal: FakePortal, settings: Settings = None, ceiling: str = "live"):
+    def _install(
+        portal: FakePortal,
+        settings: Settings = None,
+        ceiling: str = "live",
+        sign_in_open: bool = True,
+    ):
         settings = settings or _settings()
+        with _db(test_db_engine) as db:
+            AppSettingsStore(db).set_sdu_sign_in_open(sign_in_open)
         state["settings"] = settings
         fastapi_app.dependency_overrides[get_sdu_settings] = lambda: settings
         fastapi_app.dependency_overrides[get_data_source_ceiling] = lambda: ceiling
@@ -387,6 +395,7 @@ def test_a_422_never_echoes_the_password(client, path, body):
 
 def _service(test_db_engine, portal, settings=None):
     settings = settings or _settings()
+    AppSettingsStore(_db(test_db_engine)).set_sdu_sign_in_open(True)
     return SduAuthService(
         _db(test_db_engine),
         PortalHttp.from_settings(settings, portal.transport()),

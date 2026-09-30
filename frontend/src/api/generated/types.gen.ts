@@ -93,11 +93,53 @@ export type AccountRead = {
    */
   id: string
   /**
+   * Is Admin
+   *
+   * True for an SDU account whose student number is on the server's admin list.
+   */
+  is_admin?: boolean
+  /**
    * Last Name
    *
    * Null when the student has not given one.
    */
   last_name?: string | null
+}
+
+/**
+ * AdminSettingsRead
+ */
+export type AdminSettingsRead = {
+  /**
+   * Data Source
+   *
+   * Read-only: the deployment ceiling BYTAN_DATA_SOURCE. With fixture, SDU sign-in is disabled by the deployment and the toggle cannot take effect.
+   */
+  data_source: 'fixture' | 'live'
+  /**
+   * Sdu Key Configured
+   *
+   * Read-only: whether SDU_SESSION_KEY is a valid key. The key itself is never returned.
+   */
+  sdu_key_configured: boolean
+  /**
+   * Sdu Sign In Open
+   *
+   * The toggle as stored; default false.
+   */
+  sdu_sign_in_open: boolean
+}
+
+/**
+ * AdminSettingsUpdate
+ */
+export type AdminSettingsUpdate = {
+  /**
+   * Sdu Sign In Open
+   *
+   * True lets any student sign in through SDU; admins can always sign in.
+   */
+  sdu_sign_in_open: boolean
 }
 
 /**
@@ -1269,6 +1311,69 @@ export type UpdateAccountStudiesResponses = {
 export type UpdateAccountStudiesResponse =
   UpdateAccountStudiesResponses[keyof UpdateAccountStudiesResponses]
 
+export type GetAdminSettingsData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/admin/settings'
+}
+
+export type GetAdminSettingsErrors = {
+  /**
+   * No session (code: not_authenticated).
+   */
+  401: ErrorResponse
+  /**
+   * Not an admin (code: admin_required).
+   */
+  403: ErrorResponse
+}
+
+export type GetAdminSettingsError = GetAdminSettingsErrors[keyof GetAdminSettingsErrors]
+
+export type GetAdminSettingsResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminSettingsRead
+}
+
+export type GetAdminSettingsResponse = GetAdminSettingsResponses[keyof GetAdminSettingsResponses]
+
+export type UpdateAdminSettingsData = {
+  body: AdminSettingsUpdate
+  path?: never
+  query?: never
+  url: '/api/v1/admin/settings'
+}
+
+export type UpdateAdminSettingsErrors = {
+  /**
+   * No session (code: not_authenticated).
+   */
+  401: ErrorResponse
+  /**
+   * Not an admin (code: admin_required).
+   */
+  403: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAdminSettingsError = UpdateAdminSettingsErrors[keyof UpdateAdminSettingsErrors]
+
+export type UpdateAdminSettingsResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminSettingsRead
+}
+
+export type UpdateAdminSettingsResponse =
+  UpdateAdminSettingsResponses[keyof UpdateAdminSettingsResponses]
+
 export type LoginData = {
   body: LoginRequest
   path?: never
@@ -1385,7 +1490,7 @@ export type SduLoginErrors = {
    */
   401: ErrorResponse
   /**
-   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled).
+   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed).
    */
   403: ErrorResponse
   /**
@@ -1426,7 +1531,7 @@ export type SduVerifyErrors = {
    */
   401: ErrorResponse
   /**
-   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled).
+   * The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed).
    */
   403: ErrorResponse
   /**

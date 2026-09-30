@@ -24,7 +24,7 @@ function PanelProbe() {
  * `Profile` and `Settings` are real `<Link>`s — search-only ones that open the profile dialog over
  * the current screen — so the menu needs a router in scope.
  */
-function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
+function renderMenu({ isLoggingOut = false, onLogout = vi.fn(), isAdmin = false } = {}) {
   render(
     <MemoryRouter initialEntries={['/assistant']}>
       <Routes>
@@ -38,6 +38,7 @@ function renderMenu({ isLoggingOut = false, onLogout = vi.fn() } = {}) {
                 createdAt={CREATED_AT}
                 onLogout={onLogout}
                 isLoggingOut={isLoggingOut}
+                isAdmin={isAdmin}
               />
               <PanelProbe />
             </>
@@ -146,6 +147,16 @@ describe('AccountMenu', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
+  it('lists Admin only for an admin', async () => {
+    await openMenu({ isAdmin: true })
+    expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/admin')
+  })
+
+  it('hides Admin from a student', async () => {
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+
   it('closed by default: the trigger carries the email and no panel exists', () => {
     renderMenu()
 

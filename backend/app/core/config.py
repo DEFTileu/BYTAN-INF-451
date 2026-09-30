@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     sdu_session_ttl_minutes: int = 480
     sdu_challenge_ttl_minutes: int = 10
 
+    #: Comma-separated SDU student numbers that administer BYTAN (BYTAN-77). Real numbers are
+    #: identifying data: set them only in the server's env, never in the repo.
+    bytan_admin_student_ids: str = ""
+
     #: "fake" is the scripted model used by evals and local development.
     bytan_llm_provider: str = "fake"
     bytan_llm_model: str = ""
@@ -59,6 +63,12 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @property
+    def admin_student_ids(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower() for item in self.bytan_admin_student_ids.split(",") if item.strip()
+        )
 
     @property
     def is_production(self) -> bool:

@@ -57,9 +57,13 @@ class AccountRead(BaseModel):
     last_name: Optional[str] = Field(
         default=None, description="Null when the student has not given one."
     )
+    is_admin: bool = Field(
+        default=False,
+        description="True for an SDU account whose student number is on the server's admin list.",
+    )
 
     @classmethod
-    def from_model(cls, account: AccountModel) -> AccountRead:
+    def from_model(cls, account: AccountModel, is_admin: bool = False) -> AccountRead:
         """The one place an ``AccountModel`` becomes this response.
 
         Explicit rather than ``from_attributes``: adding a column to ``accounts`` must not be able
@@ -72,6 +76,7 @@ class AccountRead(BaseModel):
             created_at=account.created_at,
             first_name=account.first_name,
             last_name=account.last_name,
+            is_admin=is_admin,
         )
 
 

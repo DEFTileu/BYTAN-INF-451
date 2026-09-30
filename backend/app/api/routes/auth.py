@@ -11,11 +11,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response, status
 
 from app.api.dependencies.accounts import get_account_service
+from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
 from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
 from app.models.account import AccountModel
 from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest
 from app.schemas.common import ErrorResponse
+from app.services.admin import AdminPolicy
 from app.services.auth import AccountService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -97,5 +99,6 @@ def logout(response: Response) -> None:
 )
 def read_current_account(
     account: AccountModel = Depends(get_current_account),
+    policy: AdminPolicy = Depends(get_admin_policy),
 ) -> AccountRead:
-    return AccountRead.from_model(account)
+    return AccountRead.from_model(account, policy.is_admin(account))

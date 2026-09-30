@@ -114,6 +114,12 @@
             "title": "Id",
             "type": "string"
           },
+          "is_admin": {
+            "default": false,
+            "description": "True for an SDU account whose student number is on the server's admin list.",
+            "title": "Is Admin",
+            "type": "boolean"
+          },
           "last_name": {
             "anyOf": [
               {
@@ -133,6 +139,50 @@
           "created_at"
         ],
         "title": "AccountRead",
+        "type": "object"
+      },
+      "AdminSettingsRead": {
+        "properties": {
+          "data_source": {
+            "description": "Read-only: the deployment ceiling BYTAN_DATA_SOURCE. With fixture, SDU sign-in is disabled by the deployment and the toggle cannot take effect.",
+            "enum": [
+              "fixture",
+              "live"
+            ],
+            "title": "Data Source",
+            "type": "string"
+          },
+          "sdu_key_configured": {
+            "description": "Read-only: whether SDU_SESSION_KEY is a valid key. The key itself is never returned.",
+            "title": "Sdu Key Configured",
+            "type": "boolean"
+          },
+          "sdu_sign_in_open": {
+            "description": "The toggle as stored; default false.",
+            "title": "Sdu Sign In Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sdu_sign_in_open",
+          "data_source",
+          "sdu_key_configured"
+        ],
+        "title": "AdminSettingsRead",
+        "type": "object"
+      },
+      "AdminSettingsUpdate": {
+        "properties": {
+          "sdu_sign_in_open": {
+            "description": "True lets any student sign in through SDU; admins can always sign in.",
+            "title": "Sdu Sign In Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sdu_sign_in_open"
+        ],
+        "title": "AdminSettingsUpdate",
         "type": "object"
       },
       "BlockingPairRead": {
@@ -1850,6 +1900,106 @@
         ]
       }
     },
+    "/api/v1/admin/settings": {
+      "get": {
+        "operationId": "get_admin_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No session (code: not_authenticated)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin (code: admin_required)."
+          }
+        },
+        "summary": "Read the SDU sign-in toggle and the deployment's env status",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "update_admin_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No session (code: not_authenticated)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not an admin (code: admin_required)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open or close SDU sign-in for students",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
@@ -2049,7 +2199,7 @@
                 }
               }
             },
-            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled)."
+            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed)."
           },
           "409": {
             "content": {
@@ -2130,7 +2280,7 @@
                 }
               }
             },
-            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled)."
+            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed)."
           },
           "409": {
             "content": {
