@@ -372,6 +372,8 @@ export const recommendCourses = <ThrowOnError extends boolean = false>(
 
 /**
  * Build conflict-free timetables, ranked by preference
+ *
+ * Preferences in the body win; otherwise a signed-in student's saved profile is used.
  */
 export const buildTimetable = <ThrowOnError extends boolean = false>(
   options: Options<BuildTimetableData, ThrowOnError>,

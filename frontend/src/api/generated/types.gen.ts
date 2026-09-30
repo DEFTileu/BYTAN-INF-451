@@ -513,7 +513,7 @@ export type PreferenceRead = {
   /**
    * Max Credits
    *
-   * Maximum total credits the student wants to register in this semester. Null means no preference (defaults to the account's credit_limit).
+   * Maximum total credits the student wants to register in this semester. Null means no preference. Stored only; timetable building does not use it yet.
    */
   max_credits?: number | null
   /**
@@ -1119,6 +1119,10 @@ export type UpdateAccountPreferencesErrors = {
    * No valid session (code: not_authenticated).
    */
   401: ErrorResponse
+  /**
+   * The account has no student record yet (code: not_found).
+   */
+  404: ErrorResponse
   /**
    * Validation Error
    */

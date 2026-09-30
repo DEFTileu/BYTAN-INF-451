@@ -7,11 +7,19 @@ and that the account-to-student link is written in the same transaction as the s
 
 from __future__ import annotations
 
+from datetime import time
+
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError, ValidationError
+from app.core.errors import (
+    EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
+    NotFoundError,
+    ValidationError,
+)
 from app.core.security import verify_password
+from app.domain.models import Preferences
 from app.models.student import StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.services.account import AccountSettingsService, derive_student_id
@@ -294,11 +302,6 @@ def test_preferences_are_updated_not_duplicated(session_factory):
 
 
 def test_preferences_require_a_student_record(session_factory):
-    from datetime import time
-
-    from app.core.errors import NotFoundError
-    from app.domain.models import Preferences
-
     with session_factory() as session:
         account = _account(session, "svc.pref.nostudent@sdu.edu.kz")
         service = AccountSettingsService(session)

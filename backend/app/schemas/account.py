@@ -19,6 +19,9 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 
 from app.domain.models import Weekday
 
+#: Upper bound for a semester credit preference; the app defines no cap of its own.
+MAX_CREDITS_LIMIT = 30
+
 #: ``accounts.first_name``/``last_name`` are ``String(80)``; the API caps at the same number so a
 #: too-long name is a 422 on the contract rather than a database error at commit time.
 NAME_MAX_LENGTH = 80
@@ -178,7 +181,7 @@ class PreferenceRead(BaseModel):
     max_credits: Optional[int] = Field(
         default=None,
         description="Maximum total credits the student wants to register in this semester. "
-        "Null means no preference (defaults to the account's credit_limit).",
+        "Null means no preference. Stored only; timetable building does not use it yet.",
     )
 
 
@@ -205,22 +208,17 @@ class PreferenceUpdate(BaseModel):
     )
     max_credits: Optional[int] = Field(
         default=None,
+        ge=1,
+        le=MAX_CREDITS_LIMIT,
         description="Maximum total credits to register. Null clears this preference.",
     )
 
-    @field_validator("earliest_start", "latest_end", mode="before")
+    @field_validator("earliest_start", "latest_end")
     @classmethod
-    def _validate_time(cls, value: object) -> object:
-        """Accept time objects and HH:MM strings."""
-
-        if value is None or isinstance(value, time):
-            return value
-        if isinstance(value, str):
-            try:
-                return time.fromisoformat(value)
-            except ValueError as e:
-                raise ValueError(f"Invalid time format: {value}. Use HH:MM or HH:MM:SS") from e
-        raise ValueError(f"Expected time, got {type(value).__name__}")
+    def _reject_offset_times(cls, value: Optional[time]) -> Optional[time]:
+        if value is not None and value.tzinfo is not None:
+            raise ValueError("time must not carry a UTC offset")
+        return value
 
     @model_validator(mode="after")
     def _validate_window(self) -> PreferenceUpdate:

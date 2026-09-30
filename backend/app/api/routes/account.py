@@ -158,6 +158,16 @@ def update_account_studies(
     return _to_studies_read(student)
 
 
+def _to_preference_read(prefs: Preferences) -> PreferenceRead:
+    return PreferenceRead(
+        earliest_start=prefs.earliest_start,
+        latest_end=prefs.latest_end,
+        preferred_free_days=list(prefs.preferred_free_days),
+        preferred_instructors=list(prefs.preferred_instructors),
+        max_credits=prefs.max_credits,
+    )
+
+
 @router.get(
     "/preferences",
     response_model=Optional[PreferenceRead],
@@ -172,15 +182,7 @@ def get_account_preferences(
     """``null`` means "nothing saved yet" — no linked student record or no preferences."""
 
     prefs = service.get_preferences(account)
-    if prefs is None:
-        return None
-    return PreferenceRead(
-        earliest_start=prefs.earliest_start,
-        latest_end=prefs.latest_end,
-        preferred_free_days=list(prefs.preferred_free_days),
-        preferred_instructors=list(prefs.preferred_instructors),
-        max_credits=prefs.max_credits,
-    )
+    return _to_preference_read(prefs) if prefs is not None else None
 
 
 @router.put(
@@ -188,7 +190,13 @@ def get_account_preferences(
     response_model=PreferenceRead,
     operation_id="update_account_preferences",
     summary="Set the student's timetable preferences",
-    responses=_UNAUTHENTICATED_RESPONSE,
+    responses={
+        **_UNAUTHENTICATED_RESPONSE,
+        404: {
+            "model": ErrorResponse,
+            "description": "The account has no student record yet (code: not_found).",
+        },
+    },
 )
 def update_account_preferences(
     body: PreferenceUpdate,
@@ -204,11 +212,4 @@ def update_account_preferences(
         preferred_instructors=tuple(body.preferred_instructors),
         max_credits=body.max_credits,
     )
-    saved = service.save_preferences(account, prefs)
-    return PreferenceRead(
-        earliest_start=saved.earliest_start,
-        latest_end=saved.latest_end,
-        preferred_free_days=list(saved.preferred_free_days),
-        preferred_instructors=list(saved.preferred_instructors),
-        max_credits=saved.max_credits,
-    )
+    return _to_preference_read(service.save_preferences(account, prefs))

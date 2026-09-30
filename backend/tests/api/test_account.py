@@ -625,3 +625,111 @@ def test_instructor_names_containing_commas_round_trip(client):
     assert put.status_code == 200
     assert got.json()["preferred_instructors"] == names
     assert got.json()["preferred_free_days"] == ["friday"]
+
+
+def _saved_profile_client(client, email: str) -> None:
+    sign_in(client, email)
+    client.put("/api/v1/account/studies", json={"program": "CS", "year": 2})
+
+
+BUILD = {"course_codes": ["INF271", "INF351", "MAT271", "INF372"], "limit": 1}
+
+
+def _signals(response) -> set:
+    return {s["signal"] for s in response.json()["timetables"][0]["scores"]}
+
+
+def test_build_uses_the_saved_profile_when_the_body_has_none(client):
+    _saved_profile_client(client, "pref.build1@sdu.edu.kz")
+    client.put("/api/v1/account/preferences", json={"preferred_free_days": ["monday"]})
+
+    response = client.post("/api/v1/timetable/build", json=BUILD)
+
+    assert response.status_code == 200
+    assert "free_monday" in _signals(response)
+    assert response.json()["timetables"][0]["score"] == 4.0
+
+
+def test_build_body_preferences_override_the_saved_profile(client):
+    _saved_profile_client(client, "pref.build2@sdu.edu.kz")
+    client.put("/api/v1/account/preferences", json={"preferred_free_days": ["monday"]})
+
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={**BUILD, "preferences": {"preferred_free_days": ["friday"]}},
+    )
+
+    signals = _signals(response)
+    assert "free_friday" in signals
+    assert "free_monday" not in signals
+
+
+def test_anonymous_build_is_unchanged(client):
+    response = client.post("/api/v1/timetable/build", json=BUILD)
+
+    assert response.status_code == 200
+    assert _signals(response) == {"compactness"}
+
+
+def test_equal_start_and_end_times_are_rejected(client):
+    _saved_profile_client(client, "pref.equal@sdu.edu.kz")
+
+    response = client.put(
+        "/api/v1/account/preferences", json={"earliest_start": "09:00", "latest_end": "09:00"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_times_with_a_utc_offset_are_rejected(client):
+    _saved_profile_client(client, "pref.offset@sdu.edu.kz")
+
+    response = client.put("/api/v1/account/preferences", json={"earliest_start": "08:00+05:00"})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("credits", [0, -3, 31])
+def test_max_credits_out_of_range_is_rejected(client, credits):
+    _saved_profile_client(client, f"pref.credits{credits}@sdu.edu.kz")
+
+    response = client.put("/api/v1/account/preferences", json={"max_credits": credits})
+
+    assert response.status_code == 422
+
+
+def test_unknown_weekday_is_rejected(client):
+    _saved_profile_client(client, "pref.funday@sdu.edu.kz")
+
+    response = client.put("/api/v1/account/preferences", json={"preferred_free_days": ["funday"]})
+
+    assert response.status_code == 422
+
+
+def test_preferences_require_a_session(client):
+    assert client.get("/api/v1/account/preferences").status_code == 401
+    assert client.put("/api/v1/account/preferences", json={}).status_code == 401
+
+
+def test_one_account_cannot_read_or_change_anothers_preferences(client, test_db_engine):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    _saved_profile_client(client, "pref.owner@sdu.edu.kz")
+    client.put("/api/v1/account/preferences", json={"max_credits": 18})
+
+    with TestClient(app) as other:
+        _saved_profile_client(other, "pref.other@sdu.edu.kz")
+        assert other.get("/api/v1/account/preferences").json() is None
+        other.put("/api/v1/account/preferences", json={"max_credits": 6})
+
+    assert client.get("/api/v1/account/preferences").json()["max_credits"] == 18
+
+
+def test_preferences_put_without_a_student_record_is_404(client):
+    sign_in(client, "pref.nostudent404@sdu.edu.kz")
+
+    response = client.put("/api/v1/account/preferences", json={})
+
+    assert response.status_code == 404

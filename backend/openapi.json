@@ -741,7 +741,7 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum total credits the student wants to register in this semester. Null means no preference (defaults to the account's credit_limit).",
+            "description": "Maximum total credits the student wants to register in this semester. Null means no preference. Stored only; timetable building does not use it yet.",
             "title": "Max Credits"
           },
           "preferred_free_days": {
@@ -829,6 +829,8 @@
           "max_credits": {
             "anyOf": [
               {
+                "maximum": 30.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -1621,6 +1623,16 @@
             },
             "description": "No valid session (code: not_authenticated)."
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The account has no student record yet (code: not_found)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2412,6 +2424,7 @@
     },
     "/api/v1/timetable/build": {
       "post": {
+        "description": "Preferences in the body win; otherwise a signed-in student's saved profile is used.",
         "operationId": "build_timetable",
         "requestBody": {
           "content": {
