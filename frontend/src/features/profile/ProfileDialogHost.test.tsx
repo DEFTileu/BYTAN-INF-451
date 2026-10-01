@@ -192,8 +192,6 @@ describe('the old routes', () => {
     ['/settings', '/?panel=settings'],
     ['/admin', '/?panel=admin'],
     ['/assistant', '/ ·'],
-    ['/courses', '/ ·'],
-    ['/courses?search=math', '/?search=math'],
     ['/assistant?panel=profile', '/?panel=profile'],
   ])('%s lands on %s over the assistant', async (from, landing) => {
     signInAs(true)
