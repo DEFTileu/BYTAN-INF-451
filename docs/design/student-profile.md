@@ -36,15 +36,14 @@ It used to be a separate `/profile` workspace screen, and navigating there unmou
 every answered question, picked section and message was gone on the way back. The dialog keeps the
 screen underneath mounted. Its open pane lives in the URL (`?panel=profile|account|password|studies`,
 added to whatever path and query are open; `settings` means Account), so a reload reopens it and the browser's Back button closes it; `ProtectedRoute` mounts it,
-so it opens over `/courses` from the navbar menu as well. Old `/profile` and `/settings` links
-redirect to `/assistant?panel=…`.
+so it opens over whatever protected screen is showing, which is now only the assistant at `/`. Old `/profile` and `/settings` links
+redirect to `/?panel=…`; the Admin pane is `?panel=admin`, shown to admins only.
 
 It is a native `<dialog>` opened with `showModal()`: focus containment, Escape, the inert background
 and focus return come from the platform.
 
-Open question for the team: `/courses` still lives under `AppLayout` and has no link to the
-assistant. The app has two navigation worlds and one of them will have to give — that is an
-information-architecture decision, not this story's to make.
+Resolved by BYTAN-80: `/courses` and `AppLayout` are retired, and the assistant is the only
+authenticated screen.
 
 ## Layout
 

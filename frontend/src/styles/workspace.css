@@ -1,6 +1,6 @@
-/* The workspace surface: the floating-island look of the assistant (`/assistant`).
+/* The workspace surface: the floating-island look of the assistant (`/`).
 
-   The assistant sits outside `AppLayout` — no navbar, it owns the whole viewport — so it needs a
+   The assistant has no navbar around it and owns the whole viewport, so it needs a
    recipe for "a pane floating on the ambient background". It lives here, not in the page, so a
    future workspace screen reuses it instead of drifting a second copy of the glass treatment (the
    same kind of review finding as a second Button, docs/design-system.md).

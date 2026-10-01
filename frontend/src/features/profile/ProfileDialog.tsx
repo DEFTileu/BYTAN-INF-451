@@ -199,7 +199,7 @@ export function ProfileDialog({
           aria-label="Profile sections"
           aria-orientation={sideBySide ? 'vertical' : 'horizontal'}
           onKeyDown={handleTabKeyDown}
-          // A row of labels on a phone, icons dropped and padding trimmed so all four fit 360px
+          // A row of labels on a phone, icons dropped and padding trimmed so the tabs fit 360px
           // beside the close button. Narrower than that it scrolls sideways, without a scrollbar,
           // which would cost the row a line of height.
           className="flex overflow-x-auto px-1 py-2 [scrollbar-width:none] sm:flex-col sm:gap-1 sm:overflow-visible sm:px-2 sm:pt-0 sm:pb-2"

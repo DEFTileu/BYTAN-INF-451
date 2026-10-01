@@ -35,7 +35,8 @@ const THEME_CHOICES: ReadonlyArray<{
 /**
  * The signed-in student's account menu — spec: docs/design/account-menu.md.
  *
- * One menu, two triggers: `AppLayout`'s navbar and the assistant sidebar's bottom row. The content
+ * One menu, two triggers: a navbar-style header button and the assistant sidebar's bottom row. Only
+ * the sidebar one is used today. The content
  * is identical on both, because it is the same account; only the trigger and the anchoring differ.
  * It replaced `UserMenu`, which rendered the email and a logout button with no dropdown — true when
  * logout was the only thing to put in one, not true now that there are four items.
