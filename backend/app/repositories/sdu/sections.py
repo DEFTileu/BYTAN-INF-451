@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import time
+from datetime import datetime, time, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from app.domain.models import Section, SectionKind, TimeSlot, Weekday
@@ -16,6 +16,18 @@ from app.repositories.sdu.transcript import normalize_course_code
 _UTF8_BOM = "﻿"
 _NO_SCHEDULE = {"", "-", "–", "—"}
 _SLOT = re.compile(r"^(\S+)\s+(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$")
+# The portal's raw SCHEDULE: "1.19:30,1.20:30" — weekday number (1 = Monday) and the start of one
+# lesson; the end is never sent, every lesson is one 50-minute period.
+_PORTAL_SLOT = re.compile(r"^(\d)\.(\d{1,2}):(\d{2})$")
+_LESSON = timedelta(minutes=50)
+_DAY_NUMBERS = {
+    1: Weekday.MONDAY,
+    2: Weekday.TUESDAY,
+    3: Weekday.WEDNESDAY,
+    4: Weekday.THURSDAY,
+    5: Weekday.FRIDAY,
+    6: Weekday.SATURDAY,
+}
 
 _WEEKDAYS: Dict[str, Weekday] = {
     **dict.fromkeys(("пн", "mon"), Weekday.MONDAY),
@@ -28,7 +40,7 @@ _WEEKDAYS: Dict[str, Weekday] = {
 
 
 def parse_schedule(schedule: Optional[str]) -> Tuple[TimeSlot, ...]:
-    """``"Чт 14:30–15:20; Чт 15:30–16:20"`` -> two slots. ``"-"``/empty -> no slots.
+    """``"1.19:30,1.20:30"`` or ``"Чт 14:30–15:20; Чт 15:30–16:20"`` -> slots. ``"-"``/empty -> ().
 
     Raises ``ValueError`` naming the offending token; a token is never silently dropped.
     """
@@ -39,6 +51,10 @@ def parse_schedule(schedule: Optional[str]) -> Tuple[TimeSlot, ...]:
     for token in re.split(r"[;,]", text):
         token = token.strip()
         if not token:
+            continue
+        portal = _PORTAL_SLOT.match(token)
+        if portal is not None:
+            slots.append(_portal_slot(token, *portal.groups()))
             continue
         match = _SLOT.match(token)
         if match is None:
@@ -54,6 +70,20 @@ def parse_schedule(schedule: Optional[str]) -> Tuple[TimeSlot, ...]:
         except ValueError as error:
             raise ValueError(f"invalid time in schedule token {token!r}: {error}") from error
     return tuple(slots)
+
+
+def _portal_slot(token: str, day: str, hours: str, minutes: str) -> TimeSlot:
+    weekday = _DAY_NUMBERS.get(int(day))
+    if weekday is None:
+        raise ValueError(f"unrecognised weekday {day!r} in schedule token {token!r}")
+    try:
+        start = time(int(hours), int(minutes))
+    except ValueError as error:
+        raise ValueError(f"invalid time in schedule token {token!r}: {error}") from error
+    end = (datetime.combine(datetime.min, start) + _LESSON).time()
+    if end <= start:
+        raise ValueError(f"lesson in schedule token {token!r} runs past midnight")
+    return TimeSlot(weekday=weekday, start=start, end=end)
 
 
 def _count(node: Dict[str, Any], key: str) -> int:
