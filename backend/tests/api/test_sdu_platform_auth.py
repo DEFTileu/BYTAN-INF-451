@@ -329,6 +329,36 @@ def test_a_closed_toggle_still_admits_an_admin(client, platform):
     assert client.get("/api/v1/auth/me").json()["is_admin"] is True
 
 
+def test_an_sdu_account_created_before_the_portal_was_removed_is_reused(
+    client, test_db_engine, platform
+):
+    sid = _new_student_id()
+    with _db(test_db_engine) as db:
+        db.add(
+            AccountModel(
+                id="legacyportalacct",
+                email=f"{sid}@stu.sdu.edu.kz",
+                password_hash=None,
+                auth_method=AuthMethod.SDU.value,
+            )
+        )
+        db.commit()
+    provider = FakePlatform(sid)
+    platform(provider)
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    assert client.get("/api/v1/auth/me").json()["id"] == "legacyportalacct"
+    with _db(test_db_engine) as db:
+        token_row = db.execute(
+            select(SduPlatformTokenModel).where(
+                SduPlatformTokenModel.account_id == "legacyportalacct"
+            )
+        ).scalar_one()
+        assert token_row is not None
+
+
 def test_a_local_account_on_that_address_is_a_conflict(client, platform):
     sid = _new_student_id()
     create_account_for_client(client, f"{sid}@stu.sdu.edu.kz", "correct-horse")

@@ -1,5 +1,7 @@
 # Auth flow — Register and Login
 
+> **Updated by BYTAN-85 (2026-10-01):** the SDU portal sign-in (student number, SDU password, 2FA) is removed; SDU sign-in goes only through SDU Platform OAuth. Portal sign-in text below is historical.
+>
 > **Updated by BYTAN-80 (2026-10-01):** `/` is the registration assistant; `/courses` and the navbar shell (`AppLayout`) are retired; the admin screen is a panel in the account dialog. Routing and `AppLayout` text below is historical.
 
 Jira: BYTAN-12 (Register page), BYTAN-13 (Login page). Design-system source: `docs/design-system.md`

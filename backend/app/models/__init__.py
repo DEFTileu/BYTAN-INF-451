@@ -13,7 +13,6 @@ from app.models.catalog import (
     SectionModel,
     TimeSlotModel,
 )
-from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.models.sdu_platform import SduPlatformStateModel, SduPlatformTokenModel
 from app.models.student import (
     CompletedCourseModel,
@@ -27,8 +26,6 @@ __all__ = [
     "Base",
     "CompletedCourseModel",
     "CourseModel",
-    "PortalChallengeModel",
-    "PortalSessionModel",
     "PrerequisiteEdgeModel",
     "RegistrationCartItemModel",
     "SduPlatformStateModel",

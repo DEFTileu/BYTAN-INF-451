@@ -169,9 +169,8 @@ export function RegistrationAssistantPage() {
   /**
    * What the student has ticked and typed into the open question but not yet submitted.
    *
-   * Held here rather than inside the card, because the card is not always the same card: crossing
-   * 1024px moves it between the thread and the composer dock — two different subtrees — and React
-   * remounts it on the way. A rotated tablet must not throw away a half-made decision.
+   * Held here rather than inside the card, because the card is remounted whenever the student
+   * switches chat or the next question replaces it, and a half-made decision must survive that.
    *
    * Cleared when the question is answered or skipped, so reopening one starts from what was
    * actually committed rather than from a draft the student abandoned — and carried per chat, like
@@ -367,8 +366,8 @@ export function RegistrationAssistantPage() {
     electiveSections.some((section) => section.id === id),
   )
 
-  // Both questions defined once, so the same definition renders either docked above the composer
-  // (while open) or inline in the thread (once answered) without duplicating its options.
+  // Both questions defined once: the same definition renders docked above the composer while open
+  // and inline in the thread once answered, without duplicating its options.
   const requiredQuestion: ComponentProps<typeof QuestionCard> = {
     question: 'Which sections do you want for your required courses?',
     mode: 'multi',

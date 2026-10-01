@@ -18,16 +18,19 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import (
+    SduAccountConflictError,
     SduPlatformFailedError,
     SduPlatformStateError,
     SduPlatformUnavailableError,
+    SduSignInClosedError,
 )
 from app.core.session_crypto import SessionCipher
-from app.models.account import AccountModel
+from app.models.account import AccountModel, AuthMethod, new_account_id
 from app.models.sdu_platform import SduPlatformStateModel, SduPlatformTokenModel
 from app.repositories.sdu_platform.http import SduPlatformHttp, token_expiry
-from app.services.sdu_auth import ensure_sign_in_open, find_or_create_sdu_account
+from app.services.app_settings import AppSettingsStore
 
+SDU_EMAIL_DOMAIN = "stu.sdu.edu.kz"
 SCOPE = "data:read"
 STATE_TTL = timedelta(minutes=10)
 _STUDENT_NUMBER = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
@@ -204,3 +207,53 @@ def active_platform_token(
     if row is None:
         return None
     return SessionCipher.from_settings(settings).decrypt(row.encrypted_token)
+
+
+def sdu_email(student_id: str) -> str:
+    return f"{student_id.strip().lower()}@{SDU_EMAIL_DOMAIN}"
+
+
+def sdu_student_number(email: str) -> Optional[str]:
+    """The student number inside an ``sdu_email`` address, or ``None`` for any other address."""
+
+    local, _, domain = email.strip().lower().partition("@")
+    return local if domain == SDU_EMAIL_DOMAIN and local else None
+
+
+def find_or_create_sdu_account(session: Session, student_id: str) -> AccountModel:
+    """The ``sdu`` account for ``student_id``; a local account on that e-mail is a conflict."""
+
+    email = sdu_email(student_id)
+    account = _find_account(session, email)
+    if account is None:
+        account = AccountModel(
+            id=new_account_id(),
+            email=email,
+            password_hash=None,
+            auth_method=AuthMethod.SDU.value,
+        )
+        session.add(account)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            account = _find_account(session, email)
+    if account is None or account.auth_method != AuthMethod.SDU.value:
+        raise SduAccountConflictError(
+            "A BYTAN account with this address already exists. Sign in with its password."
+        )
+    return account
+
+
+def _find_account(session: Session, email: str) -> Optional[AccountModel]:
+    return session.execute(
+        select(AccountModel).where(AccountModel.email == email)
+    ).scalar_one_or_none()
+
+
+def ensure_sign_in_open(session: Session, settings: Settings, student_id: str) -> None:
+    """Admins always pass; everyone else needs the BYTAN-77 toggle open."""
+
+    is_admin = student_id.strip().lower() in settings.admin_student_ids
+    if not is_admin and not AppSettingsStore(session).sdu_sign_in_open():
+        raise SduSignInClosedError("SDU sign-in is not open to students right now.")

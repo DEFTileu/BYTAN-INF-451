@@ -1092,109 +1092,6 @@
         "title": "RegisterRequest",
         "type": "object"
       },
-      "SduLoginRequest": {
-        "properties": {
-          "password": {
-            "description": "The SDU portal password. Forwarded to the portal and never stored or logged.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string"
-          },
-          "student_id": {
-            "description": "The SDU student number. Forwarded to the portal and used to derive the account e-mail (<student_id>@stu.sdu.edu.kz).",
-            "maxLength": 32,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._-]+$",
-            "title": "Student Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "student_id",
-          "password"
-        ],
-        "title": "SduLoginRequest",
-        "type": "object"
-      },
-      "SduLoginResponse": {
-        "properties": {
-          "account": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AccountRead"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Set when signed in; the session cookie was issued."
-          },
-          "challenge_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Set when requires_2fa; pass it to the verify step.",
-            "title": "Challenge Id"
-          },
-          "requires_2fa": {
-            "description": "True when the portal e-mailed a code; no session exists yet.",
-            "title": "Requires 2Fa",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "requires_2fa"
-        ],
-        "title": "SduLoginResponse",
-        "type": "object"
-      },
-      "SduVerifyRequest": {
-        "properties": {
-          "challenge_id": {
-            "description": "The opaque id returned by the sign-in step that asked for a code.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Challenge Id",
-            "type": "string"
-          },
-          "code": {
-            "description": "The 2FA code the portal e-mailed. The password is resent because the portal needs username, password and code together.",
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          },
-          "password": {
-            "description": "The SDU portal password. Forwarded to the portal and never stored or logged.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string"
-          },
-          "student_id": {
-            "description": "The SDU student number. Forwarded to the portal and used to derive the account e-mail (<student_id>@stu.sdu.edu.kz).",
-            "maxLength": 32,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9._-]+$",
-            "title": "Student Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "student_id",
-          "password",
-          "challenge_id",
-          "code"
-        ],
-        "title": "SduVerifyRequest",
-        "type": "object"
-      },
       "SectionKind": {
         "description": "At SDU a course is taken as a lecture section, a practice section, and \u2014 where the course\noffers one \u2014 a lab section.",
         "enum": [
@@ -1289,19 +1186,14 @@
           },
           "email_registration": {
             "$ref": "#/components/schemas/SignInMethod",
-            "description": "True only when neither sdu nor sdu_platform is available: with an SDU door open, accounts come from SDU sign-in and POST /auth/register answers 403."
-          },
-          "sdu": {
-            "$ref": "#/components/schemas/SignInMethod",
-            "description": "True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
+            "description": "True only when sdu_platform is not available: with SDU Platform sign-in available, accounts come from it and POST /auth/register answers 403."
           },
           "sdu_platform": {
             "$ref": "#/components/schemas/SignInMethod",
-            "description": "True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and SDU_PLATFORM_CLIENT_ID is set."
+            "description": "True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and SDU_PLATFORM_CLIENT_ID is set. The only SDU sign-in door."
           }
         },
         "required": [
-          "sdu",
           "sdu_platform",
           "email",
           "email_registration"
@@ -2200,7 +2092,7 @@
                 }
               }
             },
-            "description": "An SDU sign-in door is available, so accounts come from SDU sign-in (code: registration_closed)."
+            "description": "SDU Platform sign-in is available, so accounts come from it (code: registration_closed)."
           },
           "409": {
             "content": {
@@ -2341,168 +2233,6 @@
           }
         },
         "summary": "Redirect the browser to SDU Platform to approve read-only access",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/sdu/login": {
-      "post": {
-        "operationId": "sdu_login",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SduLoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SduLoginResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Wrong student number or password (code: invalid_credentials)."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed)."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "A local BYTAN account already uses this e-mail (code: local_account_exists)."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The SDU portal is unreachable or timed out (code: data_unavailable)."
-          }
-        },
-        "summary": "Sign in with SDU portal credentials",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/sdu/verify": {
-      "post": {
-        "operationId": "sdu_verify",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SduVerifyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Wrong or expired code, or a used or unknown challenge (code: invalid_credentials)."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The deployment is offline, BYTAN_DATA_SOURCE=fixture (code: sdu_source_disabled), or an admin has closed SDU sign-in and the student is not an admin (code: sdu_sign_in_closed)."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "A local BYTAN account already uses this e-mail (code: local_account_exists)."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The SDU portal is unreachable or timed out (code: data_unavailable)."
-          }
-        },
-        "summary": "Submit the e-mailed 2FA code and sign in",
         "tags": [
           "auth"
         ]

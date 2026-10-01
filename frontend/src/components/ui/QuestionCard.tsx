@@ -1,5 +1,5 @@
 import { Check, ChevronDown, MessageCircleQuestion, X } from 'lucide-react'
-import { useId, useState, type KeyboardEvent, type Ref } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -87,7 +87,6 @@ function staggerDelay(index: number) {
  * composer the student types into. Tab reaches the card, and from there the digits work.
  */
 export function QuestionCard({
-  ref,
   question,
   options,
   mode,
@@ -102,11 +101,6 @@ export function QuestionCard({
   onDismiss,
   onReopen,
 }: {
-  /**
-   * The card's root — the focusable element described below. A thread that keeps an open question
-   * among its messages uses it to scroll that question back into view and hand it focus.
-   */
-  ref?: Ref<HTMLDivElement>
   question: string
   options: QuestionOption[]
   mode: 'single' | 'multi'
@@ -215,7 +209,6 @@ export function QuestionCard({
 
   return (
     <div
-      ref={ref}
       onKeyDown={handleKeyDown}
       // Focusable so the thread can move focus to a newly asked question; -1 keeps it out of the
       // tab sequence, since the controls inside are already tab stops of their own.

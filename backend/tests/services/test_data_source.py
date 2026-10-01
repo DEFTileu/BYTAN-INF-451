@@ -1,4 +1,4 @@
-"""select_repository — the per-request choice of data repository (BYTAN-49, BYTAN-74)."""
+"""select_repository — the per-request choice of data repository (BYTAN-49, BYTAN-85)."""
 
 from __future__ import annotations
 
@@ -7,47 +7,39 @@ import pytest
 from app.core.errors import SduSessionExpiredError, SduSourceDisabledError
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.fixtures import FixtureRepository
-from app.repositories.sdu.live import SduLiveRepository
 from app.services.data_source import select_repository
-from tests.repositories.sdu.portal.fakes import FakePortal
 
 
 def _account(method: AuthMethod) -> AccountModel:
     return AccountModel(id="a", email="a@sdu.edu.kz", auth_method=method.value)
 
 
-def _with_session(_account):
-    return FakePortal()
-
-
-def _without_session(_account):
+def _without_token(_account):
     return None
 
 
 @pytest.mark.parametrize("ceiling", ["fixture", "live"])
-@pytest.mark.parametrize("provider", [_with_session, _without_session])
-def test_no_account_and_local_accounts_get_fixtures(ceiling, provider):
-    assert isinstance(select_repository(None, ceiling, provider), FixtureRepository)
+def test_no_account_and_local_accounts_get_fixtures(ceiling):
+    assert isinstance(select_repository(None, ceiling, _without_token), FixtureRepository)
     assert isinstance(
-        select_repository(_account(AuthMethod.LOCAL), ceiling, provider), FixtureRepository
+        select_repository(_account(AuthMethod.LOCAL), ceiling, _without_token), FixtureRepository
     )
 
 
-@pytest.mark.parametrize("provider", [_with_session, _without_session])
-def test_sdu_account_is_refused_under_the_fixture_ceiling(provider):
+def test_sdu_account_is_refused_under_the_fixture_ceiling():
     with pytest.raises(SduSourceDisabledError):
-        select_repository(_account(AuthMethod.SDU), "fixture", provider)
+        select_repository(_account(AuthMethod.SDU), "fixture", lambda _a: object())
 
 
-def test_sdu_account_with_a_session_under_live_reads_the_portal():
-    repository = select_repository(_account(AuthMethod.SDU), "live", _with_session)
+def test_sdu_account_with_a_platform_token_reads_the_platform_repository():
+    platform = object()
 
-    assert isinstance(repository, SduLiveRepository)
+    assert select_repository(_account(AuthMethod.SDU), "live", lambda _a: platform) is platform
 
 
-def test_sdu_account_without_a_session_under_live_never_falls_back_to_fixtures():
+def test_sdu_account_without_a_token_never_falls_back_to_fixtures():
     with pytest.raises(SduSessionExpiredError):
-        select_repository(_account(AuthMethod.SDU), "live", _without_session)
+        select_repository(_account(AuthMethod.SDU), "live", _without_token)
 
 
 def test_the_provider_is_asked_about_the_requesting_account():
@@ -56,40 +48,15 @@ def test_the_provider_is_asked_about_the_requesting_account():
 
     def provider(candidate):
         asked.append(candidate)
-        return FakePortal()
+        return object()
 
     select_repository(account, "live", provider)
 
     assert asked == [account]
 
 
-def test_a_platform_repository_wins_over_a_portal_session():
-    platform = object()
-
-    repository = select_repository(
-        _account(AuthMethod.SDU), "live", _with_session, lambda _account: platform
-    )
-
-    assert repository is platform
-
-
-def test_the_portal_session_is_used_when_there_is_no_platform_token():
-    repository = select_repository(
-        _account(AuthMethod.SDU), "live", _with_session, lambda _account: None
-    )
-
-    assert isinstance(repository, SduLiveRepository)
-
-
-def test_neither_a_platform_token_nor_a_portal_session_means_sign_in_again():
-    with pytest.raises(SduSessionExpiredError):
-        select_repository(_account(AuthMethod.SDU), "live", _without_session, lambda _a: None)
-
-
-def test_a_platform_token_is_not_used_by_local_accounts_or_the_fixture_ceiling():
+def test_a_platform_repository_is_not_used_by_local_accounts():
     assert isinstance(
-        select_repository(_account(AuthMethod.LOCAL), "live", _without_session, lambda _a: 1),
+        select_repository(_account(AuthMethod.LOCAL), "live", lambda _a: object()),
         FixtureRepository,
     )
-    with pytest.raises(SduSourceDisabledError):
-        select_repository(_account(AuthMethod.SDU), "fixture", _without_session, lambda _a: 1)
