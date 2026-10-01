@@ -18,7 +18,9 @@ export default defineConfig(({ mode }) => ({
       '/api': {
         // No VITE_ prefix: the target stays out of the client bundle. Set it in frontend/.env
         // to run the local UI against the deployed API (see .env.example).
-        target: loadEnv(mode, process.cwd(), '').BYTAN_API_PROXY_TARGET || 'http://localhost:8000',
+        target:
+          loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '').BYTAN_API_PROXY_TARGET ||
+          'http://localhost:8000',
         changeOrigin: true,
       },
     },
