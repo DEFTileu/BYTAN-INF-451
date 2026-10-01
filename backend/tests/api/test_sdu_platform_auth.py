@@ -190,12 +190,16 @@ def test_a_wrong_cookie_nonce_is_refused_and_leaves_the_state_usable(client, pla
     platform(provider)
     _, params, _ = _start(client)
     right = client.cookies.get(NONCE_COOKIE_NAME)
+    # Replace rather than add: a second same-named cookie with another domain makes which one
+    # httpx sends version-dependent.
+    client.cookies.clear()
     client.cookies.set(NONCE_COOKIE_NAME, "someone-elses-nonce", path="/api/v1/auth/sdu-platform")
 
     refused = _callback(client, provider.issue_code(params), params["state"])
 
     assert _redirect_reason(refused) == "sdu_platform_state_invalid"
     assert SESSION_COOKIE_NAME not in client.cookies
+    client.cookies.clear()
     client.cookies.set(NONCE_COOKIE_NAME, right, path="/api/v1/auth/sdu-platform")
     assert _callback(client, provider.issue_code(params), params["state"]).headers["location"] == (
         f"{FRONTEND}/"
