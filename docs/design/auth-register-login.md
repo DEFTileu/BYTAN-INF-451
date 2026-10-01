@@ -1,5 +1,7 @@
 # Auth flow — Register and Login
 
+> **Updated by BYTAN-80 (2026-10-01):** `/` is the registration assistant; `/courses` and the navbar shell (`AppLayout`) are retired; the admin screen is a panel in the account dialog. Routing and `AppLayout` text below is historical.
+
 Jira: BYTAN-12 (Register page), BYTAN-13 (Login page). Design-system source: `docs/design-system.md`
 (working-tree version) and `.claude/skills/design-system/SKILL.md`.
 
@@ -38,11 +40,10 @@ Decisions made below were not settled by the Jira stories. Each is called out in
   didn't ask for, same discipline as "never render an explanation the frontend invented" in the
   design-system rules for recommendations.
 - **DECISION — redirect targets.** BYTAN-12 QA scenario 1 says register → login page explicitly, so
-  register never auto-logs-in. BYTAN-13 QA scenario 1 says login → "home page." Today the app's
-  only authenticated route is `/courses` (`frontend/src/routes/index.tsx` redirects `/` there). This
-  spec defines the login target as **the app's default authenticated route**, currently `/courses`,
-  so it moves automatically if a dedicated `/home` is added later — it is not hardcoded to
-  `/courses` in perpetuity.
+  register never auto-logs-in. BYTAN-13 QA scenario 1 says login → "home page." The app's
+  default authenticated route is `/`, the registration assistant (`DEFAULT_AUTHENTICATED_PATH`).
+  This spec defines the login target as **the app's default authenticated route**, so it moves
+  automatically if that changes — it is not hardcoded.
 - **DECISION — redirect-back from a protected route.** Not mentioned in either story. Specified in
   §6 because a visitor who follows a deep link while logged out and is dropped on an unrelated page
   after login is a bad experience for a deadline-pressure tool. Uses a `next` query parameter.
@@ -293,7 +294,7 @@ error renders, nothing is sent to the server.
 - Landing page "Log in" nav link (secondary CTA next to the primary "Get started").
 
 ### Exit points
-- Success → the app's default authenticated route (currently `/courses`, see §0), or the `next`
+- Success → the app's default authenticated route (currently `/`, see §0), or the `next`
   target if one was carried in the query string (§6).
 - "New to BYTAN? Create an account" footer link → `/register`.
 - Brand mark → public landing page `/`.
@@ -459,7 +460,7 @@ only, no visible text).
 
 ## 6. Supporting pieces — app shell, logout, protected routes
 
-### 6.1 `AppLayout` — logged-out state
+### 6.1 `AppLayout` — logged-out state (retired, BYTAN-80)
 
 Right now `AppLayout.tsx` always renders the authenticated nav (`Courses`) with no auth awareness at
 all. It needs two states:
@@ -474,7 +475,7 @@ authenticated route) becomes a **protected route** (§6.3), so the logged-out he
 truly public pages if any exist beyond the landing page. Specify it anyway so the frontend engineer
 has a defined state rather than guessing what an unauthenticated `AppLayout` looks like.
 
-### 6.2 `AppLayout` — logged-in state
+### 6.2 `AppLayout` — logged-in state (retired, BYTAN-80)
 
 Unchanged nav (`Courses`, and whatever is added later), plus `UserMenu` (§1.7) on the right showing
 the signed-in student's email and a `"Log out"` button.
@@ -486,8 +487,7 @@ confirmation dialog — logout is non-destructive and reversible by logging back
 
 ### 6.3 Unauthenticated visitor on a protected route
 
-- Any route currently rendered inside the authenticated `AppLayout` (`/courses`, and future routes)
-  requires a resolved session.
+- Every authenticated route (`/`, and future routes) requires a resolved session.
 - If the session check (§3, "Session persistence") resolves to *no session*: redirect to
   `/login?next=<original path + query>`, URL-encoded.
 - On `/login`, if a `next` param is present, render an additional line above the form (inside

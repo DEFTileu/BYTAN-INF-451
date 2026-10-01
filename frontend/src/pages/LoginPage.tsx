@@ -30,7 +30,7 @@ export function LoginPage() {
   const sduAvailable = methods.data?.sdu.available === true
   const noSduDoor = methods.data !== undefined && !platformAvailable && !sduAvailable
   const [emailToggled, setEmailToggled] = useState<boolean>()
-  const emailOpen = emailToggled ?? noSduDoor
+  const emailOpen = emailToggled ?? false
   const [portalOpen, setPortalOpen] = useState(false)
 
   return (
@@ -39,7 +39,11 @@ export function LoginPage() {
       panelHeadline="Pick up right where you left off."
       subtitle={
         <>
-          <p>Use your SDU portal account to see your courses, eligibility and timetable.</p>
+          <p>
+            {noSduDoor
+              ? 'Log in to see your courses, eligibility and timetable.'
+              : 'Use your SDU portal account to see your courses, eligibility and timetable.'}
+          </p>
           {arrivedViaRedirect ? <p>You need to log in to see this.</p> : null}
         </>
       }
@@ -50,7 +54,7 @@ export function LoginPage() {
           tone={reason.tone}
           title={reason.title}
           action={
-            reason.suggestEmail ? (
+            reason.suggestEmail && !noSduDoor ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -66,7 +70,12 @@ export function LoginPage() {
         </Alert>
       ) : null}
 
-      {methods.isLoading ? (
+      {noSduDoor ? (
+        <>
+          <RedirectWhenAuthenticated />
+          <LoginForm />
+        </>
+      ) : methods.isLoading ? (
         <div className="space-y-5" aria-busy="true" aria-label="Checking sign-in options">
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-11 w-full" />
@@ -101,23 +110,14 @@ export function LoginPage() {
               ) : null}
             </div>
           ) : null}
-          {!platformAvailable && (sduAvailable || noSduDoor) ? (
-            <SduSignInForm disabled={noSduDoor} onUseEmail={() => setEmailToggled(true)} />
+          {!platformAvailable && sduAvailable ? (
+            <SduSignInForm onUseEmail={() => setEmailToggled(true)} />
           ) : null}
         </>
       )}
 
-      <section
-        className={cn(
-          'space-y-5 border-t border-[var(--color-border)] pt-5',
-          noSduDoor && 'border-t-0 pt-0',
-        )}
-      >
-        {noSduDoor ? (
-          <h2 className="text-base font-medium text-[var(--color-fg)]">
-            Sign in with e-mail (demo)
-          </h2>
-        ) : (
+      {noSduDoor ? null : (
+        <section className="space-y-5 border-t border-[var(--color-border)] pt-5">
           <button
             type="button"
             aria-expanded={emailOpen}
@@ -131,13 +131,13 @@ export function LoginPage() {
               aria-hidden="true"
             />
           </button>
-        )}
-        {emailOpen ? (
-          <div id="email-signin">
-            <LoginForm />
-          </div>
-        ) : null}
-      </section>
+          {emailOpen ? (
+            <div id="email-signin">
+              <LoginForm />
+            </div>
+          ) : null}
+        </section>
+      )}
     </AuthLayout>
   )
 }

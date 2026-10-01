@@ -17,6 +17,7 @@ const REASONS: Record<string, LoginReasonCopy> = {
   sdu_platform_failed: { tone: 'danger', title: "SDU Platform sign-in didn't work, try again." },
   sdu_platform_state_invalid: { tone: 'danger', title: 'That sign-in link expired, start again.' },
   sdu_platform_unavailable: { tone: 'danger', title: 'SDU Platform is currently unavailable.' },
+  sdu_source_disabled: { tone: 'danger', title: 'SDU sign-in is currently unavailable.' },
   sdu_sign_in_closed: { tone: 'danger', title: 'SDU sign-in is currently unavailable.' },
   local_account_exists: {
     tone: 'danger',

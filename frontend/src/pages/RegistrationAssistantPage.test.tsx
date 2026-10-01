@@ -28,10 +28,10 @@ async function renderPage() {
   const view = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/assistant']}>
+        <MemoryRouter initialEntries={['/']}>
           <Routes>
             <Route element={<ProtectedRoute />}>
-              <Route path="/assistant" element={<RegistrationAssistantPage />} />
+              <Route path="/" element={<RegistrationAssistantPage />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -407,7 +407,7 @@ describe('RegistrationAssistantPage', () => {
     await user.click(trigger)
 
     const profile = screen.getByRole('menuitem', { name: 'Profile' })
-    expect(profile).toHaveAttribute('href', '/assistant?panel=profile')
+    expect(profile).toHaveAttribute('href', '/?panel=profile')
     // Focus lands there on open, so it is still a two-keystroke path.
     expect(profile).toHaveFocus()
   })

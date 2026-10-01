@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AccountRead, AdminSettingsRead } from '@/api/generated'
 import { AuthProvider } from '@/features/auth/AuthProvider'
-import { AdminPage } from '@/pages/AdminPage'
+import { ProfileDialogHost } from '@/features/profile/ProfileDialogHost'
 
 const api = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
@@ -48,17 +48,15 @@ function renderPage(isAdmin = true) {
   render(
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/admin']}>
-          <Routes>
-            <Route path="/admin" element={<AdminPage />} />
-          </Routes>
+        <MemoryRouter initialEntries={['/?panel=admin']}>
+          <ProfileDialogHost />
         </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   )
 }
 
-describe('AdminPage', () => {
+describe('admin panel', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.getAdminSettings.mockReturnValue(ok(LIVE))
@@ -67,7 +65,7 @@ describe('AdminPage', () => {
   it('shows the toggle and the deployment status', async () => {
     renderPage()
     expect(await screen.findByRole('switch', { name: /SDU sign-in open/ })).not.toBeChecked()
-    expect(screen.getByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Admin', selected: true })).toBeInTheDocument()
     expect(screen.getByText('Live')).toBeInTheDocument()
     expect(screen.getByText('Yes')).toBeInTheDocument()
     expect(screen.queryByText(/disabled by the deployment/)).not.toBeInTheDocument()
@@ -115,9 +113,10 @@ describe('AdminPage', () => {
     expect(await screen.findByRole('switch')).toBeInTheDocument()
   })
 
-  it('shows not-found to a non-admin without asking the server', async () => {
+  it('shows nothing to a non-admin and does not ask the server', async () => {
     renderPage(false)
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    await waitFor(() => expect(api.getCurrentAccount).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument()
     expect(api.getAdminSettings).not.toHaveBeenCalled()
   })
 })

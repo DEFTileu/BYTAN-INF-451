@@ -1,22 +1,13 @@
-import { Navigate, type RouteObject } from 'react-router-dom'
+import { type RouteObject } from 'react-router-dom'
 
-import { AppLayout } from '@/components/AppLayout'
-import { AdminPage } from '@/pages/AdminPage'
-import { CoursesPage } from '@/pages/CoursesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
-import {
-  ADMIN_PATH,
-  ASSISTANT_PATH,
-  LOGIN_PATH,
-  PROFILE_PANEL_LINK,
-  SETTINGS_PANEL_LINK,
-} from '@/routes/paths'
+import { RedirectHome } from '@/routes/RedirectHome'
+import { LOGIN_PATH } from '@/routes/paths'
 
 export const routes: RouteObject[] = [
-  // Auth screens use `AuthLayout`, not `AppLayout` — they sit outside the authenticated shell.
   { path: LOGIN_PATH, element: <LoginPage /> },
   {
     path: '/',
@@ -25,26 +16,15 @@ export const routes: RouteObject[] = [
     // flight (docs/design/auth-register-login.md §6.3).
     element: <ProtectedRoute />,
     children: [
-      { path: 'assistant', element: <RegistrationAssistantPage /> },
-      // Profile and settings are a dialog now (`ProfileDialogHost`, mounted by `ProtectedRoute`);
-      // the old routes only redirect, so an existing link or bookmark still lands on them.
-      {
-        path: 'profile',
-        element: <Navigate to={`${ASSISTANT_PATH}${PROFILE_PANEL_LINK}`} replace />,
-      },
-      {
-        path: 'settings',
-        element: <Navigate to={`${ASSISTANT_PATH}${SETTINGS_PANEL_LINK}`} replace />,
-      },
-      {
-        element: <AppLayout />,
-        children: [
-          { index: true, element: <Navigate to="/courses" replace /> },
-          { path: 'courses', element: <CoursesPage /> },
-          { path: ADMIN_PATH.slice(1), element: <AdminPage /> },
-          { path: '*', element: <NotFoundPage /> },
-        ],
-      },
+      { index: true, element: <RegistrationAssistantPage /> },
+      // Retired URLs only redirect, so an existing link or bookmark still lands somewhere useful.
+      // Profile, settings and admin are panes of the account dialog (`ProfileDialogHost`).
+      { path: 'assistant', element: <RedirectHome /> },
+      { path: 'courses', element: <RedirectHome /> },
+      { path: 'profile', element: <RedirectHome panel="profile" /> },
+      { path: 'settings', element: <RedirectHome panel="settings" /> },
+      { path: 'admin', element: <RedirectHome panel="admin" /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ]

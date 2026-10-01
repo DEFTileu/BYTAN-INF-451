@@ -60,14 +60,16 @@ export function endSessionIfRejected(queryClient: QueryClient, error: { code: st
 }
 
 /**
- * The portal session behind a request ended (`sdu_session_expired`): send the student to the login
+ * The portal session behind a request ended (`sdu_session_expired`), or the deployment stopped
+ * serving SDU data under a signed-in student (`sdu_source_disabled`): send the student to the login
  * page with the reason, then end the session. Navigating first means `ProtectedRoute`'s own
  * redirect, which carries no reason, finds them already on `/login`.
  */
 export function handleSduSessionExpired(
   navigate: (to: string, options: { replace: boolean }) => unknown,
   queryClient: QueryClient,
+  reason: string = SDU_SESSION_EXPIRED_REASON,
 ) {
-  void navigate(`${LOGIN_PATH}?${REASON_PARAM}=${SDU_SESSION_EXPIRED_REASON}`, { replace: true })
+  void navigate(`${LOGIN_PATH}?${REASON_PARAM}=${reason}`, { replace: true })
   resetSession(queryClient, null)
 }

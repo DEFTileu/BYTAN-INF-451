@@ -24,8 +24,8 @@ function renderForm(initialEntry = '/login') {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/login" element={<LoginForm />} />
-            <Route path="/courses" element={<div>Courses page</div>} />
-            <Route path="/courses/42" element={<div>Course 42 page</div>} />
+            <Route path="/" element={<div>Assistant page</div>} />
+            <Route path="/timetables/42" element={<div>Timetable 42 page</div>} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -78,7 +78,7 @@ describe('LoginForm', () => {
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
     expect(login).toHaveBeenCalledWith({
       body: { email: 'student@sdu.edu.kz', password: 'correct-horse' },
     })
@@ -87,12 +87,12 @@ describe('LoginForm', () => {
   it('redirect-back: navigates to the next target after a successful login', async () => {
     login.mockResolvedValue({ data: mockAccount(), response: { ok: true, status: 200 } })
     const user = userEvent.setup()
-    renderForm('/login?next=%2Fcourses%2F42')
+    renderForm('/login?next=%2Ftimetables%2F42')
 
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Course 42 page')).toBeInTheDocument()
+    expect(await screen.findByText('Timetable 42 page')).toBeInTheDocument()
   })
 
   it('open-redirect guard: an absolute-URL next is refused, falls back to the default route', async () => {
@@ -103,7 +103,7 @@ describe('LoginForm', () => {
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
   })
 
   it('QA scenario 2: a 401 shows the generic message and stays on the page', async () => {
@@ -116,7 +116,7 @@ describe('LoginForm', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Incorrect email or password.')
-    expect(screen.queryByText('Courses page')).not.toBeInTheDocument()
+    expect(screen.queryByText('Assistant page')).not.toBeInTheDocument()
   })
 
   it('renders the identical generic message for an unknown email and for a wrong password', async () => {
@@ -196,7 +196,7 @@ describe('LoginForm', () => {
     expect(screen.getByLabelText(/^Password/)).toBeDisabled()
 
     resolveLogin({ data: mockAccount(), response: { ok: true, status: 200 } })
-    await screen.findByText('Courses page')
+    await screen.findByText('Assistant page')
   })
 
   it('unexpected server error: shows a retryable "Could not log in" alert and does not navigate', async () => {
@@ -214,7 +214,7 @@ describe('LoginForm', () => {
     expect(alert).toHaveTextContent('Could not log in')
     expect(alert).toHaveTextContent('The server had a problem.')
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-    expect(screen.queryByText('Courses page')).not.toBeInTheDocument()
+    expect(screen.queryByText('Assistant page')).not.toBeInTheDocument()
   })
 
   it('network failure: renders the generic fallback message', async () => {

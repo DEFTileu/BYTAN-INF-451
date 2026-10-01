@@ -83,10 +83,10 @@ async function renderPage({ withProfile = false } = {}) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         {/* The settings tab of the profile dialog, over the assistant as the account menu opens it. */}
-        <MemoryRouter initialEntries={['/assistant?panel=settings']}>
+        <MemoryRouter initialEntries={['/?panel=settings']}>
           <Routes>
             <Route
-              path="/assistant"
+              path="/"
               element={
                 <>
                   <MenuFromSession />
@@ -600,7 +600,7 @@ describe('AccountSettings', () => {
       expect(studies.queryByText(/^Saving this links/)).not.toBeInTheDocument()
       expect(
         studies.getByRole('link', { name: 'See your profile and transcript' }),
-      ).toHaveAttribute('href', '/assistant?panel=profile')
+      ).toHaveAttribute('href', '/?panel=profile')
     })
 
     it('saves programme and year', async () => {

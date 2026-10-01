@@ -154,8 +154,7 @@ function seededDraft(committed: string[]): QuestionDraft {
 }
 
 export function RegistrationAssistantPage() {
-  // The sidebar's account menu needs the identity to show and a way out. Same contract as
-  // `AppLayout`: the mutation lives in `useLogout`, the navigation on settle lives here.
+  // The sidebar's account menu needs the identity to show and a way out. The mutation lives in `useLogout`, the navigation on settle lives here.
   const { account } = useAuth()
   const navigate = useNavigate()
   const logoutMutation = useLogout()

@@ -8,8 +8,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 /**
- * The one text-input primitive. `CoursesPage` hand-rolled an `<input>` before this existed —
- * do not add a second one, extend this.
+ * The one text-input primitive. Do not add a second one, extend this.
  */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { invalid, className, ...props },

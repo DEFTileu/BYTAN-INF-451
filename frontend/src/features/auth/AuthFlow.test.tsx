@@ -4,19 +4,28 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AppLayout } from '@/components/AppLayout'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/pages/LoginPage'
+import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
-const { getCurrentAccount, getSignInMethods, login, logout } = vi.hoisted(() => ({
-  getCurrentAccount: vi.fn(),
-  getSignInMethods: vi.fn(),
-  login: vi.fn(),
-  logout: vi.fn(),
-}))
+const { getCurrentAccount, getSignInMethods, getStudentProfile, login, logout } = vi.hoisted(
+  () => ({
+    getStudentProfile: vi.fn(),
+    getCurrentAccount: vi.fn(),
+    getSignInMethods: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
+)
 
-vi.mock('@/api/generated', () => ({ getCurrentAccount, getSignInMethods, login, logout }))
+vi.mock('@/api/generated', () => ({
+  getCurrentAccount,
+  getSignInMethods,
+  getStudentProfile,
+  login,
+  logout,
+}))
 
 const ACCOUNT = { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' }
 
@@ -31,11 +40,7 @@ function unauthenticated() {
   }
 }
 
-/**
- * A minimal stand-in for `routes/index.tsx` — real `CoursesPage` would drag in course-catalog
- * fetching that this suite has no reason to mock. The composition (`ProtectedRoute` → `AppLayout`
- * → page) is what's under test, not `CoursesPage` itself.
- */
+/** The real assistant page behind `ProtectedRoute`, as `routes/index.tsx` mounts it at `/`. */
 function renderApp(initialEntry: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -47,9 +52,7 @@ function renderApp(initialEntry: string) {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route element={<ProtectedRoute />}>
-              <Route element={<AppLayout />}>
-                <Route path="/courses" element={<div>Courses page</div>} />
-              </Route>
+              <Route path="/" element={<RegistrationAssistantPage />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -69,33 +72,46 @@ beforeEach(() => {
     },
     response: { ok: true, status: 200 },
   })
+  getStudentProfile.mockReset()
+  getStudentProfile.mockResolvedValue({
+    data: {
+      program: 'Information Systems',
+      year: 3,
+      credit_limit: 30,
+      earned_credits: 0,
+      passed_count: 0,
+      failed_count: 0,
+      completed: [],
+      unknown_codes: [],
+    },
+    response: { ok: true, status: 200 },
+  })
   login.mockReset()
   logout.mockReset()
 })
 
 describe('session restore', () => {
-  it('renders the authenticated shell when the boot session check succeeds (page reload)', async () => {
+  it('renders the assistant when the boot session check succeeds (page reload)', async () => {
     getCurrentAccount.mockResolvedValue(authenticated())
-    renderApp('/courses')
+    renderApp('/')
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
-    expect(screen.getByText('student@sdu.edu.kz')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Your account/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Your account/ })).toBeInTheDocument()
   })
 
   it('redirects to /login when the boot session check 401s', async () => {
     getCurrentAccount.mockResolvedValue(unauthenticated())
-    renderApp('/courses')
+    renderApp('/')
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
-    expect(screen.queryByText('Courses page')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
   })
 })
 
 describe('protected route redirect-back', () => {
   it('redirects an anonymous visitor to /login with ?next=, and explains why', async () => {
     getCurrentAccount.mockResolvedValue(unauthenticated())
-    renderApp('/courses')
+    renderApp('/')
 
     await screen.findByRole('heading', { name: 'Log in to BYTAN' })
     expect(screen.getByText('You need to log in to see this.')).toBeInTheDocument()
@@ -105,14 +121,14 @@ describe('protected route redirect-back', () => {
     getCurrentAccount.mockResolvedValue(unauthenticated())
     login.mockResolvedValue(authenticated())
     const user = userEvent.setup()
-    renderApp('/courses')
+    renderApp('/')
 
     await screen.findByRole('heading', { name: 'Log in to BYTAN' })
     await user.type(await screen.findByLabelText(/^Email/), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Your account/ })).toBeInTheDocument()
   })
 })
 
@@ -127,9 +143,9 @@ describe('logout', () => {
     getCurrentAccount.mockResolvedValue(authenticated())
     logout.mockResolvedValue({ data: {}, response: { ok: true, status: 204 } })
     const user = userEvent.setup()
-    renderApp('/courses')
+    renderApp('/')
 
-    await screen.findByText('Courses page')
+    await screen.findByRole('button', { name: /Your account/ })
     await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
@@ -140,9 +156,9 @@ describe('logout', () => {
     getCurrentAccount.mockResolvedValue(authenticated())
     logout.mockResolvedValue({}) // network failure — unwrap() throws
     const user = userEvent.setup()
-    renderApp('/courses')
+    renderApp('/')
 
-    await screen.findByText('Courses page')
+    await screen.findByRole('button', { name: /Your account/ })
     await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()

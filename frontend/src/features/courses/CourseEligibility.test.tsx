@@ -1,18 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CourseListItemRead, EligibilityRead } from '@/api/generated'
 import { CourseList } from '@/features/courses/CourseList'
-import { CoursesPage } from '@/pages/CoursesPage'
 
-const { checkEligibility, listCourses } = vi.hoisted(() => ({
-  checkEligibility: vi.fn(),
-  listCourses: vi.fn(),
-}))
-vi.mock('@/api/generated', () => ({ checkEligibility, listCourses }))
+const { checkEligibility } = vi.hoisted(() => ({ checkEligibility: vi.fn() }))
+vi.mock('@/api/generated', () => ({ checkEligibility }))
 
 const COURSES: CourseListItemRead[] = [
   { code: 'INF271', title: 'Databases', credits: 6, kind: 'mandatory', sections: [] },
@@ -50,34 +45,9 @@ function renderCatalog(courses = COURSES) {
 
 beforeEach(() => {
   checkEligibility.mockReset()
-  listCourses.mockReset()
 })
 
 describe('catalog eligibility (BYTAN-21)', () => {
-  it('enables eligibility on the catalog route and preserves the URL search filter', async () => {
-    listCourses.mockResolvedValue({
-      data: { items: COURSES.slice(0, 1), total: 1, limit: 100, offset: 0 },
-      response: { ok: true, status: 200 },
-    })
-    checkEligibility.mockResolvedValue(success({ course_code: 'INF271', eligible: true }))
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/courses?search=Databases']}>
-          <CoursesPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(await screen.findByText('Eligible')).toBeInTheDocument()
-    expect(screen.getByText(/Eligibility uses the demo student/)).toBeInTheDocument()
-    expect(screen.getByRole('searchbox')).toHaveValue('Databases')
-    expect(listCourses).toHaveBeenCalledWith({
-      query: { search: 'Databases', department: undefined, limit: 100 },
-    })
-    expect(checkEligibility).toHaveBeenCalledTimes(1)
-  })
-
   it('checks every visible course independently and renders server verdicts and prerequisite names', async () => {
     checkEligibility.mockImplementation(({ path }: { path: { course_code: string } }) =>
       Promise.resolve(
