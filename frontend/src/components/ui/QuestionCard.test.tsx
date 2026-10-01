@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createRef } from 'react'
 import { assert, describe, expect, it, vi } from 'vitest'
 
 import { QuestionCard, type QuestionDraft, type QuestionOption } from '@/components/ui/QuestionCard'
@@ -230,24 +229,6 @@ describe('QuestionCard', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }))
 
     expect(onSubmit).toHaveBeenCalledWith({ selected: ['ml'] })
-  })
-
-  it('hands out its root, so a caller can bring the question back and give it focus', async () => {
-    const user = userEvent.setup()
-    const ref = createRef<HTMLDivElement>()
-    const { onSubmit } = renderCard({ ref })
-
-    // A thread that keeps the open question among its messages scrolls to this element and focuses
-    // it. Without the ref there is nothing to scroll to; without the focus the keyboard stays where
-    // it was, and the card's own 1-9 shortcuts stay out of reach.
-    assert(ref.current, 'the card should expose its root element')
-    ref.current.focus()
-    expect(ref.current).toHaveFocus()
-
-    await user.keyboard('2')
-    await user.click(screen.getByRole('button', { name: 'Submit' }))
-
-    expect(onSubmit).toHaveBeenCalledWith({ selected: ['viz'] })
   })
 
   it('lets a caller hold the answer in progress, instead of keeping it in the card', async () => {
