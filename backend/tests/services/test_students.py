@@ -29,8 +29,8 @@ class Recording:
         return self._stored.get(student_id)
 
 
-def account(student_id=None):
-    return SimpleNamespace(student_id=student_id, auth_method="local")
+def account(student_id=None, auth_method="local"):
+    return SimpleNamespace(student_id=student_id, auth_method=auth_method)
 
 
 def test_no_session_and_no_id_is_the_fixture_default_without_the_database():
@@ -108,3 +108,23 @@ def test_a_linked_account_without_a_repository_is_data_unavailable_not_the_fixtu
 def test_a_dangling_link_is_reported_not_papered_over():
     with pytest.raises(NotFoundError):
         StudentResolver(students=Recording()).resolve(account=account(STORED.id))
+
+
+def test_an_sdu_account_never_reads_its_stored_student():
+    repo = Recording([STORED])
+
+    student = StudentResolver(students=repo).resolve(account=account(STORED.id, "sdu"))
+
+    assert student.id == "student-0001"
+    assert repo.asked == []
+
+
+def test_an_sdu_account_cannot_name_its_own_stored_handle_either():
+    repo = Recording([STORED])
+
+    with pytest.raises(NotFoundError):
+        StudentResolver(students=repo).resolve(
+            student_id=STORED.id, account=account(STORED.id, "sdu")
+        )
+
+    assert repo.asked == []

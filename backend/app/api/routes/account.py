@@ -19,11 +19,10 @@ from fastapi import APIRouter, Depends
 from app.api.dependencies.accounts import get_account_settings_service
 from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
-from app.api.dependencies.data_source import get_data_repository
+from app.api.dependencies.services import get_student_resolver
 from app.domain.models import Preferences
 from app.models.account import AccountModel
 from app.models.student import StudentModel
-from app.repositories.protocols import DataRepository
 from app.schemas.account import (
     AccountEmailUpdate,
     AccountNameUpdate,
@@ -33,9 +32,10 @@ from app.schemas.account import (
     StudentStudiesUpdate,
 )
 from app.schemas.auth import AccountRead
-from app.schemas.common import ErrorResponse, ProfileSource, profile_source_for
+from app.schemas.common import ErrorResponse, profile_source_for
 from app.services.account import AccountSettingsService
 from app.services.admin import AdminPolicy
+from app.services.students import StudentResolver
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -128,24 +128,23 @@ def update_account_email(
 def get_account_studies(
     account: AccountModel = Depends(get_current_account),
     service: AccountSettingsService = Depends(get_account_settings_service),
-    repository: DataRepository = Depends(get_data_repository),
+    resolver: StudentResolver = Depends(get_student_resolver),
 ) -> Optional[StudentStudiesRead]:
     """``null`` means "nothing saved yet" — never the fixture demo student (see the service).
 
     An SDU account is never null: its studies are read from SDU Platform and flagged read-only.
     """
 
-    if profile_source_for(account.auth_method) is ProfileSource.SDU_PLATFORM:
-        platform_student = repository.default_student()
-        return StudentStudiesRead(
-            program=platform_student.program,
-            year=platform_student.year,
-            credit_limit=platform_student.credit_limit,
-            source=ProfileSource.SDU_PLATFORM,
-            editable=False,
-        )
-    student = service.get_studies(account)
-    return _to_studies_read(student) if student is not None else None
+    reading = service.read_studies(account, resolver)
+    if reading is None:
+        return None
+    return StudentStudiesRead(
+        program=reading.program,
+        year=reading.year,
+        credit_limit=reading.credit_limit,
+        source=profile_source_for(account.auth_method),
+        editable=reading.editable,
+    )
 
 
 @router.put(

@@ -22,7 +22,6 @@ from app.repositories.sdu_platform.http import SduPlatformHttp, sections_path
 from app.repositories.sdu_platform.profile import map_profile
 
 LIVE_STUDENT_ID = "student-sdu-live"
-PROGRAM_PLACEHOLDER = "SDU"
 
 
 @dataclass(frozen=True)
@@ -125,16 +124,16 @@ class SduPlatformRepository:
             self._loaded = self._read()
         return self._loaded
 
-    def _program(self) -> str:
+    def _program(self) -> Optional[str]:
         """The portal profile is a separate upstream scrape; its failure must not take the
-        transcript down with it, so the placeholder stands in. A dead token already failed on
+        transcript down with it, so the program is left unknown. A dead token already failed on
         ``/api/student-courses``, which is read first."""
 
         try:
             profile = map_profile(self._http.get_json("/api/sdu/profile", self._token))
         except (DataUnavailableError, SduSessionExpiredError, ValueError):
-            return PROGRAM_PLACEHOLDER
-        return profile.program or PROGRAM_PLACEHOLDER
+            return None
+        return profile.program
 
     def _read(self) -> _Loaded:
         payload = self._http.get_json("/api/student-courses", self._token)

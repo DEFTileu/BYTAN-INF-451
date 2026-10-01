@@ -59,7 +59,9 @@ class StudentProfileRead(BaseModel):
         default=ProfileSource.BYTAN, description=PROFILE_SOURCE_DESCRIPTION
     )
     editable: bool = Field(default=True, description=PROFILE_EDITABLE_DESCRIPTION)
-    program: str
+    program: Optional[str] = Field(
+        description="Null when SDU Platform did not provide a program for an SDU account."
+    )
     year: int = Field(description="Year of study, 1-based.")
     credit_limit: Optional[int] = Field(
         description="Maximum credits the student may register in one semester. "

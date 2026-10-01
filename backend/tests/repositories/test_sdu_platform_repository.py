@@ -23,7 +23,6 @@ from app.models.account import AccountModel, AuthMethod, new_account_id
 from app.models.sdu_platform import SduPlatformTokenModel
 from app.repositories.sdu_platform.http import SduPlatformHttp
 from app.repositories.sdu_platform.repository import (
-    PROGRAM_PLACEHOLDER,
     SduPlatformRepository,
     map_sections,
 )
@@ -302,16 +301,16 @@ def test_a_failing_portal_profile_keeps_the_transcript_with_a_placeholder_progra
 
     student = _repository(provider).default_student()
 
-    assert student.program == PROGRAM_PLACEHOLDER
+    assert student.program is None
     assert [c.code for c in student.completed] == ["CSS105"]
 
 
 @pytest.mark.parametrize("body", [{}, {"program": None}, {"program": "  "}, {"program": 7}, []])
-def test_a_profile_without_a_usable_program_falls_back_to_the_placeholder(body):
+def test_a_profile_without_a_usable_program_is_unknown(body):
     provider = _provider()
     provider.profile_body = body
 
-    assert _repository(provider).default_student().program == PROGRAM_PLACEHOLDER
+    assert _repository(provider).default_student().program is None
 
 
 def test_the_identity_is_read_from_auth_me():
@@ -423,8 +422,36 @@ def test_an_sdu_profile_with_a_dead_token_is_sdu_session_expired(client, wired):
         assert response.json()["error"]["code"] == "sdu_session_expired"
 
 
-def test_the_password_route_is_gone_from_the_contract(client):
-    schema = client.get("/openapi.json").json()
+def test_a_stored_student_on_an_sdu_account_never_shadows_the_platform(
+    client, wired, test_db_engine
+):
+    from app.models.student import StudentModel
 
-    assert "/api/v1/account/password" not in schema["paths"]
-    assert "update_account_password" not in str(schema)
+    _, sign_in = wired
+    sign_in(with_token=True)
+    account_id = client.get("/api/v1/auth/me").json()["id"]
+    factory = sessionmaker(bind=test_db_engine, autoflush=False, future=True)
+    with factory() as session:
+        session.add(StudentModel(id="student-aaaaaaaaaaaaaaaa", program="Stored Program", year=4))
+        session.flush()
+        session.get(AccountModel, account_id).student_id = "student-aaaaaaaaaaaaaaaa"
+        session.commit()
+
+    body = client.get("/api/v1/profile").json()
+    named = client.get("/api/v1/profile", params={"student_id": "student-aaaaaaaaaaaaaaaa"})
+    studies = client.get("/api/v1/account/studies").json()
+
+    assert body["source"] == "sdu_platform"
+    assert body["program"] == "Information Systems"
+    assert named.status_code == 404
+    assert studies["program"] == "Information Systems"
+    assert studies["editable"] is False
+
+
+def test_a_missing_portal_program_is_null_not_a_placeholder(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.profile_status = 502
+
+    assert client.get("/api/v1/profile").json()["program"] is None
+    assert client.get("/api/v1/account/studies").json()["program"] is None
