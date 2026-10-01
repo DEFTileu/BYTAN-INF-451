@@ -74,7 +74,7 @@ export function LoginPage() {
         <>
           <RedirectWhenAuthenticated />
           <LoginForm />
-          {methods.data?.email_registration.available ? (
+          {methods.data?.email_registration?.available ? (
             <p className="text-sm text-[var(--color-fg-muted)]">
               New to BYTAN?{' '}
               <Link

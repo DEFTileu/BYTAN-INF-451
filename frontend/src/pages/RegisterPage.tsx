@@ -16,7 +16,7 @@ function RedirectWhenAuthenticated() {
 export function RegisterPage() {
   const methods = useSignInMethods()
 
-  if (!methods.isLoading && methods.data?.email_registration.available !== true) {
+  if (!methods.isLoading && methods.data?.email_registration?.available !== true) {
     return <Navigate to={LOGIN_PATH} replace />
   }
 

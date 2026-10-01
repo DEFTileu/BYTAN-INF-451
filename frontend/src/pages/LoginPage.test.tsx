@@ -431,6 +431,20 @@ describe('create-account link', () => {
     await screen.findByRole('button', { name: 'Sign in with e-mail (demo)' })
     expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
   })
+
+  it('is not shown, and the page still renders, when the API predates email_registration', async () => {
+    api.getSignInMethods.mockResolvedValue(
+      ok({
+        sdu: { available: false },
+        sdu_platform: { available: false },
+        email: { available: true },
+      }),
+    )
+    renderLogin()
+
+    expect(await screen.findByLabelText(/^Email/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
+  })
 })
 
 describe('/register route', () => {
