@@ -30,7 +30,7 @@ export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
         <dl className="min-w-0">
           <dt className="sr-only">Program</dt>
           <dd className="truncate text-lg font-semibold text-[var(--color-fg)]">
-            {profile.program}
+            {profile.program ?? 'Program not provided by SDU Platform'}
           </dd>
           <dt className="sr-only">Year of study</dt>
           <dd className="text-sm text-[var(--color-fg-muted)]">
