@@ -106,7 +106,7 @@ class Student:
     """``id`` is a pseudonymous handle, never a real SDU student number."""
 
     id: str
-    program: str
+    program: Optional[str]
     year: int
     credit_limit: Optional[int]
     completed: Tuple[CompletedCourse, ...] = ()

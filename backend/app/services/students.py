@@ -60,18 +60,20 @@ class StudentResolver:
         student_id: Optional[str] = None,
         account: Optional[AccountModel] = None,
     ) -> Student:
+        stored_allowed = account is not None and account.auth_method != AuthMethod.SDU.value
         if student_id is not None:
             try:
                 return self.catalog.student(student_id)
             except NotFoundError:
-                owns_it = account is not None and account.student_id == student_id
+                owns_it = (
+                    stored_allowed and account is not None and account.student_id == student_id
+                )
                 stored = self._stored(student_id) if owns_it else None
                 if stored is None:
                     raise
                 return stored
 
-        is_sdu = account is not None and account.auth_method == AuthMethod.SDU.value
-        linked_id = account.student_id if account is not None and not is_sdu else None
+        linked_id = account.student_id if account is not None and stored_allowed else None
         if linked_id is not None:
             stored = self._stored(linked_id)
             if stored is None:

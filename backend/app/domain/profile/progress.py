@@ -49,7 +49,7 @@ class StudentProgress:
     """The profile summary: the student's own record plus the totals derived from it."""
 
     student_id: str
-    program: str
+    program: Optional[str]
     year: int
     credit_limit: Optional[int]
     earned_credits: int

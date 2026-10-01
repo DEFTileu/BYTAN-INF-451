@@ -1271,8 +1271,16 @@
             "type": "integer"
           },
           "program": {
-            "title": "Program",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when SDU Platform did not provide a program for an SDU account.",
+            "title": "Program"
           },
           "source": {
             "$ref": "#/components/schemas/ProfileSource",
@@ -1326,8 +1334,16 @@
             "type": "boolean"
           },
           "program": {
-            "title": "Program",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when SDU Platform did not provide a program for an SDU account.",
+            "title": "Program"
           },
           "source": {
             "$ref": "#/components/schemas/ProfileSource",

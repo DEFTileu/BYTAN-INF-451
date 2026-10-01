@@ -20,6 +20,7 @@ otherwise in a docstring would be worse than saying so.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Optional
 
 from sqlalchemy import select
@@ -40,6 +41,7 @@ from app.models.student import PreferenceModel, StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.students import StudentRepository
 from app.services.auth import INVALID_CREDENTIALS_MESSAGE
+from app.services.students import StudentResolver
 
 #: Domain separator for the handle derivation below, so "the account whose id is X" and any other
 #: reference ever passed to ``anonymize_student_id`` (an SDU email, a portal username — see that
@@ -66,6 +68,14 @@ def derive_student_id(account_id: str) -> str:
     """
 
     return anonymize_student_id(f"{_ACCOUNT_REFERENCE_PREFIX}{account_id}")
+
+
+@dataclass(frozen=True)
+class StudiesReading:
+    program: Optional[str]
+    year: int
+    credit_limit: Optional[int]
+    editable: bool
 
 
 class AccountSettingsService:
@@ -150,6 +160,20 @@ class AccountSettingsService:
 
         self._session.refresh(account)
         return account
+
+    def read_studies(
+        self, account: AccountModel, resolver: StudentResolver
+    ) -> Optional[StudiesReading]:
+        """What the studies screen shows: SDU Platform's data, read-only, for an SDU account;
+        otherwise the account's own saved studies (``None`` when it has none)."""
+
+        if account.auth_method == AuthMethod.SDU.value:
+            platform = resolver.resolve(account=account)
+            return StudiesReading(platform.program, platform.year, platform.credit_limit, False)
+        saved = self.get_studies(account)
+        if saved is None:
+            return None
+        return StudiesReading(saved.program, saved.year, saved.credit_limit, True)
 
     def get_studies(self, account: AccountModel) -> Optional[StudentModel]:
         """The account's own saved studies, or ``None`` when it has never saved any.

@@ -905,8 +905,10 @@ export type StudentProfileRead = {
   passed_count: number
   /**
    * Program
+   *
+   * Null when SDU Platform did not provide a program for an SDU account.
    */
-  program: string
+  program: string | null
   /**
    * "sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.
    */
@@ -950,8 +952,10 @@ export type StudentStudiesRead = {
   editable?: boolean
   /**
    * Program
+   *
+   * Null when SDU Platform did not provide a program for an SDU account.
    */
-  program: string
+  program: string | null
   /**
    * "sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.
    */
