@@ -60,6 +60,21 @@
 .schedule-pane {
   min-height: 0;
 }
+/* The conversation grows from the bottom, so a thread shorter than its viewport sits against the
+   composer dock instead of leaving a screen-height of blank between the last message and the
+   question waiting to be answered.
+
+   `margin-top: auto` on the content rather than `justify-content: flex-end` on the container: in a
+   scroll container flex-end pushes overflowing content out through the *top*, where no scrollbar
+   can reach it. An auto margin resolves to zero once there is no free space left, so a long thread
+   scrolls normally. */
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+}
+.chat-thread > * {
+  margin-top: auto;
+}
 .schedule-pane {
   border-left: 1px solid var(--color-border);
 }

@@ -13,7 +13,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Maximize2,
-  MessageCircleQuestion,
   Plus,
   Send,
   PanelLeftClose,
@@ -201,18 +200,12 @@ export function RegistrationAssistantPage() {
   const chatHeadingRef = useRef<HTMLHeadingElement>(null)
   const scheduleHeadingRef = useRef<HTMLHeadingElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
-  const pendingRef = useRef<HTMLDivElement>(null)
-  const affordanceRef = useRef<HTMLButtonElement>(null)
   /**
    * ≥1024px is the only layout where the conversation and the schedule are on screen together —
-   * the same breakpoint the grid uses in RegistrationAssistantPage.css. Two things depend on it
-   * that no class can express, because both change the *markup*, not its styling:
-   *
-   * 1. where the open question is rendered — in the thread, under the message that asks it, or
-   *    docked above the composer. A class could only hide one of two copies, and two live copies
-   *    of the same question mean two "Submit" buttons in the accessibility tree.
-   * 2. whether the thread still needs its schedule entry, or whether the canvas beside it already
-   *    is the schedule.
+   * the same breakpoint the grid uses in RegistrationAssistantPage.css. One thing depends on it
+   * that no class can express, because it changes the *markup*, not its styling: whether the
+   * thread still needs its schedule entry, or whether the canvas beside it already is the
+   * schedule.
    *
    * Same use as `Menu` and `ProfileDialog`. Unlike `isSplitViewport()` above this is kept in sync,
    * because it decides where a control lives rather than which pane the student opened.
@@ -221,9 +214,6 @@ export function RegistrationAssistantPage() {
   // Withholds the pane class on top of the global rule in index.css, never the other way round
   // (docs/design-system.md, "Motion — both surfaces").
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  // True once the open question has scrolled out of the thread's viewport, which is the only time
-  // the compact affordance above the composer has a job to do.
-  const [pendingOutOfView, setPendingOutOfView] = useState(false)
   const [chats, setChats] = useState([
     {
       id: 1,
@@ -424,16 +414,9 @@ export function RegistrationAssistantPage() {
   }
 
   /**
-   * The assistant asks one thing at a time.
-   *
-   * Below 1024px it is docked above the composer: the conversation is the only pane on screen,
-   * the composer is where the student is already looking, and a question buried in the thread
+   * The assistant asks one thing at a time. The open question is docked above the composer at
+   * every width, where the student is already looking and typing — not buried in the thread, which
    * scrolls away as soon as the next message arrives.
-   *
-   * At 1024px and up the thread is a narrow column beside the schedule, and docking split the
-   * decision in two — the instruction at the top, the question it refers to pinned a screen-height
-   * below it, with nothing in between. There it stays in the thread, directly under the message
-   * that asks it, and the affordance above the composer shrinks to one line that leads back to it.
    */
   const activeQuestion =
     requiredAnswer === undefined
@@ -442,15 +425,11 @@ export function RegistrationAssistantPage() {
         ? electiveQuestion
         : undefined
 
-  // While a question is open there is no answer to change, and the X skips it. One set of props
-  // for both placements, so moving across the breakpoint never changes what the card can do.
+  // While a question is open there is no answer to change, and the X skips it.
   const openQuestionProps: ComponentProps<typeof QuestionCard> | null = activeQuestion
     ? { ...activeQuestion, onReopen: undefined, onDismiss: activeQuestion.onSkip }
     : null
 
-  // Which question is currently in the thread, or `null` when none is — the question text is what
-  // identifies it, so the observer below re-runs when the thread moves on to the next one.
-  const threadQuestion = splitView && activeQuestion ? activeQuestion.question : null
   /**
    * The thread's own way into the schedule. It is the only one below 640px, where the header that
    * carries the calendar button is hidden — so it goes away exactly in the one layout that already
@@ -458,61 +437,19 @@ export function RegistrationAssistantPage() {
    */
   const showScheduleShortcut = !(splitView && canvasOpen)
 
-  useEffect(() => {
-    // A newly opened question starts in view: it has just been rendered where the student is
-    // reading. Without this, the affordance for the question before it would still be on screen
-    // until the observer's first callback corrected it.
-    setPendingOutOfView(false)
-    const node = threadQuestion === null ? null : pendingRef.current
-    if (!node) return
-    if (typeof IntersectionObserver === 'undefined') {
-      // No observer to ask. Showing the affordance costs one line; hiding it could leave the
-      // student with no way back to the question, so the fallback is to show it.
-      setPendingOutOfView(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const outOfView = entry !== undefined && !entry.isIntersecting
-        setPendingOutOfView(outOfView)
-        // The affordance is about to be removed. A student who had tabbed to it and then scrolled
-        // with a wheel or a trackpad would be left with focus on <body>; hand it to the question
-        // instead, which is where pressing the affordance would have put it.
-        if (
-          !outOfView &&
-          affordanceRef.current !== null &&
-          document.activeElement === affordanceRef.current
-        ) {
-          node.focus({ preventScroll: true })
-        }
-      },
-      { root: threadRef.current },
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [threadQuestion])
-
-  /** Bring the open question back on screen and hand it focus, so the keyboard follows the eye. */
-  function revealPendingQuestion() {
-    const node = pendingRef.current
-    if (!node) return
-    // No `behavior: 'smooth'`: a programmatic smooth scroll ignores `prefers-reduced-motion`.
-    node.scrollIntoView({ block: 'center' })
-    // `preventScroll`, because `focus()` scrolls the element into view the way `block: 'nearest'`
-    // would — which would undo the centring above for a question taller than the thread.
-    node.focus({ preventScroll: true })
-  }
-
   /**
-   * The open question as it sits in the thread. The ref is what the affordance above the composer
-   * scrolls to and focuses. The key is not what keeps one question's answer out of the next one —
-   * the drafts above are per question and per chat for that — it is what makes the next question
-   * arrive as a new card: collapsed reset, entrance animation replayed.
+   * A question arriving in the dock takes its height out of the thread above it, and the thread
+   * does not follow on its own: the turn that asks the question, and the student's message before
+   * it, are then laid out below the shortened viewport and read as clipped by the dock. Bring the
+   * newest turn back to the bottom edge instead.
    */
-  const threadQuestionSlot =
-    threadQuestion === null || openQuestionProps === null ? null : (
-      <QuestionCard key={threadQuestion} {...openQuestionProps} ref={pendingRef} />
-    )
+  useEffect(() => {
+    const thread = threadRef.current
+    if (!thread) return
+    // The container's own scroll, not `scrollIntoView`: that would scroll every ancestor with it,
+    // and its smooth form ignores `prefers-reduced-motion`.
+    thread.scrollTop = thread.scrollHeight
+  }, [activeQuestion?.question])
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[var(--color-bg)] p-2 sm:p-3">
@@ -761,8 +698,8 @@ export function RegistrationAssistantPage() {
               </button>
             </header>
 
-            <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-              <div className="mx-auto max-w-2xl space-y-5">
+            <div ref={threadRef} className="chat-thread min-h-0 flex-1 overflow-y-auto px-4 py-5">
+              <div className="mx-auto w-full max-w-2xl space-y-5">
                 {/* Not rendered while the canvas is open beside the conversation: the schedule is
                     already on screen in full, and a second card claiming to be the schedule is the
                     louder of the two. Everywhere else it stays — below 640px the header that holds
@@ -792,7 +729,7 @@ export function RegistrationAssistantPage() {
                       I found <strong>3 required courses</strong> in your study plan. Choose the
                       sections you want and I’ll build the timetable on the right.
                     </p>
-                    {requiredAnswer ? <QuestionCard {...requiredQuestion} /> : threadQuestionSlot}
+                    {requiredAnswer ? <QuestionCard {...requiredQuestion} /> : null}
                   </div>
                 </div>
 
@@ -813,11 +750,7 @@ export function RegistrationAssistantPage() {
                         <p className="text-sm leading-6 text-[var(--color-fg)]">
                           Choose <strong>1 course</strong> from the Data Science elective group.
                         </p>
-                        {electiveAnswer ? (
-                          <QuestionCard {...electiveQuestion} />
-                        ) : (
-                          threadQuestionSlot
-                        )}
+                        {electiveAnswer ? <QuestionCard {...electiveQuestion} /> : null}
                       </div>
                     </div>
                   </>
@@ -850,7 +783,10 @@ export function RegistrationAssistantPage() {
             </div>
 
             <div className="shrink-0 p-3 pt-0">
-              {openQuestionProps !== null && threadQuestion === null ? (
+              {/* The key is not what keeps one question's answer out of the next one — the drafts
+                  above are per question and per chat for that — it is what makes the next question
+                  arrive as a new card: collapsed reset, entrance animation replayed. */}
+              {openQuestionProps !== null ? (
                 // Capped and scrollable: a long question must never push the composer off a phone
                 // screen. 60vh leaves the input and one line of thread visible at 360px.
                 <div
@@ -859,27 +795,6 @@ export function RegistrationAssistantPage() {
                 >
                   <QuestionCard {...openQuestionProps} />
                 </div>
-              ) : null}
-
-              {/* The desktop counterpart of that dock: one line, shown only once the question it
-                  points at has scrolled out of the thread. It is a way back to the question, not a
-                  second copy of it — the question text stays in exactly one place. */}
-              {threadQuestion !== null && pendingOutOfView ? (
-                <button
-                  type="button"
-                  ref={affordanceRef}
-                  onClick={revealPendingQuestion}
-                  className="mb-2 flex w-full items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-primary)]/35 bg-[var(--color-surface)] px-3 py-2 text-left text-xs shadow-[var(--shadow-sm)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface-muted)]"
-                >
-                  <MessageCircleQuestion
-                    className="size-4 shrink-0 text-[var(--color-primary)]"
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate font-medium text-[var(--color-fg)]">
-                    One question is waiting for your answer
-                  </span>
-                  <span className="shrink-0 text-[var(--color-fg-muted)]">Show it</span>
-                </button>
               ) : null}
               <form
                 ref={composerFormRef}

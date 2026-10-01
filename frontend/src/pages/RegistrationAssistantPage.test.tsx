@@ -96,32 +96,43 @@ function requiredTurn() {
   return turn
 }
 
+/** The conversation's scroll viewport — the box the composer dock takes its height out of. */
+function conversationThread() {
+  const thread = requiredTurn().closest('.chat-thread')
+  assert(thread instanceof HTMLElement, 'the conversation should scroll in a thread of its own')
+  return thread
+}
+
 /**
- * A `matchMedia` that can be moved across the 1024px breakpoint mid-session — a tablet rotating,
- * or a window snapped to half the screen.
+ * A `matchMedia` that answers for a given viewport width, and can be moved to another one
+ * mid-session — a tablet rotating, or a window snapped to half the screen.
  *
- * Only the split-view query ever answers yes: the account menu's own 640px query keeps the branch
- * the rest of this file exercises, so a viewport change here moves one thing at a time. The
- * listeners are real, because `useMediaQuery` subscribes to them and a no-op pair would make every
- * width look static — which is how a question's unsubmitted ticks were lost on rotation without a
- * single test noticing.
+ * Every `min-width` query is answered from the same width, so a test names a width rather than a
+ * breakpoint. The listeners are real, because `useMediaQuery` subscribes to them and a no-op pair
+ * would make every width look static — which is how a question's unsubmitted ticks were lost on
+ * rotation without a single test noticing.
  */
-let splitViewport = false
+let viewportWidth = 360
 const viewportListeners = new Set<() => void>()
 
-function stubViewport(initial: boolean) {
-  splitViewport = initial
+function minWidthOf(query: string) {
+  const match = /min-width:\s*(\d+)px/.exec(query)
+  return match?.[1] === undefined ? null : Number(match[1])
+}
+
+function stubViewport(initial: number) {
+  viewportWidth = initial
   viewportListeners.clear()
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
-    const splitQuery = query.includes('1024')
+    const min = minWidthOf(query)
     return {
       get matches() {
-        return splitQuery && splitViewport
+        return min !== null && viewportWidth >= min
       },
       media: query,
       onchange: null,
       addEventListener: (_: string, listener: () => void) => {
-        if (splitQuery) viewportListeners.add(listener)
+        if (min !== null) viewportListeners.add(listener)
       },
       removeEventListener: (_: string, listener: () => void) => {
         viewportListeners.delete(listener)
@@ -150,10 +161,10 @@ function stubReducedMotion() {
   )
 }
 
-/** Cross the breakpoint, the way rotating a tablet does. */
-function resizeAcrossBreakpoint(toSplitView: boolean) {
+/** Resize the viewport, the way rotating a tablet does. */
+function resizeTo(width: number) {
   act(() => {
-    splitViewport = toSplitView
+    viewportWidth = width
     for (const listener of viewportListeners) listener()
   })
 }
@@ -438,22 +449,6 @@ describe('RegistrationAssistantPage', () => {
    * here too — the shared `matchMedia` stub answers "no" to every query (src/test/setup.ts).
    */
   describe('below 1024px', () => {
-    it('docks the open question at the composer instead of leaving it in the thread', async () => {
-      await renderPage()
-
-      const submit = screen.getByRole('button', { name: 'Submit' })
-      expect(composerDock()).toContainElement(submit)
-      expect(requiredTurn()).not.toContainElement(submit)
-    })
-
-    it('has no jump affordance — the question is already at the composer', async () => {
-      await renderPage()
-
-      expect(
-        screen.queryByRole('button', { name: /One question is waiting/ }),
-      ).not.toBeInTheDocument()
-    })
-
     it('keeps the schedule reachable from the thread, by keyboard', async () => {
       const user = userEvent.setup()
       await renderPage()
@@ -537,15 +532,15 @@ describe('RegistrationAssistantPage', () => {
       })
 
       it('moves focus after the viewport has been to desktop and back', async () => {
-        stubViewport(false)
+        stubViewport(360)
         const user = userEvent.setup()
         await renderPage()
 
         await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
         await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
-        resizeAcrossBreakpoint(true)
+        resizeTo(1440)
         await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
-        resizeAcrossBreakpoint(false)
+        resizeTo(360)
         await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
 
         expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
@@ -620,72 +615,24 @@ describe('RegistrationAssistantPage', () => {
   })
 
   /**
-   * At 1024px and up the schedule canvas is beside the conversation, and the open question moves
-   * into the thread. Both are markup decisions taken from `matchMedia`, so they only execute with
-   * the 1024px query answering yes — which is what this block arranges.
+   * At 1024px and up the schedule canvas is beside the conversation. That is a markup decision
+   * taken from `matchMedia`, so it only executes with the 1024px query answering yes — which is
+   * what this block arranges. The open question's placement is not one: it is docked at every
+   * width (see "the docked question" below).
    */
   describe('at 1024px and up', () => {
-    let intersections: Array<(entries: IntersectionObserverEntry[]) => void> = []
-
     beforeEach(() => {
-      stubViewport(true)
-
-      // jsdom has no layout and so no `IntersectionObserver`. This one is driven by hand, which is
-      // the only way a test can say "the question has scrolled out of the thread".
-      intersections = []
-      class IntersectionObserverStub {
-        constructor(private readonly callback: (entries: IntersectionObserverEntry[]) => void) {
-          intersections.push(callback)
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {
-          intersections = intersections.filter((entry) => entry !== this.callback)
-        }
-        takeRecords(): IntersectionObserverEntry[] {
-          return []
-        }
-      }
-      vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
+      stubViewport(1440)
     })
 
     afterEach(() => {
       vi.restoreAllMocks()
-      vi.unstubAllGlobals()
-    })
-
-    /** Report the observed question as (in)visible, the way a real observer would on a scroll. */
-    function reportQuestionVisible(visible: boolean) {
-      act(() => {
-        for (const notify of [...intersections]) {
-          notify([{ isIntersecting: visible } as IntersectionObserverEntry])
-        }
-      })
-    }
-
-    it('keeps the open question in the thread, under the message that asks it', async () => {
-      const user = userEvent.setup()
-      await renderPage()
-
-      const submit = screen.getByRole('button', { name: 'Submit' })
-      expect(requiredTurn()).toContainElement(submit)
-      expect(composerDock()).not.toContainElement(submit)
-
-      // The next question has to follow the same rule, in its own turn — asserting only the first
-      // one would pass with the elective question left docked.
-      await answerRequired(user)
-
-      const next = screen.getByRole('button', { name: 'Submit' })
-      expect(electiveTurn()).toContainElement(next)
-      expect(requiredTurn()).not.toContainElement(next)
-      expect(composerDock()).not.toContainElement(next)
     })
 
     /**
-     * A tablet rotating, or a window snapped to half the screen, moves the open question between
-     * the thread and the composer dock — two different subtrees, so React unmounts one card and
-     * mounts another. Anything the student had ticked but not yet submitted has to survive that,
-     * or the layout quietly throws away their decision.
+     * A tablet rotating, or a window snapped to half the screen, re-renders the whole page.
+     * Anything the student had ticked but not yet submitted has to survive that, or the layout
+     * quietly throws away their decision.
      */
     it('keeps unsubmitted ticks when the viewport crosses the breakpoint, both ways', async () => {
       const user = userEvent.setup()
@@ -695,9 +642,9 @@ describe('RegistrationAssistantPage', () => {
       await user.click(screen.getByRole('checkbox', { name: /Software Engineering/ }))
       await user.type(screen.getByLabelText('Your own answer'), 'evening sections if possible')
 
-      resizeAcrossBreakpoint(false)
+      resizeTo(360)
 
-      // The question is docked at the composer now, and it is still the student's answer.
+      // The question is where it always is, and it is still the student's answer.
       expect(composerDock()).toContainElement(screen.getByRole('button', { name: 'Submit' }))
       expect(screen.getByRole('checkbox', { name: /Database Systems/ })).toBeChecked()
       expect(screen.getByRole('checkbox', { name: /Software Engineering/ })).toBeChecked()
@@ -706,9 +653,9 @@ describe('RegistrationAssistantPage', () => {
 
       // And back, without the ticks made on the way changing anything either.
       await user.click(screen.getByRole('checkbox', { name: /Project Management/ }))
-      resizeAcrossBreakpoint(true)
+      resizeTo(1440)
 
-      expect(requiredTurn()).toContainElement(screen.getByRole('button', { name: 'Submit' }))
+      expect(composerDock()).toContainElement(screen.getByRole('button', { name: 'Submit' }))
       for (const course of REQUIRED_COURSES) {
         expect(screen.getByRole('checkbox', { name: new RegExp(course) })).toBeChecked()
       }
@@ -759,76 +706,109 @@ describe('RegistrationAssistantPage', () => {
         'pane-arriving',
       )
     })
+  })
 
-    it('offers the jump affordance only once the question has scrolled out of the thread', async () => {
-      const user = userEvent.setup()
-      await renderPage()
-
-      const name = /One question is waiting/
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
-
-      reportQuestionVisible(false)
-      const jump = screen.getByRole('button', { name })
-      // A way back to the question, not a second copy of it.
-      expect(
-        screen.getAllByText('Which sections do you want for your required courses?'),
-      ).toHaveLength(1)
-
-      await user.click(jump)
-      // Focus lands on the question itself, so the keyboard follows the scroll.
-      expect(document.activeElement).toContainElement(
-        screen.getByRole('button', { name: 'Submit' }),
-      )
-
-      reportQuestionVisible(true)
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  /**
+   * One placement, at every width (BYTAN-69). jsdom has no layout, so a width only reaches the
+   * page through `matchMedia` — and after this change nothing about the placement reads it; these
+   * three widths are the ones the design system names, and the ones the removed
+   * breakpoint-conditional markup used to branch on.
+   */
+  describe('the docked question', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
     })
 
-    it('retires the jump affordance with the question it points at', async () => {
-      const user = userEvent.setup()
+    for (const width of [360, 768, 1440]) {
+      it(`sits above the composer at ${width}px, never in the thread`, async () => {
+        stubViewport(width)
+        const user = userEvent.setup()
+        await renderPage()
+
+        const submit = screen.getByRole('button', { name: 'Submit' })
+        expect(composerDock()).toContainElement(submit)
+        expect(requiredTurn()).not.toContainElement(submit)
+
+        // The next question has to follow the same rule — asserting only the first one would pass
+        // with the elective question left in the turn that asks it.
+        await answerRequired(user)
+
+        const next = screen.getByRole('button', { name: 'Submit' })
+        expect(composerDock()).toContainElement(next)
+        expect(electiveTurn()).not.toContainElement(next)
+        // The answered one stays in the thread, as the record of what was decided there.
+        expect(requiredTurn()).toContainElement(screen.getByRole('button', { name: 'Change' }))
+      })
+
+      /**
+       * The dock takes its height out of the thread. Nothing is hidden behind it only if the
+       * thread is taken to its newest turn when a question opens — before this, the message asking
+       * the question and the student's own message above it were left below the shortened
+       * viewport, clipped mid-sentence.
+       *
+       * jsdom lays nothing out and reports `scrollHeight: 0` for every element, so the thread is
+       * given a height to scroll within. Whether pixels actually move is a browser question, and
+       * the screenshots on the PR are what answer it.
+       */
+      it(`takes the thread to the newest turn when a question opens at ${width}px`, async () => {
+        stubViewport(width)
+        const user = userEvent.setup()
+        await renderPage()
+
+        const thread = conversationThread()
+        Object.defineProperty(thread, 'scrollHeight', { value: 1200, configurable: true })
+        thread.scrollTop = 0
+
+        await answerRequired(user)
+
+        expect(thread.scrollTop).toBe(1200)
+      })
+    }
+
+    it('stays put when the viewport crosses 1024px, in both directions', async () => {
+      stubViewport(1440)
       await renderPage()
 
-      reportQuestionVisible(false)
-      expect(screen.getByRole('button', { name: /One question is waiting/ })).toBeInTheDocument()
+      const dockedSubmit = () =>
+        expect(composerDock()).toContainElement(screen.getByRole('button', { name: 'Submit' }))
+
+      dockedSubmit()
+      resizeTo(360)
+      dockedSubmit()
+      resizeTo(1440)
+      dockedSubmit()
+    })
+
+    it('observes nothing: a docked question cannot scroll out of view', async () => {
+      // The pending-question affordance was driven by an `IntersectionObserver` on the card in the
+      // thread. Both are gone, and this is what says so: a page that still watched the card would
+      // construct one.
+      const observed = vi.fn()
+      class IntersectionObserverStub {
+        constructor() {
+          observed()
+        }
+        observe() {
+          observed()
+        }
+        unobserve() {}
+        disconnect() {}
+        takeRecords(): IntersectionObserverEntry[] {
+          return []
+        }
+      }
+      vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
+      stubViewport(1440)
+      const user = userEvent.setup()
+      await renderPage()
 
       await answerRequired(user)
 
-      // The next question has just been rendered where the student is reading, so it starts in
-      // view — the affordance must not carry over from the question before it.
-      expect(
-        screen.getByText('Choose one course from the Data Science elective group.'),
-      ).toBeInTheDocument()
+      expect(observed).not.toHaveBeenCalled()
       expect(
         screen.queryByRole('button', { name: /One question is waiting/ }),
       ).not.toBeInTheDocument()
-
-      await answerElective(user)
-
-      // Nothing is open any more, so there is nothing to jump to.
-      expect(
-        screen.queryByRole('button', { name: /One question is waiting/ }),
-      ).not.toBeInTheDocument()
-    })
-
-    it('hands focus back to the question when a scroll retires the affordance', async () => {
-      await renderPage()
-
-      reportQuestionVisible(false)
-      const jump = screen.getByRole('button', { name: /One question is waiting/ })
-      jump.focus()
-      expect(jump).toHaveFocus()
-
-      // A wheel or trackpad scroll brings the question back with no click of its own. The
-      // affordance goes — and a keyboard user's focus must not go to <body> with it.
-      reportQuestionVisible(true)
-
-      expect(
-        screen.queryByRole('button', { name: /One question is waiting/ }),
-      ).not.toBeInTheDocument()
-      expect(document.body).not.toHaveFocus()
-      expect(document.activeElement).toContainElement(
-        screen.getByRole('button', { name: 'Submit' }),
-      )
     })
   })
 })
