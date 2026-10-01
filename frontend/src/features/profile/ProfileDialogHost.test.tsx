@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigationType, useRoutes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   getStudentProfile: vi.fn(),
   getAccountStudies: vi.fn(),
+  getAdminSettings: vi.fn(),
   logout: vi.fn(),
 }))
 
@@ -81,55 +82,97 @@ function renderHost(entry: string) {
   )
 }
 
+function signInAs(isAdmin: boolean) {
+  api.getCurrentAccount.mockImplementation(() =>
+    ok({
+      id: '1',
+      email: 'student@sdu.edu.kz',
+      created_at: '2026-01-01T00:00:00Z',
+      first_name: null,
+      last_name: null,
+      is_admin: isAdmin,
+    }),
+  )
+}
+
 describe('ProfileDialogHost', () => {
+  it('opens the Admin pane for an admin', async () => {
+    signInAs(true)
+    api.getAdminSettings.mockImplementation(() =>
+      ok({ sdu_sign_in_open: false, data_source: 'live', sdu_key_configured: true }),
+    )
+    renderHost('/?panel=admin')
+
+    expect(await screen.findByRole('tab', { name: 'Admin' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await screen.findByRole('switch', { name: /SDU sign-in open/ })).toBeInTheDocument()
+  })
+
+  it('ignores ?panel=admin for a non-admin: no dialog, no admin request', async () => {
+    signInAs(false)
+    renderHost('/?panel=admin')
+
+    await waitFor(() => expect(api.getCurrentAccount).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.getAdminSettings).not.toHaveBeenCalled()
+  })
+
+  it('does not offer the Admin tab to a non-admin', async () => {
+    signInAs(false)
+    renderHost('/?panel=profile')
+
+    expect(await screen.findByRole('tab', { name: 'Profile' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+
   it('opens nothing without a panel, or with one it does not know', () => {
-    const { unmount } = renderHost('/courses')
+    const { unmount } = renderHost('/')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     unmount()
 
-    renderHost('/courses?panel=billing')
+    renderHost('/?panel=billing')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('reads `settings` — the menu item and older links — as the Account pane', () => {
-    renderHost('/courses?panel=settings')
+    renderHost('/?panel=settings')
     expect(screen.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('switching panes replaces the history entry instead of stacking one per pane', async () => {
     const user = userEvent.setup()
-    renderHost('/courses?panel=profile')
+    renderHost('/?panel=profile')
 
     await user.click(screen.getByRole('tab', { name: 'Password' }))
 
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
-      '/courses?panel=password · REPLACE',
+      '/?panel=password · REPLACE',
     )
   })
 
   it('closing removes only its own parameter, and hands focus back to the account trigger', async () => {
     const user = userEvent.setup()
-    renderHost('/courses?search=math&panel=profile')
+    renderHost('/?search=math&panel=profile')
 
     await user.click(screen.getByRole('button', { name: 'Close' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    // The catalog behind the dialog keeps its filter.
-    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
-      '/courses?search=math',
-    )
+    // The screen behind the dialog keeps its query.
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/?search=math')
     expect(screen.getByRole('button', { name: 'Your account' })).toHaveFocus()
   })
 
   it("Escape — the dialog's native close — closes it through the same path", () => {
-    renderHost('/courses?panel=profile')
+    renderHost('/?panel=profile')
     const dialog = screen.getByRole('dialog') as HTMLDialogElement
 
     // Escape fires `cancel` then `close`; the polyfilled `close()` stands in for both.
     act(() => dialog.close())
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/courses ·')
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/ ·')
   })
 })
 
@@ -145,9 +188,18 @@ function App() {
 
 describe('the old routes', () => {
   it.each([
-    ['/profile', '/assistant?panel=profile'],
-    ['/settings', '/assistant?panel=settings'],
-  ])('%s redirects to the dialog over the assistant', async (from, landing) => {
+    ['/profile', '/?panel=profile'],
+    ['/settings', '/?panel=settings'],
+    ['/admin', '/?panel=admin'],
+    ['/assistant', '/ ·'],
+    ['/courses', '/ ·'],
+    ['/courses?search=math', '/?search=math'],
+    ['/assistant?panel=profile', '/?panel=profile'],
+  ])('%s lands on %s over the assistant', async (from, landing) => {
+    signInAs(true)
+    api.getAdminSettings.mockImplementation(() =>
+      ok({ sdu_sign_in_open: false, data_source: 'live', sdu_key_configured: true }),
+    )
     render(
       <QueryClientProvider client={client()}>
         <AuthProvider>
@@ -158,7 +210,55 @@ describe('the old routes', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('dialog', { name: 'Your profile and settings' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(landing)
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('REPLACE')
+  })
+
+  it('shows the assistant at / for a signed-in student, and not-found for an unknown path', async () => {
+    signInAs(false)
+    const { unmount } = render(
+      <QueryClientProvider client={client()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
+    unmount()
+
+    render(
+      <QueryClientProvider client={client()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/nowhere']}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible()
+  })
+
+  it('sends an anonymous visitor at / to login with next=/', async () => {
+    api.getCurrentAccount.mockImplementation(() =>
+      Promise.resolve({
+        error: { error: { code: 'not_authenticated', message: 'No.' } },
+        response: { ok: false, status: 401 },
+      }),
+    )
+    render(
+      <QueryClientProvider client={client()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/login?next=%2F'),
+    )
   })
 })

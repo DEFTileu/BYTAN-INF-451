@@ -17,7 +17,6 @@ import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
 import { panelLink } from '@/routes/panelLink'
-import { ADMIN_PATH } from '@/routes/paths'
 
 /** The trigger's chevron flips while the menu is open: it points at what closing will do. */
 const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-expanded:rotate-180'
@@ -155,7 +154,9 @@ export function AccountMenu({
 
       <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
 
-      {isAdmin ? <MenuItem icon={ShieldCheck} label="Admin" to={ADMIN_PATH} /> : null}
+      {isAdmin ? (
+        <MenuItem icon={ShieldCheck} label="Admin" to={panelLink(search, 'admin')} />
+      ) : null}
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}
