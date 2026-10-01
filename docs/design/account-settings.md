@@ -15,7 +15,7 @@ of study). This spec designs them; it does not reopen the scope.
 > to the session* for the password half, the password rows of the state and error tables, the
 > password entries of the inventory) is historical. Email still needs the current password.
 > Accounts that sign in with SDU Platform get a read-only variant — see *SDU Platform variant*
-> above.
+> below.
 
 ## SDU Platform variant (BYTAN-86)
 
@@ -368,7 +368,7 @@ Per section, because the sections fail independently. "Section" below means any 
 
 | State | Behaviour |
 |---|---|
-| **default** | (Password section removed by BYTAN-86; three sections remain.) All four sections, expanded, editable. Name and email prefilled from `useAuth()`; program and year prefilled from the studies query. Password fields always start empty. Each `Save` disabled with `Nothing changed yet`. |
+| **default** | All three sections (name, email, studies), expanded, editable. Name and email prefilled from `useAuth()`; program and year prefilled from the studies query. Each `Save` disabled with `Nothing changed yet`. |
 | **loading** | Only the Studies section can load: name and email come from the already-resolved session (`ProtectedRoute` + `staleTime: Infinity`, the same argument `docs/design/account-menu.md` makes for the menu having no loading state), and the password fields have nothing to fetch. Studies shows two `Skeleton`s shaped like its two inputs plus one for the `Save` row, so nothing shifts; a visually-hidden `role="status"` says `Loading your program and year`. The other three sections render normally — blanking a form that is ready because one section below it is fetching is a layout shift with no information in it. |
 | **empty** | The one real empty case is Studies with **no linked study record yet**: `AccountModel.student_id` is nullable, and per its revised docstring the `students` row is created *by this screen's first studies save*. So empty is not a dead end — it is the pre-fill state. The two inputs render blank and editable, and the section's description changes to `BYTAN does not know your programme yet. Saving it here is what creates your study record.` The `Save` row's disabled reason changes from `Nothing changed yet` to nothing at all — with no stored values, any valid pair is a change. An `EmptyState` is **not** used: there is nothing to explain the absence of, because the form in front of the student is the thing that fills it. Name is never "empty" either — unset is its valid default. So no section on this screen renders `EmptyState`, and that is a decision, not an omission. |
 | **error** | Two distinct shapes. **(a) Load error** (Studies only): an `Alert tone="danger"` in place of the fields — `Could not load your program and year`, the server's message, and a `Try again` button only when `ApiError.retryable` (the rule `TranscriptList` and `CourseList` already follow). **(b) Save error**, split below into whole-form and per-field. |

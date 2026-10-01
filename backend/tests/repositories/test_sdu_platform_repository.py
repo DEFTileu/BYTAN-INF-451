@@ -295,7 +295,7 @@ def test_the_program_comes_from_the_portal_profile():
 
 
 @pytest.mark.parametrize("status", [401, 403, 404, 502])
-def test_a_failing_portal_profile_keeps_the_transcript_with_a_placeholder_program(status):
+def test_a_failing_portal_profile_keeps_the_transcript_with_no_program(status):
     provider = _provider()
     provider.profile_status = status
 
