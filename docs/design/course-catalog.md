@@ -1,5 +1,7 @@
 # Course catalog — sections on the card
 
+> Retired as a page in BYTAN-80; the components under `features/courses` are kept for the assistant.
+
 Spec for BYTAN-15 (user story #4). Extends the existing `/courses` page (`CoursesPage` →
 `CourseList` → `CourseCard`); no new screen, no new route. Product surface — restrained and dense
 (`.claude/skills/design-system/SKILL.md`).

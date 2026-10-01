@@ -5,8 +5,8 @@ import { useAccountQuery } from '@/features/auth/session'
 
 /**
  * Resolves the session once, at the root of the app, and makes it available everywhere that
- * needs it — the protected-route guard (`routes/ProtectedRoute.tsx`), `AppLayout`'s header, and
- * `LoginForm`'s redirect-on-success target all read from here (via `useAuth`) rather than each
+ * needs it — the protected-route guard (`routes/ProtectedRoute.tsx`), the assistant's account
+ * menu, and `LoginForm`'s redirect-on-success target all read from here (via `useAuth`) rather than each
  * issuing their own `getCurrentAccount` call.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {

@@ -17,7 +17,6 @@ import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/cn'
 import { panelLink } from '@/routes/panelLink'
-import { ADMIN_PATH } from '@/routes/paths'
 
 /** The trigger's chevron flips while the menu is open: it points at what closing will do. */
 const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-expanded:rotate-180'
@@ -36,7 +35,8 @@ const THEME_CHOICES: ReadonlyArray<{
 /**
  * The signed-in student's account menu — spec: docs/design/account-menu.md.
  *
- * One menu, two triggers: `AppLayout`'s navbar and the assistant sidebar's bottom row. The content
+ * One menu, two triggers: a navbar-style header button and the assistant sidebar's bottom row. Only
+ * the sidebar one is used today. The content
  * is identical on both, because it is the same account; only the trigger and the anchoring differ.
  * It replaced `UserMenu`, which rendered the email and a logout button with no dropdown — true when
  * logout was the only thing to put in one, not true now that there are four items.
@@ -155,7 +155,9 @@ export function AccountMenu({
 
       <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
 
-      {isAdmin ? <MenuItem icon={ShieldCheck} label="Admin" to={ADMIN_PATH} /> : null}
+      {isAdmin ? (
+        <MenuItem icon={ShieldCheck} label="Admin" to={panelLink(search, 'admin')} />
+      ) : null}
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}

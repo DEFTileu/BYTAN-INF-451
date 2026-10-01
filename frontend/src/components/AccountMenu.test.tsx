@@ -26,10 +26,10 @@ function PanelProbe() {
  */
 function renderMenu({ isLoggingOut = false, onLogout = vi.fn(), isAdmin = false } = {}) {
   render(
-    <MemoryRouter initialEntries={['/assistant']}>
+    <MemoryRouter initialEntries={['/']}>
       <Routes>
         <Route
-          path="/assistant"
+          path="/"
           element={
             <>
               <AccountMenu
@@ -57,10 +57,10 @@ function renderMenu({ isLoggingOut = false, onLogout = vi.fn(), isAdmin = false 
  */
 function renderMenuWithSibling() {
   render(
-    <MemoryRouter initialEntries={['/assistant']}>
+    <MemoryRouter initialEntries={['/']}>
       <Routes>
         <Route
-          path="/assistant"
+          path="/"
           element={
             <>
               <AccountMenu
@@ -82,10 +82,10 @@ function renderMenuWithSibling() {
 /** The assistant sidebar's variant: a different trigger, a different anchor, a narrower panel. */
 function renderWorkspaceMenu() {
   render(
-    <MemoryRouter initialEntries={['/assistant']}>
+    <MemoryRouter initialEntries={['/']}>
       <Routes>
         <Route
-          path="/assistant"
+          path="/"
           element={
             <AccountMenu
               trigger="workspace"
@@ -149,7 +149,7 @@ describe('AccountMenu', () => {
   })
   it('lists Admin only for an admin', async () => {
     await openMenu({ isAdmin: true })
-    expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/admin')
+    expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/?panel=admin')
   })
 
   it('hides Admin from a student', async () => {
@@ -404,7 +404,7 @@ describe('AccountMenu', () => {
     const settings = screen.getByRole('menuitem', { name: 'Settings' })
     expect(settings).not.toHaveAttribute('aria-disabled')
     // Search-only: it keeps the current path, so the screen underneath stays mounted.
-    expect(settings).toHaveAttribute('href', '/assistant?panel=settings')
+    expect(settings).toHaveAttribute('href', '/?panel=settings')
     expect(settings).not.toHaveTextContent('No settings to change yet')
 
     await user.click(settings)
@@ -785,7 +785,7 @@ describe('AccountMenu', () => {
 
     expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute(
       'href',
-      '/assistant?panel=profile',
+      '/?panel=profile',
     )
   })
 

@@ -6,7 +6,9 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { handleSduSessionExpired } from '@/features/auth/session'
 import { routes } from '@/routes'
 
-const queryClient = createQueryClient(() => handleSduSessionExpired(router.navigate, queryClient))
+const queryClient = createQueryClient((reason) =>
+  handleSduSessionExpired(router.navigate, queryClient, reason),
+)
 
 const router = createBrowserRouter(routes)
 

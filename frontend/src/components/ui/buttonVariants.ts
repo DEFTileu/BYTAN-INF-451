@@ -20,9 +20,8 @@ export const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
 /**
  * The class string `Button` renders with, exposed so a *navigation* action that must be a real
  * `<a>`/`<Link>` (accessibility floor: "`<a>` for navigation, `<button>` for actions") can look
- * identical to a `Button` without a second, parallel button component. Used by `AppLayout`'s
- * logged-out header CTAs ("Log in" / "Get started" — docs/design/auth-register-login.md §6.1),
- * which navigate rather than act.
+ * identical to a `Button` without a second, parallel button component. For
+ * navigation actions, which navigate rather than act.
  *
  * Kept out of `Button.tsx` itself so that file only exports the component (React Fast Refresh
  * warns otherwise).

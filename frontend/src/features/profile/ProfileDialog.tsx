@@ -1,19 +1,30 @@
-import { GraduationCap, IdCard, KeyRound, UserRound, X, type LucideIcon } from 'lucide-react'
+import {
+  GraduationCap,
+  IdCard,
+  KeyRound,
+  ShieldCheck,
+  UserRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 
 import { AccountSettings } from '@/features/account/AccountSettings'
+import { AdminSettings } from '@/features/admin/AdminSettings'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { ProfileOverview } from '@/features/profile/ProfileOverview'
 import { cn } from '@/lib/cn'
 
-/** The dialog's panes: the read-only record first, then the three things a student can change. */
-export type ProfileTab = 'profile' | 'account' | 'password' | 'studies'
+/** The dialog's panes: the read-only record first, then the three things a student can change, then
+ *  the admin pane, which only an administrator is offered. */
+export type ProfileTab = 'profile' | 'account' | 'password' | 'studies' | 'admin'
 
 const TABS: { value: ProfileTab; label: string; icon: LucideIcon }[] = [
   { value: 'profile', label: 'Profile', icon: IdCard },
   { value: 'account', label: 'Account', icon: UserRound },
   { value: 'password', label: 'Password', icon: KeyRound },
   { value: 'studies', label: 'Studies', icon: GraduationCap },
+  { value: 'admin', label: 'Admin', icon: ShieldCheck },
 ]
 
 /** The keys that step through the tabs: both axes, because the list is vertical beside the pane
@@ -57,13 +68,16 @@ function isOutside(dialog: HTMLElement, event: PointerEvent) {
  */
 export function ProfileDialog({
   tab,
+  isAdmin = false,
   onTabChange,
   onClose,
 }: {
   tab: ProfileTab
+  isAdmin?: boolean
   onTabChange: (tab: ProfileTab) => void
   onClose: () => void
 }) {
+  const tabs = isAdmin ? TABS : TABS.filter((item) => item.value !== 'admin')
   const ref = useRef<HTMLDialogElement>(null)
   const baseId = useId()
   const tabId = (value: ProfileTab) => `${baseId}-tab-${value}`
@@ -124,14 +138,14 @@ export function ProfileDialog({
   // Arrow keys move between tabs, per the WAI-ARIA tabs pattern; Tab then goes into the pane.
   function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = PREVIOUS.has(event.key) ? -1 : NEXT.has(event.key) ? 1 : 0
-    const index = TABS.findIndex((item) => item.value === tab)
+    const index = tabs.findIndex((item) => item.value === tab)
     const next =
       event.key === 'Home'
-        ? TABS[0]
+        ? tabs[0]
         : event.key === 'End'
-          ? TABS[TABS.length - 1]
+          ? tabs[tabs.length - 1]
           : step
-            ? TABS[(index + step + TABS.length) % TABS.length]
+            ? tabs[(index + step + tabs.length) % tabs.length]
             : undefined
     if (!next) return
     event.preventDefault()
@@ -185,12 +199,12 @@ export function ProfileDialog({
           aria-label="Profile sections"
           aria-orientation={sideBySide ? 'vertical' : 'horizontal'}
           onKeyDown={handleTabKeyDown}
-          // A row of labels on a phone, icons dropped and padding trimmed so all four fit 360px
+          // A row of labels on a phone, icons dropped and padding trimmed so the tabs fit 360px
           // beside the close button. Narrower than that it scrolls sideways, without a scrollbar,
           // which would cost the row a line of height.
           className="flex overflow-x-auto px-1 py-2 [scrollbar-width:none] sm:flex-col sm:gap-1 sm:overflow-visible sm:px-2 sm:pt-0 sm:pb-2"
         >
-          {TABS.map(({ value, label, icon: Icon }) => (
+          {tabs.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
               id={tabId(value)}
@@ -229,7 +243,13 @@ export function ProfileDialog({
           aria-labelledby={tabId(tab)}
           className="min-h-0 flex-1 animate-option overflow-y-auto px-5 pt-5 pb-6 sm:px-10 sm:pt-8 sm:pb-8"
         >
-          {tab === 'profile' ? <ProfileOverview /> : <AccountSettings pane={tab} />}
+          {tab === 'profile' ? (
+            <ProfileOverview />
+          ) : tab === 'admin' ? (
+            <AdminSettings />
+          ) : (
+            <AccountSettings pane={tab} />
+          )}
         </div>
       </div>
     </dialog>

@@ -28,12 +28,12 @@ describe('isSafeNextPath', () => {
 
 describe('resolveNextPath', () => {
   it('falls back to the default authenticated path when next is absent', () => {
-    expect(resolveNextPath(null)).toBe('/courses')
+    expect(resolveNextPath(null)).toBe('/')
   })
 
   it('falls back to the default authenticated path when next is unsafe', () => {
-    expect(resolveNextPath('https://evil.example')).toBe('/courses')
-    expect(resolveNextPath('//evil.example')).toBe('/courses')
+    expect(resolveNextPath('https://evil.example')).toBe('/')
+    expect(resolveNextPath('//evil.example')).toBe('/')
   })
 
   it('returns the safe relative path unchanged', () => {

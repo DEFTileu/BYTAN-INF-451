@@ -113,7 +113,7 @@ function renderApp(initialEntry: string) {
             <Route path="/login" element={<LoginRoute />} />
             {/* `ProtectedRoute` mounts the profile dialog itself, from `?panel=`. */}
             <Route element={<ProtectedRoute />}>
-              <Route path="/assistant" element={<Menu />} />
+              <Route path="/" element={<Menu />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -165,7 +165,7 @@ beforeEach(() => {
 
 describe('switching accounts on one machine', () => {
   it("after A logs out and B logs in, B never sees A's profile, studies or name", async () => {
-    const user = renderApp('/assistant?panel=profile')
+    const user = renderApp('/?panel=profile')
 
     // A fills the cache: the profile (10-minute staleTime) and, in settings, the studies.
     expect(await screen.findByText('Information Systems')).toBeInTheDocument()
@@ -197,7 +197,7 @@ describe('switching accounts on one machine', () => {
       signedIn = null
       return notAuthenticated()
     })
-    const user = renderApp('/assistant?panel=settings')
+    const user = renderApp('/?panel=settings')
     const name = within(await screen.findByRole('region', { name: 'Name' }))
 
     await user.clear(name.getByLabelText('First name'))
@@ -205,9 +205,7 @@ describe('switching accounts on one machine', () => {
     await user.click(name.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
-    expect(
-      screen.getByText('Login search: ?next=%2Fassistant%3Fpanel%3Dsettings'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Login search: ?next=%2F%3Fpanel%3Dsettings')).toBeInTheDocument()
     expect(screen.queryByText('Authentication required.')).not.toBeInTheDocument()
 
     await logIn(user, A)

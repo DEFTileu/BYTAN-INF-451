@@ -60,6 +60,8 @@ rather than duplicating any of it.
 
 ## Which surface
 
+> **Updated by BYTAN-80 (2026-10-01):** the navbar shell (`AppLayout`) is retired and `/` is the assistant, so the "two navigation worlds" below no longer exist; the dialog opens at `/?panel=…`.
+
 > **Update:** superseded — settings is now the **Settings tab of the profile dialog**, opened over the
 > current screen from the account menu (`?panel=settings`), not a `/settings` route; `/settings`
 > redirects to it. The dialog carries its own close control, so the back control below is gone. The
