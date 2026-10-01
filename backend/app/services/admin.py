@@ -9,7 +9,6 @@ from app.core.errors import SduSessionKeyMissingError
 from app.core.session_crypto import SessionCipher
 from app.models.account import AccountModel, AuthMethod
 from app.services.app_settings import AppSettingsStore
-from app.services.sdu_platform_auth import sdu_student_number
 
 
 @dataclass(frozen=True)
@@ -19,7 +18,7 @@ class AdminPolicy:
     def is_admin(self, account: AccountModel) -> bool:
         if account.auth_method != AuthMethod.SDU.value:
             return False
-        number = sdu_student_number(account.email)
+        number = account.sdu_student_number
         return number is not None and number in self.settings.admin_student_ids
 
 

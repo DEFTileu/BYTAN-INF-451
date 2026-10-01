@@ -244,17 +244,35 @@ def test_put_requires_the_toggle_field(client, deployment):
 
 
 @pytest.mark.parametrize(
-    "email,auth_method,expected",
+    "number,auth_method,expected",
     [
-        (f"{ADMIN_ID}@stu.sdu.edu.kz", AuthMethod.SDU.value, True),
-        (f"{ADMIN_ID}@stu.sdu.edu.kz", AuthMethod.LOCAL.value, False),
-        (f"{STUDENT_ID}@stu.sdu.edu.kz", AuthMethod.SDU.value, False),
-        (f"{ADMIN_ID}@sdu.edu.kz", AuthMethod.SDU.value, False),
+        (ADMIN_ID, AuthMethod.SDU.value, True),
+        (ADMIN_ID, AuthMethod.LOCAL.value, False),
+        (STUDENT_ID, AuthMethod.SDU.value, False),
+        (None, AuthMethod.SDU.value, False),
     ],
 )
-def test_is_admin_needs_an_sdu_account_on_the_list(email, auth_method, expected):
+def test_is_admin_needs_an_sdu_account_whose_student_number_is_listed(
+    number, auth_method, expected
+):
     account = AccountModel(
-        id=new_account_id(), email=email, password_hash=None, auth_method=auth_method
+        id=new_account_id(),
+        email=f"{ADMIN_ID}@stu.sdu.edu.kz",
+        sdu_student_number=number,
+        password_hash=None,
+        auth_method=auth_method,
     )
 
     assert AdminPolicy(_settings()).is_admin(account) is expected
+
+
+def test_an_admin_with_a_sdu_edu_kz_address_is_still_an_admin():
+    account = AccountModel(
+        id=new_account_id(),
+        email="fake.admin@sdu.edu.kz",
+        sdu_student_number=ADMIN_ID,
+        password_hash=None,
+        auth_method=AuthMethod.SDU.value,
+    )
+
+    assert AdminPolicy(_settings()).is_admin(account) is True

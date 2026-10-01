@@ -108,6 +108,12 @@ class SduAccountConflictError(ConflictError):
     code = "local_account_exists"
 
 
+class SduEmailConflictError(ConflictError):
+    """The student's SDU e-mail already belongs to another SDU account. Never merged silently."""
+
+    code = "sdu_email_conflict"
+
+
 class SduSessionKeyMissingError(BytanError):
     """``SDU_SESSION_KEY`` is absent or not a valid Fernet key while SDU sign-in is on."""
 

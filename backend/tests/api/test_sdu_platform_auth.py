@@ -406,3 +406,187 @@ def test_token_expiry_reads_exp_without_verifying_and_falls_back_to_thirty_days(
     assert abs((token_expiry(make_token(3600), now) - now).total_seconds() - 3600) < 5
     for junk in ("not-a-jwt", "a.b.c", make_token(-60)):
         assert abs((token_expiry(junk, now) - now).days - 30) <= 0
+
+
+def _account_by_number(engine, number):
+    with _db(engine) as db:
+        return db.execute(
+            select(AccountModel).where(AccountModel.sdu_student_number == number)
+        ).scalar_one_or_none()
+
+
+def test_the_real_sdu_edu_kz_address_becomes_the_account_email(client, test_db_engine, platform):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=f"Fake.{sid}@SDU.edu.kz")
+    platform(provider)
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    assert client.get("/api/v1/auth/me").json()["email"] == f"fake.{sid}@sdu.edu.kz"
+    assert _account_by_number(test_db_engine, sid).auth_method == AuthMethod.SDU.value
+
+
+def test_a_stu_address_is_kept_as_given(client, platform):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=f"fake.{sid}@stu.sdu.edu.kz")
+    platform(provider)
+
+    _sign_in(client, provider)
+
+    assert client.get("/api/v1/auth/me").json()["email"] == f"fake.{sid}@stu.sdu.edu.kz"
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        None,
+        "",
+        "fake@example.com",
+        "not-an-email",
+        "x@evilsdu.edu.kz",
+        "x@foo.sdu.edu.kz",
+        "a@b@sdu.edu.kz",
+    ],
+)
+def test_a_missing_or_foreign_email_falls_back_to_the_built_address(
+    client, platform, caplog, email
+):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=email)
+    platform(provider)
+
+    with caplog.at_level("INFO"):
+        response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    assert client.get("/api/v1/auth/me").json()["email"] == f"{sid}@stu.sdu.edu.kz"
+    assert "sdu_email_fallback_used" in caplog.text
+    assert sid not in caplog.text
+
+
+def test_an_account_made_with_the_built_address_is_reused_and_corrected(
+    client, test_db_engine, platform
+):
+    sid = _new_student_id()
+    first = FakePlatform(sid)
+    platform(first)
+    _sign_in(client, first)
+    original = _account_by_number(test_db_engine, sid)
+    client.cookies.clear()
+    second = FakePlatform(sid, email=f"fake.{sid}@sdu.edu.kz")
+    platform(second)
+
+    response, _ = _sign_in(client, second)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    again = _account_by_number(test_db_engine, sid)
+    assert again.id == original.id
+    assert again.email == f"fake.{sid}@sdu.edu.kz"
+
+
+def test_the_account_email_follows_a_change_at_sdu(client, test_db_engine, platform):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=f"old.{sid}@sdu.edu.kz")
+    platform(provider)
+    _sign_in(client, provider)
+    client.cookies.clear()
+    provider.email = f"new.{sid}@stu.sdu.edu.kz"
+
+    _sign_in(client, provider)
+
+    assert _account_by_number(test_db_engine, sid).email == f"new.{sid}@stu.sdu.edu.kz"
+
+
+def test_an_email_owned_by_another_sdu_account_is_refused(client, test_db_engine, platform):
+    first_id, second_id = _new_student_id(), _new_student_id()
+    shared = f"fake.{first_id}@sdu.edu.kz"
+    one = FakePlatform(first_id, email=shared)
+    platform(one)
+    _sign_in(client, one)
+    client.cookies.clear()
+    two = FakePlatform(second_id, email=shared)
+    platform(two)
+
+    response, _ = _sign_in(client, two)
+
+    assert _redirect_reason(response) == "sdu_email_conflict"
+    assert SESSION_COOKIE_NAME not in client.cookies
+    assert _account_by_number(test_db_engine, second_id) is None
+    assert _account_by_number(test_db_engine, first_id).email == shared
+
+
+def test_a_changed_email_that_collides_with_another_sdu_account_is_refused(
+    client, test_db_engine, platform
+):
+    first_id, second_id = _new_student_id(), _new_student_id()
+    one = FakePlatform(first_id, email=f"fake.{first_id}@sdu.edu.kz")
+    platform(one)
+    _sign_in(client, one)
+    client.cookies.clear()
+    two = FakePlatform(second_id, email=f"fake.{second_id}@sdu.edu.kz")
+    platform(two)
+    _sign_in(client, two)
+    client.cookies.clear()
+    two.email = f"fake.{first_id}@sdu.edu.kz"
+
+    response, _ = _sign_in(client, two)
+
+    assert _redirect_reason(response) == "sdu_email_conflict"
+    assert _account_by_number(test_db_engine, second_id).email == f"fake.{second_id}@sdu.edu.kz"
+
+
+def test_a_real_email_owned_by_a_local_account_keeps_local_account_exists(client, platform):
+    sid = _new_student_id()
+    address = f"fake.{sid}@sdu.edu.kz"
+    create_account_for_client(client, address, "correct-horse")
+    client.cookies.clear()
+    provider = FakePlatform(sid, email=address)
+    platform(provider)
+
+    response, _ = _sign_in(client, provider)
+
+    assert _redirect_reason(response) == "local_account_exists"
+
+
+@pytest.mark.parametrize("email", [None, "fake@example.com"])
+def test_a_missing_email_keeps_the_real_address_of_an_existing_account(
+    client, test_db_engine, platform, email
+):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=f"fake.{sid}@sdu.edu.kz")
+    platform(provider)
+    _sign_in(client, provider)
+    client.cookies.clear()
+    provider.email = email
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    assert _account_by_number(test_db_engine, sid).email == f"fake.{sid}@sdu.edu.kz"
+
+
+def test_an_sdu_account_without_a_number_is_adopted_by_its_address(
+    client, test_db_engine, platform
+):
+    sid = _new_student_id()
+    address = f"fake.{sid}@sdu.edu.kz"
+    with _db(test_db_engine) as db:
+        db.add(
+            AccountModel(
+                id="legacynonumber",
+                email=address,
+                password_hash=None,
+                auth_method=AuthMethod.SDU.value,
+            )
+        )
+        db.commit()
+    provider = FakePlatform(sid, email=address)
+    platform(provider)
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    adopted = _account_by_number(test_db_engine, sid)
+    assert adopted.id == "legacynonumber"
+    assert adopted.email == address

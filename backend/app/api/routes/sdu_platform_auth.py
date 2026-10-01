@@ -75,7 +75,7 @@ def sdu_platform_start(
             "description": "Success: redirect to the app with the session cookie set. Any "
             "failure: redirect to /login?reason=<code> where code is one of sdu_platform_denied, "
             "sdu_platform_failed, sdu_platform_state_invalid, sdu_platform_unavailable, "
-            "sdu_sign_in_closed, local_account_exists."
+            "sdu_sign_in_closed, local_account_exists, sdu_email_conflict."
         },
     },
 )

@@ -61,6 +61,11 @@ class AccountModel(Base):
     auth_method: Mapped[str] = mapped_column(
         String(16), nullable=False, default=AuthMethod.LOCAL.value, server_default=text("'local'")
     )
+    #: Set only for ``sdu`` accounts: how SDU Platform sign-in finds the account, whatever the
+    #: domain of its e-mail. Lower-cased.
+    sdu_student_number: Mapped[Optional[str]] = mapped_column(
+        String(32), nullable=True, unique=True
+    )
     #: Optional, and NULL rather than "" when unset — "the student has not told us their name" and
     #: "the student's name is the empty string" are different facts. The service normalizes a blank
     #: submission to NULL so only one of them is ever representable.

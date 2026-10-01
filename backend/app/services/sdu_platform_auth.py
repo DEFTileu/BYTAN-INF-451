@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import (
     SduAccountConflictError,
+    SduEmailConflictError,
     SduPlatformFailedError,
     SduPlatformStateError,
     SduPlatformUnavailableError,
@@ -31,9 +33,11 @@ from app.repositories.sdu_platform.http import SduPlatformHttp, token_expiry
 from app.services.app_settings import AppSettingsStore
 
 SDU_EMAIL_DOMAIN = "stu.sdu.edu.kz"
+SDU_EMAIL_DOMAINS = ("@stu.sdu.edu.kz", "@sdu.edu.kz")
 SCOPE = "data:read"
 STATE_TTL = timedelta(minutes=10)
 _STUDENT_NUMBER = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -120,11 +124,12 @@ class SduPlatformAuthService:
             self._settings.sdu_platform_client_id,
             self._settings.sdu_platform_redirect_uri,
         )
-        student_id = self._http.student_id(token)
+        identity = self._http.identity(token)
+        student_id = identity.student_id
         if not _is_student_number(student_id):
             raise SduPlatformFailedError("SDU Platform returned an unusable student number.")
         ensure_sign_in_open(self._session, self._settings, student_id)
-        account = find_or_create_sdu_account(self._session, student_id)
+        account = find_or_create_sdu_account(self._session, student_id, identity.email)
         self._store_token(account, token, cipher)
         return account
 
@@ -213,39 +218,104 @@ def sdu_email(student_id: str) -> str:
     return f"{student_id.strip().lower()}@{SDU_EMAIL_DOMAIN}"
 
 
-def sdu_student_number(email: str) -> Optional[str]:
-    """The student number inside an ``sdu_email`` address, or ``None`` for any other address."""
+def _profile_email(profile_email: Optional[str]) -> Optional[str]:
+    email = (profile_email or "").strip().lower()
+    local, at, domain = email.partition("@")
+    if (
+        local
+        and at
+        and f"@{domain}" in SDU_EMAIL_DOMAINS
+        and len(email) <= 255
+        and not any(ch.isspace() for ch in email)
+    ):
+        return email
+    return None
 
-    local, _, domain = email.strip().lower().partition("@")
-    return local if domain == SDU_EMAIL_DOMAIN and local else None
 
+def find_or_create_sdu_account(
+    session: Session, student_id: str, profile_email: Optional[str] = None
+) -> AccountModel:
+    """The ``sdu`` account for ``student_id``, with its e-mail kept at the student's real SDU
+    address. Another account on that address is a conflict, never a merge."""
 
-def find_or_create_sdu_account(session: Session, student_id: str) -> AccountModel:
-    """The ``sdu`` account for ``student_id``; a local account on that e-mail is a conflict."""
-
-    email = sdu_email(student_id)
-    account = _find_account(session, email)
+    number = student_id.strip().lower()
+    email = _profile_email(profile_email)
+    account = _find_by_number(session, number)
     if account is None:
-        account = AccountModel(
-            id=new_account_id(),
-            email=email,
-            password_hash=None,
-            auth_method=AuthMethod.SDU.value,
-        )
-        session.add(account)
-        try:
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            account = _find_account(session, email)
-    if account is None or account.auth_method != AuthMethod.SDU.value:
-        raise SduAccountConflictError(
-            "A BYTAN account with this address already exists. Sign in with its password."
-        )
+        if email is None:
+            logger.info("sdu_email_fallback_used")
+            email = sdu_email(number)
+        return _create_account(session, number, email)
+    if email is not None and account.email != email:
+        _correct_email(session, account, email)
     return account
 
 
-def _find_account(session: Session, email: str) -> Optional[AccountModel]:
+def _create_account(session: Session, number: str, email: str) -> AccountModel:
+    clash = _find_by_email(session, email)
+    if clash is not None:
+        return _adopt_or_refuse(session, clash, number)
+    account = AccountModel(
+        id=new_account_id(),
+        email=email,
+        sdu_student_number=number,
+        password_hash=None,
+        auth_method=AuthMethod.SDU.value,
+    )
+    session.add(account)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        account = _find_by_number(session, number)
+        if account is None:
+            clash = _find_by_email(session, email)
+            if clash is None:
+                raise
+            return _adopt_or_refuse(session, clash, number)
+    return account
+
+
+def _adopt_or_refuse(session: Session, clash: AccountModel, number: str) -> AccountModel:
+    """An ``sdu`` account that never got a student number is this student's; any other owner of
+    the address is not."""
+
+    if clash.auth_method != AuthMethod.SDU.value:
+        raise SduAccountConflictError(
+            "A BYTAN account with this address already exists. Sign in with its password."
+        )
+    if clash.sdu_student_number is not None:
+        raise SduEmailConflictError("This e-mail already belongs to another SDU account in BYTAN.")
+    clash.sdu_student_number = number
+    session.commit()
+    return clash
+
+
+def _correct_email(session: Session, account: AccountModel, email: str) -> None:
+    clash = _find_by_email(session, email)
+    if clash is not None and clash.id != account.id:
+        if clash.auth_method != AuthMethod.SDU.value:
+            raise SduAccountConflictError(
+                "A BYTAN account with this address already exists. Sign in with its password."
+            )
+        raise SduEmailConflictError("This e-mail already belongs to another SDU account in BYTAN.")
+    account.email = email
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise SduEmailConflictError(
+            "This e-mail already belongs to another SDU account in BYTAN."
+        ) from None
+
+
+def _find_by_number(session: Session, number: str) -> Optional[AccountModel]:
+    return session.execute(
+        select(AccountModel).where(AccountModel.sdu_student_number == number)
+    ).scalar_one_or_none()
+
+
+def _find_by_email(session: Session, email: str) -> Optional[AccountModel]:
     return session.execute(
         select(AccountModel).where(AccountModel.email == email)
     ).scalar_one_or_none()

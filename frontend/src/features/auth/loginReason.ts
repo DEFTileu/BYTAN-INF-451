@@ -25,6 +25,11 @@ const REASONS: Record<string, LoginReasonCopy> = {
     detail: 'Sign in with that e-mail account instead.',
     suggestEmail: true,
   },
+  sdu_email_conflict: {
+    tone: 'danger',
+    title: 'Another SDU account in BYTAN already uses your SDU e-mail.',
+    detail: 'Contact a BYTAN admin to sort it out.',
+  },
 }
 
 export function describeLoginReason(reason: string | null): LoginReasonCopy | undefined {
