@@ -130,6 +130,8 @@ class SduPlatformAuthService:
             raise SduPlatformFailedError("SDU Platform returned an unusable student number.")
         ensure_sign_in_open(self._session, self._settings, student_id)
         account = find_or_create_sdu_account(self._session, student_id, identity.email)
+        if identity.fullname:
+            account.first_name, account.last_name = identity.fullname, None
         self._store_token(account, token, cipher)
         return account
 

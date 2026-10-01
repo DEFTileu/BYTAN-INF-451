@@ -102,6 +102,12 @@ class SduSessionExpiredError(NotAuthenticatedError):
     code = "sdu_session_expired"
 
 
+class SduManagedProfileError(ConflictError):
+    """The name or studies of an SDU account come from SDU Platform and cannot be edited here."""
+
+    code = "sdu_profile_read_only"
+
+
 class SduAccountConflictError(ConflictError):
     """The SDU e-mail already belongs to a local account. Never merged silently."""
 

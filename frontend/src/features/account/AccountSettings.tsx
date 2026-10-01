@@ -2,27 +2,33 @@ import { Fragment } from 'react'
 
 import { EmailSection } from '@/features/account/EmailSection'
 import { NameSection } from '@/features/account/NameSection'
-import { PasswordSection } from '@/features/account/PasswordSection'
+import {
+  SduEmailSection,
+  SduNameSection,
+  SduStudiesSection,
+} from '@/features/account/SduProfileSections'
 import { StudiesSection } from '@/features/account/StudiesSection'
 import { useAuth } from '@/features/auth/useAuth'
 
-/** The settings panes of the profile dialog. `account` is who you are; the other two stand alone. */
-export type SettingsPane = 'account' | 'password' | 'studies'
+/** The settings panes of the profile dialog. `account` is who you are; `studies` stands alone. */
+export type SettingsPane = 'account' | 'studies'
 
 /**
  * Account settings — spec: docs/design/account-settings.md.
  *
- * Four independent forms, each with its own `Save`: name and studies need only the session, email
- * and password need the current password, and each is its own request that can fail on its own. A
- * global save would couple them into a half-applied state the UI could not honestly explain. This
- * owns composition only — every rule lives in its section.
+ * Three independent forms, each with its own `Save`: name and studies need only the session, email
+ * needs the current password, and each is its own request that can fail on its own. A global save
+ * would couple them into a half-applied state the UI could not honestly explain. An SDU account's
+ * name, email and studies come from SDU Platform, so it gets read-only values instead. This owns
+ * composition only — every rule lives in its section.
  *
- * The profile dialog shows one `pane` at a time (name and email share `account`), so no pane is a
- * scroll through four forms. Without a `pane`, all four render in order.
+ * The profile dialog shows one `pane` at a time (name and email share `account`). Without a
+ * `pane`, all of them render in order.
  */
 export function AccountSettings({ pane }: { pane?: SettingsPane }) {
   const { account } = useAuth()
   const shows = (which: SettingsPane) => pane === undefined || pane === which
+  const fromSdu = account?.profile_editable === false
 
   return (
     <div className="divide-y divide-[var(--color-border)]">
@@ -34,12 +40,11 @@ export function AccountSettings({ pane }: { pane?: SettingsPane }) {
         <Fragment key={account.id}>
           {shows('account') ? (
             <>
-              <NameSection account={account} />
-              <EmailSection account={account} />
+              {fromSdu ? <SduNameSection account={account} /> : <NameSection account={account} />}
+              {fromSdu ? <SduEmailSection account={account} /> : <EmailSection account={account} />}
             </>
           ) : null}
-          {shows('password') ? <PasswordSection /> : null}
-          {shows('studies') ? <StudiesSection /> : null}
+          {shows('studies') ? fromSdu ? <SduStudiesSection /> : <StudiesSection /> : null}
         </Fragment>
       ) : null}
     </div>

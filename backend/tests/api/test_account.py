@@ -5,10 +5,9 @@ QA scenarios, one test each:
 1. name — saved, read back on the account, and clearable;
 2. email — changed with the current password; rejected generically without it; 409 on a collision;
    400 on a non-SDU address;
-3. password — changed with the current password, and the new one is what logs in afterwards;
-4. studies — programme and year saved; the student record is created on the first save and the
+3. studies — programme and year saved; the student record is created on the first save and the
    *same* one is reused on the second;
-5. every route refuses a request with no session.
+4. every route refuses a request with no session.
 
 ``test_db_engine`` is session-scoped and shared, so each test registers its own email.
 """
@@ -223,71 +222,6 @@ def test_the_wrong_password_is_checked_before_the_address(client):
     assert response.json()["error"]["code"] == "invalid_credentials"
 
 
-# --- password -----------------------------------------------------------------------------
-
-
-def test_password_changes_with_the_current_password(client):
-    sign_in(client, "password.change@sdu.edu.kz")
-
-    response = client.put(
-        "/api/v1/account/password",
-        json={"current_password": PASSWORD, "new_password": "a-brand-new-password"},
-    )
-
-    assert response.status_code == 204
-    assert response.content == b""
-
-    client.post("/api/v1/auth/logout")
-    assert (
-        client.post(
-            "/api/v1/auth/login",
-            json={"email": "password.change@sdu.edu.kz", "password": "a-brand-new-password"},
-        ).status_code
-        == 200
-    )
-    assert (
-        client.post(
-            "/api/v1/auth/login",
-            json={"email": "password.change@sdu.edu.kz", "password": PASSWORD},
-        ).status_code
-        == 401
-    )
-
-
-def test_a_wrong_current_password_does_not_change_the_password(client):
-    sign_in(client, "password.wrongpw@sdu.edu.kz")
-
-    response = client.put(
-        "/api/v1/account/password",
-        json={"current_password": "not-the-password", "new_password": "a-brand-new-password"},
-    )
-
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "invalid_credentials"
-
-    client.post("/api/v1/auth/logout")
-    assert (
-        client.post(
-            "/api/v1/auth/login",
-            json={"email": "password.wrongpw@sdu.edu.kz", "password": PASSWORD},
-        ).status_code
-        == 200
-    )
-
-
-def test_a_short_new_password_is_rejected(client):
-    """The same 8-character floor registration enforces."""
-
-    sign_in(client, "password.short@sdu.edu.kz")
-
-    response = client.put(
-        "/api/v1/account/password",
-        json={"current_password": PASSWORD, "new_password": "short"},
-    )
-
-    assert response.status_code == 422
-
-
 # --- studies ------------------------------------------------------------------------------
 
 
@@ -300,7 +234,13 @@ def test_studies_are_saved_and_a_student_record_is_created(client, session_facto
 
     assert response.status_code == 200
     body = response.json()
-    assert body == {"program": "Computer Science", "year": 2, "credit_limit": 21}
+    assert body == {
+        "program": "Computer Science",
+        "year": 2,
+        "credit_limit": 21,
+        "source": "bytan",
+        "editable": True,
+    }
 
     with session_factory() as session:
         stored = session.get(AccountModel, account["id"])
@@ -324,7 +264,13 @@ def test_a_second_save_reuses_the_same_student_record(client, session_factory):
     )
 
     assert response.status_code == 200
-    assert response.json() == {"program": "Information Systems", "year": 3, "credit_limit": 21}
+    assert response.json() == {
+        "program": "Information Systems",
+        "year": 3,
+        "credit_limit": 21,
+        "source": "bytan",
+        "editable": True,
+    }
     with session_factory() as session:
         assert session.get(AccountModel, account["id"]).student_id == first_handle
         handles = session.scalars(select(StudentModel.id)).all()
@@ -374,7 +320,13 @@ def test_saved_studies_are_read_back(client):
     response = client.get("/api/v1/account/studies")
 
     assert response.status_code == 200
-    assert response.json() == {"program": "Mathematics", "year": 2, "credit_limit": 21}
+    assert response.json() == {
+        "program": "Mathematics",
+        "year": 2,
+        "credit_limit": 21,
+        "source": "bytan",
+        "editable": True,
+    }
 
 
 def test_another_accounts_studies_are_never_visible(client):
@@ -397,6 +349,8 @@ def test_another_accounts_studies_are_never_visible(client):
         "program": "Physics",
         "year": 4,
         "credit_limit": 21,
+        "source": "bytan",
+        "editable": True,
     }
 
 
@@ -415,7 +369,6 @@ def test_reading_studies_without_a_session_is_refused(client):
     [
         ("/api/v1/account/name", {"first_name": "Aida", "last_name": None}),
         ("/api/v1/account/email", {"current_password": PASSWORD, "email": "x@sdu.edu.kz"}),
-        ("/api/v1/account/password", {"current_password": PASSWORD, "new_password": "longenough1"}),
         ("/api/v1/account/studies", {"program": "Computer Science", "year": 2}),
     ],
 )
@@ -432,7 +385,9 @@ def test_the_settings_routes_declare_their_error_responses(client):
     assert "401" in schema["paths"]["/api/v1/account/name"]["put"]["responses"]
     email = schema["paths"]["/api/v1/account/email"]["put"]["responses"]
     assert {"400", "401", "409"} <= set(email)
-    assert "401" in schema["paths"]["/api/v1/account/password"]["put"]["responses"]
+    assert "/api/v1/account/password" not in schema["paths"]
+    for path in ("name", "studies"):
+        assert "409" in schema["paths"][f"/api/v1/account/{path}"]["put"]["responses"]
     assert "401" in schema["paths"]["/api/v1/account/studies"]["put"]["responses"]
     assert "401" in schema["paths"]["/api/v1/account/studies"]["get"]["responses"]
     assert "401" in schema["paths"]["/api/v1/account/preferences"]["get"]["responses"]

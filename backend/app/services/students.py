@@ -37,7 +37,7 @@ from typing import Optional
 
 from app.core.errors import DataUnavailableError, NotFoundError
 from app.domain.models import Student
-from app.models.account import AccountModel
+from app.models.account import AccountModel, AuthMethod
 from app.repositories.students import StudentRepository
 from app.services.catalog import CatalogService
 
@@ -60,17 +60,20 @@ class StudentResolver:
         student_id: Optional[str] = None,
         account: Optional[AccountModel] = None,
     ) -> Student:
+        stored_allowed = account is not None and account.auth_method != AuthMethod.SDU.value
         if student_id is not None:
             try:
                 return self.catalog.student(student_id)
             except NotFoundError:
-                owns_it = account is not None and account.student_id == student_id
+                owns_it = (
+                    stored_allowed and account is not None and account.student_id == student_id
+                )
                 stored = self._stored(student_id) if owns_it else None
                 if stored is None:
                     raise
                 return stored
 
-        linked_id = account.student_id if account is not None else None
+        linked_id = account.student_id if account is not None and stored_allowed else None
         if linked_id is not None:
             stored = self._stored(linked_id)
             if stored is None:

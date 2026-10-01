@@ -4,7 +4,7 @@
  * Shared by `LoginForm` and the settings screen.
  *
  * They restate server rules rather than invent them — the SDU domain is `app.core.email`, the
- * password floor is `AccountPasswordUpdate`'s `min_length=8`. A rule enforced
+ * password floor is `RegisterRequest.password`'s `min_length=8`. A rule enforced
  * here and not on the server would disappear the moment anything else called the API; a rule
  * *looser* than the server's lets a value through that the server then rejects in a shape the
  * student never sees next to the field.
@@ -23,7 +23,7 @@ const EMAIL_PATTERN = new RegExp(
 )
 const SDU_EMAIL_DOMAIN = '@sdu.edu.kz'
 
-/** `RegisterRequest.password` and `AccountPasswordUpdate.new_password`: 8 to 128 characters. */
+/** `RegisterRequest.password`: 8 to 128 characters. */
 export const PASSWORD_MIN_LENGTH = 8
 export const PASSWORD_MAX_LENGTH = 128
 

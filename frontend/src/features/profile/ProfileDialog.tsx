@@ -1,12 +1,4 @@
-import {
-  GraduationCap,
-  IdCard,
-  KeyRound,
-  ShieldCheck,
-  UserRound,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
+import { GraduationCap, IdCard, ShieldCheck, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 
 import { AccountSettings } from '@/features/account/AccountSettings'
@@ -15,14 +7,13 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { ProfileOverview } from '@/features/profile/ProfileOverview'
 import { cn } from '@/lib/cn'
 
-/** The dialog's panes: the read-only record first, then the three things a student can change, then
+/** The dialog's panes: the read-only record first, then the two things a student can change, then
  *  the admin pane, which only an administrator is offered. */
-export type ProfileTab = 'profile' | 'account' | 'password' | 'studies' | 'admin'
+export type ProfileTab = 'profile' | 'account' | 'studies' | 'admin'
 
 const TABS: { value: ProfileTab; label: string; icon: LucideIcon }[] = [
   { value: 'profile', label: 'Profile', icon: IdCard },
   { value: 'account', label: 'Account', icon: UserRound },
-  { value: 'password', label: 'Password', icon: KeyRound },
   { value: 'studies', label: 'Studies', icon: GraduationCap },
   { value: 'admin', label: 'Admin', icon: ShieldCheck },
 ]
