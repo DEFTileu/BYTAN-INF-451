@@ -49,26 +49,6 @@ export type AccountNameUpdate = {
 }
 
 /**
- * AccountPasswordUpdate
- *
- * Change the password. Requires the current password in the same request.
- */
-export type AccountPasswordUpdate = {
-  /**
-   * Current Password
-   *
-   * The account's current password, verified against the stored hash. A wrong one fails with the same generic invalid_credentials as a wrong login, and reveals nothing about which field was wrong.
-   */
-  current_password: string
-  /**
-   * New Password
-   *
-   * At least 8 characters, the password policy.
-   */
-  new_password: string
-}
-
-/**
  * AccountRead
  *
  * The account, minus anything secret. Never the password, never the hash.
@@ -104,6 +84,16 @@ export type AccountRead = {
    * Null when the student has not given one.
    */
   last_name?: string | null
+  /**
+   * Profile Editable
+   *
+   * False when the source is sdu_platform; the client renders those fields read-only.
+   */
+  profile_editable?: boolean
+  /**
+   * "sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.
+   */
+  profile_source?: ProfileSource
 }
 
 /**
@@ -676,6 +666,11 @@ export type PreferencesRequest = {
 }
 
 /**
+ * ProfileSource
+ */
+export type ProfileSource = 'bytan' | 'sdu_platform'
+
+/**
  * ReasonRead
  */
 export type ReasonRead = {
@@ -895,6 +890,12 @@ export type StudentProfileRead = {
    */
   earned_credits: number
   /**
+   * Editable
+   *
+   * False when the source is sdu_platform; the client renders those fields read-only.
+   */
+  editable?: boolean
+  /**
    * Failed Count
    */
   failed_count: number
@@ -906,6 +907,10 @@ export type StudentProfileRead = {
    * Program
    */
   program: string
+  /**
+   * "sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.
+   */
+  source?: ProfileSource
   /**
    * Unknown Codes
    *
@@ -934,13 +939,23 @@ export type StudentStudiesRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default.
+   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default. Null when the source is sdu_platform, which carries no limit.
    */
-  credit_limit: number
+  credit_limit: number | null
+  /**
+   * Editable
+   *
+   * False when the source is sdu_platform; the client renders those fields read-only.
+   */
+  editable?: boolean
   /**
    * Program
    */
   program: string
+  /**
+   * "sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.
+   */
+  source?: ProfileSource
   /**
    * Year
    *
@@ -1101,6 +1116,10 @@ export type UpdateAccountNameErrors = {
    */
   401: ErrorResponse
   /**
+   * The account signs in with SDU Platform, so this comes from there and is read-only (code: sdu_profile_read_only).
+   */
+  409: ErrorResponse
+  /**
    * Validation Error
    */
   422: HttpValidationError
@@ -1116,37 +1135,6 @@ export type UpdateAccountNameResponses = {
 }
 
 export type UpdateAccountNameResponse = UpdateAccountNameResponses[keyof UpdateAccountNameResponses]
-
-export type UpdateAccountPasswordData = {
-  body: AccountPasswordUpdate
-  path?: never
-  query?: never
-  url: '/api/v1/account/password'
-}
-
-export type UpdateAccountPasswordErrors = {
-  /**
-   * Either there is no valid session (code: not_authenticated) or the current password is wrong (code: invalid_credentials). The invalid_credentials response is identical to a failed login — nothing says which field was wrong.
-   */
-  401: ErrorResponse
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError
-}
-
-export type UpdateAccountPasswordError =
-  UpdateAccountPasswordErrors[keyof UpdateAccountPasswordErrors]
-
-export type UpdateAccountPasswordResponses = {
-  /**
-   * Successful Response
-   */
-  204: void
-}
-
-export type UpdateAccountPasswordResponse =
-  UpdateAccountPasswordResponses[keyof UpdateAccountPasswordResponses]
 
 export type GetAccountPreferencesData = {
   body?: never
@@ -1251,6 +1239,10 @@ export type UpdateAccountStudiesErrors = {
    * No valid session (code: not_authenticated).
    */
   401: ErrorResponse
+  /**
+   * The account signs in with SDU Platform, so this comes from there and is read-only (code: sdu_profile_read_only).
+   */
+  409: ErrorResponse
   /**
    * Validation Error
    */

@@ -590,3 +590,33 @@ def test_an_sdu_account_without_a_number_is_adopted_by_its_address(
     adopted = _account_by_number(test_db_engine, sid)
     assert adopted.id == "legacynonumber"
     assert adopted.email == address
+
+
+def test_every_sign_in_refreshes_the_stored_name_from_the_platform(
+    client, test_db_engine, platform
+):
+    sid = _new_student_id()
+    provider = FakePlatform(sid)
+    provider.fullname = "Fake Student"
+    platform(provider)
+
+    _sign_in(client, provider)
+    assert client.get("/api/v1/auth/me").json()["first_name"] == "Fake Student"
+
+    provider.fullname = "Fake Renamed"
+    _sign_in(client, provider)
+    body = client.get("/api/v1/auth/me").json()
+    assert (body["first_name"], body["last_name"]) == ("Fake Renamed", None)
+
+
+def test_a_sign_in_without_a_fullname_keeps_the_stored_one(client, platform):
+    sid = _new_student_id()
+    provider = FakePlatform(sid)
+    provider.fullname = "Fake Student"
+    platform(provider)
+    _sign_in(client, provider)
+
+    provider.fullname = None
+    _sign_in(client, provider)
+
+    assert client.get("/api/v1/auth/me").json()["first_name"] == "Fake Student"

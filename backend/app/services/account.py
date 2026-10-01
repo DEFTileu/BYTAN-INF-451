@@ -1,18 +1,18 @@
 """Account settings use cases (BYTAN-54).
 
-Four changes a signed-in student can make: their name, their login email, their password, and the
-programme/year that make up their academic standing. The transaction for each lives here, not in
+Three changes a signed-in student can make: their name, their login email, and the programme/year
+that make up their academic standing. The transaction for each lives here, not in
 the route.
 
-**Why the current password guards two of the four.** A session cookie proves "this browser was
-logged in at some point". Changing the email or the password changes *who can log in from now on* —
-an attacker with a borrowed session who can do either has taken the account permanently, not just
-for the life of the cookie. Re-asking for the password makes that a two-factor step in practice.
-A name, or a programme and year, are not that: getting them wrong is an annoyance the student can
+**Why the current password guards the email.** A session cookie proves "this browser was logged in
+at some point". Changing the email changes *who can log in from now on* — an attacker with a
+borrowed session who can do it has taken the account permanently, not just for the life of the
+cookie. Re-asking for the password makes that a two-factor step in practice. A name, or a
+programme and year, are not that: getting them wrong is an annoyance the student can
 undo, so demanding a password there would train them to type it for nothing.
 
 **Known gap, deliberately not closed here.** Sessions are stateless signed JWTs
-(``app.core.session``) keyed on the account id, so a password change cannot revoke cookies already
+(``app.core.session``) keyed on the account id, so a credential change cannot revoke cookies already
 issued — there is no server-side session record to delete. Revoking them needs either a token
 version column on ``accounts`` or a session table; both are a separate story, and pretending
 otherwise in a docstring would be worse than saying so.
@@ -27,10 +27,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.email import normalize_sdu_email
-from app.core.errors import EmailAlreadyRegisteredError, InvalidCredentialsError, NotFoundError
-from app.core.security import hash_password, verify_password
+from app.core.errors import (
+    EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
+    NotFoundError,
+    SduManagedProfileError,
+)
+from app.core.security import verify_password
 from app.domain.models import Preferences, Weekday
-from app.models.account import AccountModel
+from app.models.account import AccountModel, AuthMethod
 from app.models.student import PreferenceModel, StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.students import StudentRepository
@@ -84,6 +89,13 @@ class AccountSettingsService:
         ):
             raise InvalidCredentialsError(INVALID_CREDENTIALS_MESSAGE)
 
+    @staticmethod
+    def _refuse_if_sdu(account: AccountModel) -> None:
+        if account.auth_method == AuthMethod.SDU.value:
+            raise SduManagedProfileError(
+                "Name and studies come from SDU Platform for this account and cannot be edited."
+            )
+
     # --- use cases ------------------------------------------------------------------------
 
     def update_name(
@@ -94,6 +106,8 @@ class AccountSettingsService:
         last_name: Optional[str],
     ) -> AccountModel:
         """Replace both name fields. ``None`` clears one — see ``AccountNameUpdate``."""
+
+        self._refuse_if_sdu(account)
 
         account.first_name = first_name
         account.last_name = last_name
@@ -137,20 +151,6 @@ class AccountSettingsService:
         self._session.refresh(account)
         return account
 
-    def update_password(
-        self, account: AccountModel, *, current_password: str, new_password: str
-    ) -> None:
-        """Replace the password hash, after checking the current password.
-
-        Returns nothing: the route answers 204. There is no state worth sending back, and echoing
-        the account here would only invite a client to treat the response as confirmation that the
-        *new* password now works — which is what a subsequent login is for.
-        """
-
-        self._require_current_password(account, current_password)
-        account.password_hash = hash_password(new_password)
-        self._session.commit()
-
     def get_studies(self, account: AccountModel) -> Optional[StudentModel]:
         """The account's own saved studies, or ``None`` when it has never saved any.
 
@@ -189,6 +189,7 @@ class AccountSettingsService:
         states the profile read path has no sensible answer for.
         """
 
+        self._refuse_if_sdu(account)
         student_id = account.student_id or derive_student_id(account.id)
 
         try:

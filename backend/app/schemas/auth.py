@@ -12,6 +12,12 @@ from typing import TYPE_CHECKING, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.schemas.account import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
+from app.schemas.common import (
+    PROFILE_EDITABLE_DESCRIPTION,
+    PROFILE_SOURCE_DESCRIPTION,
+    ProfileSource,
+    profile_source_for,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     # A schema must not depend on the persistence layer at runtime; the mapping below is written
@@ -62,6 +68,10 @@ class AccountRead(BaseModel):
         default=False,
         description="True for an SDU account whose student number is on the server's admin list.",
     )
+    profile_source: ProfileSource = Field(
+        default=ProfileSource.BYTAN, description=PROFILE_SOURCE_DESCRIPTION
+    )
+    profile_editable: bool = Field(default=True, description=PROFILE_EDITABLE_DESCRIPTION)
 
     @classmethod
     def from_model(cls, account: AccountModel, is_admin: bool = False) -> AccountRead:
@@ -71,6 +81,8 @@ class AccountRead(BaseModel):
         to publish it by accident, and ``password_hash`` lives on that model.
         """
 
+        source = profile_source_for(account.auth_method)
+
         return cls(
             id=account.id,
             email=account.email,
@@ -78,6 +90,8 @@ class AccountRead(BaseModel):
             first_name=account.first_name,
             last_name=account.last_name,
             is_admin=is_admin,
+            profile_source=source,
+            profile_editable=source is ProfileSource.BYTAN,
         )
 
 

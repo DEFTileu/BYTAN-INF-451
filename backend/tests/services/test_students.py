@@ -30,7 +30,7 @@ class Recording:
 
 
 def account(student_id=None):
-    return SimpleNamespace(student_id=student_id)
+    return SimpleNamespace(student_id=student_id, auth_method="local")
 
 
 def test_no_session_and_no_id_is_the_fixture_default_without_the_database():
