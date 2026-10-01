@@ -22,6 +22,8 @@ const ACCOUNT = {
   created_at: '2026-01-01T00:00:00Z',
   first_name: null,
   last_name: null,
+  profile_source: 'bytan',
+  profile_editable: true,
 }
 const PROFILE = {
   program: 'Computer Science',
@@ -102,10 +104,11 @@ describe('ProfileDialog', () => {
     // Name and email share the Account pane; nothing else is on it.
     expect(await screen.findByRole('region', { name: 'Name' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Email' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Password' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Password' })).not.toBeInTheDocument()
 
     await user.keyboard('{ArrowRight}')
-    expect(screen.getByRole('region', { name: 'Password' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Studies' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Name' })).not.toBeInTheDocument()
 
     await user.keyboard('{End}')

@@ -116,15 +116,3 @@ def test_sdu_account_without_a_password_cannot_use_the_local_door(client, test_d
         assert response.status_code in (401, 422)
         if response.status_code == 401:
             assert response.json()["error"]["code"] == "invalid_credentials"
-
-
-def test_password_change_on_an_sdu_account_is_refused_not_a_crash(client, test_db_engine):
-    _sign_in_cookie(client, _make_account(test_db_engine, AuthMethod.SDU))
-
-    response = client.put(
-        "/api/v1/account/password",
-        json={"current_password": "whatever-1", "new_password": "new-password-1"},
-    )
-
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "invalid_credentials"

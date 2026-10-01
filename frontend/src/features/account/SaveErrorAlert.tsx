@@ -4,6 +4,10 @@ import type { ApiError } from '@/api/client'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 
+/** The backend refuses name and studies edits on an SDU account; its own wording is not shown. */
+const SDU_READ_ONLY_MESSAGE =
+  'Your name and studies come from SDU Platform and cannot be changed in BYTAN.'
+
 /**
  * A save the server did not attribute to a field: an `Alert` at the top of the section, focusable
  * so the section can move focus to it (`LoginForm`'s `alertRef` idiom — focus was on `Save`, not
@@ -33,7 +37,9 @@ export function SaveErrorAlert({
           ) : undefined
         }
       >
-        {error.message || 'Something went wrong. Try again.'}
+        {error.code === 'sdu_profile_read_only'
+          ? SDU_READ_ONLY_MESSAGE
+          : error.message || 'Something went wrong. Try again.'}
       </Alert>
     </div>
   )

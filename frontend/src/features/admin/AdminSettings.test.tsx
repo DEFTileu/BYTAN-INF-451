@@ -39,6 +39,8 @@ function account(isAdmin: boolean): AccountRead {
     email: 'admin@sdu.edu.kz',
     created_at: '2026-01-14T09:30:00Z',
     is_admin: isAdmin,
+    profile_source: 'bytan',
+    profile_editable: true,
   } as AccountRead
 }
 

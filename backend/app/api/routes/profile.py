@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.dependencies.auth import get_optional_account
 from app.api.dependencies.services import get_profile_service
 from app.models.account import AccountModel
-from app.schemas.common import STUDENT_ID_DESCRIPTION
+from app.schemas.common import STUDENT_ID_DESCRIPTION, profile_source_for
 from app.schemas.profile import StudentProfileRead
 from app.services.profile import ProfileService
 
@@ -29,4 +29,6 @@ def get_student_profile(
 ) -> StudentProfileRead:
     # The route does not choose between the account and the fixture; the order of preference is a
     # rule, and it lives in app.services.students.StudentResolver.
-    return StudentProfileRead.from_domain(service.progress(student_id=student_id, account=account))
+    source = profile_source_for(account.auth_method if account else "local")
+    progress = service.progress(student_id=student_id, account=account)
+    return StudentProfileRead.from_domain(progress, source)

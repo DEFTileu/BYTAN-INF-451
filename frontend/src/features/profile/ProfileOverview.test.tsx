@@ -61,12 +61,11 @@ describe('ProfileOverview', () => {
     expect(screen.getByText('21')).toBeInTheDocument()
   })
 
-  it('says there is no credit limit when SDU sets none', async () => {
+  it('hides the credit limit when there is none', async () => {
     await renderPage({ ...PROFILE, credit_limit: null })
 
-    expect(screen.getByText('Credit limit')).toBeInTheDocument()
-    expect(screen.getByText('None')).toBeInTheDocument()
-    expect(screen.getByText('set by SDU')).toBeInTheDocument()
+    expect(screen.getByText('Credits earned')).toBeInTheDocument()
+    expect(screen.queryByText('Credit limit')).not.toBeInTheDocument()
     expect(screen.queryByText('per semester')).not.toBeInTheDocument()
   })
 

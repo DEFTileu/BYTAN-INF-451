@@ -31,6 +31,8 @@ beforeEach(() => {
       created_at: '2026-01-01T00:00:00Z',
       first_name: null,
       last_name: null,
+      profile_source: 'bytan',
+      profile_editable: true,
     }),
   )
   api.getStudentProfile.mockImplementation(() =>
@@ -90,6 +92,8 @@ function signInAs(isAdmin: boolean) {
       created_at: '2026-01-01T00:00:00Z',
       first_name: null,
       last_name: null,
+      profile_source: 'bytan',
+      profile_editable: true,
       is_admin: isAdmin,
     }),
   )
@@ -145,10 +149,10 @@ describe('ProfileDialogHost', () => {
     const user = userEvent.setup()
     renderHost('/?panel=profile')
 
-    await user.click(screen.getByRole('tab', { name: 'Password' }))
+    await user.click(screen.getByRole('tab', { name: 'Studies' }))
 
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
-      '/?panel=password · REPLACE',
+      '/?panel=studies · REPLACE',
     )
   })
 
