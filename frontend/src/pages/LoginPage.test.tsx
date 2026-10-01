@@ -63,8 +63,8 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function renderWith(initialEntry: string, tree: ReactNode) {
-  const queryClient = createQueryClient(() =>
-    handleSduSessionExpired((to, options) => navigateRef?.(to, options), queryClient),
+  const queryClient = createQueryClient((reason) =>
+    handleSduSessionExpired((to, options) => navigateRef?.(to, options), queryClient, reason),
   )
   return {
     queryClient,
@@ -369,21 +369,34 @@ describe('student number handling', () => {
 })
 
 describe('when SDU sign-in is unavailable', () => {
-  it('disables the SDU form, explains why, and opens the e-mail door', async () => {
+  it('shows only the e-mail form, with nothing SDU-related, and signs in', async () => {
     api.getSignInMethods.mockResolvedValue(methods(false))
     api.login.mockResolvedValue(ok(ACCOUNT))
     const user = userEvent.setup()
     renderLogin()
 
-    expect(await screen.findByText("SDU sign-in isn't available on this deployment.")).toBeVisible()
-    expect(screen.getByLabelText(/^Student number/)).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Sign in with SDU/ })).toBeDisabled()
+    await user.type(await screen.findByLabelText(/^Email/), 'student@sdu.edu.kz')
+    expect(screen.queryByLabelText(/^Student number/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /SDU/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/isn't available on this deployment/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /e-mail \(demo\)/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Use your SDU portal/)).not.toBeInTheDocument()
 
-    await user.type(screen.getByLabelText(/^Email/), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByText('Assistant page')).toBeInTheDocument()
+  })
+
+  it('still explains a ?reason= when no SDU door is open', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false))
+    renderLogin('/login?reason=sdu_source_disabled')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'SDU sign-in is currently unavailable.',
+    )
+    expect(await screen.findByLabelText(/^Email/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Student number/)).not.toBeInTheDocument()
   })
 
   it('shows a skeleton while the sign-in options load', () => {
@@ -447,6 +460,27 @@ describe('an expired SDU session', () => {
 
     expect(await screen.findByText('Data page')).toBeInTheDocument()
     expect(screen.queryByText('Your SDU session expired, sign in again.')).not.toBeInTheDocument()
+  })
+})
+
+describe('SDU data switched off under a signed-in student', () => {
+  it('sends the student to the login page with the unavailable message', async () => {
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    api.getData.mockResolvedValue(fail(403, 'sdu_source_disabled'))
+    renderLogin('/data')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'SDU sign-in is currently unavailable.',
+    )
+  })
+
+  it('leaves any other 403 alone', async () => {
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    api.getData.mockResolvedValue(fail(403, 'admin_required'))
+    renderLogin('/data')
+
+    expect(await screen.findByText('Data page')).toBeInTheDocument()
+    expect(screen.queryByText('SDU sign-in is currently unavailable.')).not.toBeInTheDocument()
   })
 })
 
@@ -523,23 +557,13 @@ describe('SDU Platform sign-in', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('opens the e-mail door when neither SDU door is available', async () => {
-    api.getSignInMethods.mockResolvedValue(methods(false, false))
-    renderLogin()
-
-    expect(await screen.findByText("SDU sign-in isn't available on this deployment.")).toBeVisible()
-    expect(screen.getByLabelText(/^Email/)).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /Sign in with SDU Platform/ }),
-    ).not.toBeInTheDocument()
-  })
-
   it.each([
     ['sdu_platform_denied', 'You cancelled sign-in on SDU Platform.'],
     ['sdu_platform_failed', "SDU Platform sign-in didn't work, try again."],
     ['sdu_platform_state_invalid', 'That sign-in link expired, start again.'],
     ['sdu_platform_unavailable', 'SDU Platform is currently unavailable.'],
     ['sdu_sign_in_closed', 'SDU sign-in is currently unavailable.'],
+    ['sdu_source_disabled', 'SDU sign-in is currently unavailable.'],
     ['local_account_exists', 'An e-mail account already uses this address.'],
   ])('explains ?reason=%s', async (code, message) => {
     renderLogin(`/login?reason=${code}`)
