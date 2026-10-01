@@ -20,7 +20,6 @@ from app.core.session_crypto import SessionCipher
 from app.domain.models import SectionKind, Weekday
 from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod, new_account_id
-from app.models.portal import PortalSessionModel
 from app.models.sdu_platform import SduPlatformTokenModel
 from app.repositories.sdu_platform.http import SduPlatformHttp
 from app.repositories.sdu_platform.repository import SduPlatformRepository, map_sections
@@ -216,7 +215,7 @@ def wired(client, test_db_engine):
         bind=test_db_engine, autoflush=False, expire_on_commit=False, future=True
     )
 
-    def sign_in(with_token: bool, expires_in: timedelta = timedelta(days=1), portal: bool = False):
+    def sign_in(with_token: bool, expires_in: timedelta = timedelta(days=1)):
         account_id = _make_sdu_account(test_db_engine)
         with factory() as session:
             cipher = SessionCipher(key)
@@ -226,14 +225,6 @@ def wired(client, test_db_engine):
                         account_id=account_id,
                         encrypted_token=cipher.encrypt(provider.token),
                         expires_at=datetime.now(timezone.utc) + expires_in,
-                    )
-                )
-            if portal:
-                session.add(
-                    PortalSessionModel(
-                        account_id=account_id,
-                        encrypted_phpsessid=cipher.encrypt("fake-portal-session"),
-                        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
                     )
                 )
             session.commit()
@@ -246,7 +237,7 @@ def wired(client, test_db_engine):
 
 def test_an_sdu_account_with_a_platform_token_reads_through_the_platform(client, wired):
     provider, sign_in = wired
-    sign_in(with_token=True, portal=True)
+    sign_in(with_token=True)
 
     response = client.get("/api/v1/courses")
 
@@ -266,7 +257,7 @@ def test_a_provider_401_reaches_the_client_as_sdu_session_expired(client, wired)
     assert response.json()["error"]["code"] == "sdu_session_expired"
 
 
-def test_an_expired_platform_token_with_no_portal_session_is_sdu_session_expired(client, wired):
+def test_an_expired_platform_token_is_sdu_session_expired(client, wired):
     provider, sign_in = wired
     sign_in(with_token=True, expires_in=timedelta(seconds=-1))
 

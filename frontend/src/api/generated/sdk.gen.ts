@@ -57,16 +57,10 @@ import type {
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
-  SduLoginData,
-  SduLoginErrors,
-  SduLoginResponses,
   SduPlatformCallbackData,
   SduPlatformCallbackErrors,
   SduPlatformStartData,
   SduPlatformStartErrors,
-  SduVerifyData,
-  SduVerifyErrors,
-  SduVerifyResponses,
   UpdateAccountEmailData,
   UpdateAccountEmailErrors,
   UpdateAccountEmailResponses,
@@ -346,36 +340,6 @@ export const sduPlatformStart = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<unknown, SduPlatformStartErrors, ThrowOnError>({
     url: '/api/v1/auth/sdu-platform/start',
     ...options,
-  })
-
-/**
- * Sign in with SDU portal credentials
- */
-export const sduLogin = <ThrowOnError extends boolean = false>(
-  options: Options<SduLoginData, ThrowOnError>,
-): RequestResult<SduLoginResponses, SduLoginErrors, ThrowOnError> =>
-  (options.client ?? client).post<SduLoginResponses, SduLoginErrors, ThrowOnError>({
-    url: '/api/v1/auth/sdu/login',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-
-/**
- * Submit the e-mailed 2FA code and sign in
- */
-export const sduVerify = <ThrowOnError extends boolean = false>(
-  options: Options<SduVerifyData, ThrowOnError>,
-): RequestResult<SduVerifyResponses, SduVerifyErrors, ThrowOnError> =>
-  (options.client ?? client).post<SduVerifyResponses, SduVerifyErrors, ThrowOnError>({
-    url: '/api/v1/auth/sdu/verify',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
   })
 
 /**

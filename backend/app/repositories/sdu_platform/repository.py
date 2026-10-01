@@ -12,7 +12,6 @@ from typing import Any, Dict, List, Optional
 
 from app.core.errors import DataUnavailableError, NotFoundError
 from app.domain.models import Catalog, Section, SectionKind, Student
-from app.repositories.sdu.live import LIVE_STUDENT_ID, PROGRAM_PLACEHOLDER
 from app.repositories.sdu.sections import merge_sections, parse_schedule
 from app.repositories.sdu.transcript import (
     build_student,
@@ -20,6 +19,9 @@ from app.repositories.sdu.transcript import (
     parse_courses,
 )
 from app.repositories.sdu_platform.http import SduPlatformHttp, sections_path
+
+LIVE_STUDENT_ID = "student-sdu-live"
+PROGRAM_PLACEHOLDER = "SDU"
 
 
 @dataclass(frozen=True)

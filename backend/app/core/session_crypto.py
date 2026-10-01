@@ -1,4 +1,4 @@
-"""Fernet encryption at rest for the SDU portal session id."""
+"""Fernet encryption at rest for SDU Platform tokens and OAuth verifiers."""
 
 from __future__ import annotations
 

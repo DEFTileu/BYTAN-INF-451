@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 
 /**
  * The app's QueryClient. `onSessionEnded` runs once for any request the server rejected with
- * `sdu_session_expired` (the student's portal session ended; the BYTAN cookie may still be valid)
+ * `sdu_session_expired` (the student's SDU session ended; the BYTAN cookie may still be valid)
  * or `sdu_source_disabled` (the deployment no longer serves SDU data), with that code as the
  * reason, so no screen has to handle it itself.
  */

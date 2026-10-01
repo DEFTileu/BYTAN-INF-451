@@ -38,13 +38,9 @@ class Settings(BaseSettings):
     #: request reads is decided from the account (app.services.data_source).
     bytan_data_source: Literal["fixture", "live"] = "fixture"
 
-    sdu_base_url: str = "https://my.sdu.edu.kz"
-    sdu_verify_tls: bool = True
-    #: Fernet key that encrypts the portal session at rest. Required when ``live``; see
-    #: app.core.session_crypto.
+    #: Fernet key that encrypts the SDU Platform token and OAuth verifier at rest. Required when
+    #: ``live``; see app.core.session_crypto.
     sdu_session_key: str = ""
-    sdu_session_ttl_minutes: int = 480
-    sdu_challenge_ttl_minutes: int = 10
 
     #: SDU Platform OAuth (BYTAN-78). The feature is unavailable while the client id is empty; the
     #: real id is server env only.

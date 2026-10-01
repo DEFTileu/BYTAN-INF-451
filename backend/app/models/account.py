@@ -56,7 +56,7 @@ class AccountModel(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_account_id)
     #: Always lower-cased/normalized before it is stored; see app.services.auth.
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
-    #: NULL for an ``sdu`` account: it signs in through the portal and has no local password.
+    #: NULL for an ``sdu`` account: it signs in through SDU Platform and has no local password.
     password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     auth_method: Mapped[str] = mapped_column(
         String(16), nullable=False, default=AuthMethod.LOCAL.value, server_default=text("'local'")
