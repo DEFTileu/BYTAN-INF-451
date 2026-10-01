@@ -86,8 +86,8 @@ Every stage reads the stage above through a fixed data contract, never through t
 - Read-only. Snapshot export and parsers live in `backend/app/repositories/sdu/`, owned by Tileuzhan.
 - Output is a **normalized JSON snapshot** committed as a fixture (anonymized), not a live call
   inside the app. Everything else is developed against that snapshot.
-- Only this module understands SDU HTML/JSON response shapes. If the portal changes, only the
-  adapter breaks.
+- Only the SDU adapters (`repositories/sdu/` and `repositories/sdu_platform/`) understand SDU
+  response shapes. If SDU changes, only the adapter breaks.
 - Re-export the snapshot when portal data changes; keep the fixture format stable.
 - **Live data and SDU sign-in go only through SDU Platform OAuth** (`backend/app/repositories/sdu_platform/`,
   `services/sdu_platform_auth.py`): authorization code + PKCE, read-only `data:read` scope. BYTAN
