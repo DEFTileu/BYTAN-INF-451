@@ -275,3 +275,18 @@ def test_an_expired_platform_token_with_no_portal_session_is_sdu_session_expired
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "sdu_session_expired"
     assert provider.requests == []
+
+
+def test_a_section_with_the_portal_schedule_format_maps_to_fifty_minute_slots():
+    from datetime import time
+
+    from app.repositories.sdu_platform.repository import map_section
+
+    section = map_section(
+        {"code": "ZZZ 101", "section": "01", "type": "N", "schedule": "1.19:30,1.20:30"}
+    )
+
+    assert [(s.weekday, s.start, s.end) for s in section.slots] == [
+        (Weekday.MONDAY, time(19, 30), time(20, 20)),
+        (Weekday.MONDAY, time(20, 30), time(21, 20)),
+    ]
