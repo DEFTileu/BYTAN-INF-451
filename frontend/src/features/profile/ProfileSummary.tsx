@@ -1,6 +1,7 @@
 import { GraduationCap } from 'lucide-react'
 
 import type { StudentProfileRead } from '@/api/generated'
+import { cn } from '@/lib/cn'
 
 /**
  * Where the student stands: their program and year as the pane's heading, then the figures every
@@ -33,17 +34,21 @@ export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
           </dd>
           <dt className="sr-only">Year of study</dt>
           <dd className="text-sm text-[var(--color-fg-muted)]">
-            Year {profile.year} · from your SDU transcript
+            Year {profile.year} ·{' '}
+            {profile.source === 'sdu_platform' ? 'from SDU Platform' : 'from your SDU transcript'}
           </dd>
         </dl>
       </div>
 
       {/* One strip divided by hairlines, not three cards: the figures are read together. */}
-      <dl className="grid grid-cols-3 divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]">
+      <dl
+        className={cn(
+          'grid divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]',
+          profile.credit_limit === null ? 'grid-cols-2' : 'grid-cols-3',
+        )}
+      >
         <Figure label="Credits earned" value={profile.earned_credits} unit="in total" />
-        {profile.credit_limit === null ? (
-          <Figure label="Credit limit" value="None" unit="set by SDU" />
-        ) : (
+        {profile.credit_limit === null ? null : (
           <Figure label="Credit limit" value={profile.credit_limit} unit="per semester" />
         )}
         <Figure label="Courses passed" value={profile.passed_count} unit={`of ${attempts}`} />

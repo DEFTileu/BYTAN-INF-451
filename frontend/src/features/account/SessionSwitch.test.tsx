@@ -21,11 +21,12 @@ const api = vi.hoisted(() => ({
   getStudentProfile: vi.fn(),
   updateAccountName: vi.fn(),
   updateAccountEmail: vi.fn(),
-  updateAccountPassword: vi.fn(),
   updateAccountStudies: vi.fn(),
 }))
 
 vi.mock('@/api/generated', () => api)
+
+const FAKE_PASSWORD = 'FAKE_password_1'
 
 /** Two students on one shared machine. Everything the server returns depends on who is signed in. */
 const A: AccountRead = {
@@ -34,6 +35,8 @@ const A: AccountRead = {
   created_at: '2026-01-01T00:00:00Z',
   first_name: 'Aigerim',
   last_name: null,
+  profile_source: 'bytan',
+  profile_editable: true,
 }
 const B: AccountRead = {
   id: 'acc-b',
@@ -41,6 +44,8 @@ const B: AccountRead = {
   created_at: '2026-02-01T00:00:00Z',
   first_name: null,
   last_name: null,
+  profile_source: 'bytan',
+  profile_editable: true,
 }
 function studiesOf(account: AccountRead): StudentStudiesRead {
   return account.id === A.id
@@ -135,7 +140,7 @@ async function logIn(user: ReturnType<typeof userEvent.setup>, account: AccountR
     return ok(account)
   })
   await user.type(await screen.findByLabelText(/^Email/), account.email)
-  await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
+  await user.type(screen.getByLabelText(/^Password/), FAKE_PASSWORD)
   await user.click(screen.getByRole('button', { name: 'Log in' }))
 }
 

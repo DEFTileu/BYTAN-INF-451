@@ -17,7 +17,6 @@ const api = vi.hoisted(() => ({
   getStudentProfile: vi.fn(),
   updateAccountName: vi.fn(),
   updateAccountEmail: vi.fn(),
-  updateAccountPassword: vi.fn(),
   updateAccountStudies: vi.fn(),
 }))
 
@@ -26,11 +25,16 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/generated', () => api)
 
 const EMAIL = 'student@sdu.edu.kz'
+const FAKE_PASSWORD = 'FAKE_password_1'
+const FAKE_WRONG_PASSWORD = 'FAKE_wrong_password'
+const FAKE_SDU_NAME = 'FAKE Student Name'
 
 const STUDIES: StudentStudiesRead = {
   program: 'Information Systems',
   year: 3,
   credit_limit: 30,
+  source: 'bytan',
+  editable: true,
 }
 
 /** The fixture's demo student — what `GET /profile` used to fall back to for an unlinked account. */
@@ -105,7 +109,7 @@ async function renderPage({ withProfile = false } = {}) {
   return user
 }
 
-function section(name: 'Name' | 'Email' | 'Password' | 'Studies') {
+function section(name: 'Name' | 'Email' | 'Studies') {
   return within(screen.getByRole('region', { name }))
 }
 
@@ -128,6 +132,8 @@ beforeEach(() => {
     created_at: '2026-01-14T09:30:00Z',
     first_name: null,
     last_name: null,
+    profile_source: 'bytan',
+    profile_editable: true,
   }
   api.getCurrentAccount.mockImplementation(() => ok(serverAccount))
   serverStudies = STUDIES
@@ -153,7 +159,6 @@ beforeEach(() => {
     serverAccount = { ...serverAccount, email: body.email.toLowerCase() }
     return ok(serverAccount)
   })
-  api.updateAccountPassword.mockImplementation(() => ok(null, 204))
   api.updateAccountStudies.mockImplementation(({ body }) => {
     serverStudies = { ...body, credit_limit: 30 }
     return ok(serverStudies)
@@ -161,15 +166,15 @@ beforeEach(() => {
 })
 
 describe('AccountSettings', () => {
-  it('default: four sections in order, and every Save says why it is off', async () => {
+  it('default: three sections in order, no password section, and every Save says why it is off', async () => {
     await renderPage()
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Name', 'Email', 'Password', 'Studies'])
+    ).toEqual(['Name', 'Email', 'Studies'])
 
     await screen.findByDisplayValue('Information Systems')
-    for (const name of ['Name', 'Email', 'Password', 'Studies'] as const) {
+    for (const name of ['Name', 'Email', 'Studies'] as const) {
       const save = section(name).getByRole('button', { name: 'Save' })
       expect(save).toBeDisabled()
       // The reason is text beside the button and in its description — not a tooltip.
@@ -242,11 +247,11 @@ describe('AccountSettings', () => {
 
       await user.clear(input)
       await user.type(input, 'new.address@sdu.edu.kz')
-      await user.type(email.getByLabelText('Current password'), 'hunter2hunter2')
+      await user.type(email.getByLabelText('Current password'), FAKE_PASSWORD)
       await user.click(email.getByRole('button', { name: 'Save' }))
 
       expect(api.updateAccountEmail).toHaveBeenCalledWith({
-        body: { email: 'new.address@sdu.edu.kz', current_password: 'hunter2hunter2' },
+        body: { email: 'new.address@sdu.edu.kz', current_password: FAKE_PASSWORD },
       })
       expect(await email.findByRole('status')).toHaveTextContent('Email saved')
       expect(email.getByLabelText('Current password')).toHaveValue('')
@@ -304,7 +309,7 @@ describe('AccountSettings', () => {
 
       await user.clear(input)
       await user.type(input, 'taken@sdu.edu.kz')
-      await user.type(email.getByLabelText('Current password'), 'hunter2hunter2')
+      await user.type(email.getByLabelText('Current password'), FAKE_PASSWORD)
       await user.click(email.getByRole('button', { name: 'Save' }))
 
       await waitFor(() =>
@@ -317,7 +322,7 @@ describe('AccountSettings', () => {
       expect(email.queryByRole('link', { name: /log in/i })).not.toBeInTheDocument()
       expect(email.queryByRole('alert')).not.toBeInTheDocument()
       // A failed save never clears what the student typed.
-      expect(email.getByLabelText('Current password')).toHaveValue('hunter2hunter2')
+      expect(email.getByLabelText('Current password')).toHaveValue(FAKE_PASSWORD)
     })
 
     it('a wrong current password lands on the Current password field', async () => {
@@ -329,7 +334,7 @@ describe('AccountSettings', () => {
 
       await user.clear(email.getByLabelText('New email'))
       await user.type(email.getByLabelText('New email'), 'new@sdu.edu.kz')
-      await user.type(email.getByLabelText('Current password'), 'wrong-password')
+      await user.type(email.getByLabelText('Current password'), FAKE_WRONG_PASSWORD)
       await user.click(email.getByRole('button', { name: 'Save' }))
 
       const password = email.getByLabelText('Current password')
@@ -338,166 +343,6 @@ describe('AccountSettings', () => {
       )
       expectFocused(password)
       expect(email.getByLabelText('New email')).not.toHaveAttribute('aria-invalid')
-    })
-  })
-
-  describe('Password', () => {
-    async function fill(
-      user: ReturnType<typeof userEvent.setup>,
-      values: { current: string; next: string; confirm: string },
-    ) {
-      const password = section('Password')
-      await user.type(password.getByLabelText('Current password'), values.current)
-      await user.type(password.getByLabelText('New password'), values.next)
-      await user.type(password.getByLabelText('Confirm new password'), values.confirm)
-      return password
-    }
-
-    it('changes the password, clears all three fields, and says the session survives', async () => {
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: 'new-password-1',
-        confirm: 'new-password-1',
-      })
-
-      expect(password.getByLabelText('New password')).toHaveAccessibleDescription(
-        'At least 8 characters.',
-      )
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      expect(api.updateAccountPassword).toHaveBeenCalledWith({
-        body: { current_password: 'old-password', new_password: 'new-password-1' },
-      })
-      expect(await password.findByRole('status')).toHaveTextContent('Password changed')
-      for (const label of ['Current password', 'New password', 'Confirm new password']) {
-        expect(password.getByLabelText(label)).toHaveValue('')
-      }
-      expect(
-        password.getByText(
-          'You stay signed in on this device. Any other device where you are signed in stays signed in too.',
-        ),
-      ).toBeInTheDocument()
-    })
-
-    it('a confirmation mismatch marks only the confirm field, on blur and on submit', async () => {
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: 'new-password-1',
-        confirm: 'new-password-2',
-      })
-      await user.tab()
-
-      const confirm = password.getByLabelText('Confirm new password')
-      expect(confirm).toHaveAccessibleDescription('The two passwords do not match.')
-      expect(password.getByLabelText('New password')).not.toHaveAttribute('aria-invalid')
-
-      await user.click(password.getByRole('button', { name: 'Save' }))
-      expect(api.updateAccountPassword).not.toHaveBeenCalled()
-      expectFocused(confirm)
-    })
-
-    it('enforces the 8-character floor with the registration wording', async () => {
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: 'short',
-        confirm: 'short',
-      })
-
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      const next = password.getByLabelText('New password')
-      expect(next).toHaveAccessibleDescription('Password must be at least 8 characters.')
-      expectFocused(next)
-      expect(api.updateAccountPassword).not.toHaveBeenCalled()
-    })
-
-    it('counts characters as the server does: four emoji are four, not eight', async () => {
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: '😀😀😀😀',
-        confirm: '😀😀😀😀',
-      })
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      expect(password.getByLabelText('New password')).toHaveAccessibleDescription(
-        'Password must be at least 8 characters.',
-      )
-      expect(api.updateAccountPassword).not.toHaveBeenCalled()
-    })
-
-    it('a wrong current password lands on its field and clears nothing', async () => {
-      api.updateAccountPassword.mockImplementation(() =>
-        fail(401, 'invalid_credentials', 'Incorrect email or password.'),
-      )
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'not-my-password',
-        next: 'new-password-1',
-        confirm: 'new-password-1',
-      })
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      const current = password.getByLabelText('Current password')
-      await waitFor(() =>
-        expect(current).toHaveAccessibleDescription('That is not your current password.'),
-      )
-      expectFocused(current)
-      expect(password.getByLabelText('New password')).toHaveValue('new-password-1')
-      expect(password.getByLabelText('Confirm new password')).toHaveValue('new-password-1')
-      // The email section asked for no password here, so it shows nothing.
-      expect(section('Email').getByLabelText('Current password')).not.toHaveAttribute(
-        'aria-invalid',
-      )
-    })
-
-    it('in flight: Saving… and a busy form, while the other sections stay editable', async () => {
-      api.updateAccountPassword.mockImplementation(() => new Promise(() => {}))
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: 'new-password-1',
-        confirm: 'new-password-1',
-      })
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      const saving = await password.findByRole('button', { name: 'Saving…' })
-      expect(saving).toBeDisabled()
-      expect(saving).toHaveAttribute('aria-busy', 'true')
-      expect(saving.closest('form')).toHaveAttribute('aria-busy', 'true')
-      expect(password.getByLabelText('New password')).toBeDisabled()
-
-      // Separate requests: nothing implies an atomicity that does not exist.
-      expect(section('Name').getByLabelText('First name')).toBeEnabled()
-      expect(section('Email').getByLabelText('New email')).toBeEnabled()
-      await user.type(section('Name').getByLabelText('First name'), 'A')
-      expect(section('Name').getByRole('button', { name: 'Save' })).toBeEnabled()
-    })
-
-    it('a failure the server did not attribute is a section alert with retry, and takes focus', async () => {
-      api.updateAccountPassword.mockImplementation(() =>
-        fail(503, 'data_unavailable', 'The service is temporarily unavailable.'),
-      )
-      const user = await renderPage()
-      const password = await fill(user, {
-        current: 'old-password',
-        next: 'new-password-1',
-        confirm: 'new-password-1',
-      })
-      await user.click(password.getByRole('button', { name: 'Save' }))
-
-      const alert = await password.findByRole('alert')
-      expect(alert).toHaveTextContent('Could not change your password')
-      expect(alert).toHaveTextContent('The service is temporarily unavailable.')
-      expect(alert.parentElement).toHaveFocus()
-      expect(alert.parentElement).toBeVisible()
-
-      api.updateAccountPassword.mockImplementation(() => ok(null, 204))
-      await user.click(password.getByRole('button', { name: 'Try again' }))
-      expect(await password.findByRole('status')).toHaveTextContent('Password changed')
     })
   })
 
@@ -700,5 +545,89 @@ describe('AccountSettings', () => {
       await user.click(studies.getByRole('button', { name: 'Try again' }))
       expect(await studies.findByLabelText('Program')).toHaveValue('Information Systems')
     })
+  })
+  describe('an account from SDU Platform', () => {
+    beforeEach(() => {
+      serverAccount = {
+        ...serverAccount,
+        first_name: FAKE_SDU_NAME,
+        last_name: null,
+        profile_source: 'sdu_platform',
+        profile_editable: false,
+      }
+      serverStudies = {
+        program: 'Information Systems',
+        year: 2,
+        credit_limit: null,
+        source: 'sdu_platform',
+        editable: false,
+      }
+    })
+
+    it('shows name and email as read-only values, with no inputs and no Save', async () => {
+      await renderPage()
+
+      const name = section('Name')
+      expect(name.getByText(FAKE_SDU_NAME)).toBeInTheDocument()
+      expect(name.getByText('From SDU Platform')).toBeInTheDocument()
+      const email = section('Email')
+      expect(email.getByText(EMAIL)).toBeInTheDocument()
+      expect(email.getByText('From SDU Platform')).toBeInTheDocument()
+
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    })
+
+    it('shows program and year read-only, and hides a null credit limit', async () => {
+      await renderPage()
+      const studies = section('Studies')
+
+      expect(await studies.findByText('Information Systems')).toBeInTheDocument()
+      expect(studies.getByText('2')).toBeInTheDocument()
+      expect(studies.getByText('From SDU Platform')).toBeInTheDocument()
+      expect(studies.queryByText('Credit limit')).not.toBeInTheDocument()
+      expect(studies.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(studies.queryByRole('spinbutton')).not.toBeInTheDocument()
+      expect(studies.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    })
+
+    it('shows the credit limit when SDU provides one', async () => {
+      serverStudies = {
+        program: 'Information Systems',
+        year: 2,
+        credit_limit: 24,
+        source: 'sdu_platform',
+        editable: false,
+      }
+      await renderPage()
+
+      expect(await section('Studies').findByText('24 credits per semester')).toBeInTheDocument()
+    })
+  })
+
+  it('an e-mail account keeps editable name and studies', async () => {
+    await renderPage()
+
+    expect(section('Name').getByLabelText('First name')).toBeEnabled()
+    expect(await section('Studies').findByLabelText('Program')).toBeEnabled()
+    expect(screen.queryByText('From SDU Platform')).not.toBeInTheDocument()
+  })
+
+  it('a 409 sdu_profile_read_only is a plain message, not the server text', async () => {
+    api.updateAccountName.mockImplementation(() =>
+      fail(409, 'sdu_profile_read_only', 'raw backend wording'),
+    )
+    const user = await renderPage()
+    const name = section('Name')
+
+    await user.type(name.getByLabelText('First name'), 'Aigerim')
+    await user.click(name.getByRole('button', { name: 'Save' }))
+
+    const alert = await name.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'Your name and studies come from SDU Platform and cannot be changed in BYTAN.',
+    )
+    expect(alert).not.toHaveTextContent('raw backend wording')
   })
 })
