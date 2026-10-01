@@ -70,7 +70,7 @@ export function SduStudiesSection() {
       ) : data ? (
         <ReadOnlyValues
           rows={[
-            { label: 'Program', value: data.program },
+            { label: 'Program', value: data.program ?? 'Not provided by SDU Platform' },
             { label: 'Year of study', value: String(data.year) },
             ...(data.credit_limit === null
               ? []

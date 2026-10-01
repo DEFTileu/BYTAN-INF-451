@@ -91,7 +91,7 @@ export function StudiesForm({ saved }: { saved: StudentStudiesRead | null }) {
       { program: program.trim(), year: Number(year.trim()) },
       {
         onSuccess: (stored) => {
-          setProgram(stored.program)
+          setProgram(stored.program ?? '')
           setYear(String(stored.year))
         },
       },

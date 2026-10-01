@@ -28,7 +28,7 @@ export type SettingsPane = 'account' | 'studies'
 export function AccountSettings({ pane }: { pane?: SettingsPane }) {
   const { account } = useAuth()
   const shows = (which: SettingsPane) => pane === undefined || pane === which
-  const fromSdu = account?.profile_editable === false || account?.profile_source === 'sdu_platform'
+  const fromSdu = account?.profile_editable === false
 
   return (
     <div className="divide-y divide-[var(--color-border)]">

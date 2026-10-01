@@ -10,6 +10,29 @@ line comes off it. Nothing else in that menu changes.
 Four groups, decided by the team: **name**, **email**, **password**, **studies** (program and year
 of study). This spec designs them; it does not reopen the scope.
 
+> **BYTAN-86 update.** The **password** group was removed: `PUT /account/password` and the password
+> section no longer exist, and every password passage below (§3, *Email and password: what happens
+> to the session* for the password half, the password rows of the state and error tables, the
+> password entries of the inventory) is historical. Email still needs the current password.
+> Accounts that sign in with SDU Platform get a read-only variant — see *SDU Platform variant*
+> above.
+
+## SDU Platform variant (BYTAN-86)
+
+For an account with `profile_editable === false` (`profile_source: "sdu_platform"`, from
+`GET /auth/me`), name, e-mail and studies come from SDU Platform and there is no edit form:
+
+- Each section keeps its heading and shows the values as read-only text with the note
+  `From SDU Platform`. No inputs, no `Save`, no current-password field.
+- Name is the whole SDU `fullname`, shown as one value; when SDU sent none it reads
+  `Not provided by SDU Platform`.
+- Studies come from `GET /account/studies` (`source: "sdu_platform"`, `editable: false`). A null
+  `credit_limit` hides the credit-limit row; a null `program` reads `Not provided by SDU Platform`.
+  The profile overview (`GET /profile`) carries the same `source` and `editable`.
+- A write to name or studies for such an account is refused with **409 `sdu_profile_read_only`**;
+  the UI never offers one, so the code only matters to other clients.
+- E-mail accounts and fixture mode keep the editable forms described below.
+
 > **The backend half is being built in parallel on this branch.** As of writing, uncommitted work
 > already adds `accounts.first_name`/`last_name` (`String(80)`, nullable), the four request bodies in
 > `backend/app/schemas/account.py`, `AccountRead.from_model` carrying the name, and
@@ -211,7 +234,7 @@ Two optional fields: `First name`, `Last name`. Both `Input`, `autoComplete="giv
   (`backend/app/api/routes/auth.py`, `AccountModel.email`). The reason text for that case is
   explicit: `That is already your email address.`
 
-### 3. Password
+### 3. Password (removed by BYTAN-86)
 
 Three fields: `Current password`, `New password`, `Confirm new password` — all `PasswordInput`,
 `autoComplete` `current-password` / `new-password` / `new-password`.
@@ -314,7 +337,7 @@ The profile spec's rule — *a student never types their own academic evidence i
 It still holds for grades and credits, which remain read-only on `/profile`. What is carved out is
 the two descriptive fields, and the Alert is the carve-out's terms.
 
-## Email and password: what happens to the session
+## Email and password: what happens to the session (password half removed by BYTAN-86)
 
 The session is a signed JWT over `account.id` in an httpOnly cookie (`app.core.session`, per
 `backend/app/api/routes/auth.py`'s module docstring). It references neither the email nor the
@@ -345,7 +368,7 @@ Per section, because the sections fail independently. "Section" below means any 
 
 | State | Behaviour |
 |---|---|
-| **default** | All four sections, expanded, editable. Name and email prefilled from `useAuth()`; program and year prefilled from the studies query. Password fields always start empty. Each `Save` disabled with `Nothing changed yet`. |
+| **default** | (Password section removed by BYTAN-86; three sections remain.) All four sections, expanded, editable. Name and email prefilled from `useAuth()`; program and year prefilled from the studies query. Password fields always start empty. Each `Save` disabled with `Nothing changed yet`. |
 | **loading** | Only the Studies section can load: name and email come from the already-resolved session (`ProtectedRoute` + `staleTime: Infinity`, the same argument `docs/design/account-menu.md` makes for the menu having no loading state), and the password fields have nothing to fetch. Studies shows two `Skeleton`s shaped like its two inputs plus one for the `Save` row, so nothing shifts; a visually-hidden `role="status"` says `Loading your program and year`. The other three sections render normally — blanking a form that is ready because one section below it is fetching is a layout shift with no information in it. |
 | **empty** | The one real empty case is Studies with **no linked study record yet**: `AccountModel.student_id` is nullable, and per its revised docstring the `students` row is created *by this screen's first studies save*. So empty is not a dead end — it is the pre-fill state. The two inputs render blank and editable, and the section's description changes to `BYTAN does not know your programme yet. Saving it here is what creates your study record.` The `Save` row's disabled reason changes from `Nothing changed yet` to nothing at all — with no stored values, any valid pair is a change. An `EmptyState` is **not** used: there is nothing to explain the absence of, because the form in front of the student is the thing that fills it. Name is never "empty" either — unset is its valid default. So no section on this screen renders `EmptyState`, and that is a decision, not an omission. |
 | **error** | Two distinct shapes. **(a) Load error** (Studies only): an `Alert tone="danger"` in place of the fields — `Could not load your program and year`, the server's message, and a `Try again` button only when `ApiError.retryable` (the rule `TranscriptList` and `CourseList` already follow). **(b) Save error**, split below into whole-form and per-field. |
@@ -384,8 +407,8 @@ that field:
 |---|---|---|
 | `email_already_registered` | `New email` | `That email is already registered to another account.` — and **no** "Log in instead" link. `RegisterForm` has one because the visitor has no session; here the student is already signed in, and offering to log in is offering to leave a form they have half filled. |
 | non-SDU address (`app.core.email`'s `NOT_AN_SDU_EMAIL_MESSAGE`) | `New email` | The server's message, which is already word-for-word the string the two auth forms use — so the client validator and the server agree by construction. |
-| `invalid_credentials` | `Current password` (whichever section asked) | `That is not your current password.` |
-| backend rejects the new password's length | `New password` | The server's message, verbatim. |
+| `invalid_credentials` | `Current password` (email section only since BYTAN-86) | `That is not your current password.` |
+| ~~backend rejects the new password's length~~ (removed by BYTAN-86) | | |
 | backend rejects program or year | that field | The server's message, verbatim. |
 
 **On attributing `invalid_credentials` to a field.** The backend returns login's generic code for a
@@ -486,8 +509,8 @@ screen, and it reaches nothing else.
 | New | Where | Why nothing existing fits |
 |---|---|---|
 | `AccountSettingsPage` | `frontend/src/pages/` | The screen. Owns the island, the header and the four sections' composition; owns no validation logic. |
-| `NameSection`, `EmailSection`, `PasswordSection`, `StudiesSection` | `frontend/src/features/account/` | One component per form, because they are four independent submits with four different credential and error shapes. A single `SettingsForm` component would reintroduce the global-save coupling this spec rejects, in code. A new `features/account/` folder rather than `features/auth/`: name and studies are not authentication, and `features/profile/` is the read-only transcript view. |
-| `useUpdateName`, `useUpdateEmail`, `useUpdatePassword`, `useUpdateStudies` | `frontend/src/features/account/` | One TanStack mutation per endpoint, each invalidating only what it changed (`ACCOUNT_QUERY_KEY` for name and email; `['profile']` for studies). |
+| `NameSection`, `EmailSection`, ~~`PasswordSection`~~ (removed by BYTAN-86), `StudiesSection` | `frontend/src/features/account/` | One component per form, because they are four independent submits with four different credential and error shapes. A single `SettingsForm` component would reintroduce the global-save coupling this spec rejects, in code. A new `features/account/` folder rather than `features/auth/`: name and studies are not authentication, and `features/profile/` is the read-only transcript view. |
+| `useUpdateName`, `useUpdateEmail`, ~~`useUpdatePassword`~~ (removed by BYTAN-86), `useUpdateStudies` | `frontend/src/features/account/` | One TanStack mutation per endpoint, each invalidating only what it changed (`ACCOUNT_QUERY_KEY` for name and email; `['profile']` for studies). |
 | Shared email/password validators | `frontend/src/lib/` (or `features/auth/`) | `validateEmail` and the 8-character password rule are currently **copied** in `LoginForm.tsx` and `RegisterForm.tsx`. This screen is the third caller, which is where they move instead of being copied again. Moving them is in scope for this story; changing their behaviour is not. |
 | `SETTINGS_PATH` | `frontend/src/routes/paths.ts` | Both the account menu item and the route need the same name, and neither should hardcode it. |
 | `.settings-workspace` / `.settings-island` | `frontend/src/pages/AccountSettingsPage.css` | The 40rem cap and the flex column, mirroring `ProfilePage.css`'s two rules. Geometry stays with the page; the glass stays in `workspace.css`. |
