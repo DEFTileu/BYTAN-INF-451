@@ -1,10 +1,10 @@
 """E-mail registration, login and session endpoints (BYTAN-12, BYTAN-13), and the sign-in methods
 probe (BYTAN-76).
 
-Registration is open only while no SDU door is (BYTAN-83); otherwise students arrive through SDU
-sign-in (``sdu_auth``). The session is
-a signed JWT carried in an httpOnly cookie (``app.core.session``); routes only set, clear or read
-it, they never contain the signing or verification logic.
+Registration is open only while SDU Platform sign-in is not available (BYTAN-83); otherwise
+students arrive through it (``sdu_platform_auth``). The session is a signed JWT carried in an
+httpOnly cookie (``app.core.session``); routes only set, clear or read it, they never contain the
+signing or verification logic.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def get_sign_in_methods(settings: Settings = Depends(get_settings)) -> SignInMet
         },
         403: {
             "model": ErrorResponse,
-            "description": "An SDU sign-in door is available, so accounts come from SDU sign-in "
+            "description": "SDU Platform sign-in is available, so accounts come from it "
             "(code: registration_closed).",
         },
         409: {
@@ -66,7 +66,7 @@ def register_account(
     service: AccountService = Depends(get_account_service),
 ) -> AccountRead:
     if not email_registration_available(settings):
-        raise RegistrationClosedError("Registration is closed: sign in with SDU instead.")
+        raise RegistrationClosedError("Registration is closed: sign in with SDU Platform instead.")
     account = service.register(body.email, body.password)
     set_session_cookie(response, create_session_token(account.id))
     return AccountRead.from_model(account)

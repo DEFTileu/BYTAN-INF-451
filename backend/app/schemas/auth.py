@@ -81,65 +81,17 @@ class AccountRead(BaseModel):
         )
 
 
-class SduLoginRequest(BaseModel):
-    model_config = ConfigDict(hide_input_in_errors=True)
-
-    student_id: str = Field(
-        min_length=1,
-        max_length=32,
-        pattern=r"^[A-Za-z0-9._-]+$",
-        description="The SDU student number. Forwarded to the portal and used to derive the "
-        "account e-mail (<student_id>@stu.sdu.edu.kz).",
-    )
-    password: str = Field(
-        min_length=1,
-        max_length=128,
-        description="The SDU portal password. Forwarded to the portal and never stored or logged.",
-    )
-
-
-class SduVerifyRequest(SduLoginRequest):
-    model_config = ConfigDict(hide_input_in_errors=True)
-
-    challenge_id: str = Field(
-        min_length=1,
-        max_length=128,
-        description="The opaque id returned by the sign-in step that asked for a code.",
-    )
-    code: str = Field(
-        min_length=1,
-        max_length=32,
-        description="The 2FA code the portal e-mailed. The password is resent because the portal "
-        "needs username, password and code together.",
-    )
-
-
-class SduLoginResponse(BaseModel):
-    requires_2fa: bool = Field(
-        description="True when the portal e-mailed a code; no session exists yet."
-    )
-    challenge_id: Optional[str] = Field(
-        default=None, description="Set when requires_2fa; pass it to the verify step."
-    )
-    account: Optional[AccountRead] = Field(
-        default=None, description="Set when signed in; the session cookie was issued."
-    )
-
-
 class SignInMethod(BaseModel):
     available: bool
 
 
 class SignInMethods(BaseModel):
-    sdu: SignInMethod = Field(
-        description="True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
-    )
     sdu_platform: SignInMethod = Field(
         description="True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and "
-        "SDU_PLATFORM_CLIENT_ID is set."
+        "SDU_PLATFORM_CLIENT_ID is set. The only SDU sign-in door."
     )
     email: SignInMethod = Field(description="Always available: existing accounts on fixtures.")
     email_registration: SignInMethod = Field(
-        description="True only when neither sdu nor sdu_platform is available: with an SDU door "
-        "open, accounts come from SDU sign-in and POST /auth/register answers 403."
+        description="True only when sdu_platform is not available: with SDU Platform sign-in "
+        "available, accounts come from it and POST /auth/register answers 403."
     )

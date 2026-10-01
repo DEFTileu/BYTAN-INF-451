@@ -96,16 +96,15 @@ def test_register_rejects_an_invalid_email(client, deployment):
 @pytest.mark.parametrize(
     "settings",
     [
-        _settings(bytan_data_source="live", sdu_session_key=Fernet.generate_key().decode()),
         _settings(
             bytan_data_source="live",
             sdu_session_key=Fernet.generate_key().decode(),
             sdu_platform_client_id="fake-client",
         ),
     ],
-    ids=["sdu", "sdu_platform"],
+    ids=["sdu_platform"],
 )
-def test_register_is_closed_while_an_sdu_door_is_available(
+def test_register_is_closed_while_sdu_platform_sign_in_is_available(
     client, deployment, test_db_engine, settings
 ):
     deployment(settings)
@@ -117,6 +116,12 @@ def test_register_is_closed_while_an_sdu_door_is_available(
     assert response.json()["error"]["code"] == "registration_closed"
     assert SESSION_COOKIE_NAME not in response.cookies
     assert _count(test_db_engine) == before
+
+
+def test_register_is_open_when_sdu_platform_has_no_client_id(client, deployment):
+    deployment(_settings(bytan_data_source="live", sdu_session_key=Fernet.generate_key().decode()))
+
+    assert client.post(URL, json=_body("no.client@sdu.edu.kz")).status_code == 201
 
 
 def test_register_is_open_when_live_has_no_session_key(client, deployment):

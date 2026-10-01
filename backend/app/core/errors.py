@@ -97,7 +97,7 @@ class AdminRequiredError(BytanError):
 
 
 class SduSessionExpiredError(NotAuthenticatedError):
-    """The stored portal session is missing or past its TTL; the student must sign in again."""
+    """The SDU Platform token is missing or expired; the student must sign in again."""
 
     code = "sdu_session_expired"
 
@@ -109,7 +109,7 @@ class SduAccountConflictError(ConflictError):
 
 
 class SduSessionKeyMissingError(BytanError):
-    """``SDU_SESSION_KEY`` is absent or not a valid Fernet key while the SDU door is open."""
+    """``SDU_SESSION_KEY`` is absent or not a valid Fernet key while SDU sign-in is on."""
 
     code = "sdu_session_key_missing"
     status_code = 500

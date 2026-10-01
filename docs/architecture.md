@@ -83,12 +83,18 @@ Every stage reads the stage above through a fixed data contract, never through t
 
 ## 5. [1] SDU integration
 
-- Read-only. One module (`backend/app/repositories/sdu/`), owned by Tileuzhan.
+- Read-only. Snapshot export and parsers live in `backend/app/repositories/sdu/`, owned by Tileuzhan.
 - Output is a **normalized JSON snapshot** committed as a fixture (anonymized), not a live call
   inside the app. Everything else is developed against that snapshot.
 - Only this module understands SDU HTML/JSON response shapes. If the portal changes, only the
   adapter breaks.
 - Re-export the snapshot when portal data changes; keep the fixture format stable.
+- **Live data and SDU sign-in go only through SDU Platform OAuth** (`backend/app/repositories/sdu_platform/`,
+  `services/sdu_platform_auth.py`): authorization code + PKCE, read-only `data:read` scope. BYTAN
+  never receives an SDU password or a portal cookie; it stores only the provider's access token,
+  Fernet-encrypted (`SDU_SESSION_KEY`). With no valid token a live request answers 401
+  `sdu_session_expired`. E-mail registration is open only where SDU Platform sign-in is not
+  available.
 - **Out of scope: no automatic submission of a real registration to the live portal.** The
   assistant produces a plan; a human presses the button in the portal. Auto-registering into a live
   university system is an irreversible action against a shared production service and is not
