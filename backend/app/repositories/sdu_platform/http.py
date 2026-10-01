@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import quote
@@ -50,6 +51,12 @@ def token_expiry(token: str, now: datetime) -> datetime:
     return expires_at if expires_at > now else fallback
 
 
+@dataclass(frozen=True)
+class SduIdentity:
+    student_id: str
+    email: Optional[str]
+
+
 class SduPlatformHttp:
     def __init__(self, base_url: str, transport: Optional[httpx.BaseTransport] = None) -> None:
         self.base_url = base_url.rstrip("/")
@@ -86,12 +93,15 @@ class SduPlatformHttp:
             raise SduPlatformFailedError("SDU Platform returned no access token.")
         return token
 
-    def student_id(self, token: str) -> str:
+    def identity(self, token: str) -> SduIdentity:
         body = self._sign_in_call("GET", "/auth/me", token=token)
         student_id = body.get("student_id")
         if not isinstance(student_id, str) or not student_id.strip():
             raise SduPlatformFailedError("SDU Platform did not identify the student.")
-        return student_id.strip()
+        email = body.get("email")
+        return SduIdentity(
+            student_id.strip(), email.strip() if isinstance(email, str) and email.strip() else None
+        )
 
     def _sign_in_call(
         self,

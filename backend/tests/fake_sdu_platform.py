@@ -70,8 +70,9 @@ def section_node(code: str, section: str, kind: str, **overrides: Any) -> Dict[s
 
 
 class FakePlatform:
-    def __init__(self, student_id: str = "fake001") -> None:
+    def __init__(self, student_id: str = "fake001", email: Optional[str] = None) -> None:
         self.student_id = student_id
+        self.email = email
         self.token = make_token()
         self.codes: Dict[str, str] = {}
         self.token_status = 200
@@ -105,7 +106,10 @@ class FakePlatform:
         if path == "/auth/me":
             if self.me_status != 200:
                 return httpx.Response(self.me_status, json={})
-            return httpx.Response(200, json={"student_id": self.student_id, "fullname": "F N"})
+            body = {"student_id": self.student_id, "fullname": "F N"}
+            if self.email is not None:
+                body["email"] = self.email
+            return httpx.Response(200, json=body)
         if self.data_status != 200:
             return httpx.Response(self.data_status, json={})
         if path == "/api/student-courses":
