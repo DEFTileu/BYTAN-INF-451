@@ -28,7 +28,7 @@ export function SduPlatformButton() {
         )}
       </Button>
       <p className="text-sm text-[var(--color-fg-muted)]">
-        Uses your SDU Platform account — no portal password or code here.
+        You sign in on SDU Platform; BYTAN never sees your SDU password.
       </p>
     </div>
   )
