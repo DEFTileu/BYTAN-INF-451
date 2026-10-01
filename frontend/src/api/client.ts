@@ -19,6 +19,11 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
  */
 client.setConfig({ baseUrl, credentials: 'include' })
 
+/** Absolute URL on the API origin, for browser navigations the fetch client cannot perform. */
+export function apiUrl(path: string): string {
+  return `${baseUrl}${path}`
+}
+
 /** The error envelope every deliberate BYTAN error uses. */
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: Record<string, unknown> }

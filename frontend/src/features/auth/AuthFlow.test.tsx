@@ -62,7 +62,11 @@ beforeEach(() => {
   getCurrentAccount.mockReset()
   getSignInMethods.mockReset()
   getSignInMethods.mockResolvedValue({
-    data: { sdu: { available: false }, email: { available: true } },
+    data: {
+      sdu: { available: false },
+      sdu_platform: { available: false },
+      email: { available: true },
+    },
     response: { ok: true, status: 200 },
   })
   login.mockReset()

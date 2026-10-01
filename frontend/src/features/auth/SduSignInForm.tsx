@@ -8,6 +8,11 @@ import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/Input'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { describeSduError } from '@/features/auth/sduSignInError'
+import {
+  isValidStudentNumber,
+  normalizeStudentNumber,
+  STUDENT_NUMBER_HINT,
+} from '@/features/auth/studentNumber'
 import { useRedirectWhenAuthenticated } from '@/features/auth/useRedirectWhenAuthenticated'
 import { useSduLogin, useSduVerify } from '@/features/auth/useSduSignIn'
 
@@ -39,6 +44,7 @@ export function SduSignInForm({
   const [challengeId, setChallengeId] = useState('')
   const [error, setError] = useState<{ error: ApiError; step: Step }>()
   const [missing, setMissing] = useState<string>()
+  const [studentIdError, setStudentIdError] = useState<string>()
 
   const studentIdRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
@@ -84,15 +90,25 @@ export function SduSignInForm({
   }
 
   function submitCredentials() {
-    if (!studentId.trim() || !password) {
+    const number = normalizeStudentNumber(studentId)
+    if (!number || !password) {
+      setStudentIdError(undefined)
       setMissing('Enter your student number and portal password.')
-      ;(studentId.trim() ? undefined : studentIdRef.current)?.focus()
+      ;(number ? undefined : studentIdRef.current)?.focus()
+      return
+    }
+    if (!isValidStudentNumber(number)) {
+      setMissing(undefined)
+      setStudentIdError(STUDENT_NUMBER_HINT)
+      studentIdRef.current?.focus()
       return
     }
     setMissing(undefined)
+    setStudentIdError(undefined)
     setError(undefined)
+    setStudentId(number)
     loginMutation.mutate(
-      { student_id: studentId.trim(), password },
+      { student_id: number, password },
       {
         onSuccess: (response) => {
           if (response.requires_2fa && response.challenge_id) {
@@ -116,7 +132,12 @@ export function SduSignInForm({
     }
     setMissing(undefined)
     verifyMutation.mutate(
-      { student_id: studentId.trim(), password, challenge_id: challengeId, code: code.trim() },
+      {
+        student_id: normalizeStudentNumber(studentId),
+        password,
+        challenge_id: challengeId,
+        code: code.trim(),
+      },
       { onSuccess: finish, onError: (apiError) => fail(apiError, 'code') },
     )
   }
@@ -167,11 +188,12 @@ export function SduSignInForm({
 
       {step === 'credentials' ? (
         <>
-          <FormField id="sdu-student-id" label="Student number" required>
+          <FormField id="sdu-student-id" label="Student number" required error={studentIdError}>
             {(inputProps) => (
               <Input
                 {...inputProps}
                 ref={studentIdRef}
+                invalid={Boolean(studentIdError)}
                 name="username"
                 inputMode="numeric"
                 autoComplete="username"

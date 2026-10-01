@@ -39,3 +39,5 @@ export const ADMIN_PATH = '/admin'
 /** Query param `LoginPage` reads to say why the student is back on the login screen. */
 export const REASON_PARAM = 'reason'
 export const SDU_SESSION_EXPIRED_REASON = 'sdu_session_expired'
+
+export const SDU_PLATFORM_START_PATH = '/api/v1/auth/sdu-platform/start'
