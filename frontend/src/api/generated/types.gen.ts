@@ -761,7 +761,7 @@ export type RegisterRequest = {
   /**
    * Password
    *
-   * At least 8 characters. Checked as-is — BYTAN never sees an SDU password, so there is no portal policy to match.
+   * Between 8 and 128 characters.
    */
   password: string
 }

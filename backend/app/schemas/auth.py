@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.schemas.account import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
+
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     # A schema must not depend on the persistence layer at runtime; the mapping below is written
     # out field by field precisely so nothing is picked up implicitly.
@@ -25,10 +27,9 @@ class RegisterRequest(BaseModel):
         "stored as the account key; see app.core.email."
     )
     password: str = Field(
-        min_length=8,
-        max_length=128,
-        description="At least 8 characters. Checked as-is — BYTAN never sees an SDU password, "
-        "so there is no portal policy to match.",
+        min_length=PASSWORD_MIN_LENGTH,
+        max_length=PASSWORD_MAX_LENGTH,
+        description="Between 8 and 128 characters.",
     )
 
 

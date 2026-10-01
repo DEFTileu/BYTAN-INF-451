@@ -1078,7 +1078,7 @@
             "type": "string"
           },
           "password": {
-            "description": "At least 8 characters. Checked as-is \u2014 BYTAN never sees an SDU password, so there is no portal policy to match.",
+            "description": "Between 8 and 128 characters.",
             "maxLength": 128,
             "minLength": 8,
             "title": "Password",
