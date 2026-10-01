@@ -2,13 +2,15 @@ import { type RouteObject } from 'react-router-dom'
 
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { RegisterPage } from '@/pages/RegisterPage'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { RedirectHome } from '@/routes/RedirectHome'
-import { LOGIN_PATH } from '@/routes/paths'
+import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
 
 export const routes: RouteObject[] = [
   { path: LOGIN_PATH, element: <LoginPage /> },
+  { path: REGISTER_PATH, element: <RegisterPage /> },
   {
     path: '/',
     // Every route below requires a resolved session — ProtectedRoute redirects an anonymous

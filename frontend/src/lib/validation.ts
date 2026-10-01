@@ -25,6 +25,7 @@ const SDU_EMAIL_DOMAIN = '@sdu.edu.kz'
 
 /** `AccountPasswordUpdate.new_password`: `min_length=8`. */
 export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_MAX_LENGTH = 128
 
 /**
  * Length as the server counts it. Pydantic's `min_length`/`max_length` on a `str` count Python
@@ -46,8 +47,8 @@ export function validateEmail(value: string): string | undefined {
 }
 
 /**
- * A password being *chosen* (not one being checked): non-empty and at least
- * {@link PASSWORD_MIN_LENGTH} characters. `emptyMessage` lets a caller name the field it asks for
+ * A password being *chosen* (not one being checked): non-empty and between
+ * {@link PASSWORD_MIN_LENGTH} and {@link PASSWORD_MAX_LENGTH} characters. `emptyMessage` lets a caller name the field it asks for
  * ("a new password" in settings) without forking the rule.
  */
 export function validateNewPassword(
@@ -57,6 +58,9 @@ export function validateNewPassword(
   if (!value) return emptyMessage
   if (characterCount(value) < PASSWORD_MIN_LENGTH) {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`
+  }
+  if (characterCount(value) > PASSWORD_MAX_LENGTH) {
+    return `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`
   }
   return undefined
 }

@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { AuthLayout } from '@/components/AuthLayout'
 import { Alert } from '@/components/ui/Alert'
@@ -13,7 +13,7 @@ import { SduSignInForm } from '@/features/auth/SduSignInForm'
 import { useRedirectWhenAuthenticated } from '@/features/auth/useRedirectWhenAuthenticated'
 import { useSignInMethods } from '@/features/auth/useSignInMethods'
 import { cn } from '@/lib/cn'
-import { NEXT_PARAM, REASON_PARAM } from '@/routes/paths'
+import { NEXT_PARAM, REASON_PARAM, REGISTER_PATH } from '@/routes/paths'
 
 function RedirectWhenAuthenticated() {
   useRedirectWhenAuthenticated()
@@ -74,6 +74,17 @@ export function LoginPage() {
         <>
           <RedirectWhenAuthenticated />
           <LoginForm />
+          {methods.data?.email_registration.available ? (
+            <p className="text-sm text-[var(--color-fg-muted)]">
+              New to BYTAN?{' '}
+              <Link
+                to={REGISTER_PATH}
+                className="font-medium text-[var(--color-primary)] underline underline-offset-4"
+              >
+                Create an account
+              </Link>
+            </p>
+          ) : null}
         </>
       ) : methods.isLoading ? (
         <div className="space-y-5" aria-busy="true" aria-label="Checking sign-in options">
