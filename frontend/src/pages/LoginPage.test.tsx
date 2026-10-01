@@ -10,9 +10,9 @@ import {
   useRoutes,
   type NavigateFunction,
 } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { unwrap } from '@/api/client'
+import { apiUrl, unwrap } from '@/api/client'
 import { createQueryClient } from '@/api/queryClient'
 import { SduSignInForm } from '@/features/auth/SduSignInForm'
 import { AuthProvider } from '@/features/auth/AuthProvider'
@@ -44,7 +44,12 @@ const fail = (status: number, code: string) => ({
   error: { error: { code, message: `server says ${code}` } },
   response: { ok: false, status },
 })
-const methods = (sdu: boolean) => ok({ sdu: { available: sdu }, email: { available: true } })
+const methods = (sdu: boolean, platform = false) =>
+  ok({
+    sdu: { available: sdu },
+    sdu_platform: { available: platform },
+    email: { available: true },
+  })
 
 // jsdom's AbortSignal is not undici's, so a data router cannot navigate here; MemoryRouter can.
 let navigateRef: NavigateFunction | undefined
@@ -295,6 +300,74 @@ describe('SDU sign-in', () => {
   })
 })
 
+describe('student number handling', () => {
+  async function submitNumber(input: string) {
+    const user = userEvent.setup()
+    renderLogin()
+    await user.type(await screen.findByLabelText(/^Student number/), input)
+    await user.type(screen.getByLabelText(/^Portal password/), FAKE_PORTAL_PW)
+    await user.click(screen.getByRole('button', { name: /Sign in with SDU/ }))
+  }
+
+  it.each([
+    ['an SDU e-mail address', '240103112@stu.sdu.edu.kz'],
+    ['an upper-case staff domain', '240103112@SDU.EDU.KZ'],
+    ['surrounding spaces', '  240103112  '],
+  ])('sends the bare number for %s', async (_label, input) => {
+    api.sduLogin.mockResolvedValue(ok({ requires_2fa: true, challenge_id: 'ch-1' }))
+    await submitNumber(input)
+
+    await waitFor(() =>
+      expect(api.sduLogin).toHaveBeenCalledWith({
+        body: { student_id: '240103112', password: FAKE_PORTAL_PW },
+      }),
+    )
+  })
+
+  it('shows an inline error and sends nothing for an invalid character', async () => {
+    await submitNumber('2401 03112')
+
+    const field = screen.getByLabelText(/^Student number/)
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription('Enter your student number only, e.g. 240103112')
+    expect(field).toHaveFocus()
+    expect(api.sduLogin).not.toHaveBeenCalled()
+  })
+
+  it('shows a friendly message for a server 422, never the raw detail', async () => {
+    api.sduLogin.mockResolvedValue({
+      error: {
+        detail: [
+          {
+            loc: ['body', 'student_id'],
+            msg: 'String should match pattern RAW_PATTERN',
+            type: 'string_pattern_mismatch',
+          },
+        ],
+      },
+      response: { ok: false, status: 422 },
+    })
+    await submitNumber('240103112')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Check the details and try again.')
+    expect(alert).toHaveTextContent('Enter your student number only, e.g. 240103112')
+    expect(alert).not.toHaveTextContent('RAW_PATTERN')
+  })
+
+  it('uses the generic message for a 422 about another field', async () => {
+    api.sduLogin.mockResolvedValue({
+      error: { detail: [{ loc: ['body', 'password'], msg: 'RAW_MSG', type: 'x' }] },
+      response: { ok: false, status: 422 },
+    })
+    await submitNumber('240103112')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Check the details and try again.')
+    expect(alert).not.toHaveTextContent('RAW_MSG')
+  })
+})
+
 describe('when SDU sign-in is unavailable', () => {
   it('disables the SDU form, explains why, and opens the e-mail door', async () => {
     api.getSignInMethods.mockResolvedValue(methods(false))
@@ -374,5 +447,119 @@ describe('an expired SDU session', () => {
 
     expect(await screen.findByText('Data page')).toBeInTheDocument()
     expect(screen.queryByText('Your SDU session expired, sign in again.')).not.toBeInTheDocument()
+  })
+})
+
+describe('SDU Platform sign-in', () => {
+  const assign = vi.fn()
+  const original = window.location
+
+  beforeEach(() => {
+    assign.mockReset()
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...original, assign },
+    })
+    api.getSignInMethods.mockResolvedValue(methods(true, true))
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { configurable: true, value: original })
+  })
+
+  it('is the primary action and navigates to the API start URL', async () => {
+    const user = userEvent.setup()
+    renderLogin()
+
+    const button = await screen.findByRole('button', { name: /Sign in with SDU Platform/ })
+    expect(
+      screen.getByText('Uses your SDU Platform account — no portal password or code here.'),
+    ).toBeInTheDocument()
+    await user.click(button)
+
+    expect(assign).toHaveBeenCalledWith(apiUrl('/api/v1/auth/sdu-platform/start'))
+  })
+
+  it('shows a pending state while navigating', async () => {
+    const user = userEvent.setup()
+    renderLogin()
+
+    await user.click(await screen.findByRole('button', { name: /Sign in with SDU Platform/ }))
+
+    const pending = screen.getByRole('button', { name: /Redirecting to SDU Platform/ })
+    expect(pending).toBeDisabled()
+    expect(pending).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('keeps the portal form behind a disclosure', async () => {
+    const user = userEvent.setup()
+    renderLogin()
+
+    await screen.findByRole('button', { name: /Sign in with SDU Platform/ })
+    expect(screen.queryByLabelText(/^Student number/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Use your SDU portal password instead' }))
+    expect(screen.getByLabelText(/^Student number/)).toBeInTheDocument()
+  })
+
+  it('offers no portal form when the portal door is unavailable', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false, true))
+    renderLogin()
+
+    await screen.findByRole('button', { name: /Sign in with SDU Platform/ })
+    expect(
+      screen.queryByRole('button', { name: 'Use your SDU portal password instead' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Student number/)).not.toBeInTheDocument()
+  })
+
+  it('makes the portal form primary when SDU Platform is unavailable', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(true, false))
+    renderLogin()
+
+    expect(await screen.findByLabelText(/^Student number/)).toBeEnabled()
+    expect(
+      screen.queryByRole('button', { name: /Sign in with SDU Platform/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens the e-mail door when neither SDU door is available', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false, false))
+    renderLogin()
+
+    expect(await screen.findByText("SDU sign-in isn't available on this deployment.")).toBeVisible()
+    expect(screen.getByLabelText(/^Email/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Sign in with SDU Platform/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['sdu_platform_denied', 'You cancelled sign-in on SDU Platform.'],
+    ['sdu_platform_failed', "SDU Platform sign-in didn't work, try again."],
+    ['sdu_platform_state_invalid', 'That sign-in link expired, start again.'],
+    ['sdu_platform_unavailable', 'SDU Platform is currently unavailable.'],
+    ['sdu_sign_in_closed', 'SDU sign-in is currently unavailable.'],
+    ['local_account_exists', 'An e-mail account already uses this address.'],
+  ])('explains ?reason=%s', async (code, message) => {
+    renderLogin(`/login?reason=${code}`)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('offers the e-mail door from the local_account_exists reason', async () => {
+    const user = userEvent.setup()
+    renderLogin('/login?reason=local_account_exists')
+
+    await user.click(await screen.findByRole('button', { name: 'Sign in with e-mail' }))
+
+    expect(screen.getByLabelText(/^Email/)).toBeInTheDocument()
+  })
+
+  it('shows no message for an unknown reason', async () => {
+    renderLogin('/login?reason=whatever')
+
+    await screen.findByRole('button', { name: /Sign in with SDU Platform/ })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

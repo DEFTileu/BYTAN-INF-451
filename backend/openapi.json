@@ -1267,10 +1267,15 @@
           "sdu": {
             "$ref": "#/components/schemas/SignInMethod",
             "description": "True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
+          },
+          "sdu_platform": {
+            "$ref": "#/components/schemas/SignInMethod",
+            "description": "True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and SDU_PLATFORM_CLIENT_ID is set."
           }
         },
         "required": [
           "sdu",
+          "sdu_platform",
           "email"
         ],
         "title": "SignInMethods",
@@ -2120,6 +2125,123 @@
           }
         },
         "summary": "Report which sign-in doors this deployment offers",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sdu-platform/callback": {
+      "get": {
+        "operationId": "sdu_platform_callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bytan_sdu_platform_nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bytan Sdu Platform Nonce"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Success: redirect to the app with the session cookie set. Any failure: redirect to /login?reason=<code> where code is one of sdu_platform_denied, sdu_platform_failed, sdu_platform_state_invalid, sdu_platform_unavailable, sdu_sign_in_closed, local_account_exists."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish the SDU Platform sign-in and redirect back to the app",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sdu-platform/start": {
+      "get": {
+        "operationId": "sdu_platform_start",
+        "responses": {
+          "302": {
+            "description": "Redirect to SDU Platform's authorize endpoint (PKCE S256)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sign in with SDU Platform is not configured on this deployment (code: sdu_platform_unavailable)."
+          }
+        },
+        "summary": "Redirect the browser to SDU Platform to approve read-only access",
         "tags": [
           "auth"
         ]

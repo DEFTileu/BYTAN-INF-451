@@ -892,6 +892,10 @@ export type SignInMethods = {
    * True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key.
    */
   sdu: SignInMethod
+  /**
+   * True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and SDU_PLATFORM_CLIENT_ID is set.
+   */
+  sdu_platform: SignInMethod
 }
 
 /**
@@ -1465,6 +1469,51 @@ export type GetSignInMethodsResponses = {
 }
 
 export type GetSignInMethodsResponse = GetSignInMethodsResponses[keyof GetSignInMethodsResponses]
+
+export type SduPlatformCallbackData = {
+  body?: never
+  path?: never
+  query?: {
+    /**
+     * Code
+     */
+    code?: string | null
+    /**
+     * State
+     */
+    state?: string | null
+    /**
+     * Error
+     */
+    error?: string | null
+  }
+  url: '/api/v1/auth/sdu-platform/callback'
+}
+
+export type SduPlatformCallbackErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type SduPlatformCallbackError = SduPlatformCallbackErrors[keyof SduPlatformCallbackErrors]
+
+export type SduPlatformStartData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/auth/sdu-platform/start'
+}
+
+export type SduPlatformStartErrors = {
+  /**
+   * Sign in with SDU Platform is not configured on this deployment (code: sdu_platform_unavailable).
+   */
+  403: ErrorResponse
+}
+
+export type SduPlatformStartError = SduPlatformStartErrors[keyof SduPlatformStartErrors]
 
 export type SduLoginData = {
   body: SduLoginRequest

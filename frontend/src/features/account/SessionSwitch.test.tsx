@@ -144,7 +144,11 @@ beforeEach(() => {
   window.localStorage.clear()
   signedIn = A
   api.getSignInMethods.mockImplementation(() =>
-    ok({ sdu: { available: false }, email: { available: true } }),
+    ok({
+      sdu: { available: false },
+      sdu_platform: { available: false },
+      email: { available: true },
+    }),
   )
   api.getCurrentAccount.mockImplementation(() => (signedIn ? ok(signedIn) : notAuthenticated()))
   api.logout.mockImplementation(() => {

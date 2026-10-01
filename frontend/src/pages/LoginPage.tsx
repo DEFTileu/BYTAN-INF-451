@@ -4,22 +4,34 @@ import { useSearchParams } from 'react-router-dom'
 
 import { AuthLayout } from '@/components/AuthLayout'
 import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { describeLoginReason } from '@/features/auth/loginReason'
 import { LoginForm } from '@/features/auth/LoginForm'
+import { SduPlatformButton } from '@/features/auth/SduPlatformButton'
 import { SduSignInForm } from '@/features/auth/SduSignInForm'
+import { useRedirectWhenAuthenticated } from '@/features/auth/useRedirectWhenAuthenticated'
 import { useSignInMethods } from '@/features/auth/useSignInMethods'
 import { cn } from '@/lib/cn'
-import { NEXT_PARAM, REASON_PARAM, SDU_SESSION_EXPIRED_REASON } from '@/routes/paths'
+import { NEXT_PARAM, REASON_PARAM } from '@/routes/paths'
+
+function RedirectWhenAuthenticated() {
+  useRedirectWhenAuthenticated()
+  return null
+}
 
 export function LoginPage() {
   const [searchParams] = useSearchParams()
   const arrivedViaRedirect = Boolean(searchParams.get(NEXT_PARAM))
-  const sessionExpired = searchParams.get(REASON_PARAM) === SDU_SESSION_EXPIRED_REASON
+  const reason = describeLoginReason(searchParams.get(REASON_PARAM))
 
   const methods = useSignInMethods()
-  const sduUnavailable = methods.data?.sdu.available === false
+  const platformAvailable = methods.data?.sdu_platform.available === true
+  const sduAvailable = methods.data?.sdu.available === true
+  const noSduDoor = methods.data !== undefined && !platformAvailable && !sduAvailable
   const [emailToggled, setEmailToggled] = useState<boolean>()
-  const emailOpen = emailToggled ?? sduUnavailable
+  const emailOpen = emailToggled ?? noSduDoor
+  const [portalOpen, setPortalOpen] = useState(false)
 
   return (
     <AuthLayout
@@ -33,8 +45,25 @@ export function LoginPage() {
       }
       footer="BYTAN never submits a registration to the SDU portal."
     >
-      {sessionExpired ? (
-        <Alert tone="warning" title="Your SDU session expired, sign in again." />
+      {reason ? (
+        <Alert
+          tone={reason.tone}
+          title={reason.title}
+          action={
+            reason.suggestEmail ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setEmailToggled(true)}
+              >
+                Sign in with e-mail
+              </Button>
+            ) : undefined
+          }
+        >
+          {reason.detail}
+        </Alert>
       ) : null}
 
       {methods.isLoading ? (
@@ -44,16 +73,47 @@ export function LoginPage() {
           <Skeleton className="h-11 w-full" />
         </div>
       ) : (
-        <SduSignInForm disabled={sduUnavailable} onUseEmail={() => setEmailToggled(true)} />
+        <>
+          <RedirectWhenAuthenticated />
+          {platformAvailable ? <SduPlatformButton /> : null}
+          {platformAvailable && sduAvailable ? (
+            <div className="space-y-5">
+              <button
+                type="button"
+                aria-expanded={portalOpen}
+                aria-controls="portal-signin"
+                onClick={() => setPortalOpen(!portalOpen)}
+                className="flex w-full items-center justify-between rounded-[var(--radius-sm)] text-sm font-medium text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+              >
+                Use your SDU portal password instead
+                <ChevronDown
+                  className={cn(
+                    'size-4 transition-transform duration-200',
+                    portalOpen && 'rotate-180',
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+              {portalOpen ? (
+                <div id="portal-signin">
+                  <SduSignInForm onUseEmail={() => setEmailToggled(true)} />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {!platformAvailable && (sduAvailable || noSduDoor) ? (
+            <SduSignInForm disabled={noSduDoor} onUseEmail={() => setEmailToggled(true)} />
+          ) : null}
+        </>
       )}
 
       <section
         className={cn(
           'space-y-5 border-t border-[var(--color-border)] pt-5',
-          sduUnavailable && 'border-t-0 pt-0',
+          noSduDoor && 'border-t-0 pt-0',
         )}
       >
-        {sduUnavailable ? (
+        {noSduDoor ? (
           <h2 className="text-base font-medium text-[var(--color-fg)]">
             Sign in with e-mail (demo)
           </h2>

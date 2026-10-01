@@ -10,11 +10,15 @@ from app.core.config import Settings
 from app.core.errors import SduSessionKeyMissingError
 from app.core.session_crypto import assert_sdu_session_key
 from app.schemas.auth import SignInMethod, SignInMethods
+from app.services.sdu_platform_auth import sdu_platform_available
 
 
 def sign_in_methods(settings: Settings) -> SignInMethods:
     return SignInMethods(
         sdu=SignInMethod(available=_sdu_available(settings)),
+        sdu_platform=SignInMethod(
+            available=sdu_platform_available(settings, settings.bytan_data_source)
+        ),
         email=SignInMethod(available=True),
     )
 

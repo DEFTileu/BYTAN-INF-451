@@ -1,4 +1,5 @@
 import type { ApiError } from '@/api/client'
+import { STUDENT_NUMBER_HINT } from '@/features/auth/studentNumber'
 
 export interface SduErrorCopy {
   title: string
@@ -21,6 +22,11 @@ export function describeSduError(error: ApiError, step: 'credentials' | 'code'):
         title: 'An e-mail account already uses this address.',
         detail: 'Sign in with that e-mail account instead.',
         suggestEmail: true,
+      }
+    case 'validation_error':
+      return {
+        title: 'Check the details and try again.',
+        detail: 'student_id' in error.fieldErrors ? STUDENT_NUMBER_HINT : undefined,
       }
     case 'sdu_session_expired':
       return { title: 'Your SDU session expired, sign in again.' }

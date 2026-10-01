@@ -46,6 +46,17 @@ class Settings(BaseSettings):
     sdu_session_ttl_minutes: int = 480
     sdu_challenge_ttl_minutes: int = 10
 
+    #: SDU Platform OAuth (BYTAN-78). The feature is unavailable while the client id is empty; the
+    #: real id is server env only.
+    sdu_platform_base_url: str = "https://api-sdu.javazhan.tech"
+    sdu_platform_client_id: str = ""
+    sdu_platform_redirect_uri: str = (
+        "https://api-bytan.javazhan.tech/api/v1/auth/sdu-platform/callback"
+    )
+    #: Where the OAuth callback sends the browser. Empty means the first CORS origin, which is
+    #: the frontend in every deployment we run.
+    frontend_base_url: str = ""
+
     #: Comma-separated SDU student numbers that administer BYTAN (BYTAN-77). Real numbers are
     #: identifying data: set them only in the server's env, never in the repo.
     bytan_admin_student_ids: str = ""
@@ -69,6 +80,11 @@ class Settings(BaseSettings):
         return frozenset(
             item.strip().lower() for item in self.bytan_admin_student_ids.split(",") if item.strip()
         )
+
+    @property
+    def frontend_url(self) -> str:
+        base = self.frontend_base_url or (self.cors_origins[0] if self.cors_origins else "")
+        return base.rstrip("/")
 
     @property
     def is_production(self) -> bool:
