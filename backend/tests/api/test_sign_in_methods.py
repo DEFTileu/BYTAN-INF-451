@@ -7,7 +7,7 @@ from cryptography.fernet import Fernet
 
 from app.core.config import Settings, get_settings
 from app.main import app as fastapi_app
-from app.services.sign_in_options import sign_in_methods
+from app.services.sign_in_options import email_registration_available, sign_in_methods
 
 
 def _settings(data_source: str, key: str) -> Settings:
@@ -49,6 +49,7 @@ def test_methods_endpoint_is_public_and_reports_the_deployment(
         "sdu": {"available": sdu_available},
         "sdu_platform": {"available": False},
         "email": {"available": True},
+        "email_registration": {"available": not sdu_available},
     }
 
 
@@ -76,3 +77,30 @@ def test_sdu_platform_needs_live_a_key_and_a_client_id(data_source, key, client_
     )
 
     assert sign_in_methods(settings).sdu_platform.available is available
+
+
+@pytest.mark.parametrize(
+    "data_source,key,client_id,sdu,platform,registration",
+    [
+        ("fixture", "", "", False, False, True),
+        ("fixture", Fernet.generate_key().decode(), "fake-client", False, False, True),
+        ("live", Fernet.generate_key().decode(), "", True, False, False),
+        ("live", Fernet.generate_key().decode(), "fake-client", True, True, False),
+        ("live", "", "fake-client", False, False, True),
+    ],
+)
+def test_email_registration_is_open_only_when_no_sdu_door_is(
+    data_source, key, client_id, sdu, platform, registration
+):
+    settings = Settings(
+        _env_file=None,
+        bytan_data_source=data_source,
+        sdu_session_key=key,
+        sdu_platform_client_id=client_id,
+    )
+
+    methods = sign_in_methods(settings)
+
+    assert (methods.sdu.available, methods.sdu_platform.available) == (sdu, platform)
+    assert methods.email_registration.available is registration
+    assert email_registration_available(settings) is registration

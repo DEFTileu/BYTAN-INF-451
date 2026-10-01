@@ -1,6 +1,8 @@
-"""Local e-mail login and session endpoints (BYTAN-13), and the sign-in methods probe (BYTAN-76).
+"""E-mail registration, login and session endpoints (BYTAN-12, BYTAN-13), and the sign-in methods
+probe (BYTAN-76).
 
-There is no self-registration: students arrive through SDU sign-in (``sdu_auth``). The session is
+Registration is open only while no SDU door is (BYTAN-83); otherwise students arrive through SDU
+sign-in (``sdu_auth``). The session is
 a signed JWT carried in an httpOnly cookie (``app.core.session``); routes only set, clear or read
 it, they never contain the signing or verification logic.
 """
@@ -13,13 +15,14 @@ from app.api.dependencies.accounts import get_account_service
 from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
 from app.core.config import Settings, get_settings
+from app.core.errors import RegistrationClosedError
 from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
 from app.models.account import AccountModel
-from app.schemas.auth import AccountRead, LoginRequest, SignInMethods
+from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest, SignInMethods
 from app.schemas.common import ErrorResponse
 from app.services.admin import AdminPolicy
 from app.services.auth import AccountService
-from app.services.sign_in_options import sign_in_methods
+from app.services.sign_in_options import email_registration_available, sign_in_methods
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -32,6 +35,41 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 )
 def get_sign_in_methods(settings: Settings = Depends(get_settings)) -> SignInMethods:
     return sign_in_methods(settings)
+
+
+@router.post(
+    "/register",
+    response_model=AccountRead,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="register_account",
+    summary="Create an account from an email and a password and sign it in",
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error).",
+        },
+        403: {
+            "model": ErrorResponse,
+            "description": "An SDU sign-in door is available, so accounts come from SDU sign-in "
+            "(code: registration_closed).",
+        },
+        409: {
+            "model": ErrorResponse,
+            "description": "The email is already registered (code: email_already_registered).",
+        },
+    },
+)
+def register_account(
+    body: RegisterRequest,
+    response: Response,
+    settings: Settings = Depends(get_settings),
+    service: AccountService = Depends(get_account_service),
+) -> AccountRead:
+    if not email_registration_available(settings):
+        raise RegistrationClosedError("Registration is closed: sign in with SDU instead.")
+    account = service.register(body.email, body.password)
+    set_session_cookie(response, create_session_token(account.id))
+    return AccountRead.from_model(account)
 
 
 @router.post(

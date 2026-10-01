@@ -69,6 +69,7 @@ beforeEach(() => {
       sdu: { available: false },
       sdu_platform: { available: false },
       email: { available: true },
+      email_registration: { available: true },
     },
     response: { ok: true, status: 200 },
   })

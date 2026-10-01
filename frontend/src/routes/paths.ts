@@ -5,6 +5,7 @@
  * a hardcoded path.
  */
 export const LOGIN_PATH = '/login'
+export const REGISTER_PATH = '/register'
 
 /** Query param `ProtectedRoute` writes and `LoginForm`/`LoginPage` read for the redirect-back target. */
 export const NEXT_PARAM = 'next'
