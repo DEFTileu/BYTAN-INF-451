@@ -42,15 +42,16 @@ def test_upgrade_backfills_sdu_accounts_only_and_downgrade_removes_the_column(al
     engine = create_engine(url)
     with engine.begin() as conn:
         _insert(conn, "a1", "200000001@stu.sdu.edu.kz", "sdu")
-        _insert(conn, "a2", "Fake.Name@sdu.edu.kz", "sdu")
+        _insert(conn, "a2", "fake.name@sdu.edu.kz", "sdu")
         _insert(conn, "a3", "200000001@sdu.edu.kz", "sdu")
-        _insert(conn, "a4", "200000004@sdu.edu.kz", "local")
+        _insert(conn, "a4", "200000004@stu.sdu.edu.kz", "local")
+        _insert(conn, "a5", "200000005@example.com", "sdu")
 
     command.upgrade(config, "head")
 
     with engine.begin() as conn:
         numbers = dict(conn.execute(text("SELECT id, sdu_student_number FROM accounts")).all())
-    assert numbers == {"a1": "200000001", "a2": "fake.name", "a3": None, "a4": None}
+    assert numbers == {"a1": "200000001", "a2": None, "a3": None, "a4": None, "a5": None}
 
     command.downgrade(config, PREVIOUS_REVISION)
 

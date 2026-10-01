@@ -29,19 +29,16 @@ def upgrade() -> None:
         sa.column('auth_method', sa.String),
         sa.column('sdu_student_number', sa.String),
     )
-    bind = op.get_bind()
-    rows = bind.execute(
-        sa.select(accounts.c.id, accounts.c.email).where(accounts.c.auth_method == 'sdu')
-    ).all()
-    seen = set()
-    for account_id, email in rows:
-        number = email.partition('@')[0].strip().lower()[:32]
-        if not number or number in seen:
-            continue
-        seen.add(number)
-        bind.execute(
-            accounts.update().where(accounts.c.id == account_id).values(sdu_student_number=number)
+    suffix = '@stu.sdu.edu.kz'
+    op.get_bind().execute(
+        accounts.update()
+        .where(accounts.c.auth_method == 'sdu', accounts.c.email.like('%' + suffix))
+        .values(
+            sdu_student_number=sa.func.substr(
+                accounts.c.email, 1, sa.func.length(accounts.c.email) - len(suffix)
+            )
         )
+    )
 
 
 def downgrade() -> None:

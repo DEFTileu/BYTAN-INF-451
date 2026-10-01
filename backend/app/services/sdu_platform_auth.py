@@ -218,18 +218,18 @@ def sdu_email(student_id: str) -> str:
     return f"{student_id.strip().lower()}@{SDU_EMAIL_DOMAIN}"
 
 
-def _account_email(student_id: str, profile_email: Optional[str]) -> str:
+def _profile_email(profile_email: Optional[str]) -> Optional[str]:
     email = (profile_email or "").strip().lower()
-    local = email.rpartition("@")[0]
+    local, at, domain = email.partition("@")
     if (
         local
+        and at
+        and f"@{domain}" in SDU_EMAIL_DOMAINS
         and len(email) <= 255
-        and email.endswith(SDU_EMAIL_DOMAINS)
         and not any(ch.isspace() for ch in email)
     ):
         return email
-    logger.info("sdu_email_fallback_used")
-    return sdu_email(student_id)
+    return None
 
 
 def find_or_create_sdu_account(
@@ -239,11 +239,14 @@ def find_or_create_sdu_account(
     address. Another account on that address is a conflict, never a merge."""
 
     number = student_id.strip().lower()
-    email = _account_email(number, profile_email)
+    email = _profile_email(profile_email)
     account = _find_by_number(session, number)
     if account is None:
+        if email is None:
+            logger.info("sdu_email_fallback_used")
+            email = sdu_email(number)
         return _create_account(session, number, email)
-    if account.email != email:
+    if email is not None and account.email != email:
         _correct_email(session, account, email)
     return account
 

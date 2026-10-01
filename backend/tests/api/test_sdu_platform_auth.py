@@ -438,7 +438,16 @@ def test_a_stu_address_is_kept_as_given(client, platform):
 
 
 @pytest.mark.parametrize(
-    "email", [None, "", "fake@example.com", "not-an-email", "x@evilsdu.edu.kz"]
+    "email",
+    [
+        None,
+        "",
+        "fake@example.com",
+        "not-an-email",
+        "x@evilsdu.edu.kz",
+        "x@foo.sdu.edu.kz",
+        "a@b@sdu.edu.kz",
+    ],
 )
 def test_a_missing_or_foreign_email_falls_back_to_the_built_address(
     client, platform, caplog, email
@@ -538,3 +547,46 @@ def test_a_real_email_owned_by_a_local_account_keeps_local_account_exists(client
     response, _ = _sign_in(client, provider)
 
     assert _redirect_reason(response) == "local_account_exists"
+
+
+@pytest.mark.parametrize("email", [None, "fake@example.com"])
+def test_a_missing_email_keeps_the_real_address_of_an_existing_account(
+    client, test_db_engine, platform, email
+):
+    sid = _new_student_id()
+    provider = FakePlatform(sid, email=f"fake.{sid}@sdu.edu.kz")
+    platform(provider)
+    _sign_in(client, provider)
+    client.cookies.clear()
+    provider.email = email
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    assert _account_by_number(test_db_engine, sid).email == f"fake.{sid}@sdu.edu.kz"
+
+
+def test_an_sdu_account_without_a_number_is_adopted_by_its_address(
+    client, test_db_engine, platform
+):
+    sid = _new_student_id()
+    address = f"fake.{sid}@sdu.edu.kz"
+    with _db(test_db_engine) as db:
+        db.add(
+            AccountModel(
+                id="legacynonumber",
+                email=address,
+                password_hash=None,
+                auth_method=AuthMethod.SDU.value,
+            )
+        )
+        db.commit()
+    provider = FakePlatform(sid, email=address)
+    platform(provider)
+
+    response, _ = _sign_in(client, provider)
+
+    assert response.headers["location"] == f"{FRONTEND}/"
+    adopted = _account_by_number(test_db_engine, sid)
+    assert adopted.id == "legacynonumber"
+    assert adopted.email == address
