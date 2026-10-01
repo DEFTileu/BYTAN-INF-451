@@ -181,3 +181,56 @@ def test_cli_pseudonymizes_instructors_in_the_written_file(tmp_path: Path):
     rows = {r["id"]: r["instructor"] for r in json.loads(text)}
     assert rows["ZZZ101-01N"] == rows["ZZZ101-21L"] == "Instructor 01"
     assert rows["ZZZ101-11P"] == "Instructor 02"
+
+
+def test_portal_day_dot_time_schedule_is_one_fifty_minute_lesson_per_entry():
+    first, second = parse_schedule("1.19:30,1.20:30")
+
+    assert (first.weekday, first.start, first.end) == (Weekday.MONDAY, time(19, 30), time(20, 20))
+    assert (second.weekday, second.start, second.end) == (
+        Weekday.MONDAY,
+        time(20, 30),
+        time(21, 20),
+    )
+
+
+@pytest.mark.parametrize(
+    "number, day",
+    [
+        ("1", Weekday.MONDAY),
+        ("2", Weekday.TUESDAY),
+        ("3", Weekday.WEDNESDAY),
+        ("4", Weekday.THURSDAY),
+        ("5", Weekday.FRIDAY),
+        ("6", Weekday.SATURDAY),
+    ],
+)
+def test_portal_day_numbers(number, day):
+    (slot,) = parse_schedule(f"{number}.08:30")
+
+    assert (slot.weekday, slot.start, slot.end) == (day, time(8, 30), time(9, 20))
+
+
+def test_portal_sunday_and_unknown_day_numbers_are_named():
+    with pytest.raises(ValueError, match=r"7\.10:00"):
+        parse_schedule("1.09:30,7.10:00")
+    with pytest.raises(ValueError, match=r"0\.10:00"):
+        parse_schedule("0.10:00")
+
+
+def test_portal_invalid_time_is_named():
+    with pytest.raises(ValueError, match=r"2\.25:00"):
+        parse_schedule("2.25:00")
+
+
+def test_a_real_shaped_portal_section_parses():
+    raw = {
+        "CODE": "1",
+        "DATA2": [{"1": _node("1", "N", "01", SCHEDULE="2.08:30")}],
+    }
+
+    (section,) = parse_sections(raw)
+
+    assert [(s.weekday, s.start, s.end) for s in section.slots] == [
+        (Weekday.TUESDAY, time(8, 30), time(9, 20))
+    ]
