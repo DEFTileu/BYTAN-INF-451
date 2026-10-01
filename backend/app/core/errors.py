@@ -84,6 +84,13 @@ class SduSignInClosedError(BytanError):
     status_code = 403
 
 
+class RegistrationClosedError(BytanError):
+    """E-mail registration was attempted while an SDU sign-in door is available (BYTAN-83)."""
+
+    code = "registration_closed"
+    status_code = 403
+
+
 class AdminRequiredError(BytanError):
     code = "admin_required"
     status_code = 403

@@ -385,6 +385,7 @@ def test_a_200_maintenance_page_is_not_a_sign_in(client, test_db_engine, sdu):
         ("/api/v1/auth/sdu/verify", {"student_id": "a@b", "password": PASSWORD, "code": "1"}),
         ("/api/v1/auth/login", {"password": PASSWORD}),
         ("/api/v1/auth/login", {"email": "not-an-email", "password": PASSWORD}),
+        ("/api/v1/auth/register", {"email": "x", "password": PASSWORD}),
     ],
 )
 def test_a_422_never_echoes_the_password(client, path, body):

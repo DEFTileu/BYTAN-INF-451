@@ -1,7 +1,7 @@
 """Auth API models.
 
-Login/session (BYTAN-13) and the account record the settings screen reads
-back (BYTAN-54).
+Registration (BYTAN-12, BYTAN-83), login/session (BYTAN-13) and the account record the settings
+screen reads back (BYTAN-54).
 """
 
 from __future__ import annotations
@@ -15,6 +15,21 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     # A schema must not depend on the persistence layer at runtime; the mapping below is written
     # out field by field precisely so nothing is picked up implicitly.
     from app.models.account import AccountModel
+
+
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    email: EmailStr = Field(
+        description="Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and "
+        "stored as the account key; see app.core.email."
+    )
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        description="At least 8 characters. Checked as-is — BYTAN never sees an SDU password, "
+        "so there is no portal policy to match.",
+    )
 
 
 class LoginRequest(BaseModel):
@@ -123,3 +138,7 @@ class SignInMethods(BaseModel):
         "SDU_PLATFORM_CLIENT_ID is set."
     )
     email: SignInMethod = Field(description="Always available: existing accounts on fixtures.")
+    email_registration: SignInMethod = Field(
+        description="True only when neither sdu nor sdu_platform is available: with an SDU door "
+        "open, accounts come from SDU sign-in and POST /auth/register answers 403."
+    )

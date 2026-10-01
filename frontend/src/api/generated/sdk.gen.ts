@@ -54,6 +54,9 @@ import type {
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
+  RegisterAccountData,
+  RegisterAccountErrors,
+  RegisterAccountResponses,
   SduLoginData,
   SduLoginErrors,
   SduLoginResponses,
@@ -306,6 +309,21 @@ export const getSignInMethods = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<GetSignInMethodsResponses, unknown, ThrowOnError>({
     url: '/api/v1/auth/methods',
     ...options,
+  })
+
+/**
+ * Create an account from an email and a password and sign it in
+ */
+export const registerAccount = <ThrowOnError extends boolean = false>(
+  options: Options<RegisterAccountData, ThrowOnError>,
+): RequestResult<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError> =>
+  (options.client ?? client).post<RegisterAccountResponses, RegisterAccountErrors, ThrowOnError>({
+    url: '/api/v1/auth/register',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
   })
 
 /**

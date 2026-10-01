@@ -1069,6 +1069,29 @@
         "title": "RecommendationResponse",
         "type": "object"
       },
+      "RegisterRequest": {
+        "properties": {
+          "email": {
+            "description": "Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.",
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "description": "At least 8 characters. Checked as-is \u2014 BYTAN never sees an SDU password, so there is no portal policy to match.",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
       "SduLoginRequest": {
         "properties": {
           "password": {
@@ -1264,6 +1287,10 @@
             "$ref": "#/components/schemas/SignInMethod",
             "description": "Always available: existing accounts on fixtures."
           },
+          "email_registration": {
+            "$ref": "#/components/schemas/SignInMethod",
+            "description": "True only when neither sdu nor sdu_platform is available: with an SDU door open, accounts come from SDU sign-in and POST /auth/register answers 403."
+          },
           "sdu": {
             "$ref": "#/components/schemas/SignInMethod",
             "description": "True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
@@ -1276,7 +1303,8 @@
         "required": [
           "sdu",
           "sdu_platform",
-          "email"
+          "email",
+          "email_registration"
         ],
         "title": "SignInMethods",
         "type": "object"
@@ -2125,6 +2153,77 @@
           }
         },
         "summary": "Report which sign-in doors this deployment offers",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "register_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The address is not an @sdu.edu.kz one (code: validation_error)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An SDU sign-in door is available, so accounts come from SDU sign-in (code: registration_closed)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The email is already registered (code: email_already_registered)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create an account from an email and a password and sign it in",
         "tags": [
           "auth"
         ]
