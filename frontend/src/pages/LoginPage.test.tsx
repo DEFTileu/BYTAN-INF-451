@@ -85,7 +85,7 @@ function renderLogin(initialEntry = '/login') {
     initialEntry,
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/courses" element={<div>Courses page</div>} />
+      <Route path="/" element={<div>Assistant page</div>} />
       <Route element={<ProtectedRoute />}>
         <Route path="/data" element={<DataPage />} />
       </Route>
@@ -123,7 +123,7 @@ describe('SDU sign-in', () => {
     await screen.findByLabelText(/^Student number/)
     await fillSdu(user)
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
     expect(api.sduLogin).toHaveBeenCalledWith({
       body: { student_id: '220101001', password: FAKE_PORTAL_PW },
     })
@@ -146,7 +146,7 @@ describe('SDU sign-in', () => {
     await user.type(code, '123456')
     await user.click(screen.getByRole('button', { name: /Verify code/ }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
     expect(api.sduVerify).toHaveBeenCalledWith({
       body: {
         student_id: '220101001',
@@ -266,7 +266,7 @@ describe('SDU sign-in', () => {
     await fillSdu(user)
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
     expect(api.sduLogin).toHaveBeenCalledTimes(2)
     expect(api.sduLogin).toHaveBeenNthCalledWith(2, {
       body: { student_id: '220101001', password: FAKE_PORTAL_PW },
@@ -383,7 +383,7 @@ describe('when SDU sign-in is unavailable', () => {
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
   })
 
   it('shows a skeleton while the sign-in options load', () => {
@@ -409,7 +409,7 @@ describe('e-mail demo door', () => {
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Courses page')).toBeInTheDocument()
+    expect(await screen.findByText('Assistant page')).toBeInTheDocument()
   })
 })
 
