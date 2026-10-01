@@ -334,6 +334,7 @@ describe('SDU Platform sign-in', () => {
     ['sdu_sign_in_closed', 'SDU sign-in is currently unavailable.'],
     ['sdu_source_disabled', 'SDU sign-in is currently unavailable.'],
     ['local_account_exists', 'An e-mail account already uses this address.'],
+    ['sdu_email_conflict', 'Another SDU account in BYTAN already uses your SDU e-mail.'],
   ])('explains ?reason=%s', async (code, message) => {
     renderLogin(`/login?reason=${code}`)
 
