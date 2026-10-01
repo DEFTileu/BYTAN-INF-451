@@ -45,10 +45,34 @@ def test_methods_endpoint_is_public_and_reports_the_deployment(
         fastapi_app.dependency_overrides.pop(get_settings, None)
 
     assert response.status_code == 200
-    assert response.json() == {"sdu": {"available": sdu_available}, "email": {"available": True}}
+    assert response.json() == {
+        "sdu": {"available": sdu_available},
+        "sdu_platform": {"available": False},
+        "email": {"available": True},
+    }
 
 
 def test_methods_endpoint_has_a_stable_operation_id(client):
     schema = client.get("/openapi.json").json()
 
     assert schema["paths"]["/api/v1/auth/methods"]["get"]["operationId"] == "get_sign_in_methods"
+
+
+@pytest.mark.parametrize(
+    "data_source,key,client_id,available",
+    [
+        ("live", Fernet.generate_key().decode(), "fake-client", True),
+        ("live", Fernet.generate_key().decode(), "", False),
+        ("live", "", "fake-client", False),
+        ("fixture", Fernet.generate_key().decode(), "fake-client", False),
+    ],
+)
+def test_sdu_platform_needs_live_a_key_and_a_client_id(data_source, key, client_id, available):
+    settings = Settings(
+        _env_file=None,
+        bytan_data_source=data_source,
+        sdu_session_key=key,
+        sdu_platform_client_id=client_id,
+    )
+
+    assert sign_in_methods(settings).sdu_platform.available is available

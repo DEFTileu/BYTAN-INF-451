@@ -22,7 +22,11 @@ from app.models.account import AccountModel, AuthMethod
 from app.models.portal import PortalChallengeModel, PortalSessionModel
 from app.repositories.sdu.portal.http import PortalHttp
 from app.services.app_settings import AppSettingsStore
-from app.services.sdu_auth import SduAuthService, active_portal_session
+from app.services.sdu_auth import (
+    SduAuthService,
+    active_portal_session,
+    find_or_create_sdu_account,
+)
 from tests.accounts import create_account_for_client
 
 from ..repositories.sdu.portal.fake_portal import FakePortal
@@ -430,7 +434,7 @@ def test_a_wrong_student_cannot_burn_someone_elses_challenge(test_db_engine):
 def test_a_concurrent_double_sign_in_retries_instead_of_failing(test_db_engine, monkeypatch):
     sid = _new_student_id()
     service = _service(test_db_engine, FakePortal(sid, PASSWORD))
-    account = service._account_for(sid)
+    account = find_or_create_sdu_account(service._session, sid)
     real_commit = service._session.commit
     calls = {"n": 0}
 

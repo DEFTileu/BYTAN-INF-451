@@ -1,0 +1,177 @@
+"""The student's own data, read from SDU Platform's ``data:read`` API behind ``DataRepository``.
+
+``/api/student-courses`` has exactly the shape BYTAN-16's transcript parser reads, so the courses
+and the student come through it unchanged. Sections arrive serialized by SDU Platform (lower-case
+keys, teacher as an object, labs nested) and are mapped here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
+
+from app.core.errors import DataUnavailableError, NotFoundError
+from app.domain.models import Catalog, Section, SectionKind, Student
+from app.repositories.sdu.live import LIVE_STUDENT_ID, PROGRAM_PLACEHOLDER
+from app.repositories.sdu.sections import merge_sections, parse_schedule
+from app.repositories.sdu.transcript import (
+    build_student,
+    normalize_course_code,
+    parse_courses,
+)
+from app.repositories.sdu_platform.http import SduPlatformHttp, sections_path
+
+
+@dataclass(frozen=True)
+class _Loaded:
+    catalog: Catalog
+    student: Student
+
+
+def _count(node: Dict[str, Any], *keys: str) -> int:
+    for key in keys:
+        value = node.get(key)
+        if value is None or str(value).strip() == "":
+            continue
+        try:
+            return int(str(value).strip())
+        except ValueError as error:
+            raise ValueError(f"{key} is not a number: {value!r}") from error
+    return 0
+
+
+def _teacher(node: Dict[str, Any]) -> Optional[str]:
+    teacher = node.get("teacher")
+    name = teacher.get("full_name") if isinstance(teacher, dict) else None
+    name = name or node.get("teacher_name")
+    return str(name).strip() or None if name else None
+
+
+def map_section(node: Dict[str, Any], default_code: str = "") -> Section:
+    """One SDU Platform serialized section (or lab) -> ``Section``. Raises ``ValueError``."""
+
+    try:
+        kind = SectionKind(str(node.get("type") or "").strip())
+    except ValueError as error:
+        raise ValueError(f"unknown section type {node.get('type')!r}") from error
+    code = normalize_course_code(str(node.get("code") or default_code).strip())
+    number = str(node.get("section") or "").strip()
+    if not code or not number:
+        raise ValueError("section without a code or a section number")
+    return Section(
+        id=f"{code}-{number}{kind.value}",
+        course_code=code,
+        kind=kind,
+        number=number,
+        slots=parse_schedule(node.get("schedule")),
+        instructor=_teacher(node),
+        capacity=_count(node, "quota"),
+        enrolled=_count(node, "stud_count", "studCount"),
+    )
+
+
+def map_sections(response: Any) -> List[Section]:
+    """Every section of one ``/api/courses/sections/{code}`` response, labs included."""
+
+    courses = response.get("courses") if isinstance(response, dict) else None
+    if not isinstance(courses, list):
+        raise ValueError("no courses list in the sections response")
+    sections: List[Section] = []
+    for node in courses:
+        if not isinstance(node, dict):
+            raise ValueError("a section is not an object")
+        sections.append(map_section(node))
+        for lab in node.get("labs") or []:
+            if not isinstance(lab, dict):
+                raise ValueError("a lab is not an object")
+            sections.append(map_section(lab, default_code=str(node.get("code") or "")))
+    return sections
+
+
+def _year(rows: List[Dict[str, Any]]) -> int:
+    graded = [
+        row["semester"]
+        for row in rows
+        if row.get("grade") is not None and isinstance(row.get("semester"), int)
+    ]
+    return (max(graded) + 1) // 2 if graded else 1
+
+
+class SduPlatformRepository:
+    """Loads once, on first use, and answers every later call from that load."""
+
+    def __init__(self, http: SduPlatformHttp, token: str) -> None:
+        self._http = http
+        self._token = token
+        self._loaded: Optional[_Loaded] = None
+
+    def catalog(self) -> Catalog:
+        return self._load().catalog
+
+    def student(self, student_id: str) -> Student:
+        student = self._load().student
+        if student_id != student.id:
+            raise NotFoundError(f"no student {student_id} in the SDU Platform data")
+        return student
+
+    def default_student(self) -> Student:
+        return self._load().student
+
+    def _load(self) -> _Loaded:
+        if self._loaded is None:
+            self._loaded = self._read()
+        return self._loaded
+
+    def _read(self) -> _Loaded:
+        payload = self._http.get_json("/api/student-courses", self._token)
+        rows = payload.get("courses") if isinstance(payload, dict) else None
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise DataUnavailableError("SDU Platform returned no course list")
+        usable = [
+            {**row, "course_name": row.get("course_name") or row.get("course_code")}
+            for row in rows
+            if row.get("credits") is not None and row.get("course_code")
+        ]
+        if not usable:
+            raise DataUnavailableError("no SDU Platform course carried a credit value")
+        try:
+            courses = parse_courses(usable)
+            student = build_student(
+                usable,
+                student_id=LIVE_STUDENT_ID,
+                program=PROGRAM_PLACEHOLDER,
+                year=_year(usable),
+                credit_limit=None,
+            )
+        except (KeyError, ValueError, TypeError) as error:
+            raise DataUnavailableError("SDU Platform returned an unreadable course list") from error
+        by_code = {course.code: course for course in courses}
+        raw_codes = {
+            normalize_course_code(row["course_code"]): row["course_code"] for row in usable
+        }
+
+        batches: List[List[Section]] = []
+        for code in student.study_plan:
+            if code not in by_code:
+                continue
+            response = self._http.get_json(
+                sections_path(raw_codes[code]), self._token, missing_ok=True
+            )
+            if response is None:
+                continue
+            try:
+                batches.append(map_sections(response))
+            except ValueError as error:
+                raise DataUnavailableError("SDU Platform returned unreadable sections") from error
+        try:
+            sections = {
+                section.id: section
+                for section in merge_sections(batches)
+                if section.course_code in by_code
+            }
+        except ValueError as error:
+            raise DataUnavailableError("SDU Platform returned conflicting sections") from error
+
+        # student-courses carries no requisites, so the catalog has no prerequisite rules.
+        catalog = Catalog(courses=by_code, sections=sections)
+        return _Loaded(catalog=catalog, student=student)

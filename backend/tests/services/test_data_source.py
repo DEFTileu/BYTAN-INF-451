@@ -61,3 +61,35 @@ def test_the_provider_is_asked_about_the_requesting_account():
     select_repository(account, "live", provider)
 
     assert asked == [account]
+
+
+def test_a_platform_repository_wins_over_a_portal_session():
+    platform = object()
+
+    repository = select_repository(
+        _account(AuthMethod.SDU), "live", _with_session, lambda _account: platform
+    )
+
+    assert repository is platform
+
+
+def test_the_portal_session_is_used_when_there_is_no_platform_token():
+    repository = select_repository(
+        _account(AuthMethod.SDU), "live", _with_session, lambda _account: None
+    )
+
+    assert isinstance(repository, SduLiveRepository)
+
+
+def test_neither_a_platform_token_nor_a_portal_session_means_sign_in_again():
+    with pytest.raises(SduSessionExpiredError):
+        select_repository(_account(AuthMethod.SDU), "live", _without_session, lambda _a: None)
+
+
+def test_a_platform_token_is_not_used_by_local_accounts_or_the_fixture_ceiling():
+    assert isinstance(
+        select_repository(_account(AuthMethod.LOCAL), "live", _without_session, lambda _a: 1),
+        FixtureRepository,
+    )
+    with pytest.raises(SduSourceDisabledError):
+        select_repository(_account(AuthMethod.SDU), "fixture", _without_session, lambda _a: 1)

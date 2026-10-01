@@ -109,9 +109,7 @@ class SduAuthService:
                 "SDU portal sign-in is disabled in this deployment (BYTAN_DATA_SOURCE=fixture)."
             )
         # Decided before any portal call: a portal login sends the student a 2FA e-mail.
-        is_admin = student_id.strip().lower() in self._settings.admin_student_ids
-        if not is_admin and not AppSettingsStore(self._session).sdu_sign_in_open():
-            raise SduSignInClosedError("SDU sign-in is not open to students right now.")
+        ensure_sign_in_open(self._session, self._settings, student_id)
         return SessionCipher.from_settings(self._settings)
 
     def _open_challenge(self, student_id: str, phpsessid: str, cipher: SessionCipher) -> str:
@@ -160,7 +158,7 @@ class SduAuthService:
         return cipher.decrypt(encrypted)
 
     def _complete(self, student_id: str, phpsessid: str, cipher: SessionCipher) -> AccountModel:
-        account = self._account_for(student_id)
+        account = find_or_create_sdu_account(self._session, student_id)
         encrypted = cipher.encrypt(phpsessid)
         expires_at = self._now() + timedelta(minutes=self._settings.sdu_session_ttl_minutes)
         # Two concurrent sign-ins can both insert against unique(account_id); the loser retries
@@ -183,32 +181,44 @@ class SduAuthService:
                     raise
         return account
 
-    def _account_for(self, student_id: str) -> AccountModel:
-        email = sdu_email(student_id)
-        account = self._find(email)
-        if account is None:
-            account = AccountModel(
-                id=new_account_id(),
-                email=email,
-                password_hash=None,
-                auth_method=AuthMethod.SDU.value,
-            )
-            self._session.add(account)
-            try:
-                self._session.commit()
-            except IntegrityError:
-                self._session.rollback()
-                account = self._find(email)
-        if account is None or account.auth_method != AuthMethod.SDU.value:
-            raise SduAccountConflictError(
-                "A BYTAN account with this address already exists. Sign in with its password."
-            )
-        return account
 
-    def _find(self, email: str) -> Optional[AccountModel]:
-        return self._session.execute(
-            select(AccountModel).where(AccountModel.email == email)
-        ).scalar_one_or_none()
+def find_or_create_sdu_account(session: Session, student_id: str) -> AccountModel:
+    """The ``sdu`` account for ``student_id``; a local account on that e-mail is a conflict."""
+
+    email = sdu_email(student_id)
+    account = _find_account(session, email)
+    if account is None:
+        account = AccountModel(
+            id=new_account_id(),
+            email=email,
+            password_hash=None,
+            auth_method=AuthMethod.SDU.value,
+        )
+        session.add(account)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            account = _find_account(session, email)
+    if account is None or account.auth_method != AuthMethod.SDU.value:
+        raise SduAccountConflictError(
+            "A BYTAN account with this address already exists. Sign in with its password."
+        )
+    return account
+
+
+def _find_account(session: Session, email: str) -> Optional[AccountModel]:
+    return session.execute(
+        select(AccountModel).where(AccountModel.email == email)
+    ).scalar_one_or_none()
+
+
+def ensure_sign_in_open(session: Session, settings: Settings, student_id: str) -> None:
+    """Admins always pass; everyone else needs the BYTAN-77 toggle open."""
+
+    is_admin = student_id.strip().lower() in settings.admin_student_ids
+    if not is_admin and not AppSettingsStore(session).sdu_sign_in_open():
+        raise SduSignInClosedError("SDU sign-in is not open to students right now.")
 
 
 def active_portal_session(

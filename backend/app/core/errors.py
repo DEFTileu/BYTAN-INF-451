@@ -106,3 +106,31 @@ class SduSessionKeyMissingError(BytanError):
 
     code = "sdu_session_key_missing"
     status_code = 500
+
+
+class SduPlatformUnavailableError(BytanError):
+    """SDU Platform sign-in is not configured here (offline ceiling, no key or no client id)."""
+
+    code = "sdu_platform_unavailable"
+    status_code = 403
+
+
+class SduPlatformDeniedError(BytanError):
+    """The student declined access on SDU Platform's consent screen."""
+
+    code = "sdu_platform_denied"
+    status_code = 403
+
+
+class SduPlatformStateError(BytanError):
+    """The OAuth state is unknown, spent, expired or was started in another browser."""
+
+    code = "sdu_platform_state_invalid"
+    status_code = 400
+
+
+class SduPlatformFailedError(BytanError):
+    """SDU Platform answered with an error or could not be reached during sign-in."""
+
+    code = "sdu_platform_failed"
+    status_code = 502

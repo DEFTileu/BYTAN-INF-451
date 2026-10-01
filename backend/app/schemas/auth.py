@@ -118,4 +118,8 @@ class SignInMethods(BaseModel):
     sdu: SignInMethod = Field(
         description="True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key."
     )
+    sdu_platform: SignInMethod = Field(
+        description="True when BYTAN_DATA_SOURCE=live, SDU_SESSION_KEY is a valid key and "
+        "SDU_PLATFORM_CLIENT_ID is set."
+    )
     email: SignInMethod = Field(description="Always available: existing accounts on fixtures.")

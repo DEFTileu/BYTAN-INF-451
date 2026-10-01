@@ -1,0 +1,143 @@
+"""Sync HTTP access to SDU Platform: the OAuth endpoints and the read-only ``data:read`` API.
+
+No message here carries a request detail: a code, verifier or bearer token must never reach a log.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
+from urllib.parse import quote
+
+import httpx
+
+from app.core.config import Settings
+from app.core.errors import (
+    DataUnavailableError,
+    SduPlatformDeniedError,
+    SduPlatformFailedError,
+    SduSessionExpiredError,
+)
+
+_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
+#: SDU Platform issues 30-day tokens; used when the JWT carries no readable ``exp``.
+DEFAULT_TOKEN_LIFETIME = timedelta(days=30)
+UNREACHABLE_MESSAGE = "SDU Platform is unreachable right now."
+
+
+def token_expiry(token: str, now: datetime) -> datetime:
+    """The token's own ``exp``, read without verifying the signature: BYTAN only needs to know
+    when to stop using it, and SDU Platform is the one that validates it."""
+
+    fallback = now + DEFAULT_TOKEN_LIFETIME
+    parts = token.split(".")
+    if len(parts) != 3:
+        return fallback
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(padded)).get("exp")
+    except (binascii.Error, ValueError, AttributeError):
+        return fallback
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+        return fallback
+    try:
+        expires_at = datetime.fromtimestamp(exp, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return fallback
+    return expires_at if expires_at > now else fallback
+
+
+class SduPlatformHttp:
+    def __init__(self, base_url: str, transport: Optional[httpx.BaseTransport] = None) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._transport = transport
+
+    @classmethod
+    def from_settings(
+        cls, settings: Settings, transport: Optional[httpx.BaseTransport] = None
+    ) -> SduPlatformHttp:
+        return cls(settings.sdu_platform_base_url, transport)
+
+    def _client(self) -> httpx.Client:
+        return httpx.Client(
+            base_url=self.base_url,
+            timeout=_TIMEOUT,
+            follow_redirects=False,
+            transport=self._transport,
+        )
+
+    def authorize_url(self, query: str) -> str:
+        return f"{self.base_url}/oauth/authorize?{query}"
+
+    def exchange_code(self, code: str, verifier: str, client_id: str, redirect_uri: str) -> str:
+        data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": client_id,
+            "code_verifier": verifier,
+        }
+        body = self._sign_in_call("POST", "/oauth/token", data=data)
+        token = body.get("access_token")
+        if not isinstance(token, str) or not token:
+            raise SduPlatformFailedError("SDU Platform returned no access token.")
+        return token
+
+    def student_id(self, token: str) -> str:
+        body = self._sign_in_call("GET", "/auth/me", token=token)
+        student_id = body.get("student_id")
+        if not isinstance(student_id, str) or not student_id.strip():
+            raise SduPlatformFailedError("SDU Platform did not identify the student.")
+        return student_id.strip()
+
+    def _sign_in_call(
+        self,
+        method: str,
+        path: str,
+        data: Optional[Dict[str, str]] = None,
+        token: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        try:
+            with self._client() as client:
+                response = client.request(method, path, data=data, headers=headers)
+        except httpx.HTTPError:
+            raise SduPlatformFailedError(UNREACHABLE_MESSAGE) from None
+        if response.status_code == 403 and path == "/oauth/token":
+            raise SduPlatformDeniedError("SDU Platform refused this account.")
+        if response.status_code != 200:
+            raise SduPlatformFailedError("SDU Platform rejected the sign-in.")
+        try:
+            body = response.json()
+        except ValueError:
+            raise SduPlatformFailedError("SDU Platform answered with an unreadable body.") from None
+        if not isinstance(body, dict):
+            raise SduPlatformFailedError("SDU Platform answered with an unreadable body.")
+        return body
+
+    def get_json(self, path: str, token: str, missing_ok: bool = False) -> Optional[Any]:
+        """A bearer-authenticated GET. 401/403 mean the token is dead and the student signs in
+        again; ``missing_ok`` turns a 404/422 ("no such course this term") into ``None``."""
+
+        try:
+            with self._client() as client:
+                response = client.get(path, headers={"Authorization": f"Bearer {token}"})
+        except httpx.HTTPError:
+            raise DataUnavailableError(UNREACHABLE_MESSAGE) from None
+        if response.status_code in (401, 403):
+            raise SduSessionExpiredError("SDU Platform rejected the stored token; sign in again")
+        if missing_ok and response.status_code in (404, 422):
+            return None
+        if response.status_code != 200:
+            raise DataUnavailableError("SDU Platform could not serve that request.")
+        try:
+            return response.json()
+        except ValueError:
+            raise DataUnavailableError("SDU Platform answered with an unreadable body.") from None
+
+
+def sections_path(course_code: str) -> str:
+    return f"/api/courses/sections/{quote(course_code.strip(), safe='')}"

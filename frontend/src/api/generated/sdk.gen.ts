@@ -57,6 +57,10 @@ import type {
   SduLoginData,
   SduLoginErrors,
   SduLoginResponses,
+  SduPlatformCallbackData,
+  SduPlatformCallbackErrors,
+  SduPlatformStartData,
+  SduPlatformStartErrors,
   SduVerifyData,
   SduVerifyErrors,
   SduVerifyResponses,
@@ -301,6 +305,28 @@ export const getSignInMethods = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetSignInMethodsResponses, unknown, ThrowOnError> =>
   (options?.client ?? client).get<GetSignInMethodsResponses, unknown, ThrowOnError>({
     url: '/api/v1/auth/methods',
+    ...options,
+  })
+
+/**
+ * Finish the SDU Platform sign-in and redirect back to the app
+ */
+export const sduPlatformCallback = <ThrowOnError extends boolean = false>(
+  options?: Options<SduPlatformCallbackData, ThrowOnError>,
+): RequestResult<unknown, SduPlatformCallbackErrors, ThrowOnError> =>
+  (options?.client ?? client).get<unknown, SduPlatformCallbackErrors, ThrowOnError>({
+    url: '/api/v1/auth/sdu-platform/callback',
+    ...options,
+  })
+
+/**
+ * Redirect the browser to SDU Platform to approve read-only access
+ */
+export const sduPlatformStart = <ThrowOnError extends boolean = false>(
+  options?: Options<SduPlatformStartData, ThrowOnError>,
+): RequestResult<unknown, SduPlatformStartErrors, ThrowOnError> =>
+  (options?.client ?? client).get<unknown, SduPlatformStartErrors, ThrowOnError>({
+    url: '/api/v1/auth/sdu-platform/start',
     ...options,
   })
 
