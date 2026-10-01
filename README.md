@@ -65,6 +65,12 @@ make frontend    # web   → http://localhost:5173
 Two terminals, or run them in the background. The Vite dev server proxies `/api` to the backend, so
 there is one origin in development.
 
+To run the local UI against the **deployed** API instead of a local backend, copy
+`frontend/.env.example` to `frontend/.env` and set
+`BYTAN_API_PROXY_TARGET=https://api-bytan.javazhan.tech`, then `make frontend`. Everything you do
+while signed in then writes to the production database. SDU Platform sign-in still returns to the
+production site, because its redirect URI is fixed.
+
 ### Database
 
 Only needed for the stories that write — accounts, the registration cart, advisor review.
