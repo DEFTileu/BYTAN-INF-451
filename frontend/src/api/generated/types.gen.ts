@@ -749,6 +749,24 @@ export type RecommendationResponse = {
 }
 
 /**
+ * RegisterRequest
+ */
+export type RegisterRequest = {
+  /**
+   * Email
+   *
+   * Must be an @sdu.edu.kz address. Normalized (trimmed and lower-cased) and stored as the account key; see app.core.email.
+   */
+  email: string
+  /**
+   * Password
+   *
+   * Between 8 and 128 characters.
+   */
+  password: string
+}
+
+/**
  * SduLoginRequest
  */
 export type SduLoginRequest = {
@@ -888,6 +906,10 @@ export type SignInMethods = {
    * Always available: existing accounts on fixtures.
    */
   email: SignInMethod
+  /**
+   * True only when neither sdu nor sdu_platform is available: with an SDU door open, accounts come from SDU sign-in and POST /auth/register answers 403.
+   */
+  email_registration: SignInMethod
   /**
    * True when BYTAN_DATA_SOURCE=live and SDU_SESSION_KEY is a valid key.
    */
@@ -1469,6 +1491,43 @@ export type GetSignInMethodsResponses = {
 }
 
 export type GetSignInMethodsResponse = GetSignInMethodsResponses[keyof GetSignInMethodsResponses]
+
+export type RegisterAccountData = {
+  body: RegisterRequest
+  path?: never
+  query?: never
+  url: '/api/v1/auth/register'
+}
+
+export type RegisterAccountErrors = {
+  /**
+   * The address is not an @sdu.edu.kz one (code: validation_error).
+   */
+  400: ErrorResponse
+  /**
+   * An SDU sign-in door is available, so accounts come from SDU sign-in (code: registration_closed).
+   */
+  403: ErrorResponse
+  /**
+   * The email is already registered (code: email_already_registered).
+   */
+  409: ErrorResponse
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type RegisterAccountError = RegisterAccountErrors[keyof RegisterAccountErrors]
+
+export type RegisterAccountResponses = {
+  /**
+   * Successful Response
+   */
+  201: AccountRead
+}
+
+export type RegisterAccountResponse = RegisterAccountResponses[keyof RegisterAccountResponses]
 
 export type SduPlatformCallbackData = {
   body?: never

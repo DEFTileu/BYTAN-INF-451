@@ -49,6 +49,7 @@ const methods = (sdu: boolean, platform = false) =>
     sdu: { available: sdu },
     sdu_platform: { available: platform },
     email: { available: true },
+    email_registration: { available: !sdu && !platform },
   })
 
 // jsdom's AbortSignal is not undici's, so a data router cannot navigate here; MemoryRouter can.
@@ -388,6 +389,17 @@ describe('when SDU sign-in is unavailable', () => {
     expect(await screen.findByText('Assistant page')).toBeInTheDocument()
   })
 
+  it('offers account creation under the e-mail form', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false))
+    renderLogin()
+
+    await screen.findByLabelText(/^Email/)
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register',
+    )
+  })
+
   it('still explains a ?reason= when no SDU door is open', async () => {
     api.getSignInMethods.mockResolvedValue(methods(false))
     renderLogin('/login?reason=sdu_source_disabled')
@@ -408,6 +420,67 @@ describe('when SDU sign-in is unavailable', () => {
   })
 })
 
+describe('create-account link', () => {
+  it.each([
+    ['SDU portal', methods(true)],
+    ['SDU Platform', methods(false, true)],
+  ])('is not shown while the %s door is open', async (_name, response) => {
+    api.getSignInMethods.mockResolvedValue(response)
+    renderLogin()
+
+    await screen.findByRole('button', { name: 'Sign in with e-mail (demo)' })
+    expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
+  })
+
+  it('is not shown, and the page still renders, when the API predates email_registration', async () => {
+    api.getSignInMethods.mockResolvedValue(
+      ok({
+        sdu: { available: false },
+        sdu_platform: { available: false },
+        email: { available: true },
+      }),
+    )
+    renderLogin()
+
+    expect(await screen.findByLabelText(/^Email/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
+  })
+})
+
+describe('/register route', () => {
+  it('redirects to /login when registration is unavailable', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(true))
+    renderWith('/register', <AppRoutes />)
+
+    expect(await screen.findByText('Log in to BYTAN')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument()
+  })
+
+  it('shows the form when no SDU door is open', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false))
+    renderWith('/register', <AppRoutes />)
+
+    expect(await screen.findByRole('button', { name: 'Create account' })).toBeInTheDocument()
+    expect(screen.getByText('Create your BYTAN account')).toBeInTheDocument()
+  })
+
+  it('shows the auth skeleton while the options load', () => {
+    api.getSignInMethods.mockReturnValue(new Promise(() => {}))
+    renderWith('/register', <AppRoutes />)
+
+    expect(screen.getByLabelText('Checking sign-in options')).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('redirects a signed-in student to /', async () => {
+    api.getSignInMethods.mockResolvedValue(methods(false))
+    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
+    renderWith('/register', <AppRoutes />)
+
+    expect(await screen.findByRole('button', { name: /^Your account/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument()
+  })
+})
+
 describe('e-mail demo door', () => {
   it('is collapsed by default and still signs an existing account in', async () => {
     api.login.mockResolvedValue(ok(ACCOUNT))
@@ -423,23 +496,6 @@ describe('e-mail demo door', () => {
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByText('Assistant page')).toBeInTheDocument()
-  })
-})
-
-describe('registration is gone', () => {
-  it('has no link to /register on the login page', async () => {
-    renderLogin()
-
-    await screen.findByLabelText(/^Student number/)
-    expect(screen.queryByRole('link', { name: /create an account|get started/i })).toBeNull()
-    expect(document.querySelector('a[href="/register"]')).toBeNull()
-  })
-
-  it('answers /register with the not-found page', async () => {
-    api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
-    renderWith('/register', <AppRoutes />)
-
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 })
 

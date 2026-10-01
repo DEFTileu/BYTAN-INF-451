@@ -16,11 +16,20 @@ from app.services.sdu_platform_auth import sdu_platform_available
 def sign_in_methods(settings: Settings) -> SignInMethods:
     return SignInMethods(
         sdu=SignInMethod(available=_sdu_available(settings)),
-        sdu_platform=SignInMethod(
-            available=sdu_platform_available(settings, settings.bytan_data_source)
-        ),
+        sdu_platform=SignInMethod(available=_sdu_platform_available(settings)),
         email=SignInMethod(available=True),
+        email_registration=SignInMethod(available=email_registration_available(settings)),
     )
+
+
+def email_registration_available(settings: Settings) -> bool:
+    """E-mail registration exists only where no SDU door does (BYTAN-83)."""
+
+    return not (_sdu_available(settings) or _sdu_platform_available(settings))
+
+
+def _sdu_platform_available(settings: Settings) -> bool:
+    return sdu_platform_available(settings, settings.bytan_data_source)
 
 
 def _sdu_available(settings: Settings) -> bool:

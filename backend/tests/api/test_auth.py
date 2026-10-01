@@ -1,4 +1,4 @@
-"""Local login/session (BYTAN-13) and the removed self-registration (BYTAN-76).
+"""Local login/session (BYTAN-13). Registration is in test_register.py (BYTAN-83).
 
 Login/session:
 1. Correct email + password -> authenticated, and the session cookie still works on a
@@ -23,15 +23,6 @@ def test_login_does_not_reveal_that_a_non_sdu_email_is_impossible(client):
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "invalid_credentials"
-
-
-def test_register_is_gone(client):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": "new.student@sdu.edu.kz", "password": "correct-horse"},
-    )
-
-    assert response.status_code in (404, 405)
 
 
 # --- login / session (BYTAN-13) -----------------------------------------------------------
