@@ -21,10 +21,10 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <RegistrationAssistantPage /> },
       // Reached by path only; nothing links here.
+      { path: 'courses', element: <CoursesPage /> },
       // Retired URLs only redirect, so an existing link or bookmark still lands somewhere useful.
       // Profile, settings and admin are panes of the account dialog (`ProfileDialogHost`).
       { path: 'assistant', element: <RedirectHome /> },
-      { path: 'courses', element: <CoursesPage /> },
       { path: 'profile', element: <RedirectHome panel="profile" /> },
       { path: 'settings', element: <RedirectHome panel="settings" /> },
       { path: 'admin', element: <RedirectHome panel="admin" /> },

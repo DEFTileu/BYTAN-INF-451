@@ -24,7 +24,6 @@ function courseCount(value: number): string {
   return `${value} ${value === 1 ? 'course' : 'courses'}`
 }
 
-/** The catalog is reached by path only; this frame is its whole chrome, with a way back to `/`. */
 function CatalogFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
