@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import type { CourseListItemRead } from '@/api/generated'
 import { ApiError } from '@/api/client'
 import { Alert } from '@/components/ui/Alert'
@@ -18,6 +20,7 @@ export function CourseList({
   search,
   onRetry,
   onClearSearch,
+  emptyState,
   showEligibility = false,
 }: {
   courses: CourseListItemRead[]
@@ -26,6 +29,11 @@ export function CourseList({
   search: string
   onRetry: () => void
   onClearSearch: () => void
+  /**
+   * What to show when a filter combination matches nothing. Supplied by the screen, which owns the
+   * filter state — this list must not re-derive which filters are on.
+   */
+  emptyState?: ReactNode
   showEligibility?: boolean
 }) {
   if (isLoading) {
@@ -75,6 +83,7 @@ export function CourseList({
   }
 
   if (courses.length === 0) {
+    if (emptyState) return <>{emptyState}</>
     return search ? (
       <EmptyState
         title={`No course matches “${search}”`}
