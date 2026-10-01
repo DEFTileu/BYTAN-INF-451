@@ -18,7 +18,6 @@ from app.core.errors import (
     NotFoundError,
     ValidationError,
 )
-from app.core.security import verify_password
 from app.domain.models import Preferences
 from app.models.student import StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
@@ -169,31 +168,6 @@ def test_a_wrong_current_password_blocks_an_email_change(session_factory):
             AccountSettingsService(session).update_email(
                 account, current_password="nope", new_email="svc.email.new@sdu.edu.kz"
             )
-
-
-def test_a_wrong_current_password_blocks_a_password_change(session_factory):
-    with session_factory() as session:
-        account = _account(session, "svc.password.guard@sdu.edu.kz")
-        original_hash = account.password_hash
-
-        with pytest.raises(InvalidCredentialsError):
-            AccountSettingsService(session).update_password(
-                account, current_password="nope", new_password="a-brand-new-password"
-            )
-
-        assert account.password_hash == original_hash
-
-
-def test_a_password_change_stores_a_hash_not_the_password(session_factory):
-    with session_factory() as session:
-        account = _account(session, "svc.password.hash@sdu.edu.kz")
-
-        AccountSettingsService(session).update_password(
-            account, current_password="correct-horse", new_password="a-brand-new-password"
-        )
-
-        assert account.password_hash != "a-brand-new-password"
-        assert verify_password("a-brand-new-password", account.password_hash)
 
 
 def test_a_non_sdu_email_is_refused_by_the_service(session_factory):

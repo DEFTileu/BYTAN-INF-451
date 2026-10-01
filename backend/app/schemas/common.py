@@ -5,11 +5,30 @@ Field names stay snake_case; the generated TypeScript client keeps them.
 
 from __future__ import annotations
 
+import enum
 from typing import Any, Dict, Generic, List, TypeVar
 
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
+
+
+class ProfileSource(str, enum.Enum):
+    BYTAN = "bytan"
+    SDU_PLATFORM = "sdu_platform"
+
+
+def profile_source_for(auth_method: str) -> ProfileSource:
+    return ProfileSource.SDU_PLATFORM if auth_method == "sdu" else ProfileSource.BYTAN
+
+
+PROFILE_SOURCE_DESCRIPTION = (
+    '"sdu_platform" for an SDU account: name, studies and transcript are read from SDU Platform '
+    'and cannot be edited here. "bytan" for an e-mail account: stored in BYTAN and editable.'
+)
+PROFILE_EDITABLE_DESCRIPTION = (
+    "False when the source is sdu_platform; the client renders those fields read-only."
+)
 
 
 class ErrorDetail(BaseModel):

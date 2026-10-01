@@ -12,6 +12,11 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from app.domain.profile import CompletedCourseProgress, StudentProgress
+from app.schemas.common import (
+    PROFILE_EDITABLE_DESCRIPTION,
+    PROFILE_SOURCE_DESCRIPTION,
+    ProfileSource,
+)
 
 
 class CompletedCourseRead(BaseModel):
@@ -50,6 +55,10 @@ class CompletedCourseRead(BaseModel):
 
 
 class StudentProfileRead(BaseModel):
+    source: ProfileSource = Field(
+        default=ProfileSource.BYTAN, description=PROFILE_SOURCE_DESCRIPTION
+    )
+    editable: bool = Field(default=True, description=PROFILE_EDITABLE_DESCRIPTION)
     program: str
     year: int = Field(description="Year of study, 1-based.")
     credit_limit: Optional[int] = Field(
@@ -76,8 +85,12 @@ class StudentProfileRead(BaseModel):
     )
 
     @classmethod
-    def from_domain(cls, progress: StudentProgress) -> StudentProfileRead:
+    def from_domain(
+        cls, progress: StudentProgress, source: ProfileSource = ProfileSource.BYTAN
+    ) -> StudentProfileRead:
         return cls(
+            source=source,
+            editable=source is ProfileSource.BYTAN,
             program=progress.program,
             year=progress.year,
             credit_limit=progress.credit_limit,

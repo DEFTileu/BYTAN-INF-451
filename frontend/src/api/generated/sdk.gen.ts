@@ -67,9 +67,6 @@ import type {
   UpdateAccountNameData,
   UpdateAccountNameErrors,
   UpdateAccountNameResponses,
-  UpdateAccountPasswordData,
-  UpdateAccountPasswordErrors,
-  UpdateAccountPasswordResponses,
   UpdateAccountPreferencesData,
   UpdateAccountPreferencesErrors,
   UpdateAccountPreferencesResponses,
@@ -136,27 +133,6 @@ export const updateAccountName = <ThrowOnError extends boolean = false>(
   )
 
 /**
- * Change the password, confirming with the current one
- *
- * 204: nothing about a password is ever in a response body, not even a confirmation object.
- */
-export const updateAccountPassword = <ThrowOnError extends boolean = false>(
-  options: Options<UpdateAccountPasswordData, ThrowOnError>,
-): RequestResult<UpdateAccountPasswordResponses, UpdateAccountPasswordErrors, ThrowOnError> =>
-  (options.client ?? client).put<
-    UpdateAccountPasswordResponses,
-    UpdateAccountPasswordErrors,
-    ThrowOnError
-  >({
-    url: '/api/v1/account/password',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-
-/**
  * Get the student's timetable preferences, or null if not set
  *
  * ``null`` means "nothing saved yet" — no linked student record or no preferences.
@@ -192,9 +168,11 @@ export const updateAccountPreferences = <ThrowOnError extends boolean = false>(
   })
 
 /**
- * Get the programme and year this account has saved, or null if none yet
+ * Get the programme and year: saved by an e-mail account, read from SDU Platform for an SDU account
  *
  * ``null`` means "nothing saved yet" — never the fixture demo student (see the service).
+ *
+ * An SDU account is never null: its studies are read from SDU Platform and flagged read-only.
  */
 export const getAccountStudies = <ThrowOnError extends boolean = false>(
   options?: Options<GetAccountStudiesData, ThrowOnError>,

@@ -70,15 +70,23 @@ def section_node(code: str, section: str, kind: str, **overrides: Any) -> Dict[s
 
 
 class FakePlatform:
-    def __init__(self, student_id: str = "fake001", email: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        student_id: str = "fake001",
+        email: Optional[str] = None,
+        fullname: Optional[str] = "F N",
+    ) -> None:
         self.student_id = student_id
         self.email = email
+        self.fullname = fullname
         self.token = make_token()
         self.codes: Dict[str, str] = {}
         self.token_status = 200
         self.me_status = 200
         self.data_status = 200
         self.down = False
+        self.profile_body: Any = {"program": "Information Systems", "status": "Active"}
+        self.profile_status = 200
         self.courses_body: Any = {"courses": []}
         self.sections_body: Dict[str, Any] = {}
         self.requests: List[httpx.Request] = []
@@ -106,12 +114,16 @@ class FakePlatform:
         if path == "/auth/me":
             if self.me_status != 200:
                 return httpx.Response(self.me_status, json={})
-            body = {"student_id": self.student_id, "fullname": "F N"}
+            body = {"student_id": self.student_id, "fullname": self.fullname}
             if self.email is not None:
                 body["email"] = self.email
             return httpx.Response(200, json=body)
         if self.data_status != 200:
             return httpx.Response(self.data_status, json={})
+        if path == "/api/sdu/profile":
+            if self.profile_status != 200:
+                return httpx.Response(self.profile_status, json={})
+            return httpx.Response(200, json=self.profile_body)
         if path == "/api/student-courses":
             return httpx.Response(200, json=self.courses_body)
         prefix = "/api/courses/sections/"

@@ -1,13 +1,13 @@
 """Account settings API models (BYTAN-54).
 
-Four separate request bodies rather than one "update the account" object, because the four changes
-do not carry the same authority: changing a name or the studies record needs only a session, while
-changing the email or the password needs the current password in the same request. One combined
+Separate request bodies rather than one "update the account" object, because the changes do not
+carry the same authority: changing a name or the studies record needs only a session, while
+changing the email needs the current password in the same request. One combined
 body would have to make ``current_password`` optional and then decide, in code, when it was
 actually required — a rule that would live nowhere the contract can state it.
 
 Everything here is a request model. The responses are ``AccountRead``
-(``app.schemas.auth``) and :class:`StudentStudiesRead`; the password change returns no body at all.
+(``app.schemas.auth``) and :class:`StudentStudiesRead`.
 """
 
 from __future__ import annotations
@@ -18,6 +18,11 @@ from typing import Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.domain.models import Weekday
+from app.schemas.common import (
+    PROFILE_EDITABLE_DESCRIPTION,
+    PROFILE_SOURCE_DESCRIPTION,
+    ProfileSource,
+)
 
 #: Upper bound for a semester credit preference; the app defines no cap of its own.
 MAX_CREDITS_LIMIT = 30
@@ -39,7 +44,7 @@ PROGRAM_MAX_LENGTH = 120
 YEAR_MIN = 1
 YEAR_MAX = 6
 
-#: The policy for a new password.
+#: The policy for a new password (registration).
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 
@@ -94,19 +99,6 @@ class AccountEmailUpdate(BaseModel):
     )
 
 
-class AccountPasswordUpdate(BaseModel):
-    """Change the password. Requires the current password in the same request."""
-
-    current_password: str = Field(
-        max_length=PASSWORD_MAX_LENGTH, description=_CURRENT_PASSWORD_DESCRIPTION
-    )
-    new_password: str = Field(
-        min_length=PASSWORD_MIN_LENGTH,
-        max_length=PASSWORD_MAX_LENGTH,
-        description="At least 8 characters, the password policy.",
-    )
-
-
 class StudentStudiesUpdate(BaseModel):
     """Program and year of study.
 
@@ -147,10 +139,15 @@ class StudentStudiesRead(BaseModel):
 
     program: str
     year: int = Field(description="Year of study, 1-based.")
-    credit_limit: int = Field(
+    credit_limit: Optional[int] = Field(
         description="Maximum credits the student may register in one semester. Not settable here — "
-        "it is an academic policy value, not a preference, so it keeps the stored default."
+        "it is an academic policy value, not a preference, so it keeps the stored default. Null "
+        "when the source is sdu_platform, which carries no limit."
     )
+    source: ProfileSource = Field(
+        default=ProfileSource.BYTAN, description=PROFILE_SOURCE_DESCRIPTION
+    )
+    editable: bool = Field(default=True, description=PROFILE_EDITABLE_DESCRIPTION)
 
 
 class PreferenceRead(BaseModel):

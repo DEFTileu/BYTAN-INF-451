@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import quote
@@ -22,6 +21,7 @@ from app.core.errors import (
     SduPlatformFailedError,
     SduSessionExpiredError,
 )
+from app.repositories.sdu_platform.profile import SduIdentity, map_identity
 
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 #: SDU Platform issues 30-day tokens; used when the JWT carries no readable ``exp``.
@@ -49,12 +49,6 @@ def token_expiry(token: str, now: datetime) -> datetime:
     except (OverflowError, OSError, ValueError):
         return fallback
     return expires_at if expires_at > now else fallback
-
-
-@dataclass(frozen=True)
-class SduIdentity:
-    student_id: str
-    email: Optional[str]
 
 
 class SduPlatformHttp:
@@ -94,14 +88,7 @@ class SduPlatformHttp:
         return token
 
     def identity(self, token: str) -> SduIdentity:
-        body = self._sign_in_call("GET", "/auth/me", token=token)
-        student_id = body.get("student_id")
-        if not isinstance(student_id, str) or not student_id.strip():
-            raise SduPlatformFailedError("SDU Platform did not identify the student.")
-        email = body.get("email")
-        return SduIdentity(
-            student_id.strip(), email.strip() if isinstance(email, str) and email.strip() else None
-        )
+        return map_identity(self._sign_in_call("GET", "/auth/me", token=token))
 
     def _sign_in_call(
         self,

@@ -22,7 +22,11 @@ from app.main import app as fastapi_app
 from app.models.account import AccountModel, AuthMethod, new_account_id
 from app.models.sdu_platform import SduPlatformTokenModel
 from app.repositories.sdu_platform.http import SduPlatformHttp
-from app.repositories.sdu_platform.repository import SduPlatformRepository, map_sections
+from app.repositories.sdu_platform.repository import (
+    PROGRAM_PLACEHOLDER,
+    SduPlatformRepository,
+    map_sections,
+)
 from tests.fake_sdu_platform import (
     FAKE_BASE_URL,
     FAKE_CLIENT_ID,
@@ -124,6 +128,7 @@ def test_the_bearer_token_is_sent_to_both_data_routes():
     assert {r.headers["authorization"] for r in provider.requests} == {f"Bearer {provider.token}"}
     assert {r.url.path for r in provider.requests} == {
         "/api/student-courses",
+        "/api/sdu/profile",
         "/api/courses/sections/INF 271",
     }
 
@@ -281,3 +286,145 @@ def test_a_section_with_the_portal_schedule_format_maps_to_fifty_minute_slots():
         (Weekday.MONDAY, time(19, 30), time(20, 20)),
         (Weekday.MONDAY, time(20, 30), time(21, 20)),
     ]
+
+
+def test_the_program_comes_from_the_portal_profile():
+    provider = _provider()
+    provider.profile_body = {"program": "  Information   Systems ", "status": "Active"}
+
+    assert _repository(provider).default_student().program == "Information Systems"
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 502])
+def test_a_failing_portal_profile_keeps_the_transcript_with_a_placeholder_program(status):
+    provider = _provider()
+    provider.profile_status = status
+
+    student = _repository(provider).default_student()
+
+    assert student.program == PROGRAM_PLACEHOLDER
+    assert [c.code for c in student.completed] == ["CSS105"]
+
+
+@pytest.mark.parametrize("body", [{}, {"program": None}, {"program": "  "}, {"program": 7}, []])
+def test_a_profile_without_a_usable_program_falls_back_to_the_placeholder(body):
+    provider = _provider()
+    provider.profile_body = body
+
+    assert _repository(provider).default_student().program == PROGRAM_PLACEHOLDER
+
+
+def test_the_identity_is_read_from_auth_me():
+    provider = _provider()
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+    provider.fullname = "  Fake   Student Name "
+
+    identity = http.identity(provider.token)
+
+    assert identity.student_id == provider.student_id
+    assert identity.fullname == "Fake Student Name"
+
+
+@pytest.mark.parametrize("fullname", [None, "", "   ", 5])
+def test_a_missing_or_blank_fullname_is_none(fullname):
+    provider = _provider()
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+    provider.fullname = fullname
+
+    assert http.identity(provider.token).fullname is None
+
+
+def test_a_very_long_fullname_is_capped_to_the_column():
+    provider = _provider()
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+    provider.fullname = "X" * 300
+
+    assert len(http.identity(provider.token).fullname) == 80
+
+
+def test_an_sdu_profile_is_read_only_and_comes_from_the_platform(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.profile_body = {"program": "Information Systems", "status": "Active"}
+
+    response = client.get("/api/v1/profile")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "sdu_platform"
+    assert body["editable"] is False
+    assert body["program"] == "Information Systems"
+    assert [c["code"] for c in body["completed"]] == ["CSS105"]
+    assert any(r.url.path == "/api/sdu/profile" for r in provider.requests)
+
+
+def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client, wired):
+    _, sign_in = wired
+    sign_in(with_token=True)
+
+    response = client.get("/api/v1/account/studies")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "program": "Information Systems",
+        "year": 1,
+        "credit_limit": None,
+        "source": "sdu_platform",
+        "editable": False,
+    }
+
+
+def test_the_account_of_an_sdu_student_says_its_profile_is_read_only(client, wired):
+    _, sign_in = wired
+    sign_in(with_token=True)
+
+    body = client.get("/api/v1/auth/me").json()
+
+    assert body["profile_source"] == "sdu_platform"
+    assert body["profile_editable"] is False
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("/api/v1/account/name", {"first_name": "A", "last_name": "B"}),
+        ("/api/v1/account/studies", {"program": "Computer Science", "year": 2}),
+    ],
+)
+def test_writing_name_or_studies_on_an_sdu_account_is_a_409(client, wired, path, payload):
+    _, sign_in = wired
+    sign_in(with_token=True)
+
+    response = client.put(path, json=payload)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "sdu_profile_read_only"
+
+
+def test_the_sdu_profile_with_the_provider_down_is_data_unavailable(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.down = True
+
+    for path in ("/api/v1/profile", "/api/v1/account/studies"):
+        response = client.get(path)
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "data_unavailable"
+
+
+def test_an_sdu_profile_with_a_dead_token_is_sdu_session_expired(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.data_status = 401
+
+    for path in ("/api/v1/profile", "/api/v1/account/studies"):
+        response = client.get(path)
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "sdu_session_expired"
+
+
+def test_the_password_route_is_gone_from_the_contract(client):
+    schema = client.get("/openapi.json").json()
+
+    assert "/api/v1/account/password" not in schema["paths"]
+    assert "update_account_password" not in str(schema)
