@@ -92,6 +92,13 @@ make frontend-check   # lint · typecheck · test · build
 make evals            # AI eval suite, no live model call
 ```
 
+## Registration tools without a model
+
+The deterministic preparation API exposes the current student context, data gaps and validated
+algorithm calls at `/api/v1/registration/context` and `/api/v1/registration/tools`.
+See [registration foundation](docs/registration-foundation.md) for examples, live-data limitations
+and compatibility changes.
+
 ## The API contract
 
 FastAPI's OpenAPI schema is the contract between backend and frontend. The TypeScript client is

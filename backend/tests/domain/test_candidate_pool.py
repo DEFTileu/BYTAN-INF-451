@@ -257,3 +257,53 @@ def test_synthetic_student_pool(student, catalog):
 
 def test_pool_is_deterministic(student, catalog):
     assert build_candidate_pool(student, catalog) == build_candidate_pool(student, catalog)
+
+
+def test_required_corequisite_bundle_must_fit_the_credit_budget():
+    catalog = _catalog("A1", "B2", A1=PrerequisiteRule("A1", corequires=("B2",)))
+
+    pool = build_candidate_pool(_student(credit_limit=5), catalog)
+
+    assert pool.candidate_codes == ("B2",)
+    assert _reasons(pool, "A1") == {ReasonCode.CREDIT_LIMIT_EXCEEDED}
+    reason = next(e.reasons[0] for e in pool.excluded if e.course_code == "A1")
+    assert reason.courses == ("A1", "B2")
+    assert reason.details["bundle_credits"] == 10
+
+
+def test_reciprocal_corequisites_cannot_bypass_the_combined_budget():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        A1=PrerequisiteRule("A1", corequires=("B2",)),
+        B2=PrerequisiteRule("B2", corequires=("A1",)),
+    )
+
+    pool = build_candidate_pool(_student(credit_limit=5), catalog)
+
+    assert pool.candidates == ()
+    assert all(ReasonCode.MISSING_COREQUISITE in _reasons(pool, code) for code in ("A1", "B2"))
+
+
+def test_transitive_corequisite_bundle_counts_each_course_once():
+    catalog = _catalog(
+        "A1",
+        "B2",
+        "C3",
+        A1=PrerequisiteRule("A1", corequires=("B2", "C3")),
+        B2=PrerequisiteRule("B2", corequires=("C3",)),
+    )
+
+    tight = build_candidate_pool(_student(credit_limit=10), catalog)
+    exact = build_candidate_pool(_student(credit_limit=15), catalog)
+
+    assert tight.candidate_codes == ("B2", "C3")
+    assert _reasons(tight, "A1") == {ReasonCode.CREDIT_LIMIT_EXCEEDED}
+    assert exact.candidate_codes == ("A1", "B2", "C3")
+
+
+def test_passed_corequisites_do_not_consume_the_remaining_budget():
+    catalog = _catalog("A1", "B2", A1=PrerequisiteRule("A1", corequires=("B2",)))
+    student = _student(credit_limit=5, completed=(CompletedCourse("B2", passed=True),))
+
+    assert build_candidate_pool(student, catalog).candidate_codes == ("A1",)

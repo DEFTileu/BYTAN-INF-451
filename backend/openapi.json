@@ -419,12 +419,19 @@
             "type": "string"
           },
           "corequires": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Corequires",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when co-requisite rules are unknown.",
+            "title": "Corequires"
           },
           "credits": {
             "title": "Credits",
@@ -446,13 +453,26 @@
             "title": "Kind",
             "type": "string"
           },
+          "prerequisites_known": {
+            "default": true,
+            "description": "False when the source did not provide prerequisite policy.",
+            "title": "Prerequisites Known",
+            "type": "boolean"
+          },
           "requires": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Requires",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when prerequisite rules are unknown.",
+            "title": "Requires"
           },
           "sections": {
             "default": [],
@@ -557,6 +577,78 @@
         "title": "CourseListResponse",
         "type": "object"
       },
+      "CourseRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "kind": {
+            "description": "\"mandatory\" or \"elective\" for the student's program.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "credits",
+          "kind"
+        ],
+        "title": "CourseRead",
+        "type": "object"
+      },
+      "DataGapRead": {
+        "properties": {
+          "course_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Course Codes",
+            "type": "array"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "DataGapRead",
+        "type": "object"
+      },
       "EligibilityCheckRequest": {
         "properties": {
           "course_codes": {
@@ -605,6 +697,12 @@
       },
       "EligibilityRead": {
         "properties": {
+          "complete": {
+            "default": true,
+            "description": "False when required academic data is unknown.",
+            "title": "Complete",
+            "type": "boolean"
+          },
           "course_code": {
             "title": "Course Code",
             "type": "string"
@@ -928,7 +1026,7 @@
           "preferred_free_days": {
             "description": "Soft. Weekday names, e.g. [\"friday\"]. Ranks timetables; never excludes one.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Weekday"
             },
             "title": "Preferred Free Days",
             "type": "array"
@@ -943,7 +1041,7 @@
           "required_free_days": {
             "description": "Hard. Weekday names, e.g. [\"wednesday\"]. Sections meeting on these days are never offered, even if that makes a course unavailable.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Weekday"
             },
             "title": "Required Free Days",
             "type": "array"
@@ -1085,6 +1183,183 @@
           "password"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RegistrationContextRead": {
+        "properties": {
+          "missing_data": {
+            "items": {
+              "$ref": "#/components/schemas/DataGapRead"
+            },
+            "title": "Missing Data",
+            "type": "array"
+          },
+          "offered_courses": {
+            "items": {
+              "$ref": "#/components/schemas/CourseRead"
+            },
+            "title": "Offered Courses",
+            "type": "array"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesRequest"
+          },
+          "prerequisites_known": {
+            "title": "Prerequisites Known",
+            "type": "boolean"
+          },
+          "section_count": {
+            "title": "Section Count",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "fixture",
+              "stored",
+              "sdu"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "student": {
+            "$ref": "#/components/schemas/RegistrationStudentRead"
+          }
+        },
+        "required": [
+          "source",
+          "student",
+          "prerequisites_known",
+          "offered_courses",
+          "section_count",
+          "preferences",
+          "missing_data"
+        ],
+        "title": "RegistrationContextRead",
+        "type": "object"
+      },
+      "RegistrationStudentRead": {
+        "properties": {
+          "credit_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Limit"
+          },
+          "credit_limit_known": {
+            "title": "Credit Limit Known",
+            "type": "boolean"
+          },
+          "failed_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed Codes",
+            "type": "array"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Interests",
+            "type": "array"
+          },
+          "passed_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Passed Codes",
+            "type": "array"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
+          "study_plan": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Study Plan",
+            "type": "array"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "program",
+          "year",
+          "credit_limit",
+          "credit_limit_known",
+          "passed_codes",
+          "failed_codes",
+          "study_plan",
+          "interests"
+        ],
+        "title": "RegistrationStudentRead",
+        "type": "object"
+      },
+      "RegistrationToolRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RegistrationToolRequest",
+        "type": "object"
+      },
+      "RegistrationToolSpecRead": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "result_schema": {
+            "additionalProperties": true,
+            "title": "Result Schema",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "parameters",
+          "result_schema"
+        ],
+        "title": "RegistrationToolSpecRead",
         "type": "object"
       },
       "SectionKind": {
@@ -1248,8 +1523,14 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum credits the student may register in one semester. Null when the student has no limit.",
+            "description": "Maximum credits the student may register in one semester. Null means no known numeric limit; consult credit_limit_known.",
             "title": "Credit Limit"
+          },
+          "credit_limit_known": {
+            "default": true,
+            "description": "False when the data source did not provide the credit policy.",
+            "title": "Credit Limit Known",
+            "type": "boolean"
           },
           "earned_credits": {
             "description": "Sum of credits from passed courses the catalog knows. Computed in app.domain.profile; clients render it rather than summing the list themselves.",
@@ -1324,8 +1605,14 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum credits the student may register in one semester. Not settable here \u2014 it is an academic policy value, not a preference, so it keeps the stored default. Null when the source is sdu_platform, which carries no limit.",
+            "description": "Maximum credits the student may register in one semester. Not settable here \u2014 it is an academic policy value, not a preference, so it keeps the stored default. Null means no known numeric limit; consult credit_limit_known.",
             "title": "Credit Limit"
+          },
+          "credit_limit_known": {
+            "default": true,
+            "description": "False when the source did not provide a credit policy.",
+            "title": "Credit Limit Known",
+            "type": "boolean"
           },
           "editable": {
             "default": true,
@@ -1454,6 +1741,62 @@
         ],
         "title": "TimetableRead",
         "type": "object"
+      },
+      "ToolResult": {
+        "description": "What every BYTAN tool returns. ``data`` only for ``ok``.",
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "tool"
+        ],
+        "title": "ToolResult",
+        "type": "object"
+      },
+      "ToolStatus": {
+        "enum": [
+          "ok",
+          "validation_error",
+          "insufficient_data",
+          "system_error"
+        ],
+        "title": "ToolStatus",
+        "type": "string"
       },
       "ValidationError": {
         "properties": {
@@ -2812,6 +3155,91 @@
         "summary": "Rank courses for the student, best first, with the reasons",
         "tags": [
           "recommendations"
+        ]
+      }
+    },
+    "/api/v1/registration/context": {
+      "get": {
+        "operationId": "get_registration_context",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationContextRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read the current student's registration context and missing data",
+        "tags": [
+          "registration"
+        ]
+      }
+    },
+    "/api/v1/registration/tools": {
+      "get": {
+        "operationId": "list_registration_tools",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RegistrationToolSpecRead"
+                  },
+                  "title": "Response List Registration Tools",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List deterministic tools and their input/output schemas",
+        "tags": [
+          "registration"
+        ]
+      },
+      "post": {
+        "operationId": "call_registration_tool",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run a deterministic registration tool for the current student",
+        "tags": [
+          "registration"
         ]
       }
     },

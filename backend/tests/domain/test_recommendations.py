@@ -11,9 +11,11 @@ from app.domain.models import (
     Course,
     CourseKind,
     PrerequisiteRule,
+    SectionKind,
     Student,
 )
 from app.domain.recommendations import SIGNAL_WEIGHTS, recommend_courses, score_course
+from tests.conftest import section
 
 
 def test_study_plan_outranks_everything_else(simple_student, simple_catalog):
@@ -152,3 +154,102 @@ def test_completed_course_is_never_recommended(catalog):
     codes = {r.course_code for r in recommend_courses(student, catalog, limit=20)}
 
     assert "INF151" not in codes
+
+
+def test_default_ranking_excludes_courses_without_sections(simple_student, simple_catalog):
+    assert recommend_courses(simple_student, simple_catalog) == ()
+
+
+def test_explicit_candidates_can_be_ranked_for_forward_planning(simple_student, simple_catalog):
+    assert [
+        r.course_code
+        for r in recommend_courses(simple_student, simple_catalog, candidates=["B200", "B200"])
+    ] == ["B200"]
+
+
+def test_default_ranking_keeps_jointly_takeable_corequisites():
+    courses = {code: Course(code, code, 5) for code in ("A1", "B2")}
+    sections = [section(code + "-1N", code, SectionKind.LECTURE) for code in courses]
+    catalog = Catalog(
+        courses=courses,
+        sections={s.id: s for s in sections},
+        prerequisites={"A1": PrerequisiteRule("A1", corequires=("B2",))},
+    )
+    student = Student("s", None, 1, 20)
+
+    items = recommend_courses(student, catalog)
+
+    assert {r.course_code for r in items} == {"A1", "B2"}
+    assert all(r.eligible for r in items)
+
+
+def test_unknown_credit_budget_has_no_fit_signal(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+
+    item = score_course("B200", student, simple_catalog)
+
+    assert not any(s.signal == "fits_credit_budget" for s in item.signals)
+    assert not item.eligible
+    assert item.eligibility is not None and not item.eligibility.complete
+
+
+def test_default_ranking_respects_remaining_budget_after_pool_filter(student, catalog):
+    assert recommend_courses(student, catalog, remaining_credits=0) == ()
+
+
+def test_remaining_budget_rejects_a_course_with_a_budget_blocked_corequisite():
+    courses = {
+        "A1": Course("A1", "A1", 5),
+        "B2": Course("B2", "B2", 10),
+    }
+    sections = [section(code + "-1N", code, SectionKind.LECTURE) for code in courses]
+    catalog = Catalog(
+        courses=courses,
+        sections={s.id: s for s in sections},
+        prerequisites={"A1": PrerequisiteRule("A1", corequires=("B2",))},
+    )
+    student = Student("s", None, 1, 20)
+
+    assert recommend_courses(student, catalog, remaining_credits=5) == ()
+    items = recommend_courses(student, catalog, remaining_credits=5, include_ineligible=True)
+    first = next(item for item in items if item.course_code == "A1")
+    assert not first.eligible
+    assert first.eligibility.missing_prerequisites == ("B2",)
+    assert [
+        item.course_code for item in recommend_courses(student, catalog, remaining_credits=10)
+    ] == ["B2"]
+
+
+def test_known_unlimited_student_respects_an_explicit_remaining_budget(simple_catalog):
+    student = Student("s", None, 1, None)
+
+    item = score_course("B200", student, simple_catalog, remaining_credits=0)
+
+    assert not item.eligible
+    assert ReasonCode.CREDIT_LIMIT_EXCEEDED in {r.code for r in item.eligibility.reasons}
+    assert (
+        recommend_courses(student, simple_catalog, candidates=["B200"], remaining_credits=0) == ()
+    )
+
+
+def test_remaining_budget_cannot_loosen_an_academic_limit(simple_catalog):
+    student = Student("s", None, 1, 5)
+
+    item = score_course("B200", student, simple_catalog, remaining_credits=30)
+
+    assert not item.eligible
+    assert not any(s.signal == "fits_credit_budget" for s in item.signals)
+    reason = next(r for r in item.eligibility.reasons if r.code == ReasonCode.CREDIT_LIMIT_EXCEEDED)
+    assert reason.details["credit_limit"] == 5
+
+
+def test_explicit_remaining_budget_preserves_unknown_academic_policy(
+    simple_student, simple_catalog
+):
+    student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+
+    item = score_course("B200", student, simple_catalog, remaining_credits=10)
+
+    assert not item.eligible
+    assert not item.eligibility.complete
+    assert ReasonCode.DATA_UNAVAILABLE in {r.code for r in item.eligibility.reasons}

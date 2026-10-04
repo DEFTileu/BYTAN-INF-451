@@ -7,7 +7,7 @@ keys, teacher as an object, labs nested) and are mapped here.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Optional
 
 from app.core.errors import DataUnavailableError, NotFoundError, SduSessionExpiredError
@@ -150,12 +150,13 @@ class SduPlatformRepository:
         try:
             courses = parse_courses(usable)
             student = build_student(
-                usable,
+                [row for row in rows if isinstance(row.get("course_code"), str)],
                 student_id=LIVE_STUDENT_ID,
                 program=self._program(),
                 year=_year(usable),
                 credit_limit=None,
             )
+            student = replace(student, credit_limit_known=False)
         except (KeyError, ValueError, TypeError) as error:
             raise DataUnavailableError("SDU Platform returned an unreadable course list") from error
         by_code = {course.code: course for course in courses}
@@ -186,5 +187,5 @@ class SduPlatformRepository:
             raise DataUnavailableError("SDU Platform returned conflicting sections") from error
 
         # student-courses carries no requisites, so the catalog has no prerequisite rules.
-        catalog = Catalog(courses=by_code, sections=sections)
+        catalog = Catalog(courses=by_code, sections=sections, prerequisites_known=False)
         return _Loaded(catalog=catalog, student=student)

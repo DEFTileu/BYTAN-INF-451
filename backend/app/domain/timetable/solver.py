@@ -116,7 +116,7 @@ def _required_groups(
     groups: List[Tuple[str, SectionKind, Tuple[Section, ...]]] = []
     unavailable: List[str] = []
 
-    for code in course_codes:
+    for code in dict.fromkeys(course_codes):
         kinds_present = False
         course_unavailable = False
         for kind in (SectionKind.LECTURE, SectionKind.PRACTICE, SectionKind.LAB):
@@ -127,7 +127,7 @@ def _required_groups(
             eligible = tuple(
                 s
                 for s in offered
-                if not any(slot.weekday in required_free_days for slot in s.slots)
+                if s.slots and not any(slot.weekday in required_free_days for slot in s.slots)
             )
             open_sections = tuple(s for s in eligible if not s.is_full)
             if not open_sections:
@@ -207,7 +207,7 @@ def build_timetables(
         course_codes, catalog, frozenset(preferences.required_free_days)
     )
 
-    if not groups:
+    if unavailable or not groups:
         return TimetableSearchResult(unavailable_courses=tuple(unavailable))
 
     solutions: List[Tuple[Section, ...]] = []

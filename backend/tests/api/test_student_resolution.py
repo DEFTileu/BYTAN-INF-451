@@ -85,7 +85,12 @@ def test_unlocks_answers_from_the_linked_student(client):
 def test_recommendations_answer_from_the_linked_student(client):
     _linked(client, "resolve.recs@sdu.edu.kz")
 
-    assert _recommended(client) == ["INF151", "MAT161", "INF161"]
+    assert _recommended(client) == []
+    assert _recommended(client, candidates=["INF151", "MAT161", "INF161"]) == [
+        "INF151",
+        "MAT161",
+        "INF161",
+    ]
 
 
 def test_profile_and_eligibility_agree_about_the_student(client):
@@ -107,7 +112,7 @@ def test_profile_and_eligibility_agree_about_the_student(client):
 def test_without_a_session_every_endpoint_keeps_the_fixture_student(client):
     assert client.get("/api/v1/eligibility/INF251").json()["missing_prerequisites"] == []
     assert client.get("/api/v1/eligibility/INF151/unlocks").json() == []
-    assert _recommended(client) == ["INF271", "INF351", "INF372", "MAT271"]
+    assert _recommended(client) == ["INF271", "INF351", "INF372", "MAT271", "INF361"]
     assert client.get("/api/v1/profile").json()["program"] == "Information Systems"
 
 
@@ -115,7 +120,7 @@ def test_an_unlinked_session_keeps_the_fixture_student(client):
     _sign_in(client, "resolve.unlinked@sdu.edu.kz")
 
     assert client.get("/api/v1/eligibility/INF151/unlocks").json() == []
-    assert _recommended(client) == ["INF271", "INF351", "INF372", "MAT271"]
+    assert _recommended(client) == ["INF271", "INF351", "INF372", "MAT271", "INF361"]
 
 
 # --- another account's handle is a 404 on every endpoint that accepts student_id ----------

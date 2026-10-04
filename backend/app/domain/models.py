@@ -112,6 +112,7 @@ class Student:
     completed: Tuple[CompletedCourse, ...] = ()
     study_plan: Tuple[str, ...] = ()
     interests: Tuple[str, ...] = ()
+    credit_limit_known: bool = True
 
     @property
     def passed_codes(self) -> FrozenSet[str]:
@@ -123,7 +124,11 @@ class Student:
 
     @property
     def failed_codes(self) -> FrozenSet[str]:
-        return frozenset(c.code for c in self.completed if not c.passed)
+        return frozenset(
+            c.code
+            for c in self.completed
+            if not c.passed and c.grade != "IP" and c.code not in self.passed_codes
+        )
 
     def attempt(self, course_code: str) -> Optional[CompletedCourse]:
         """The transcript row for ``course_code``, or ``None`` if the student never attempted it.
@@ -178,6 +183,7 @@ class Catalog:
     courses: Dict[str, Course] = field(default_factory=dict)
     sections: Dict[str, Section] = field(default_factory=dict)
     prerequisites: Dict[str, PrerequisiteRule] = field(default_factory=dict)
+    prerequisites_known: bool = True
 
     def course(self, code: str) -> Optional[Course]:
         return self.courses.get(code)

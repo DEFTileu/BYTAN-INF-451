@@ -18,6 +18,8 @@ from tests.accounts import create_account_for_client
 
 #: Every route that reads catalog or student data, as (method, path, kwargs).
 DATA_ROUTES = [
+    ("get", "/api/v1/registration/context", {}),
+    ("post", "/api/v1/registration/tools", {"json": {"name": "get_student_context"}}),
     ("get", "/api/v1/courses", {}),
     ("get", "/api/v1/courses/INF451", {}),
     ("post", "/api/v1/timetable/conflicts", {"json": {"section_ids": []}}),

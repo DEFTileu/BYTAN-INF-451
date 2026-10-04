@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import time
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.domain.models import Preferences, Weekday
 from app.domain.timetable import BlockingPair, Conflict, ScoredTimetable, TimetableSearchResult
@@ -51,11 +51,11 @@ class PreferencesRequest(BaseModel):
 
     earliest_start: Optional[time] = Field(default=None, description='e.g. "10:00"')
     latest_end: Optional[time] = None
-    preferred_free_days: List[str] = Field(
+    preferred_free_days: List[Weekday] = Field(
         default_factory=list,
         description='Soft. Weekday names, e.g. ["friday"]. Ranks timetables; never excludes one.',
     )
-    required_free_days: List[str] = Field(
+    required_free_days: List[Weekday] = Field(
         default_factory=list,
         description='Hard. Weekday names, e.g. ["wednesday"]. Sections meeting on these days are '
         "never offered, even if that makes a course unavailable.",
@@ -130,6 +130,13 @@ class BuildTimetableRequest(BaseModel):
     course_codes: List[str] = Field(min_length=1)
     preferences: Optional[PreferencesRequest] = None
     limit: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("course_codes")
+    @classmethod
+    def _unique_courses(cls, value: List[str]) -> List[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("course_codes must be unique")
+        return value
 
 
 class BuildTimetableResponse(BaseModel):

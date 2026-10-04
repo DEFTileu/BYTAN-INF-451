@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.domain.eligibility.rules import EligibilityResult, Reason
 from app.schemas.common import STUDENT_ID_DESCRIPTION
@@ -39,6 +39,9 @@ class ReasonRead(BaseModel):
 class EligibilityRead(BaseModel):
     course_code: str
     eligible: bool
+    complete: bool = Field(
+        default=True, description="False when required academic data is unknown."
+    )
     reasons: List[ReasonRead] = []
     missing_prerequisites: List[str] = []
 
@@ -47,6 +50,7 @@ class EligibilityRead(BaseModel):
         return cls(
             course_code=result.course_code,
             eligible=result.eligible,
+            complete=result.complete,
             reasons=[ReasonRead.from_domain(r) for r in result.reasons],
             missing_prerequisites=list(result.missing_prerequisites),
         )
@@ -59,6 +63,13 @@ class EligibilityCheckRequest(BaseModel):
         "selection over the limit is the one that gets the blocking reason.",
     )
     student_id: Optional[str] = Field(default=None, description=STUDENT_ID_DESCRIPTION)
+
+    @field_validator("course_codes")
+    @classmethod
+    def _unique_courses(cls, value: List[str]) -> List[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("course_codes must be unique")
+        return value
 
 
 class EligibilityCheckResponse(BaseModel):

@@ -26,6 +26,7 @@ class ReasonCode(str, Enum):
     PREREQUISITES_SATISFIED = "prerequisites_satisfied"
     IN_STUDY_PLAN = "in_study_plan"
     RETAKE_AVAILABLE = "retake_available"
+    DATA_UNAVAILABLE = "data_unavailable"
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class EligibilityResult:
     course_code: str
     eligible: bool
     reasons: Tuple[Reason, ...] = ()
+    complete: bool = True
 
     @property
     def blocking_reasons(self) -> Tuple[Reason, ...]:
@@ -177,8 +179,30 @@ def check_eligibility(
             )
         )
 
+    complete = True
+    if not any(r.blocking for r in reasons):
+        missing_fields = []
+        if not catalog.prerequisites_known:
+            missing_fields.append("prerequisites")
+        if not student.credit_limit_known:
+            missing_fields.append("credit_limit")
+        if missing_fields:
+            complete = False
+            reasons.append(
+                Reason(
+                    code=ReasonCode.DATA_UNAVAILABLE,
+                    message="Eligibility cannot be confirmed: "
+                    + ", ".join(missing_fields)
+                    + " are unavailable.",
+                    blocking=True,
+                    courses=(course_code,),
+                    details={"missing_fields": missing_fields},
+                )
+            )
     eligible = not any(r.blocking for r in reasons)
-    return EligibilityResult(course_code=course_code, eligible=eligible, reasons=tuple(reasons))
+    return EligibilityResult(
+        course_code=course_code, eligible=eligible, reasons=tuple(reasons), complete=complete
+    )
 
 
 def check_selection(
@@ -193,7 +217,7 @@ def check_selection(
 
     results: List[EligibilityResult] = []
     credits = 0
-    for code in course_codes:
+    for code in dict.fromkeys(course_codes):
         result = check_eligibility(
             code,
             student,
@@ -205,6 +229,21 @@ def check_selection(
         course = catalog.course(code)
         if result.eligible and course is not None:
             credits += course.credits
+    # A listed co-requisite only satisfies the cart when its own verdict survives validation.
+    while True:
+        surviving = tuple(result.course_code for result in results if result.eligible)
+        changed = False
+        for index, result in enumerate(results):
+            if not result.eligible:
+                continue
+            checked = check_eligibility(
+                result.course_code, student, catalog, selected_codes=surviving
+            )
+            if not checked.eligible:
+                results[index] = checked
+                changed = True
+        if not changed:
+            break
     return tuple(results)
 
 

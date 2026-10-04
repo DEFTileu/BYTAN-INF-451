@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import List, Optional, Tuple
 
+from app.core.errors import DataUnavailableError
 from app.domain.models import Preferences
 from app.domain.timetable import (
     Conflict,
@@ -24,6 +25,12 @@ class TimetableService:
 
     def detect_conflicts(self, section_ids: List[str]) -> Tuple[Conflict, ...]:
         sections = self._catalog.get_sections(section_ids)
+        missing = [section.id for section in sections if not section.slots]
+        if missing:
+            raise DataUnavailableError(
+                "Conflict checking requires meeting times for every selected section.",
+                details={"section_ids": missing, "missing_fields": ["schedule"]},
+            )
         return find_conflicts(sections)
 
     def build(

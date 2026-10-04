@@ -1,181 +1,301 @@
-"""Tool registry and implementations.
-
-Each spec carries the description the model sees; that text is its only instruction manual for the
-tool, so it is written for the model, not for us.
-"""
+"""Typed tools over one server-bound student's deterministic services."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from dataclasses import dataclass, replace
+from typing import Any, Callable, Dict, List, Optional, Type
 
+from pydantic import BaseModel, ValidationError
+
+from app.ai.schemas.tool_contracts import (
+    CandidateRead,
+    CandidatesOutput,
+    ConflictsInput,
+    CourseInput,
+    CourseOutput,
+    CoursesOutput,
+    EligibilityInput,
+    ExcludedRead,
+    ListCoursesInput,
+    LockedOutput,
+    PreferenceInput,
+    PreferencesOutput,
+    PrerequisitesOutput,
+    RecommendationInput,
+    RecommendationsOutput,
+    SelectionInput,
+    TimetableInput,
+    ToolInput,
+)
 from app.ai.schemas.tools import ToolResult
 from app.core.errors import BytanError, DataUnavailableError, NotFoundError
-from app.domain.models import Preferences, Weekday
+from app.domain.models import Preferences
+from app.domain.recommendations import build_candidate_pool
+from app.models.account import AccountModel
 from app.schemas.catalog import CourseRead, SectionRead
-from app.schemas.eligibility import EligibilityRead
+from app.schemas.eligibility import EligibilityCheckResponse, EligibilityRead
 from app.schemas.recommendations import RecommendationRead
-from app.schemas.timetable import BuildTimetableResponse, ConflictRead
+from app.schemas.registration import RegistrationContextRead
+from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, ConflictRead
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
 from app.services.recommendations import RecommendationService
+from app.services.registration import RegistrationContextService
+from app.services.students import StudentResolver
 from app.services.timetable import TimetableService
 
 
 @dataclass(frozen=True)
 class ToolSpec:
-    """What the model is told about a tool."""
-
     name: str
     description: str
-    parameters: Dict[str, str]
+    input_model: Type[BaseModel]
+    output_model: Type[BaseModel]
+
+    @property
+    def parameters(self) -> Dict[str, Any]:
+        return self.input_model.model_json_schema()
 
 
 TOOL_SPECS: List[ToolSpec] = [
     ToolSpec(
-        name="get_available_courses",
-        description="List the courses offered this semester. Use before naming any course.",
-        parameters={"search": "optional text matching a course code or title"},
-    ),
-    ToolSpec(
-        name="get_course_details",
-        description=(
-            "Full detail for one course: credits, department, its lecture (N) and practice (P) "
-            "sections with times and free seats, and its prerequisites."
+        "get_student_context",
+        (
+            "Read this student's normalized registration context and missing data, "
+            "without identifying information."
         ),
-        parameters={"course_code": "e.g. INF451"},
+        ToolInput,
+        RegistrationContextRead,
     ),
     ToolSpec(
-        name="get_prerequisites",
-        description="The courses that must be passed, or taken together, before a given course.",
-        parameters={"course_code": "e.g. INF451"},
+        "get_available_courses",
+        "List courses with offered sections this semester. Paginate before naming any course.",
+        ListCoursesInput,
+        CoursesOutput,
     ),
     ToolSpec(
-        name="check_eligibility",
-        description=(
-            "Decide whether the student may register for a course. Applies prerequisites, "
-            "co-requisites and the credit limit. Call this before saying whether a course can be "
-            "taken — never answer from memory."
+        "get_course_details",
+        (
+            "Read a course, its sections, meeting times and seats. Unknown prerequisite "
+            "rules are explicitly null."
         ),
-        parameters={"course_code": "e.g. INF451", "selected_codes": "optional current selection"},
+        CourseInput,
+        CourseOutput,
     ),
     ToolSpec(
-        name="explain_locked_course",
-        description="Why a course is locked, naming the missing prerequisite by code and title.",
-        parameters={"course_code": "e.g. INF451"},
-    ),
-    ToolSpec(
-        name="recommend_courses",
-        description=(
-            "Rank courses for this student, best first, each with the signals that produced its "
-            "rank. Use those signals as the explanation; do not invent a different one."
+        "get_prerequisites",
+        (
+            "Read prerequisite and co-requisite rules. Unknown rules return "
+            "insufficient_data, never an empty rule."
         ),
-        parameters={"limit": "how many to return, default 5"},
+        CourseInput,
+        PrerequisitesOutput,
     ),
     ToolSpec(
-        name="detect_conflicts",
-        description="Find overlapping sections in a selection of section ids.",
-        parameters={"section_ids": "list of section ids, e.g. ['INF351-01N']"},
-    ),
-    ToolSpec(
-        name="build_timetable",
-        description=(
-            "Build conflict-free timetables (one lecture and one practice per course), ranked by "
-            "the student's preferences. If none exists the result names the blocking pair of "
-            "sections. Never construct a schedule yourself."
+        "check_eligibility",
+        (
+            "Check a course against this student's academic record and selected courses. "
+            "Required unknown data prevents a confirmed verdict."
         ),
-        parameters={
-            "course_codes": "courses to schedule",
-            "earliest_start": "optional, e.g. '10:00'",
-            "preferred_free_days": "optional, e.g. ['friday']",
-        },
+        EligibilityInput,
+        EligibilityRead,
     ),
     ToolSpec(
-        name="update_preferences",
-        description="Store a change to the student's scheduling preferences.",
-        parameters={"earliest_start": "optional", "preferred_free_days": "optional"},
+        "check_selection",
+        (
+            "Check a whole course selection in order, including co-requisites and the "
+            "accumulating semester credit budget."
+        ),
+        SelectionInput,
+        EligibilityCheckResponse,
+    ),
+    ToolSpec(
+        "explain_locked_course",
+        (
+            "Explain a confirmed locked-course verdict from deterministic reasons, "
+            "including missing prerequisite codes."
+        ),
+        CourseInput,
+        LockedOutput,
+    ),
+    ToolSpec(
+        "get_recommendation_candidates",
+        (
+            "Build offered, academically eligible candidates before ranking; return the "
+            "reasons for excluded courses."
+        ),
+        ToolInput,
+        CandidatesOutput,
+    ),
+    ToolSpec(
+        "recommend_courses",
+        (
+            "Rank offered courses for this student using deterministic signals, with the "
+            "reasons that produced every score."
+        ),
+        RecommendationInput,
+        RecommendationsOutput,
+    ),
+    ToolSpec(
+        "detect_conflicts",
+        (
+            "Find overlaps among selected section IDs. Missing meeting times return "
+            "insufficient_data rather than a conflict-free claim."
+        ),
+        ConflictsInput,
+        ConflictCheckResponse,
+    ),
+    ToolSpec(
+        "build_timetable",
+        (
+            "Build a complete conflict-free timetable for every requested course, using "
+            "saved preferences unless explicitly overridden."
+        ),
+        TimetableInput,
+        BuildTimetableResponse,
+    ),
+    ToolSpec(
+        "update_preferences",
+        (
+            "Validate and return a preference delta for conversation state. This tool "
+            "does not write a saved account preference profile."
+        ),
+        PreferenceInput,
+        PreferencesOutput,
     ),
 ]
 
 
 class ToolRegistry:
-    """Dispatches a tool call into the application services.
-
-    Domain exceptions become the four statuses here, so no tool can raise into the model loop.
-    """
-
     def __init__(
         self,
         catalog: Optional[CatalogService] = None,
         eligibility: Optional[EligibilityService] = None,
         timetable: Optional[TimetableService] = None,
         recommendations: Optional[RecommendationService] = None,
+        *,
+        resolver: Optional[StudentResolver] = None,
+        account: Optional[AccountModel] = None,
+        preferences: Optional[Preferences] = None,
     ) -> None:
-        self._catalog = catalog or CatalogService()
-        self._eligibility = eligibility or EligibilityService(self._catalog)
+        self._resolver = resolver or StudentResolver(catalog)
+        self._catalog = self._resolver.catalog
+        self._account = account
+        self._preferences = preferences or Preferences()
+        self._eligibility = eligibility or EligibilityService(resolver=self._resolver)
         self._timetable = timetable or TimetableService(self._catalog)
-        self._recommendations = recommendations or RecommendationService(self._catalog)
-
+        self._recommendations = recommendations or RecommendationService(resolver=self._resolver)
+        self._specs = {spec.name: spec for spec in TOOL_SPECS}
         self._handlers: Dict[str, Callable[..., ToolResult]] = {
-            "get_available_courses": self.get_available_courses,
-            "get_course_details": self.get_course_details,
-            "get_prerequisites": self.get_prerequisites,
-            "check_eligibility": self.check_eligibility,
-            "explain_locked_course": self.explain_locked_course,
-            "recommend_courses": self.recommend_courses,
-            "detect_conflicts": self.detect_conflicts,
-            "build_timetable": self.build_timetable,
-            "update_preferences": self.update_preferences,
+            spec.name: getattr(self, spec.name) for spec in TOOL_SPECS
         }
 
     @property
     def names(self) -> List[str]:
         return sorted(self._handlers)
 
-    def call(self, name: str, **arguments: Any) -> ToolResult:
-        handler = self._handlers.get(name)
-        if handler is None:
-            return ToolResult.invalid(name, f"there is no tool called {name}")
+    @property
+    def preferences(self) -> Preferences:
+        return self._preferences
+
+    def with_preferences(self, preferences: Preferences) -> ToolRegistry:
+        return ToolRegistry(
+            resolver=self._resolver,
+            account=self._account,
+            preferences=preferences,
+            eligibility=self._eligibility,
+            timetable=self._timetable,
+            recommendations=self._recommendations,
+        )
+
+    def call(self, name: str, /, **arguments: Any) -> ToolResult:
+        spec = self._specs.get(name)
+        if spec is None:
+            return ToolResult.invalid(name, "Unknown tool.")
         try:
-            return handler(**arguments)
-        except TypeError as exc:
-            return ToolResult.invalid(name, f"wrong arguments for {name}: {exc}")
-        except DataUnavailableError as exc:
-            return ToolResult.insufficient_data(name, exc.message, **exc.details)
-        except NotFoundError as exc:
-            return ToolResult.insufficient_data(name, exc.message, **exc.details)
-        except BytanError as exc:
-            return ToolResult.failed(name, exc.message, **exc.details)
+            validated = spec.input_model.model_validate(arguments)
+        except ValidationError as error:
+            fields = sorted({str(item["loc"][0]) for item in error.errors() if item["loc"]})
+            return ToolResult.invalid(name, "Invalid tool arguments.", fields=fields)
+        try:
+            result = self._handlers[name](**validated.model_dump(exclude_unset=True))
+            if result.ok:
+                output = spec.output_model.model_validate(result.data)
+                result = ToolResult.success(name, output.model_dump(mode="json"))
+            return result
+        except (DataUnavailableError, NotFoundError) as error:
+            return ToolResult.insufficient_data(name, error.message, **error.details)
+        except BytanError as error:
+            # External errors may include private transport details. Only the stable code leaves.
+            return ToolResult.failed(
+                name,
+                "The registration data service could not complete this check.",
+                code=error.code,
+            )
+        except Exception:
+            return ToolResult.failed(name, "The registration check failed. Please try again.")
 
-    # --- catalog -------------------------------------------------------------
+    def get_student_context(self) -> ToolResult:
+        context = RegistrationContextService(
+            self._resolver, self._account, self._preferences
+        ).read()
+        return ToolResult.success("get_student_context", context.model_dump(mode="json"))
 
-    def get_available_courses(self, search: Optional[str] = None, limit: int = 20) -> ToolResult:
-        courses, total = self._catalog.list_courses(search=search, limit=limit)
+    def get_available_courses(
+        self, search: Optional[str] = None, limit: int = 20, offset: int = 0
+    ) -> ToolResult:
+        catalog = self._catalog.catalog()
+        courses = [
+            course for code, course in sorted(catalog.courses.items()) if catalog.sections_for(code)
+        ]
+        if search:
+            needle = search.casefold()
+            courses = [
+                course
+                for course in courses
+                if needle in course.code.casefold() or needle in course.title.casefold()
+            ]
         return ToolResult.success(
             "get_available_courses",
             {
-                "courses": [CourseRead.from_domain(c).model_dump(mode="json") for c in courses],
-                "total": total,
+                "courses": [
+                    CourseRead.from_domain(course).model_dump(mode="json")
+                    for course in courses[offset : offset + limit]
+                ],
+                "total": len(courses),
+                "limit": limit,
+                "offset": offset,
             },
         )
 
     def get_course_details(self, course_code: str) -> ToolResult:
         course = self._catalog.get_course(course_code)
-        rule = self._catalog.catalog().rule(course_code)
-        sections = self._catalog.sections_for(course_code)
+        catalog = self._catalog.catalog()
+        rule = catalog.rule(course_code)
         return ToolResult.success(
             "get_course_details",
             {
                 "course": CourseRead.from_domain(course).model_dump(mode="json"),
-                "sections": [SectionRead.from_domain(s).model_dump(mode="json") for s in sections],
-                "requires": list(rule.requires),
-                "corequires": list(rule.corequires),
+                "sections": [
+                    SectionRead.from_domain(section).model_dump(mode="json")
+                    for section in catalog.sections_for(course_code)
+                ],
+                "prerequisites_known": catalog.prerequisites_known,
+                "requires": list(rule.requires) if catalog.prerequisites_known else None,
+                "corequires": list(rule.corequires) if catalog.prerequisites_known else None,
             },
         )
 
     def get_prerequisites(self, course_code: str) -> ToolResult:
         self._catalog.get_course(course_code)
-        rule = self._catalog.catalog().rule(course_code)
+        catalog = self._catalog.catalog()
+        if not catalog.prerequisites_known:
+            return ToolResult.insufficient_data(
+                "get_prerequisites",
+                "Prerequisite rules were not supplied.",
+                missing_fields=["prerequisites"],
+            )
+        rule = catalog.rule(course_code)
         return ToolResult.success(
             "get_prerequisites",
             {
@@ -185,69 +305,128 @@ class ToolRegistry:
             },
         )
 
-    # --- eligibility ---------------------------------------------------------
-
     def check_eligibility(
-        self,
-        course_code: str,
-        student_id: Optional[str] = None,
-        selected_codes: Optional[List[str]] = None,
+        self, course_code: str, selected_codes: Optional[List[str]] = None
     ) -> ToolResult:
+        for code in selected_codes or []:
+            self._catalog.get_course(code)
         result = self._eligibility.check(
-            course_code, student_id=student_id, selected_codes=selected_codes or ()
+            course_code, account=self._account, selected_codes=selected_codes or ()
         )
+        if not result.complete:
+            return self._missing_academic_data("check_eligibility")
         return ToolResult.success(
             "check_eligibility", EligibilityRead.from_domain(result).model_dump(mode="json")
         )
 
-    def explain_locked_course(
-        self, course_code: str, student_id: Optional[str] = None
-    ) -> ToolResult:
-        result = self._eligibility.check(course_code, student_id=student_id)
-        if result.eligible:
-            return ToolResult.success(
-                "explain_locked_course",
-                {"course_code": course_code, "locked": False, "reasons": []},
-            )
+    def check_selection(self, course_codes: List[str]) -> ToolResult:
+        results = self._eligibility.check_many(course_codes, account=self._account)
+        if any(not result.complete for result in results):
+            return self._missing_academic_data("check_selection")
+        return ToolResult.success(
+            "check_selection",
+            {
+                "results": [
+                    EligibilityRead.from_domain(result).model_dump(mode="json")
+                    for result in results
+                ]
+            },
+        )
+
+    def explain_locked_course(self, course_code: str) -> ToolResult:
+        result = self._eligibility.check(course_code, account=self._account)
+        if not result.complete:
+            return self._missing_academic_data("explain_locked_course")
         return ToolResult.success(
             "explain_locked_course",
             {
                 "course_code": course_code,
-                "locked": True,
+                "locked": not result.eligible,
                 "missing_prerequisites": list(result.missing_prerequisites),
-                "reasons": [r.message for r in result.blocking_reasons],
+                "reasons": [reason.message for reason in result.blocking_reasons],
             },
         )
 
-    # --- recommendations -----------------------------------------------------
+    def _missing_academic_data(self, name: str) -> ToolResult:
+        student = self._resolver.resolve(account=self._account)
+        missing = []
+        if not self._catalog.catalog().prerequisites_known:
+            missing.append("prerequisites")
+        if not student.credit_limit_known:
+            missing.append("credit_limit")
+        return ToolResult.insufficient_data(
+            name,
+            "Required academic data was not supplied: " + ", ".join(missing),
+            missing_fields=missing,
+        )
+
+    def _academic_data_missing(self) -> bool:
+        return (
+            not self._catalog.catalog().prerequisites_known
+            or not self._resolver.resolve(account=self._account).credit_limit_known
+        )
+
+    def get_recommendation_candidates(self) -> ToolResult:
+        if self._academic_data_missing():
+            return self._missing_academic_data("get_recommendation_candidates")
+        pool = build_candidate_pool(
+            self._resolver.resolve(account=self._account), self._catalog.catalog()
+        )
+        return ToolResult.success(
+            "get_recommendation_candidates",
+            {
+                "candidates": [
+                    CandidateRead(
+                        course_code=item.course_code,
+                        origin=item.origin.value,
+                        in_study_plan=item.in_study_plan,
+                        open_section_count=item.open_section_count,
+                        eligibility=EligibilityRead.from_domain(item.eligibility),
+                    ).model_dump(mode="json")
+                    for item in pool.candidates
+                ],
+                "excluded": [
+                    ExcludedRead(
+                        course_code=item.course_code,
+                        reasons=[reason.message for reason in item.reasons],
+                    ).model_dump(mode="json")
+                    for item in pool.excluded
+                ],
+            },
+        )
 
     def recommend_courses(
-        self, student_id: Optional[str] = None, limit: int = 5, include_ineligible: bool = False
+        self,
+        limit: int = 5,
+        include_ineligible: bool = False,
+        remaining_credits: Optional[int] = None,
     ) -> ToolResult:
+        if self._academic_data_missing():
+            return self._missing_academic_data("recommend_courses")
         items = self._recommendations.recommend(
-            student_id=student_id, limit=limit, include_ineligible=include_ineligible
+            account=self._account,
+            limit=limit,
+            include_ineligible=include_ineligible,
+            remaining_credits=remaining_credits,
         )
         return ToolResult.success(
             "recommend_courses",
             {
                 "recommendations": [
-                    RecommendationRead.from_domain(r).model_dump(mode="json") for r in items
+                    RecommendationRead.from_domain(item).model_dump(mode="json") for item in items
                 ]
             },
         )
 
-    # --- timetable -----------------------------------------------------------
-
     def detect_conflicts(self, section_ids: List[str]) -> ToolResult:
-        if not section_ids:
-            return ToolResult.invalid("detect_conflicts", "section_ids must not be empty")
-        conflicts = self._timetable.detect_conflicts(list(section_ids))
+        conflicts = self._timetable.detect_conflicts(section_ids)
         return ToolResult.success(
             "detect_conflicts",
             {
                 "has_conflict": bool(conflicts),
                 "conflicts": [
-                    ConflictRead.from_domain(c).model_dump(mode="json") for c in conflicts
+                    ConflictRead.from_domain(conflict).model_dump(mode="json")
+                    for conflict in conflicts
                 ],
             },
         )
@@ -255,39 +434,32 @@ class ToolRegistry:
     def build_timetable(
         self,
         course_codes: List[str],
-        earliest_start: Optional[str] = None,
-        latest_end: Optional[str] = None,
-        preferred_free_days: Optional[List[str]] = None,
         limit: int = 3,
+        **overrides: Any,
     ) -> ToolResult:
-        if not course_codes:
-            return ToolResult.invalid("build_timetable", "course_codes must not be empty")
-        try:
-            preferences = Preferences(
-                earliest_start=_parse_time(earliest_start),
-                latest_end=_parse_time(latest_end),
-                preferred_free_days=tuple(Weekday(d) for d in (preferred_free_days or [])),
+        overrides = {
+            key: tuple(value) if isinstance(value, list) else value
+            for key, value in overrides.items()
+        }
+        preferences = replace(self._preferences, **overrides)
+        catalog = self._catalog.catalog()
+        unscheduled = sorted(
+            section.id
+            for code in course_codes
+            for section in catalog.sections_for(code)
+            if not section.slots
+        )
+        if unscheduled:
+            return ToolResult.insufficient_data(
+                "build_timetable",
+                "Some sections have no known meeting times.",
+                missing_fields=["schedule"],
+                section_ids=unscheduled,
             )
-        except ValueError as exc:
-            return ToolResult.invalid("build_timetable", f"bad preference value: {exc}")
-
-        result = self._timetable.build(list(course_codes), preferences, limit=limit)
+        result = self._timetable.build(course_codes, preferences, limit=limit)
         return ToolResult.success(
             "build_timetable", BuildTimetableResponse.from_domain(result).model_dump(mode="json")
         )
 
-    # --- preferences ---------------------------------------------------------
-
     def update_preferences(self, **preferences: Any) -> ToolResult:
-        """Echo back the accepted preference change; the orchestrator persists it."""
-
         return ToolResult.success("update_preferences", {"preferences": preferences})
-
-
-def _parse_time(value: Optional[str]):
-    if not value:
-        return None
-    hours, minutes = value.split(":")
-    from datetime import time as _time
-
-    return _time(int(hours), int(minutes))

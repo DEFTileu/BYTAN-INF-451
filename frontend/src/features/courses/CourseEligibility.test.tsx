@@ -97,6 +97,31 @@ describe('catalog eligibility (BYTAN-21)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Checking eligibility for INF271')
   })
 
+  it('shows an unknown verdict with the server explanation when academic data is incomplete', async () => {
+    checkEligibility.mockResolvedValue(
+      success({
+        course_code: 'INF271',
+        eligible: false,
+        complete: false,
+        reasons: [
+          {
+            code: 'data_unavailable',
+            blocking: true,
+            message: 'The semester credit limit is not available from SDU Platform.',
+          },
+        ],
+      }),
+    )
+    renderCatalog(COURSES.slice(0, 1))
+
+    expect(await screen.findByText('Needs data')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('INF271: Eligibility unknown')
+    expect(screen.getByText(/semester credit limit is not available/)).toBeInTheDocument()
+    expect(screen.getByText('Needs data:')).toBeInTheDocument()
+    expect(screen.queryByText('Eligible')).not.toBeInTheDocument()
+    expect(screen.queryByText('Locked')).not.toBeInTheDocument()
+  })
+
   it('keeps failures independent and retries a transient error', async () => {
     checkEligibility.mockImplementation(({ path }: { path: { course_code: string } }) =>
       Promise.resolve(
