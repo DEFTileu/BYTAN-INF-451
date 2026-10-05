@@ -30,6 +30,7 @@ export function useUpdateStudies() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ACCOUNT_STUDIES_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ['registration'] }),
       ])
     },
   })

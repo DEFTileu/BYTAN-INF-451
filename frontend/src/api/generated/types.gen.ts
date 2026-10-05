@@ -194,6 +194,18 @@ export type BuildTimetableResponse = {
    */
   found: boolean
   /**
+   * Search Complete
+   *
+   * True when the best results or infeasibility are proven within the search budget.
+   */
+  search_complete?: boolean
+  /**
+   * Search Limit Reached
+   *
+   * True when unexplored alternatives remain after the search budget is exhausted.
+   */
+  search_limit_reached?: boolean
+  /**
    * Timetables
    */
   timetables?: Array<TimetableRead>

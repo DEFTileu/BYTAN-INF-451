@@ -149,7 +149,8 @@ TOOL_SPECS: List[ToolSpec] = [
         "build_timetable",
         (
             "Build a complete conflict-free timetable for every requested course, using "
-            "saved preferences unless explicitly overridden."
+            "saved preferences unless explicitly overridden. Read search_complete: an "
+            "unfinished search cannot prove infeasibility or optimal ranking."
         ),
         TimetableInput,
         BuildTimetableResponse,

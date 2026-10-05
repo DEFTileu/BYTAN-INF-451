@@ -1,49 +1,48 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ScheduleCanvas, type PlanStep } from '@/features/schedule/ScheduleCanvas'
-import type { ScheduleSection } from '@/features/schedule/types'
+import { scheduleMeetings, type ScheduleSection } from '@/features/schedule/types'
 import { WeekCalendar } from '@/features/schedule/WeekCalendar'
 
 const DB: ScheduleSection = {
-  id: 'db',
+  id: 'db:0',
+  sectionId: 'db',
   course: 'Database Systems',
   code: 'INF321',
   teacher: 'A. Nurpeisov',
   day: 'Mon',
-  slot: 2,
-  slots: 2,
+  start: '10:35:00',
+  end: '12:10:00',
+  sectionLabel: 'N 04',
+  room: 'B302',
   kind: 'required',
 }
 const ML: ScheduleSection = {
-  id: 'ml',
+  id: 'ml:0',
+  sectionId: 'ml',
   course: 'Machine Learning',
   code: 'INF431',
   teacher: 'B. Omirzak',
   day: 'Tue',
-  slot: 6,
-  slots: 1,
+  start: '14:15:00',
+  end: '15:05:00',
+  sectionLabel: 'P 15',
   kind: 'elective',
 }
-
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 const STEPS: PlanStep[] = [
-  { label: 'Required sections', done: true },
-  { label: 'One elective', done: false },
-  { label: 'Review timetable', done: false },
+  { label: 'Choose courses', done: true },
+  { label: 'Academic checks', done: false },
 ]
-
-function renderCanvas(sections: ScheduleSection[] = [DB, ML]) {
+function renderCanvas(sections: ScheduleSection[] = [DB, ML], feasible = false) {
   const props = { onCollapse: vi.fn(), onToggleExpand: vi.fn(), onArrivalEnd: vi.fn() }
   render(
     <ScheduleCanvas
       sections={sections}
       steps={STEPS}
+      feasible={feasible}
       expanded={false}
       arriving={false}
       headingRef={createRef<HTMLHeadingElement>()}
@@ -54,118 +53,84 @@ function renderCanvas(sections: ScheduleSection[] = [DB, ML]) {
 }
 
 describe('ScheduleCanvas', () => {
-  it("empty: says why the week is empty and what fills it, over the week's own frame", () => {
+  it('explains how to populate an empty week without a canned assistant question', () => {
     renderCanvas([])
-
-    // jsdom renders both the wide and the narrow form (the switch is a container query).
     expect(screen.getAllByText('Your week is empty')).toHaveLength(2)
-    expect(screen.getAllByText(/the sections you pick land here/)).toHaveLength(2)
-    // The grid is still there, with nothing in it.
+    expect(screen.getAllByText(/Build a timetable to see the returned sections/)).toHaveLength(2)
     expect(within(screen.getByRole('list', { name: 'Monday' })).queryByRole('listitem')).toBeNull()
+    expect(screen.getByText('Conflicts').nextElementSibling).toHaveTextContent('Not checked')
   })
-
-  it('an empty week shows the 08:30 to 16:30 frame and no evening rows', () => {
-    renderCanvas([])
-
-    expect(screen.getByText('08:30')).toBeInTheDocument()
-    expect(screen.getByText('16:30')).toBeInTheDocument()
-    expect(screen.getByText('17:20')).toBeInTheDocument()
-    expect(screen.queryByText('17:30')).not.toBeInTheDocument()
+  it('positions events by exact returned minutes without rounding to SDU slots', () => {
+    renderCanvas([DB])
+    const item = within(screen.getByRole('list', { name: 'Monday' })).getByRole('listitem')
+    expect(item).toHaveTextContent('10:35–12:10')
+    expect(item).toHaveStyle({ top: `${(155 / 60) * 4}rem`, height: `${(95 / 60) * 4}rem` })
+    expect(item).toHaveTextContent('INF321 · N 04')
+    expect(item).toHaveTextContent('B302')
   })
-
-  it('an evening section makes the rows down to its slot appear', () => {
-    renderCanvas([{ ...DB, id: 'late', slot: 13, slots: 2 }])
-
-    expect(screen.getByText('17:30')).toBeInTheDocument()
-    expect(screen.getByText('21:30')).toBeInTheDocument()
-    expect(screen.getByText('23:20')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Monday' })).toHaveTextContent('21:30–23:20')
+  it('extends the frame for early and evening meetings', () => {
+    renderCanvas([{ ...DB, start: '07:25', end: '23:20' }])
+    expect(screen.getByText('07:00')).toBeInTheDocument()
+    expect(screen.getByText('23:00')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Monday' })).toHaveTextContent('07:25–23:20')
   })
-
-  it('a Saturday section renders in the Saturday list', () => {
-    renderCanvas([{ ...DB, id: 'sat', day: 'Sat' }])
-
-    const saturday = screen.getByRole('list', { name: 'Saturday' })
-    expect(within(saturday).getByRole('listitem')).toHaveTextContent('Database Systems')
-    expect(screen.getByRole('region', { name: 'Saturday' })).toBeInTheDocument()
+  it('keeps seconds when a returned meeting is not on a whole minute', () => {
+    renderCanvas([{ ...DB, start: '10:35:30', end: '12:10:45' }])
+    expect(screen.getByRole('list', { name: 'Monday' })).toHaveTextContent('10:35:30–12:10:45')
   })
-
-  it('a section over several slots is one block, not one card per slot', () => {
-    renderCanvas([{ ...DB, slot: 0, slots: 3 }])
-
-    const monday = screen.getByRole('list', { name: 'Monday' })
-    expect(within(monday).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(monday).getByRole('listitem')).toHaveTextContent('08:30–11:20')
-    expect(within(monday).getByRole('listitem')).toHaveStyle({ gridRow: '1 / span 3' })
+  it('maps every meeting of a section to the calendar, including rooms', () => {
+    const meetings = scheduleMeetings(
+      [
+        {
+          id: 'sec',
+          course_code: 'INF321',
+          kind: 'N',
+          number: '04',
+          instructor: 'A. Nurpeisov',
+          capacity: 30,
+          enrolled: 10,
+          free_seats: 20,
+          slots: [
+            { weekday: 'monday', start: '09:10', end: '10:00', room: 'A101' },
+            { weekday: 'friday', start: '14:20', end: '15:10', room: 'B302' },
+          ],
+        },
+      ],
+      [{ code: 'INF321', title: 'Database Systems', credits: 6, kind: 'mandatory' }],
+    )
+    renderCanvas(meetings, true)
+    expect(screen.getByRole('list', { name: 'Monday' })).toHaveTextContent('09:10–10:00')
+    expect(screen.getByRole('list', { name: 'Friday' })).toHaveTextContent('14:20–15:10')
+    expect(screen.getByText('Sections').nextElementSibling).toHaveTextContent('1')
+    expect(screen.getByText('Returned timetable · 1 sections · 2 meetings')).toBeInTheDocument()
+    expect(screen.getByText('Conflicts').nextElementSibling).toHaveTextContent('None found')
   })
-
-  it("highlights today's column, and nothing on a Sunday", () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 8, 30, 12)) // Wednesday
-    const { unmount } = render(<WeekCalendar sections={[]} />)
-    expect(screen.getByText('Wed')).toHaveClass('text-[var(--color-primary)]')
-    expect(screen.getByText('Tue')).not.toHaveClass('text-[var(--color-primary)]')
-    unmount()
-
-    vi.setSystemTime(new Date(2026, 9, 4, 12)) // Sunday
-    render(<WeekCalendar sections={[]} />)
-    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
-      expect(screen.getByText(day)).not.toHaveClass('text-[var(--color-primary)]')
-    }
+  it('keeps unrecognized weekdays visible in textual agendas', () => {
+    renderCanvas([{ ...DB, day: 'special-day' }])
+    expect(screen.getAllByRole('region', { name: 'special-day' })).toHaveLength(2)
+    expect(screen.getByText('Additional meetings with unrecognized weekdays')).toBeInTheDocument()
   })
-
-  it('states the plan in words, not only with check marks', () => {
+  it('supports Sunday and explicit today highlighting', () => {
+    render(<WeekCalendar sections={[{ ...DB, day: 'Sun' }]} today="Sun" />)
+    expect(screen.getByText('Sun')).toHaveClass('text-[var(--color-primary)]')
+    expect(screen.getByRole('list', { name: 'Sunday' })).toHaveTextContent('10:35–12:10')
+  })
+  it('counts meeting duration from actual times and states progress in words', () => {
     renderCanvas()
-
+    expect(screen.getByText('Meeting hours').nextElementSibling).toHaveTextContent('2.42')
     const plan = screen.getByRole('list', { name: 'Registration plan' })
-    expect(within(plan).getByText(/Required sections/)).toHaveTextContent('Required sections, done')
-    expect(within(plan).getByText(/One elective/)).toHaveTextContent('One elective, to do')
+    expect(plan).toHaveTextContent('Choose courses, done')
+    expect(plan).toHaveTextContent('Academic checks, to do')
   })
-
-  it('shows the figures, weekly hours as the sum of the sections on screen', () => {
-    renderCanvas()
-
-    expect(screen.getByText('Sections').nextElementSibling).toHaveTextContent('2')
-    // Two slots plus one.
-    expect(screen.getByText('Hours a week').nextElementSibling).toHaveTextContent('3')
-  })
-
-  it('the calendar is readable as lists by day, with the kind in words', () => {
-    renderCanvas()
-
-    const monday = screen.getByRole('list', { name: 'Monday' })
-    const item = within(monday).getByRole('listitem')
-    expect(item).toHaveTextContent('Database Systems')
-    expect(item).toHaveTextContent('INF321')
-    expect(item).toHaveTextContent('10:30–12:20')
-    expect(item).toHaveTextContent('Required')
-
-    const tuesday = screen.getByRole('list', { name: 'Tuesday' })
-    // A one-hour section has no room for the teacher line, so a screen reader gets it instead.
-    expect(within(tuesday).getByRole('listitem')).toHaveTextContent('Elective, B. Omirzak')
-    expect(within(screen.getByRole('list', { name: 'Friday' })).queryByRole('listitem')).toBeNull()
-  })
-
-  it('the phone agenda lists only days with classes', () => {
-    renderCanvas()
-
-    // Named once, by the day's own heading.
-    expect(screen.getByRole('region', { name: 'Monday' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Tuesday' })).toBeInTheDocument()
+  it('uses a day agenda and hands expand/collapse controls to the workspace', async () => {
+    const props = renderCanvas()
+    expect(screen.getByRole('region', { name: 'Monday' })).toHaveTextContent('10:35–12:10')
+    expect(screen.getByRole('region', { name: 'Tuesday' })).toHaveTextContent('14:15–15:05')
     expect(screen.queryByRole('region', { name: 'Wednesday' })).not.toBeInTheDocument()
-  })
-
-  it('names the legend and hands expand/collapse to the page', async () => {
     const user = userEvent.setup()
-    const { onCollapse, onToggleExpand } = renderCanvas()
-
-    const legend = screen.getByRole('list', { name: 'Legend' })
-    expect(legend).toHaveTextContent('Required')
-    expect(legend).toHaveTextContent('Elective')
-
     await user.click(screen.getByRole('button', { name: 'Expand schedule' }))
     await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
-    expect(onToggleExpand).toHaveBeenCalledOnce()
-    expect(onCollapse).toHaveBeenCalledOnce()
+    expect(props.onToggleExpand).toHaveBeenCalledOnce()
+    expect(props.onCollapse).toHaveBeenCalledOnce()
   })
 })

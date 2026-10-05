@@ -131,6 +131,24 @@ class Assistant:
                     model_calls=model_calls,
                 )
 
+            if (
+                result.tool == "build_timetable"
+                and result.data is not None
+                and result.data.get("search_complete") is False
+                and not result.data.get("found")
+            ):
+                return TurnResult(
+                    text=(
+                        "The timetable search reached its limit before finding a schedule. "
+                        "I can't confirm whether this selection is feasible. "
+                        "Try a smaller selection or different preferences."
+                    ),
+                    intent=extraction.intent if extraction else None,
+                    tool_results=tool_results,
+                    state=state,
+                    model_calls=model_calls,
+                )
+
             if result.tool == "update_preferences" and result.data is not None:
                 state = state.apply(PreferencesDelta.model_validate(result.data["preferences"]))
 

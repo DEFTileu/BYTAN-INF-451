@@ -153,6 +153,16 @@ class BuildTimetableResponse(BaseModel):
         default_factory=list, description="Requested courses with no open section this semester."
     )
     combinations_examined: int
+    search_complete: bool = Field(
+        default=True,
+        description="True when the best results or infeasibility are proven within "
+        "the search budget.",
+    )
+    search_limit_reached: bool = Field(
+        default=False,
+        description="True when unexplored alternatives remain after the search budget "
+        "is exhausted.",
+    )
 
     @classmethod
     def from_domain(cls, result: TimetableSearchResult) -> BuildTimetableResponse:
@@ -162,4 +172,6 @@ class BuildTimetableResponse(BaseModel):
             blocking_pairs=[BlockingPairRead.from_domain(p) for p in result.blocking_pairs],
             unavailable_courses=list(result.unavailable_courses),
             combinations_examined=result.combinations_examined,
+            search_complete=result.search_complete,
+            search_limit_reached=result.search_limit_reached,
         )

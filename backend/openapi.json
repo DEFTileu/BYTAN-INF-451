@@ -258,6 +258,18 @@
             "title": "Found",
             "type": "boolean"
           },
+          "search_complete": {
+            "default": true,
+            "description": "True when the best results or infeasibility are proven within the search budget.",
+            "title": "Search Complete",
+            "type": "boolean"
+          },
+          "search_limit_reached": {
+            "default": false,
+            "description": "True when unexplored alternatives remain after the search budget is exhausted.",
+            "title": "Search Limit Reached",
+            "type": "boolean"
+          },
           "timetables": {
             "default": [],
             "items": {

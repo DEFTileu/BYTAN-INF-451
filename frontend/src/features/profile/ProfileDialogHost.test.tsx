@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
   getStudentProfile: vi.fn(),
   getAccountStudies: vi.fn(),
   getAdminSettings: vi.fn(),
+  getRegistrationContext: vi.fn(),
+  listCourses: vi.fn(),
   logout: vi.fn(),
 }))
 
@@ -24,6 +26,18 @@ function ok<T>(data: T) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.getRegistrationContext.mockImplementation(() =>
+    ok({
+      source: 'fixture',
+      missing_data: [],
+      offered_courses: [],
+      section_count: 0,
+      student: {},
+      preferences: {},
+      prerequisites_known: true,
+    }),
+  )
+  api.listCourses.mockImplementation(() => ok({ items: [], total: 0, offset: 0, limit: 20 }))
   api.getCurrentAccount.mockImplementation(() =>
     ok({
       id: '1',
@@ -197,7 +211,7 @@ describe('the old routes', () => {
     ['/admin', '/?panel=admin'],
     ['/assistant', '/ ·'],
     ['/assistant?panel=profile', '/?panel=profile'],
-  ])('%s lands on %s over the assistant', async (from, landing) => {
+  ])('%s lands on %s over the planner', async (from, landing) => {
     signInAs(true)
     api.getAdminSettings.mockImplementation(() =>
       ok({ sdu_sign_in_open: false, data_source: 'live', sdu_key_configured: true }),
@@ -212,12 +226,12 @@ describe('the old routes', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Registration planner' })).toBeVisible()
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(landing)
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('REPLACE')
   })
 
-  it('shows the assistant at / for a signed-in student, and not-found for an unknown path', async () => {
+  it('shows the planner at / for a signed-in student, and not-found for an unknown path', async () => {
     signInAs(false)
     const { unmount } = render(
       <QueryClientProvider client={client()}>
@@ -228,7 +242,7 @@ describe('the old routes', () => {
         </AuthProvider>
       </QueryClientProvider>,
     )
-    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Registration planner' })).toBeVisible()
     unmount()
 
     render(
