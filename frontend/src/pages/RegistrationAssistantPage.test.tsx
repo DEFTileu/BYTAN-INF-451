@@ -32,6 +32,7 @@ async function renderPage() {
           <Routes>
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<RegistrationAssistantPage />} />
+              <Route path="/courses" element={<h1>Course catalog</h1>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -183,6 +184,20 @@ function electiveTurn() {
 }
 
 describe('RegistrationAssistantPage', () => {
+  it('opens the course catalog from the bottom of the chat sidebar', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    const courses = within(sidebar).getByRole('link', { name: 'Courses' })
+
+    expect(courses).toHaveAttribute('href', '/courses')
+    expect(courses.parentElement).toContainElement(
+      within(sidebar).getByRole('button', { name: /Your account/ }),
+    )
+    await user.click(courses)
+    expect(screen.getByRole('heading', { name: 'Course catalog' })).toBeInTheDocument()
+  })
+
   it('shows the original chat and sidebar without the scripted question tool by default', async () => {
     vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'false')
     await renderPage()

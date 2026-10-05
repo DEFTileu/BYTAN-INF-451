@@ -8,8 +8,9 @@ import {
   type ComponentProps,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   Maximize2,
@@ -559,6 +560,20 @@ export function RegistrationAssistantPage() {
             ))}
           </nav>
           <div className="relative border-t border-[var(--color-border)]/40 p-3">
+            <Link
+              to="/courses"
+              aria-label="Courses"
+              title="Courses"
+              className={cn(
+                'courses-link mb-2 flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-[var(--color-surface)]/70',
+                !sidebarOpen && 'justify-center',
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
+                <BookOpen size={18} aria-hidden="true" />
+              </span>
+              {sidebarOpen ? <span className="truncate">Courses</span> : null}
+            </Link>
             {/* Was a direct `<Link to={PROFILE_PATH}>`. It is the account menu's trigger now
                 (docs/design/account-menu.md): the profile is one click further away, and in
                 exchange this row stops being a single-purpose link and becomes the account surface
