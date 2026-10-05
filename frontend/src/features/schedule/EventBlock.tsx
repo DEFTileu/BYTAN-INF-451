@@ -53,7 +53,7 @@ export function EventBlock({
         {section.course}
       </p>
       <p className="truncate text-[11px] text-[var(--color-fg-muted)] tabular-nums">
-        {section.code} · {section.sectionLabel}
+        {section.code}
         {splitLines ? null : ` · ${timeRange(section)}`}
       </p>
       {splitLines ? (
@@ -62,14 +62,11 @@ export function EventBlock({
         </p>
       ) : null}
       {compact ? null : (
-        <p className="truncate text-[11px] text-[var(--color-fg-muted)]">
-          {section.teacher}
-          {section.room ? ` · ${section.room}` : ''}
-        </p>
+        <p className="truncate text-[11px] text-[var(--color-fg-muted)]">{section.teacher}</p>
       )}
       <span className="sr-only">
         , {tone.label}
-        {compact ? `, ${section.teacher}${section.room ? `, ${section.room}` : ''}` : ''}
+        {compact ? `, ${section.teacher}` : ''}
       </span>
     </li>
   )

@@ -11,7 +11,7 @@ import type { AnimationEventHandler, ReactNode, RefObject } from 'react'
 
 import { DayAgenda } from '@/features/schedule/DayAgenda'
 import { KIND_TONES } from '@/features/schedule/tones'
-import { timeMinutes, type ScheduleSection } from '@/features/schedule/types'
+import type { ScheduleSection } from '@/features/schedule/types'
 import { WeekCalendar } from '@/features/schedule/WeekCalendar'
 import { cn } from '@/lib/cn'
 
@@ -30,7 +30,6 @@ export type PlanStep = { label: string; done: boolean }
 export function ScheduleCanvas({
   sections,
   steps,
-  feasible = false,
   expanded,
   arriving,
   headingRef,
@@ -40,7 +39,6 @@ export function ScheduleCanvas({
 }: {
   sections: ScheduleSection[]
   steps: PlanStep[]
-  feasible?: boolean
   expanded: boolean
   arriving: boolean
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -48,12 +46,7 @@ export function ScheduleCanvas({
   onCollapse: () => void
   onToggleExpand: () => void
 }) {
-  const sectionCount = new Set(sections.map((section) => section.sectionId)).size
-  const hours =
-    sections.reduce(
-      (sum, section) => sum + timeMinutes(section.end) - timeMinutes(section.start),
-      0,
-    ) / 60
+  const hours = sections.reduce((sum, section) => sum + section.slots, 0)
 
   return (
     <section
@@ -78,7 +71,7 @@ export function ScheduleCanvas({
             Semester schedule
           </h2>
           <p className="truncate text-xs text-[var(--color-fg-muted)]">
-            Returned timetable · {sectionCount} sections · {sections.length} meetings
+            Live canvas · {sections.length} selected sections
           </p>
         </div>
         <button
@@ -135,15 +128,13 @@ export function ScheduleCanvas({
           </ol>
 
           <dl className="grid grid-cols-3 divide-x divide-[var(--color-border)]">
-            <Figure label="Sections" value={String(sectionCount)} />
-            <Figure label="Meeting hours" value={String(Number(hours.toFixed(2)))} />
+            <Figure label="Sections" value={String(sections.length)} />
+            <Figure label="Hours a week" value={String(hours)} />
             <Figure
               label="Conflicts"
-              value={feasible ? 'None found' : 'Not checked'}
+              value="0"
               icon={
-                feasible ? (
-                  <CheckCircle2 className="size-4 text-[var(--color-success)]" aria-hidden="true" />
-                ) : undefined
+                <CheckCircle2 className="size-4 text-[var(--color-success)]" aria-hidden="true" />
               }
             />
           </dl>
@@ -220,7 +211,7 @@ function EmptyWeek({ framed }: { framed: boolean }) {
       </span>
       <p className="text-sm font-medium text-[var(--color-fg)]">Your week is empty</p>
       <p className="max-w-xs text-xs text-[var(--color-fg-muted)]">
-        Build a timetable to see the returned sections here, with their actual meeting days and
+        Answer the assistant&rsquo;s question and the sections you pick land here, on their days and
         times.
       </p>
     </div>

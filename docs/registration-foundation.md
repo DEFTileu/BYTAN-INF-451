@@ -1,9 +1,9 @@
 # Registration foundation without a model
 
 BYTAN-32's preparatory increment exposes deterministic registration tools over the same
-student and catalog used by the normal API. No model is required. The registration screen uses
-these services as a manual planner. Conversational Q&A remains separate work; this increment
-does not complete that part of the story.
+student and catalog used by the normal API. No model is required. The existing registration
+chat and sidebar remain in place. Its prototype question cards are hidden by default but retained
+in the frontend code for future agent integration. Conversational Q&A remains separate work.
 
 ## Data flow
 
@@ -62,7 +62,7 @@ unknown `credit_limit=null` must never become a confirmed unlimited budget.
 
 Eligibility has an additive `complete` field. A known rejection, such as already passed, can
 still be returned with `complete=true`; when missing academic evidence prevents confirmation,
-`complete=false` and `data_unavailable` reasons identify the gaps. The UI shows **Needs data**.
+`complete=false` and `data_unavailable` reasons identify the gaps. Consumers must show **Needs data**.
 The tools return `insufficient_data` rather than claiming a verdict or ranking eligible courses
 from those missing policies. Academic approval for live SDU still needs an authoritative
 prerequisite/credit-policy source; this implementation does not invent one.
@@ -110,17 +110,12 @@ change or database migration is needed.
 
 ## Verification and next integration
 
-The registration planner replaces the prototype question cards, canned answers and hardcoded
-calendar. It loads the account's context and paginated catalog, checks selected courses through
-`POST /eligibility/check`, and builds section combinations through `POST /timetable/build`.
-Academic checks and timetable feasibility are displayed separately. The student can compare the
-returned variants; every meeting uses the actual section time. Selection is temporary and is
-cleared when the authenticated account changes. See [the design specification](design/registration-planner.md).
-
-The screen identifies fixture data explicitly. A local account without linked academic records
-still uses the synthetic student; connecting the UI does not make fixture data live SDU data.
-The builder chooses sections automatically. Manual section pins, persistent registration carts
-and conversational answers are not implemented by this planner.
+The existing chat, sidebar, composer and schedule canvas remain the frontend. The scripted
+`QuestionCard` UI is hidden unless `VITE_ENABLE_MOCK_QUESTION_TOOL=true` is set for prototype
+development; its implementation remains available. The current schedule still uses prototype
+sections and the composer only echoes the student's message. The new registration APIs are ready
+for a later grounded chat integration, but this frontend does not call them yet. A local account
+without linked academic records still uses a synthetic student in the backend.
 
 Regression coverage exercises missing academic inputs, preserved transcript evidence, candidate
 ranking, co-requisite cascades, complete schedules, unknown meeting times, malformed arguments,
@@ -147,11 +142,9 @@ These are reproducible test cases, not latency guarantees for arbitrary catalogs
 requests. Difficult searches may still reach the work limit. The benchmark has no CI timing
 threshold and uses only synthetic data.
 
-Manual browser QA used a separate local SQLite database and a synthetic account: selecting
-INF351 and INF372 returned academic checks and two timetable variants with five sections.
-The 1440px calendar and 360px agenda showed their returned meeting times. Removing a selected
-course cleared the previous result, and the mobile account menu opened the profile dialog.
-Live SDU browser QA was not run; adapter and session behavior use mocked upstream tests.
+The deterministic APIs have backend and offline eval coverage. Frontend tests verify that the
+original chat shell remains available while the mock question UI is hidden. Live SDU browser QA
+was not run; adapter and session behavior use mocked upstream tests.
 
 Before enabling a real model, supply the missing academic policies and implement the provider
 adapter, grounded chat rendering, conversation persistence and live-model evals.
