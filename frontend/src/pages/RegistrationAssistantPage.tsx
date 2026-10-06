@@ -170,9 +170,8 @@ export function RegistrationAssistantPage() {
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
   const [requiredAnswer, setRequiredAnswer] = useState<QuestionAnswer>()
   const [electiveAnswer, setElectiveAnswer] = useState<QuestionAnswer>()
-  // Freeform composer messages the student typed, echoed back so Send visibly does something —
-  // the assistant reply stays canned (there is no backend yet), but the student's own words must
-  // still show up in the thread. Chat-scoped, same as the sections and question answers above.
+  // Fixture accounts echo freeform composer messages locally; live SDU accounts use the typed
+  // assistant response. Both histories are chat-scoped, like section and question state.
   const [composerMessages, setComposerMessages] = useState<string[]>([])
   const [composerText, setComposerText] = useState('')
   const [assistantReplies, setAssistantReplies] = useState<
