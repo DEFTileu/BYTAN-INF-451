@@ -134,6 +134,9 @@ class FixtureRepository:
     def catalog(self) -> Catalog:
         return self._cached_catalog()
 
+    def profile_catalog(self) -> Catalog:
+        return self._cached_catalog()
+
     def student(self, student_id: str) -> Student:
         students = self._cached_students()
         if student_id not in students:

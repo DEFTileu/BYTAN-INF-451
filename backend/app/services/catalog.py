@@ -28,6 +28,9 @@ class CatalogService:
     def catalog(self) -> Catalog:
         return self._repository.catalog()
 
+    def profile_catalog(self) -> Catalog:
+        return self._repository.profile_catalog()
+
     def student(self, student_id: Optional[str] = None) -> Student:
         if student_id is None:
             return self._repository.default_student()

@@ -2,6 +2,7 @@ import { useId } from 'react'
 
 import { Alert } from '@/components/ui/Alert'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { useAccountQuery } from '@/features/auth/session'
 import { ProfileSummary } from '@/features/profile/ProfileSummary'
 import { TranscriptList } from '@/features/profile/TranscriptList'
 import { useProfile } from '@/features/profile/useProfile'
@@ -16,6 +17,7 @@ import { useProfile } from '@/features/profile/useProfile'
 export function ProfileOverview() {
   const transcriptId = useId()
   const { data, isPending, error, refetch } = useProfile()
+  const { data: account } = useAccountQuery()
   const attempts = data?.completed ?? []
 
   return (
@@ -33,7 +35,7 @@ export function ProfileOverview() {
           <Skeleton className="h-[4.75rem] rounded-[var(--radius-md)]" />
         </div>
       ) : data ? (
-        <ProfileSummary profile={data} />
+        <ProfileSummary profile={data} account={account} />
       ) : null}
 
       <section aria-labelledby={transcriptId} className="space-y-3">

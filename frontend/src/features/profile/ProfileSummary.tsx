@@ -1,6 +1,6 @@
 import { GraduationCap } from 'lucide-react'
 
-import type { StudentProfileRead } from '@/api/generated'
+import type { AccountRead, StudentProfileRead } from '@/api/generated'
 import { cn } from '@/lib/cn'
 
 /**
@@ -15,9 +15,16 @@ import { cn } from '@/lib/cn'
  * credits are a lifetime total and the limit is per semester, so "28 / 21" would read as an
  * overrun that is not one. They sit side by side as separate figures, each with its own unit.
  */
-export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
+export function ProfileSummary({
+  profile,
+  account,
+}: {
+  profile: StudentProfileRead
+  account?: AccountRead
+}) {
   const attempts = profile.passed_count + profile.failed_count
   const creditLimitUnknown = profile.credit_limit_known === false
+  const name = [account?.first_name, account?.last_name].filter(Boolean).join(' ')
 
   return (
     <div className="space-y-5">
@@ -29,6 +36,12 @@ export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
           <GraduationCap className="size-5" />
         </span>
         <dl className="min-w-0">
+          {name ? (
+            <>
+              <dt className="sr-only">Name</dt>
+              <dd className="text-lg font-semibold text-[var(--color-fg)]">{name}</dd>
+            </>
+          ) : null}
           <dt className="sr-only">Program</dt>
           <dd className="truncate text-lg font-semibold text-[var(--color-fg)]">
             {profile.program ?? 'Program not provided by SDU Platform'}
