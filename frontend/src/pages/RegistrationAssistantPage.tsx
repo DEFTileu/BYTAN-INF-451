@@ -1028,34 +1028,10 @@ export function RegistrationAssistantPage() {
             </div>
           </section>
 
-          {canvasOpen && isLiveSduAccount ? (
-            <section
-              id="schedule-canvas"
-              aria-labelledby="schedule-heading"
-              className="schedule-pane flex min-w-0 flex-col overflow-hidden bg-[var(--color-surface)]/45"
-            >
-              <header className="flex h-16 shrink-0 items-center border-b border-[var(--color-border)]/60 px-5">
-                <h2
-                  id="schedule-heading"
-                  ref={scheduleHeadingRef}
-                  tabIndex={-1}
-                  className="text-sm font-semibold text-[var(--color-fg)]"
-                >
-                  Semester schedule
-                </h2>
-              </header>
-              <p
-                role="status"
-                className="m-5 rounded-xl border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)]/60 p-5 text-sm leading-6 text-[var(--color-fg-muted)]"
-              >
-                Live schedule integration is pending. No course or conflict data is available to
-                display yet.
-              </p>
-            </section>
-          ) : canvasOpen && !isLiveSduAccount ? (
+          {canvasOpen ? (
             <ScheduleCanvas
-              sections={activeSections}
-              steps={[
+              sections={isLiveSduAccount ? [] : activeSections}
+              steps={isLiveSduAccount ? [] : [
                 { label: 'Required sections', done: allRequired },
                 { label: 'One elective', done: electiveSelected },
                 { label: 'Review timetable', done: allRequired && electiveSelected },
@@ -1068,6 +1044,7 @@ export function RegistrationAssistantPage() {
               onCollapse={() => showPane('chat')}
               note={scheduleNote}
               onNoteChange={setScheduleNote}
+              source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
             />
           ) : null}
         </div>

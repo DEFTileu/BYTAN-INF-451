@@ -29,6 +29,7 @@ export function ScheduleCanvas({
   onToggleExpand,
   note,
   onNoteChange,
+  source = 'fixture',
 }: {
   sections: ScheduleSection[]
   steps: PlanStep[]
@@ -40,6 +41,7 @@ export function ScheduleCanvas({
   onToggleExpand: () => void
   note: string
   onNoteChange: (value: string) => void
+  source?: 'fixture' | 'sdu_platform'
 }) {
   const [showGrid, setShowGrid] = useState(false)
   const periods = sections.reduce((sum, section) => sum + section.slots, 0)
@@ -65,7 +67,11 @@ export function ScheduleCanvas({
           <h2 id="schedule-heading" ref={headingRef} tabIndex={-1} className="truncate text-sm font-semibold text-[var(--color-fg)]">
             Semester schedule
           </h2>
-          <p className="text-xs text-[var(--color-fg-muted)]">Sample draft · {sections.length} selected sections · Not checked against live SDU data</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            {source === 'sdu_platform'
+              ? `BYTAN draft · ${sections.length} selected sections · Not your saved SDU schedule`
+              : `Sample draft · ${sections.length} selected sections · Not checked against live SDU data`}
+          </p>
         </div>
         <button type="button" aria-label="Collapse schedule" onClick={onCollapse} className={HEADER_BUTTON}>
           <X className="size-5" aria-hidden="true" />
@@ -89,7 +95,9 @@ export function ScheduleCanvas({
             {daysWithClasses.length === 1 ? 'day' : 'days'}
           </p>
           <p className="mt-2 text-xs leading-5 text-[var(--color-fg-muted)]">
-            Times and teachers below are sample data. Conflicts, prerequisites, seats and registration availability have not been verified.
+            {source === 'sdu_platform'
+              ? 'This is only a BYTAN draft preview. No saved SDU timetable or verified section selections are available here yet.'
+              : 'Times and teachers below are sample data. Conflicts, prerequisites, seats and registration availability have not been verified.'}
           </p>
           {nextStep ? (
             <p className="mt-3 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-fg)]">
@@ -104,7 +112,7 @@ export function ScheduleCanvas({
         </div>
 
         {sections.length === 0 ? (
-          <EmptySchedule onCollapse={onCollapse} />
+          <EmptySchedule onCollapse={onCollapse} source={source} />
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -169,21 +177,27 @@ export function ScheduleCanvas({
 const HEADER_BUTTON =
   'grid size-11 shrink-0 place-items-center rounded-full text-[var(--color-fg-muted)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]/70 hover:text-[var(--color-fg)]'
 
-function EmptySchedule({ onCollapse }: { onCollapse: () => void }) {
+function EmptySchedule({ onCollapse, source }: { onCollapse: () => void; source: 'fixture' | 'sdu_platform' }) {
   return (
     <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)] p-5">
       <span className="grid size-10 place-items-center rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
         <CalendarPlus className="size-5" aria-hidden="true" />
       </span>
       <h3 className="mt-3 text-sm font-semibold text-[var(--color-fg)]">No sections selected yet</h3>
-      <p className="mt-1 text-xs leading-5 text-[var(--color-fg-muted)]">Choose sections in the assistant to see their days, times and teachers here.</p>
-      <button
-        type="button"
-        onClick={onCollapse}
-        className="mt-3 min-h-11 rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)]"
-      >
-        Choose sections
-      </button>
+      <p className="mt-1 text-xs leading-5 text-[var(--color-fg-muted)]">
+        {source === 'sdu_platform'
+          ? 'Live section selection is not connected yet. Chat can show course and section records, but cannot add them to this draft.'
+          : 'Choose sections in the assistant to see their days, times and teachers here.'}
+      </p>
+      {source === 'fixture' ? (
+        <button
+          type="button"
+          onClick={onCollapse}
+          className="mt-3 min-h-11 rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)]"
+        >
+          Choose sections
+        </button>
+      ) : null}
     </div>
   )
 }

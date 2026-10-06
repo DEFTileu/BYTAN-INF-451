@@ -353,7 +353,9 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
 
-    expect(screen.getByText(/Live schedule integration is pending/)).toBeInTheDocument()
+    expect(screen.getByText(/BYTAN draft · 0 selected sections · Not your saved SDU schedule/)).toBeInTheDocument()
+    expect(screen.getByText(/Live section selection is not connected yet/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
   })
@@ -466,6 +468,23 @@ describe('RegistrationAssistantPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Semester plan 2' }))
     expect(note()).toHaveValue('Try morning sections')
+  })
+
+  it('keeps a live SDU draft comment in its chat and drops it on reload', async () => {
+    const user = userEvent.setup()
+    const view = await renderPage('sdu_platform')
+    const note = () => screen.getByRole('textbox', { name: 'Your comment on this draft' })
+
+    await user.type(note(), 'Prefer a free Friday')
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    expect(note()).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
+    expect(note()).toHaveValue('Prefer a free Friday')
+
+    view.unmount()
+    await renderPage('sdu_platform')
+    expect(note()).toHaveValue('')
   })
 
   it('keeps a draft in the chat it was started in', async () => {
