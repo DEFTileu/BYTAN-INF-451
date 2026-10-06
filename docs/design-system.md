@@ -143,6 +143,16 @@ Three of those deserve their reason stated, because "it looks nicer" will keep c
 The nested (bezel) surface, the display face and `--animate-rise` are public-surface tools. They do
 not appear on a product screen.
 
+Two named exceptions, both owner decisions under BYTAN-87. Neither is a precedent for a third.
+
+- **The brand wordmark.** The "BYTAN" beside the mark in a brand lockup — the assistant's history
+  rail and phone header, and the auth panel — is set in the display face (`.brand-wordmark` in
+  `index.css`: Fraunces 18px regular, `0.14em`). It is the logo's wordmark, not a label, and it has
+  to be the same drawing as the boot intro's wordmark that lands on it.
+- **The boot intro** (`frontend/src/features/boot-intro/`). When the site is opened, the logo
+  draws itself on a dark plate over the app and then flies into that lockup while the screen's
+  regions stagger in. See "The boot intro" under Motion for what it is allowed to break.
+
 ## Tokens
 
 Defined once as CSS custom properties in `frontend/src/index.css` and consumed through Tailwind's
@@ -206,7 +216,7 @@ Fira Code; neither was adopted.
 | Token | Value | Where |
 |---|---|---|
 | `--font-sans` | system UI stack (unchanged) | everything: body, labels, inputs, tables, buttons |
-| `--font-display` | **Fraunces**, falling back to the system serif | public-surface display type, and page headings |
+| `--font-display` | **Fraunces**, falling back to the system serif | public-surface display type, page headings, and the "BYTAN" wordmark in a brand lockup (`.brand-wordmark`) |
 
 Fraunces is **self-hosted**, not loaded from a CDN: `frontend/public/fonts/fraunces-latin-var.woff2`,
 67 KB, latin subset, variable on `opsz` + `wght` 400–700, preloaded from `index.html`. Self-host
@@ -346,7 +356,8 @@ Still unclaimed, and the next ones to add rather than invent a one-off: loading,
 appearing (this one may be the most emphatic of all), drag and reorder.
 
 150–200ms for hover and focus, 200ms for enter/exit. Nothing over 300ms, nothing loops, nothing
-blocks input. If you cannot name what a movement tells the student, delete it.
+blocks input. If you cannot name what a movement tells the student, delete it. The one exception is
+the boot intro, below.
 
 Movement is scarce here on purpose. Priority 3 is conflict visibility; if everything moves,
 movement stops meaning anything, and the one animation that should have stopped a student in their
@@ -363,7 +374,8 @@ the surface is not dead between interactions.
 Two limits, neither of them stylistic:
 
 - **Nothing delays interaction.** Content is present and interactive from the first frame; motion
-  runs over it, never in front of it. A form the student cannot type into for 700ms is a bug.
+  runs over it, never in front of it. A form the student cannot type into for 700ms is a bug. The
+  one exception is the boot intro, below.
 - **Nothing loops in the reader's line of sight.** Ambient motion belongs in a background or a
   decorative element, not next to copy someone is trying to read.
 
@@ -393,6 +405,32 @@ Two limits, neither of them stylistic:
   which withholds a class it turns on from JavaScript. What the carve-out never covers is the
   motion itself: the animation stays a token and a class, never a keyframe re-implemented in
   JavaScript.
+
+### The boot intro — the one exception
+
+Owner decision under BYTAN-87, from the design's `Boot Intro Spec.md`. It plays once per page load,
+on whichever surface the visitor lands on, never on a route change and never on `/demo`. It breaks
+three rules above on purpose, and nothing else may cite it:
+
+- **It is longer than 300ms.** First visit of a session (`full`): the logo draws for 2175ms — the
+  design's 1450ms played 1.5× slower, `FULL_SCALE` in `engine.ts` — then an 840ms flight into the
+  lockup while the regions stagger, about 3.3s in all. A refresh in the same session (`fast`):
+  about 1s, flight included. `prefers-reduced-motion` (`reduced`): a 400ms fade, nothing moves.
+- **It holds a loop while the app loads.** If the session check or the screen's first request is
+  still in flight at the handoff time, the finished logo stays and its glow breathes on a 2.6s
+  cycle until they settle. Nothing replays. After 8s it stops waiting.
+- **It blocks pointer input until the handoff.** The overlay covers the screen and takes clicks
+  until the flight starts; from then on they pass through. This includes `/login`.
+
+What it still obeys: `transform` and `opacity` only, driven from one `requestAnimationFrame` loop
+with no keyframes; `aria-hidden`; colours from the theme-stable `--color-intro-*` tokens, so the
+plate is the same dark in both themes; and the flight uses `--ease-fluid`.
+
+A screen opts in with data attributes, and without them the overlay simply fades: the lockup as
+`data-bi="tMark"` (a `BrandMark`) and `data-bi="tWord"` (`.brand-wordmark`), and each region that
+should build up as `data-bi-layer="<order>"` with `data-bi-dx` / `data-bi-dy`. A lockup never sits
+inside a region, a region never sits inside another, and a region is never an element that carries
+its own CSS animation — the animation would outrank the intro.
 
 ## Before implementing a substantial screen
 
