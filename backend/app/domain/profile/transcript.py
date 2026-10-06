@@ -22,8 +22,8 @@ class TranscriptCourse:
 class TranscriptSemester:
     number: int
     gpa: Optional[float]
-    total_credits: int
-    passed_credits: int
+    total_credits: Optional[int]
+    passed_credits: Optional[int]
     courses: Tuple[TranscriptCourse, ...]
 
 
@@ -31,5 +31,5 @@ class TranscriptSemester:
 class TranscriptRecord:
     semesters: Tuple[TranscriptSemester, ...]
     cumulative_gpa: Optional[float]
-    total_credits: int
-    passed_credits: int
+    total_credits: Optional[int]
+    passed_credits: Optional[int]

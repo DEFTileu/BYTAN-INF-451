@@ -89,10 +89,9 @@ class FakePlatform:
         self.profile_status = 200
         self.courses_body: Any = {"courses": []}
         self.transcript_body: Any = {
-            "semesters": [],
-            "cumulative_gpa": None,
-            "total_credits": 0,
-            "passed_credits": 0,
+            "source": "live_sdu",
+            "fetched_at": "2026-10-07T00:00:00Z",
+            "courses": [],
         }
         self.sections_body: Dict[str, Any] = {}
         self.requests: List[httpx.Request] = []
@@ -132,7 +131,7 @@ class FakePlatform:
             return httpx.Response(200, json=self.profile_body)
         if path == "/api/student-courses":
             return httpx.Response(200, json=self.courses_body)
-        if path == "/api/analytics/transcript":
+        if path == "/api/integrations/v1/transcript":
             return httpx.Response(200, json=self.transcript_body)
         prefix = "/api/courses/sections/"
         if path.startswith(prefix):

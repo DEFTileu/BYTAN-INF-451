@@ -1779,13 +1779,20 @@
                 "type": "null"
               }
             ],
-            "description": "Calculated by SDU Platform, not verified as official registrar GPA.",
+            "description": "Unknown because the live transcript endpoint does not provide GPA.",
             "title": "Cumulative Gpa"
           },
           "passed_credits": {
-            "description": "SDU Platform's calculated passed units; may mix ECTS and internal credits.",
-            "title": "Passed Credits",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unknown when SDU Platform does not provide a passed credit aggregate.",
+            "title": "Passed Credits"
           },
           "semesters": {
             "items": {
@@ -1795,16 +1802,20 @@
             "type": "array"
           },
           "total_credits": {
-            "description": "SDU Platform's calculated units; may mix ECTS and internal credits.",
-            "title": "Total Credits",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unknown when SDU Platform does not provide a transcript credit aggregate.",
+            "title": "Total Credits"
           }
         },
         "required": [
-          "semesters",
-          "cumulative_gpa",
-          "total_credits",
-          "passed_credits"
+          "semesters"
         ],
         "title": "StudentTranscriptRead",
         "type": "object"
@@ -2027,6 +2038,7 @@
                 "type": "null"
               }
             ],
+            "description": "Unknown because the live transcript endpoint does not provide semester GPA.",
             "title": "Gpa"
           },
           "number": {
@@ -2034,20 +2046,32 @@
             "type": "integer"
           },
           "passed_credits": {
-            "description": "SDU Platform's calculated passed units; may mix ECTS and internal credits.",
-            "title": "Passed Credits",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unknown when SDU Platform does not provide a passed credit aggregate.",
+            "title": "Passed Credits"
           },
           "total_credits": {
-            "description": "SDU Platform's calculated units; may mix ECTS and internal credits.",
-            "title": "Total Credits",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unknown when SDU Platform does not provide a semester credit aggregate.",
+            "title": "Total Credits"
           }
         },
         "required": [
           "number",
-          "total_credits",
-          "passed_credits",
           "courses"
         ],
         "title": "TranscriptSemesterRead",

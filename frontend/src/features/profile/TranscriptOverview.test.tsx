@@ -104,7 +104,44 @@ describe('TranscriptOverview', () => {
     renderTranscript()
 
     expect(await screen.findByText('No transcript entries available')).toBeInTheDocument()
-    expect(screen.getByText(/has not supplied any semester records/)).toBeInTheDocument()
+    expect(screen.getByText(/live SDU transcript returned no course rows/)).toBeInTheDocument()
+  })
+
+  it('shows course rows without invented aggregates when the live integration supplies only courses', async () => {
+    getLiveTranscript.mockResolvedValue(
+      ok({
+        ...LIVE,
+        cumulative_gpa: null,
+        total_credits: null,
+        passed_credits: null,
+        semesters: [{ ...LIVE.semesters[0], gpa: null, total_credits: null, passed_credits: null }],
+      }),
+    )
+    renderTranscript()
+
+    expect(await screen.findByText('Programming Principles')).toBeInTheDocument()
+    expect(screen.queryByText('Platform cumulative GPA')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Platform GPA/)).not.toBeInTheDocument()
+    expect(screen.getByText('91')).toBeInTheDocument()
+  })
+
+  it('shows only supplied semester aggregates in a partial response', async () => {
+    getLiveTranscript.mockResolvedValue(
+      ok({
+        ...LIVE,
+        cumulative_gpa: null,
+        total_credits: null,
+        passed_credits: 18,
+        semesters: [{ ...LIVE.semesters[0], gpa: 3.75, total_credits: null }],
+      }),
+    )
+    renderTranscript()
+
+    expect(await screen.findByText('Programming Principles')).toBeInTheDocument()
+    expect(screen.getByText('Platform GPA 3.75 · 18 passed credit units')).toBeInTheDocument()
+    expect(screen.getByText('Platform passed credit units')).toBeInTheDocument()
+    expect(screen.queryByText('Platform total credit units')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Unknown of/)).not.toBeInTheDocument()
   })
 
   it('shows a retryable error and retries the live request', async () => {

@@ -287,17 +287,24 @@ def test_live_transcript_is_read_once_without_loading_the_profile(client, wired)
 
     assert response.status_code == 200
     body = response.json()
-    assert body["cumulative_gpa"] == 3.23
-    assert body["semesters"][0]["courses"][0]["grade_percent"] == 91
-    assert body["semesters"][0]["courses"][1]["credits"] is None
+    assert body["cumulative_gpa"] is None
+    assert body["total_credits"] is None
+    assert body["passed_credits"] is None
+    assert [semester["number"] for semester in body["semesters"]] == [1, 2]
+    assert body["semesters"][0]["total_credits"] is None
+    assert body["semesters"][0]["courses"][1]["grade_percent"] == 91
+    assert body["semesters"][0]["courses"][0]["credits"] is None
     assert "private" not in response.text
-    assert [request.url.path for request in provider.requests] == ["/api/analytics/transcript"]
+    assert [request.url.path for request in provider.requests] == [
+        "/api/integrations/v1/transcript"
+    ]
 
 
-def test_live_transcript_reports_a_rejected_sdu_token(client, wired):
+@pytest.mark.parametrize("provider_status", [401, 403])
+def test_live_transcript_reports_a_rejected_sdu_token(client, wired, provider_status):
     provider, sign_in = wired
     sign_in(with_token=True)
-    provider.data_status = 401
+    provider.data_status = provider_status
 
     response = client.get("/api/v1/profile/transcript")
 

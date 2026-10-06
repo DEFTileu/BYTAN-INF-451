@@ -1,7 +1,7 @@
 import { useId } from 'react'
 
 import { ApiError } from '@/api/client'
-import type { TranscriptCourseRead } from '@/api/generated'
+import type { TranscriptCourseRead, TranscriptSemesterRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -67,14 +67,16 @@ function LocalTranscriptOverview() {
 function LiveTranscriptOverview() {
   const { data, isPending, error, refetch } = useLiveTranscript()
   const semesters = data?.semesters ?? []
+  const hasTotals =
+    data?.cumulative_gpa != null || data?.total_credits != null || data?.passed_credits != null
 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
         <h2 className="text-base font-semibold text-[var(--color-fg)]">Academic transcript</h2>
         <p className="text-xs leading-5 text-[var(--color-fg-muted)]">
-          Read from SDU Platform. GPA and credit-unit totals below are calculated by SDU Platform;
-          they may differ from the official registrar transcript. BYTAN does not verify them.
+          Course history is read live from SDU Platform. GPA and credit-unit totals appear only when
+          supplied by SDU Platform; they are not verified as official registrar figures.
         </p>
       </div>
       <p className="sr-only" role="status">
@@ -111,15 +113,23 @@ function LiveTranscriptOverview() {
       ) : semesters.length === 0 ? (
         <EmptyState
           title="No transcript entries available"
-          description="SDU Platform has not supplied any semester records for this account."
+          description="The live SDU transcript returned no course rows for this account. If your SDU portal shows courses, try again later."
         />
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)]/50 p-4 sm:grid-cols-3">
-            <Metric label="Platform cumulative GPA" value={formatGpa(data?.cumulative_gpa)} />
-            <Metric label="Platform total credit units" value={String(data?.total_credits)} />
-            <Metric label="Platform passed credit units" value={String(data?.passed_credits)} />
-          </dl>
+          {hasTotals ? (
+            <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)]/50 p-4 sm:grid-cols-3">
+              {data?.cumulative_gpa != null ? (
+                <Metric label="Platform cumulative GPA" value={formatGpa(data.cumulative_gpa)} />
+              ) : null}
+              {data?.total_credits != null ? (
+                <Metric label="Platform total credit units" value={value(data.total_credits)} />
+              ) : null}
+              {data?.passed_credits != null ? (
+                <Metric label="Platform passed credit units" value={value(data.passed_credits)} />
+              ) : null}
+            </dl>
+          ) : null}
           {semesters.map((semester) => (
             <section
               key={semester.number}
@@ -130,10 +140,11 @@ function LiveTranscriptOverview() {
                 <h3 className="text-sm font-semibold text-[var(--color-fg)]">
                   Semester {semester.number}
                 </h3>
-                <p className="text-xs text-[var(--color-fg-muted)]">
-                  Platform GPA {formatGpa(semester.gpa)} · {semester.passed_credits} of{' '}
-                  {semester.total_credits} credit units passed
-                </p>
+                {semesterSummary(semester) ? (
+                  <p className="text-xs text-[var(--color-fg-muted)]">
+                    {semesterSummary(semester)}
+                  </p>
+                ) : null}
               </div>
               <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]">
                 {semester.courses.map((course, index) => (
@@ -188,4 +199,17 @@ function value(number: number | null | undefined): string {
 
 function formatGpa(gpa: number | null | undefined): string {
   return gpa == null ? 'Unknown' : gpa.toFixed(2)
+}
+
+function semesterSummary(semester: TranscriptSemesterRead): string {
+  const parts: string[] = []
+  if (semester.gpa != null) parts.push(`Platform GPA ${formatGpa(semester.gpa)}`)
+  if (semester.passed_credits != null && semester.total_credits != null) {
+    parts.push(`${semester.passed_credits} of ${semester.total_credits} credit units passed`)
+  } else if (semester.passed_credits != null) {
+    parts.push(`${semester.passed_credits} passed credit units`)
+  } else if (semester.total_credits != null) {
+    parts.push(`${semester.total_credits} total credit units`)
+  }
+  return parts.join(' · ')
 }

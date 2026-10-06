@@ -32,14 +32,13 @@ navigation order is Profile, Transcript, Account, Studies (and Admin for admins)
 tab row may scroll horizontally. The dialog and its focus/URL behaviour stay unchanged.
 
 For an SDU account, the pane calls BYTAN's `GET /api/v1/profile/transcript` only when mounted.
-The backend uses the signed-in student's `data:read` token to call SDU Platform's
-`GET /api/analytics/transcript`; it does not persist the response. Semester groups show the
+The backend uses the signed-in student's OAuth token to call SDU Platform's live
+`GET /api/integrations/v1/transcript`; it does not persist the response. Semester groups show the
 course code and title, internal credits, ECTS, grade percentage, letter, grade point, and a
-textual pass result. Missing values say “Unknown”. Semester and cumulative GPA and credit-unit
-totals are explicitly labelled as *calculated by SDU Platform*, not verified official registrar
-figures. BYTAN does not recompute them. The course-list result and semester grouping are owned by
-the upstream response; no faculty, language, graduation date or other screenshot-only field is
-invented.
+textual pass result. Missing values say “Unknown”. This live source supplies course rows but no
+semester or cumulative GPA or credit-unit totals. Those aggregates stay unknown; BYTAN does not
+derive them from incomplete source fields or substitute the saved analytics transcript. No
+faculty, language, graduation date or other screenshot-only field is invented.
 
 For a non-SDU account the pane moves the existing BYTAN transcript list here and makes no live SDU
 request. Opening directly by URL behaves the same as clicking its tab. Both versions provide a
