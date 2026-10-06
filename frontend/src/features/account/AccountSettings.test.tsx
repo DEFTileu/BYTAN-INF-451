@@ -143,7 +143,7 @@ beforeEach(() => {
     ok({
       program: serverStudies?.program ?? 'Unlinked',
       year: serverStudies?.year ?? 1,
-      credit_limit: 30,
+      credit_limit: serverStudies?.credit_limit ?? null,
       earned_credits: 0,
       passed_count: 0,
       failed_count: 0,
@@ -590,6 +590,7 @@ describe('AccountSettings', () => {
       expect(studies.queryByRole('textbox')).not.toBeInTheDocument()
       expect(studies.queryByRole('spinbutton')).not.toBeInTheDocument()
       expect(studies.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+      expect(api.getAccountStudies).not.toHaveBeenCalled()
     })
 
     it('shows the credit limit when SDU provides one', async () => {
@@ -603,6 +604,53 @@ describe('AccountSettings', () => {
       await renderPage()
 
       expect(await section('Studies').findByText('24 credits per semester')).toBeInTheDocument()
+    })
+
+    it('shows an absent program from the profile as unknown', async () => {
+      api.getStudentProfile.mockImplementation(() =>
+        ok({
+          program: null,
+          year: 2,
+          credit_limit: null,
+          earned_credits: 0,
+          passed_count: 0,
+          failed_count: 0,
+          completed: [],
+          unknown_codes: [],
+        }),
+      )
+      await renderPage()
+
+      expect(
+        await section('Studies').findByText('Not provided by SDU Platform'),
+      ).toBeInTheDocument()
+      expect(section('Studies').getByText('2')).toBeInTheDocument()
+    })
+
+    it('shows a profile load failure and retries the same query', async () => {
+      api.getStudentProfile.mockImplementation(() =>
+        fail(503, 'data_unavailable', 'The service is temporarily unavailable.'),
+      )
+      const user = await renderPage()
+      const studies = section('Studies')
+      expect(await studies.findByRole('alert')).toHaveTextContent(
+        'Could not load your program and year',
+      )
+      api.getStudentProfile.mockImplementation(() =>
+        ok({
+          program: 'Information Systems',
+          year: 2,
+          credit_limit: null,
+          earned_credits: 0,
+          passed_count: 0,
+          failed_count: 0,
+          completed: [],
+          unknown_codes: [],
+        }),
+      )
+      await user.click(studies.getByRole('button', { name: 'Try again' }))
+      expect(await studies.findByText('Information Systems')).toBeInTheDocument()
+      expect(api.getAccountStudies).not.toHaveBeenCalled()
     })
   })
 
