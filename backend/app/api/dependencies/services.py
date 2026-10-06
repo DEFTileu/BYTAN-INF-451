@@ -5,10 +5,13 @@ from __future__ import annotations
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.ai.orchestration.openrouter import DEFAULT_MODEL, OpenRouterPlanExtractor
 from app.api.dependencies.data_source import get_data_repository
+from app.core.config import get_settings
 from app.db.session import get_session
 from app.repositories.protocols import DataRepository
 from app.repositories.students import StudentRepository
+from app.services.assistant import AssistantService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
 from app.services.profile import ProfileService
@@ -39,6 +42,19 @@ def get_student_resolver(
     """
 
     return StudentResolver(catalog_service=catalog, students=students)
+
+
+def get_assistant_service(
+    repository: DataRepository = Depends(get_data_repository),
+    resolver: StudentResolver = Depends(get_student_resolver),
+) -> AssistantService:
+    settings = get_settings()
+    extractor = None
+    if settings.bytan_llm_provider == "openrouter":
+        extractor = OpenRouterPlanExtractor(
+            settings.bytan_llm_api_key, settings.bytan_llm_model or DEFAULT_MODEL
+        )
+    return AssistantService(repository=repository, resolver=resolver, extractor=extractor)
 
 
 def get_eligibility_service(

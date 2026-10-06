@@ -133,6 +133,50 @@ export type AdminSettingsUpdate = {
 }
 
 /**
+ * AssistantChatRequest
+ */
+export type AssistantChatRequest = {
+  /**
+   * Message
+   */
+  message: string
+}
+
+/**
+ * AssistantChatResponse
+ */
+export type AssistantChatResponse = {
+  /**
+   * Course Codes
+   */
+  course_codes?: Array<string>
+  /**
+   * Eligible
+   */
+  eligible?: boolean | null
+  /**
+   * Intent
+   */
+  intent: 'list_courses' | 'list_sections' | 'check_eligibility' | 'unsupported'
+  /**
+   * Reasons
+   */
+  reasons?: Array<string>
+  /**
+   * Reply
+   */
+  reply: string
+  /**
+   * Sections
+   */
+  sections?: Array<string>
+  /**
+   * Status
+   */
+  status: 'ok' | 'insufficient_data'
+}
+
+/**
  * BlockingPairRead
  */
 export type BlockingPairRead = {
@@ -1559,6 +1603,31 @@ export type UpdateAdminSettingsResponses = {
 
 export type UpdateAdminSettingsResponse =
   UpdateAdminSettingsResponses[keyof UpdateAdminSettingsResponses]
+
+export type ChatWithAssistantData = {
+  body: AssistantChatRequest
+  path?: never
+  query?: never
+  url: '/api/v1/assistant/chat'
+}
+
+export type ChatWithAssistantErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type ChatWithAssistantError = ChatWithAssistantErrors[keyof ChatWithAssistantErrors]
+
+export type ChatWithAssistantResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantChatResponse
+}
+
+export type ChatWithAssistantResponse = ChatWithAssistantResponses[keyof ChatWithAssistantResponses]
 
 export type LoginData = {
   body: LoginRequest

@@ -9,6 +9,9 @@ import type {
   CallRegistrationToolData,
   CallRegistrationToolErrors,
   CallRegistrationToolResponses,
+  ChatWithAssistantData,
+  ChatWithAssistantErrors,
+  ChatWithAssistantResponses,
   CheckEligibilityData,
   CheckEligibilityErrors,
   CheckEligibilityForSelectionData,
@@ -234,6 +237,25 @@ export const updateAdminSettings = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({
     url: '/api/v1/admin/settings',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Chat With Assistant
+ */
+export const chatWithAssistant = <ThrowOnError extends boolean = false>(
+  options: Options<ChatWithAssistantData, ThrowOnError>,
+): RequestResult<ChatWithAssistantResponses, ChatWithAssistantErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    ChatWithAssistantResponses,
+    ChatWithAssistantErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/chat',
     ...options,
     headers: {
       'Content-Type': 'application/json',

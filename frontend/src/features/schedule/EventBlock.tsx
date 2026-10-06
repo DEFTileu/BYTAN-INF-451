@@ -33,6 +33,7 @@ export function EventBlock({
       style={style}
       className={cn(
         'relative isolate animate-land overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface)] py-1.5 pr-2 pl-3.5',
+        layout === 'agenda' && 'border border-[var(--color-border)] py-3 pr-3 pl-4',
         className,
       )}
     >
@@ -46,13 +47,14 @@ export function EventBlock({
           code and time then get a line each for the same reason. */}
       <p
         className={cn(
-          'text-xs leading-snug font-semibold text-[var(--color-fg)]',
+          'leading-snug font-semibold text-[var(--color-fg)]',
+          layout === 'agenda' ? 'text-sm' : 'text-xs',
           splitLines ? 'line-clamp-2' : 'truncate',
         )}
       >
         {section.course}
       </p>
-      <p className="truncate text-[11px] text-[var(--color-fg-muted)] tabular-nums">
+      <p className={cn('truncate text-[var(--color-fg-muted)] tabular-nums', layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]')}>
         {section.code}
         {splitLines ? null : ` · ${timeRange(section)}`}
       </p>
@@ -62,10 +64,13 @@ export function EventBlock({
         </p>
       ) : null}
       {compact ? null : (
-        <p className="truncate text-[11px] text-[var(--color-fg-muted)]">{section.teacher}</p>
+        <p className={cn('truncate text-[var(--color-fg-muted)]', layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]')}>{section.teacher}</p>
       )}
+      {layout === 'agenda' ? (
+        <p className="mt-2 text-xs font-medium text-[var(--color-fg-muted)]">{tone.label} section</p>
+      ) : null}
       <span className="sr-only">
-        , {tone.label}
+        {layout === 'grid' ? `, ${tone.label}` : ''}
         {compact ? `, ${section.teacher}` : ''}
       </span>
     </li>

@@ -13,14 +13,14 @@ export function DayAgenda({ sections }: { sections: ScheduleSection[] }) {
   const baseId = useId()
 
   return (
-    <div className="space-y-4">
+    <div className="grid grid-cols-1 gap-3 @min-[42rem]:grid-cols-2 @min-[72rem]:grid-cols-3">
       {DAYS.filter((day) => sections.some((section) => section.day === day)).map((day) => (
         // Named by its own heading, so a screen reader says the day once, not "Monday region,
         // heading Monday".
         <section key={day} aria-labelledby={`${baseId}-${day}`}>
           <h4
             id={`${baseId}-${day}`}
-            className="mb-2 text-xs font-medium text-[var(--color-fg-muted)]"
+            className="mb-2 text-xs font-semibold text-[var(--color-fg-muted)]"
           >
             {DAY_NAMES[day]}
           </h4>
