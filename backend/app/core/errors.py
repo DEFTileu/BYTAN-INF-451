@@ -108,6 +108,13 @@ class SduManagedProfileError(ConflictError):
     code = "sdu_profile_read_only"
 
 
+class SduTranscriptAccountRequiredError(BytanError):
+    """The live transcript is available only to an SDU-authenticated account."""
+
+    code = "sdu_account_required"
+    status_code = 403
+
+
 class SduAccountConflictError(ConflictError):
     """The SDU e-mail already belongs to a local account. Never merged silently."""
 

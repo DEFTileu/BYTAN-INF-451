@@ -36,6 +36,8 @@ import type {
   GetCurrentAccountData,
   GetCurrentAccountErrors,
   GetCurrentAccountResponses,
+  GetLiveTranscriptData,
+  GetLiveTranscriptResponses,
   GetRegistrationContextData,
   GetRegistrationContextResponses,
   GetSignInMethodsData,
@@ -440,6 +442,17 @@ export const getStudentProfile = <ThrowOnError extends boolean = false>(
     GetStudentProfileErrors,
     ThrowOnError
   >({ url: '/api/v1/profile', ...options })
+
+/**
+ * Read the signed-in SDU student's semester transcript
+ */
+export const getLiveTranscript = <ThrowOnError extends boolean = false>(
+  options?: Options<GetLiveTranscriptData, ThrowOnError>,
+): RequestResult<GetLiveTranscriptResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetLiveTranscriptResponses, unknown, ThrowOnError>({
+    url: '/api/v1/profile/transcript',
+    ...options,
+  })
 
 /**
  * Rank courses for the student, best first, with the reasons

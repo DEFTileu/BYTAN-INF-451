@@ -1,7 +1,7 @@
 # Student profile and transcript
 
-Spec for BYTAN-18 (user story #7). Product surface — restrained and dense, not expressive
-(`.claude/skills/design-system/SKILL.md`).
+Spec for BYTAN-18 (user story #7), updated for BYTAN-91's separate transcript pane. Product
+surface — restrained and dense, not expressive (`.claude/skills/design-system/SKILL.md`).
 
 ## Goal
 
@@ -19,9 +19,36 @@ never types their own grades in (they would stop being evidence).
 1. **Who the system thinks you are** — program, study year.
 2. **Where you stand** — earned credits, and the per-semester credit limit those credits are
    checked against.
-3. **What you have taken** — every attempted course with its grade and pass/fail outcome.
+3. **What you have taken** — in a separate Transcript pane, every attempted course with its grade
+   and pass/fail outcome.
 4. **What is missing** — completed codes that are not in this semester's catalog, so a gap is
    visible instead of silently dropped from the credit total.
+
+## BYTAN-91 — separate transcript pane
+
+The Profile pane remains a compact identity/progress summary. `?panel=transcript` opens the
+read-only course history, so Profile does not initiate an additional transcript request. The
+navigation order is Profile, Transcript, Account, Studies (and Admin for admins); on phones the
+tab row may scroll horizontally. The dialog and its focus/URL behaviour stay unchanged.
+
+For an SDU account, the pane calls BYTAN's `GET /api/v1/profile/transcript` only when mounted.
+The backend uses the signed-in student's `data:read` token to call SDU Platform's
+`GET /api/analytics/transcript`; it does not persist the response. Semester groups show the
+course code and title, internal credits, ECTS, grade percentage, letter, grade point, and a
+textual pass result. Missing values say “Unknown”. Semester and cumulative GPA and credit-unit
+totals are explicitly labelled as *calculated by SDU Platform*, not verified official registrar
+figures. BYTAN does not recompute them. The course-list result and semester grouping are owned by
+the upstream response; no faculty, language, graduation date or other screenshot-only field is
+invented.
+
+For a non-SDU account the pane moves the existing BYTAN transcript list here and makes no live SDU
+request. Opening directly by URL behaves the same as clicking its tab. Both versions provide a
+layout-shaped loading state, an explained empty state, and a retry control only for retryable
+errors; course rows stack without a horizontal table on mobile. The course count is announced in
+a live region. All content is read-only, so there is no disabled or validation state.
+
+The older layout description below documents the original combined BYTAN-18 pane; where it says
+the course list is inside Profile, the BYTAN-91 split above supersedes it.
 
 Earned credits lead because that is the number the credit-limit rule (story #12) and the
 recommendation budget (story #17) both consume.

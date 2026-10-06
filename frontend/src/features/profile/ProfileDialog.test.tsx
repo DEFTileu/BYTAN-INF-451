@@ -8,13 +8,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ProfileDialog, type ProfileTab } from '@/features/profile/ProfileDialog'
 
-const { getCurrentAccount, getStudentProfile, getAccountStudies } = vi.hoisted(() => ({
-  getCurrentAccount: vi.fn(),
-  getStudentProfile: vi.fn(),
-  getAccountStudies: vi.fn(),
-}))
+const { getCurrentAccount, getStudentProfile, getAccountStudies, getLiveTranscript } = vi.hoisted(
+  () => ({
+    getCurrentAccount: vi.fn(),
+    getStudentProfile: vi.fn(),
+    getAccountStudies: vi.fn(),
+    getLiveTranscript: vi.fn(),
+  }),
+)
 
-vi.mock('@/api/generated', () => ({ getCurrentAccount, getStudentProfile, getAccountStudies }))
+vi.mock('@/api/generated', () => ({
+  getCurrentAccount,
+  getStudentProfile,
+  getAccountStudies,
+  getLiveTranscript,
+}))
 
 const ACCOUNT = {
   id: '1',
@@ -54,7 +62,8 @@ function Harness({ onClose }: { onClose: () => void }) {
   return <ProfileDialog tab={tab} onTabChange={setTab} onClose={onClose} />
 }
 
-function renderDialog() {
+function renderDialog(account = ACCOUNT) {
+  getCurrentAccount.mockResolvedValue(ok(account))
   const onClose = vi.fn()
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -88,7 +97,63 @@ describe('ProfileDialog', () => {
     expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByText('Computer Science')).toBeInTheDocument()
     expect(screen.getByText('112')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Programming Principles' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Programming Principles' }),
+    ).not.toBeInTheDocument()
+    expect(getLiveTranscript).not.toHaveBeenCalled()
+  })
+
+  it('loads course history only after the Transcript tab is selected', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await screen.findByText('Computer Science')
+    expect(getLiveTranscript).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('tab', { name: 'Transcript' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Programming Principles' }),
+    ).toBeInTheDocument()
+    expect(getLiveTranscript).not.toHaveBeenCalled()
+  })
+
+  it('requests the live SDU transcript only when that tab is opened', async () => {
+    const user = userEvent.setup()
+    getLiveTranscript.mockResolvedValue(
+      ok({
+        cumulative_gpa: 3.42,
+        passed_credits: 40,
+        total_credits: 45,
+        semesters: [
+          {
+            number: 1,
+            gpa: 3.42,
+            total_credits: 45,
+            courses: [
+              {
+                code: 'INF151',
+                title: 'Programming Principles',
+                credits: 5,
+                ects: 6,
+                grade_percent: 91,
+                letter_grade: 'A-',
+                grade_point: '3.67',
+                passed: true,
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const account = { ...ACCOUNT, profile_source: 'sdu_platform' }
+    renderDialog(account)
+
+    await screen.findByText('Computer Science')
+    expect(getLiveTranscript).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('tab', { name: 'Transcript' }))
+
+    expect(await screen.findByText('3.42')).toBeInTheDocument()
+    expect(getLiveTranscript).toHaveBeenCalledOnce()
   })
 
   it('arrow keys step through the panes, one form group per pane', async () => {
@@ -96,6 +161,9 @@ describe('ProfileDialog', () => {
     renderDialog()
 
     await user.click(screen.getByRole('tab', { name: 'Profile' }))
+    await user.keyboard('{ArrowDown}')
+
+    expect(screen.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true')
     await user.keyboard('{ArrowDown}')
 
     const account = screen.getByRole('tab', { name: 'Account' })

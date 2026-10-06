@@ -4,7 +4,7 @@ import { useAuth } from '@/features/auth/useAuth'
 import { ProfileDialog, type ProfileTab } from '@/features/profile/ProfileDialog'
 import { ACCOUNT_PANEL_PARAM } from '@/routes/paths'
 
-const TABS: readonly ProfileTab[] = ['profile', 'account', 'studies', 'admin']
+const TABS: readonly ProfileTab[] = ['profile', 'transcript', 'account', 'studies', 'admin']
 
 /**
  * The pane a `?panel=` value asks for. `settings` is what the account menu's `Settings` item (and
