@@ -176,11 +176,9 @@ export function ProfileDialog({
         // `pr-11` on a phone: the tab row ends before the close button instead of scrolling under it.
         className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]/45 pr-11 sm:flex sm:w-56 sm:flex-col sm:border-r sm:border-b-0 sm:pr-0"
       >
-        {/* What this window is, not whose: no name or email here. It sits beside the Profile pane,
-            which is the pseudonymous view of the transcript, and a name beside it would break
-            that on a technicality (docs/design/account-settings.md, *New rule*). The account menu
-            and the Account pane already say who is signed in. Not on a phone: the height goes to
-            the pane. */}
+        {/* What this window is, not whose: the name belongs beside the transcript in the Profile
+            pane, not in navigation shared by every tab. Not on a phone: the height goes to the
+            pane. */}
         <p className="hidden px-5 pt-6 pb-3 text-xs font-medium tracking-wide text-[var(--color-fg-muted)] uppercase sm:block">
           Profile &amp; settings
         </p>

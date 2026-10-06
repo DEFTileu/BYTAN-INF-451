@@ -28,6 +28,7 @@ LIVE_STUDENT_ID = "student-sdu-live"
 class _Loaded:
     catalog: Catalog
     student: Student
+    raw_codes: Dict[str, str]
 
 
 def _count(node: Dict[str, Any], *keys: str) -> int:
@@ -100,14 +101,25 @@ def _year(rows: List[Dict[str, Any]]) -> int:
 
 
 class SduPlatformRepository:
-    """Loads once, on first use, and answers every later call from that load."""
+    """Load transcript once; fetch sections only for callers needing a full catalog."""
 
     def __init__(self, http: SduPlatformHttp, token: str) -> None:
         self._http = http
         self._token = token
         self._loaded: Optional[_Loaded] = None
+        self._catalog: Optional[Catalog] = None
 
     def catalog(self) -> Catalog:
+        if self._catalog is None:
+            loaded = self._load()
+            self._catalog = Catalog(
+                courses=loaded.catalog.courses,
+                sections=self._read_sections(loaded),
+                prerequisites_known=loaded.catalog.prerequisites_known,
+            )
+        return self._catalog
+
+    def profile_catalog(self) -> Catalog:
         return self._load().catalog
 
     def student(self, student_id: str) -> Student:
@@ -164,12 +176,18 @@ class SduPlatformRepository:
             normalize_course_code(row["course_code"]): row["course_code"] for row in usable
         }
 
+        # student-courses carries no requisites. Profile and account/studies need its course
+        # titles and credits, but must not wait for one section request per plan course.
+        catalog = Catalog(courses=by_code, prerequisites_known=False)
+        return _Loaded(catalog=catalog, student=student, raw_codes=raw_codes)
+
+    def _read_sections(self, loaded: _Loaded) -> Dict[str, Section]:
         batches: List[List[Section]] = []
-        for code in student.study_plan:
-            if code not in by_code:
+        for code in loaded.student.study_plan:
+            if code not in loaded.catalog.courses:
                 continue
             response = self._http.get_json(
-                sections_path(raw_codes[code]), self._token, missing_ok=True
+                sections_path(loaded.raw_codes[code]), self._token, missing_ok=True
             )
             if response is None:
                 continue
@@ -181,11 +199,8 @@ class SduPlatformRepository:
             sections = {
                 section.id: section
                 for section in merge_sections(batches)
-                if section.course_code in by_code
+                if section.course_code in loaded.catalog.courses
             }
         except ValueError as error:
             raise DataUnavailableError("SDU Platform returned conflicting sections") from error
-
-        # student-courses carries no requisites, so the catalog has no prerequisite rules.
-        catalog = Catalog(courses=by_code, sections=sections, prerequisites_known=False)
-        return _Loaded(catalog=catalog, student=student)
+        return sections

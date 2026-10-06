@@ -7,13 +7,14 @@ This is what the `Settings` row of `docs/design/account-menu.md` opens. That row
 and reads `No settings to change yet`; it becomes a live `<Link>` to `/settings`, and the reason
 line comes off it. Nothing else in that menu changes.
 
-Four groups, decided by the team: **name**, **email**, **password**, **studies** (program and year
-of study). This spec designs them; it does not reopen the scope.
+The original design covered **name**, **email**, **password**, and **studies** (program and year of
+study). The password section below is retained only as historical context.
 
-> **BYTAN-86 update.** The **password** group was removed: `PUT /account/password` and the password
-> section no longer exist, and every password passage below (§3, *Email and password: what happens
-> to the session* for the password half, the password rows of the state and error tables, the
-> password entries of the inventory) is historical. Email still needs the current password.
+> **Current implementation (BYTAN-86).** There are three panes: Profile, Account, Studies. The
+> password pane and `PUT /account/password` no longer exist. This document preserves the original
+> four-section design rationale below as historical background; any later passage describing a
+> password-change form, four current forms, or password-field navigation is **not implementation
+> guidance**. Email changes for e-mail accounts still require the current password.
 > Accounts that sign in with SDU Platform get a read-only variant — see *SDU Platform variant*
 > below.
 
@@ -434,11 +435,11 @@ that also wipes the correct new password is a form that punishes the student for
 
 ## Domain and privacy rules
 
-### The privacy reversal, stated as the new rule
+### Account identity and profile privacy
 
-`docs/design/student-profile.md` says plainly: no name, no email, no SDU student number reaches the
-profile screen, because none is stored. Adding a name changes half of that, so here is the rule that
-replaces it.
+The student record and `/profile` response remain pseudonymous. The authenticated Profile pane may
+show the optional account name from `/auth/me` beside that record, without copying it into the
+transcript data.
 
 **New rule.** A first and last name are stored on `AccountModel` — the same table as the email, the
 only table where a student's contact identity lives (`backend/app/models/account.py`'s own
@@ -447,7 +448,7 @@ docstring), and deliberately **not** on `StudentModel`, which stays pseudonymous
 | Where a name may appear | Where it may never appear |
 |---|---|
 | This screen's own fields | `StudentModel` or any of its tables |
-| The account menu header, if the team later promotes it above the email (`docs/design/account-menu.md` flags the backend gap; this screen is what closes it) | `/profile` — it stays the pseudonymous view of the transcript, and the profile spec's Privacy section needs one sentence added saying so on purpose |
+| The authenticated Profile pane, read separately from `/auth/me`; the account menu header, if later promoted above the email | The `GET /profile` response |
 | A greeting the assistant renders **from the session**, if a later story asks for one | Any prompt, tool payload, context window or trace under `backend/app/ai/` — verified: nothing there reads account data today, and nothing should start (CLAUDE.md §11) |
 | | Any log line, at any level |
 | | `fixtures/synthetic/` — a fixture must stay runnable with no real identity in it |

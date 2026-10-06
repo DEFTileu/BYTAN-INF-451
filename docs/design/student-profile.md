@@ -34,34 +34,34 @@ dialog on its Settings tab (`docs/design/account-settings.md`).
 
 It used to be a separate `/profile` workspace screen, and navigating there unmounted the assistant:
 every answered question, picked section and message was gone on the way back. The dialog keeps the
-screen underneath mounted. Its open pane lives in the URL (`?panel=profile|account|password|studies`,
-added to whatever path and query are open; `settings` means Account), so a reload reopens it and the browser's Back button closes it; `ProtectedRoute` mounts it,
-so it opens over whatever protected screen is showing, which is now only the assistant at `/`. Old `/profile` and `/settings` links
-redirect to `/?panel=…`; the Admin pane is `?panel=admin`, shown to admins only.
+screen underneath mounted. Its open pane lives in the URL (`?panel=profile|account|studies`,
+added to whatever path and query are open; `settings` means Account). A reload reopens it, and
+the browser's Back button closes it. `ProtectedRoute` mounts it over the assistant at `/` or the
+catalog at `/courses`. Old `/profile` and `/settings` links redirect to `/?panel=…`; the Admin
+pane is `?panel=admin`, shown to admins only. An old `?panel=password` no longer opens a pane.
 
 It is a native `<dialog>` opened with `showModal()`: focus containment, Escape, the inert background
 and focus return come from the platform.
 
-Resolved by BYTAN-80: `/courses` and `AppLayout` are retired, and the assistant is the only
-authenticated screen.
+BYTAN-84 restored `/courses`; the dialog stays mounted over either protected screen.
 
 ## Layout
 
 A settings window, not a long form: one dialog, capped at 48rem (`max-w-3xl`) and at a **fixed height**
 (`min(40rem, 100dvh − 2rem)`), so switching panes never resizes it under the pointer.
 
-- **Side navigation** (14rem): a "Profile & settings" label above four tabs — **Profile**,
-  **Account**, **Password**, **Studies**. Deliberately *not* the student's name or email: the column
-  sits beside the Profile pane, which stays the pseudonymous view of the transcript (see *Privacy*).
-  On a phone it becomes a row of text tabs above the pane (all four fit 360px; narrower, the row
+- **Side navigation** (14rem): a "Profile & settings" label above three tabs — **Profile**,
+  **Account**, **Studies**. The account name belongs inside the Profile pane, not in navigation
+  shared by all panes (see *Privacy*).
+  On a phone it becomes a row of text tabs above the pane (all three fit 360px; narrower, the row
   scrolls sideways), and the label is dropped to give the pane the height.
-- **One pane at a time**, scrolling on its own. The URL names it: `?panel=profile|account|password|studies`;
+- **One pane at a time**, scrolling on its own. The URL names it: `?panel=profile|account|studies`;
   `?panel=settings` (the account menu's `Settings` item, and older links) opens Account.
 
 Profile pane:
 
-- Program as the pane's title line (a `<dl>` entry, not a heading — the transcript's `<h2>` is the
-  pane's one heading), with "Year N · from your SDU transcript" under it.
+- Account name when available, then program as `<dl>` entries (not headings — the transcript's
+  `<h2>` is the pane's one heading), with the study year beneath them.
 - One strip of three figures divided by hairlines — credits earned (in total), credit limit (per
   semester), courses passed (of all attempts) — not three cards.
 - The transcript as a columned list: grade chip · course (title, then code and credits) · result.
@@ -71,10 +71,9 @@ Profile pane:
   transcript: it qualifies the list, so it belongs next to it, and a standing caveat in a filled
   colour block reads as an alarm.
 
-Settings panes: **Account** holds name and email, **Password** and **Studies** one form each —
-exactly the forms `docs/design/account-settings.md` specifies. Each form ends in one footer row:
-the reason Save is off (or the confirmation) on the left, Save on the right. Theme and Log out stay
-in the account menu.
+Settings panes: **Account** holds name and email, and **Studies** holds program and year. SDU
+accounts see read-only values from SDU Platform; e-mail accounts may edit their values. Theme and
+Log out stay in the account menu.
 
 Nothing on the Profile pane edits the student's record.
 
@@ -140,12 +139,8 @@ number and a short unit, and their labels wrap rather than truncate at 360px.
 
 ## Privacy
 
-The profile shows a pseudonymous handle's data. No name, no email, no SDU student number reaches
-this screen — none of those exist in `StudentModel` (CLAUDE.md §11). The handle itself is not
-displayed: it is an internal join key and would only invite someone to treat it as an ID.
-
-Since BYTAN-54 a first and last name *are* stored — on `AccountModel`, beside the email, via the
-Account pane (`docs/design/account-settings.md`) — and they still do not reach the Profile pane, nor
-the dialog's navigation column beside it: that is now a decision rather than a fact about the
-schema, because the profile is the pseudonymous view of the transcript and `StudentModel` stays free
-of identity. The account menu and the Account pane are where the signed-in identity is shown.
+The student record and `GET /profile` remain pseudonymous: they contain no name, email or SDU
+student number. The internal handle is not displayed. The authenticated Profile pane separately
+reads the signed-in account's optional name from `/auth/me` and places it beside the transcript.
+For SDU accounts that name is refreshed from SDU Platform on sign-in. This UI composition does not
+copy identity into `StudentModel`, transcript responses, fixtures, or assistant prompts.

@@ -60,6 +60,10 @@ class StudentResolver:
         student_id: Optional[str] = None,
         account: Optional[AccountModel] = None,
     ) -> Student:
+        # SDU credentials select an SDU-backed CatalogService. Resolve its own student rather
+        # than the fixture default; never mix live catalog data with synthetic transcript data.
+        if account is not None and account.auth_method == AuthMethod.SDU.value:
+            return self.catalog.student(student_id)
         stored_allowed = account is not None and account.auth_method != AuthMethod.SDU.value
         if student_id is not None:
             try:

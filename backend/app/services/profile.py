@@ -26,4 +26,4 @@ class ProfileService:
         account: Optional[AccountModel] = None,
     ) -> StudentProgress:
         student = self._resolver.resolve(student_id=student_id, account=account)
-        return summarize_progress(student, self._resolver.catalog.catalog())
+        return summarize_progress(student, self._resolver.catalog.profile_catalog())
