@@ -144,8 +144,7 @@ export function CoursesPage() {
             Everything offered this semester, with lecture and practice times and free seats.
           </p>
           <p className="text-sm text-[var(--color-fg-muted)]">
-            Eligibility uses the demo student shown in your profile, checking each course
-            separately.
+            Eligibility is checked against the current student record, one course at a time.
           </p>
         </header>
 

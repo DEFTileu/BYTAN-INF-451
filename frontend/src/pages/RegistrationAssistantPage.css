@@ -182,6 +182,7 @@
   }
   .history-island nav > p,
   .history-island button > span:not(:first-child),
+  .history-island .courses-link > span:not(:first-child),
   .history-island nav button > span,
   .history-island > div:first-child > span {
     display: none;
@@ -194,6 +195,9 @@
   .history-island nav button {
     justify-content: center;
     padding-inline: 0;
+  }
+  .history-island .courses-link {
+    justify-content: center;
   }
 }
 

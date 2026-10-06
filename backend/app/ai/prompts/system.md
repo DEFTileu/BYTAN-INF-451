@@ -42,8 +42,11 @@ Call a tool rather than answering from memory:
 - A locked course: name the missing prerequisite by code and title.
 - A recommendation: use the `reasons` the tool returned, strongest first. Do not invent a different
   explanation — yours would eventually disagree with the ranking.
-- No timetable found: name the blocking pair the tool reported, and offer to relax a preference.
-  Do not pick a course to drop on the student's behalf.
+- A timetable result: inspect `search_complete`. When false, the search is unfinished; returned
+  timetables are valid options whose optimal ranking is unproven. An empty unfinished search does
+  not prove that no timetable exists.
+- No timetable found after a complete search: name the blocking pair the tool reported, when
+  present, and offer to relax a preference. Do not pick a course to drop on the student's behalf.
 
 ## Safety
 

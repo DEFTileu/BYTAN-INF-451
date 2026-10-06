@@ -18,6 +18,7 @@ something a student can act on.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import time
@@ -87,6 +88,8 @@ class TimetableSearchResult:
     blocking_pairs: Tuple[BlockingPair, ...] = ()
     unavailable_courses: Tuple[str, ...] = field(default_factory=tuple)
     combinations_examined: int = 0
+    search_complete: bool = True
+    search_limit_reached: bool = False
 
     @property
     def found(self) -> bool:
@@ -116,7 +119,7 @@ def _required_groups(
     groups: List[Tuple[str, SectionKind, Tuple[Section, ...]]] = []
     unavailable: List[str] = []
 
-    for code in course_codes:
+    for code in dict.fromkeys(course_codes):
         kinds_present = False
         course_unavailable = False
         for kind in (SectionKind.LECTURE, SectionKind.PRACTICE, SectionKind.LAB):
@@ -127,7 +130,7 @@ def _required_groups(
             eligible = tuple(
                 s
                 for s in offered
-                if not any(slot.weekday in required_free_days for slot in s.slots)
+                if s.slots and not any(slot.weekday in required_free_days for slot in s.slots)
             )
             open_sections = tuple(s for s in eligible if not s.is_full)
             if not open_sections:
@@ -198,58 +201,148 @@ def build_timetables(
 ) -> TimetableSearchResult:
     """Build conflict-free timetables for ``course_codes``, best first.
 
-    ``max_combinations`` caps the search so a pathological catalog cannot hang a request; hitting
-    it still returns valid timetables, just not provably the best.
+    ``max_combinations`` bounds attempted section extensions, including partial selections.
+    An interrupted search returns valid results without claiming optimality or infeasibility.
     """
 
+    if limit < 1 or max_combinations < 0:
+        raise ValueError("limit must be positive and max_combinations must be nonnegative")
     preferences = preferences or Preferences()
     groups, unavailable = _required_groups(
         course_codes, catalog, frozenset(preferences.required_free_days)
     )
 
-    if not groups:
+    if unavailable or not groups:
         return TimetableSearchResult(unavailable_courses=tuple(unavailable))
 
-    solutions: List[Tuple[Section, ...]] = []
+    masks = _occupancy_masks(groups)
+    penalties, weights = _preference_penalties(groups, preferences)
+    theoretical_maximum = sum(weights) + PREFERENCE_WEIGHTS["compactness"]
+    wanted = set(preferences.preferred_instructors)
+    if wanted:
+        theoretical_maximum += PREFERENCE_WEIGHTS["preferred_instructor"]
+    instructor_possible = [False] * (len(groups) + 1)
+    for index in range(len(groups) - 1, -1, -1):
+        instructor_possible[index] = instructor_possible[index + 1] or any(
+            section.instructor in wanted for section in groups[index][2]
+        )
+    minimum_ids = tuple(min(section.id for section in group[2]) for group in groups)
+    best: List[ScoredTimetable] = []
+    best_keys: List[Tuple[float, Tuple[str, ...]]] = []
     examined = 0
+    search_limit_reached = False
 
-    def backtrack(index: int, chosen: List[Section]) -> None:
-        nonlocal examined
-        if examined >= max_combinations:
-            return
+    def backtrack(
+        index: int, chosen: List[Section], occupied: int, penalty: int, matched: bool
+    ) -> None:
+        nonlocal examined, search_limit_reached
+        if len(best) == limit:
+            upper = theoretical_maximum - sum(
+                weight for bit, weight in enumerate(weights) if penalty & (1 << bit)
+            )
+            if wanted and not matched and not instructor_possible[index]:
+                upper -= PREFERENCE_WEIGHTS["preferred_instructor"]
+            lower_key = (-upper, tuple(section.id for section in chosen) + minimum_ids[index:])
+            if lower_key >= best_keys[-1]:
+                return
         if index == len(groups):
-            examined += 1
-            solutions.append(tuple(chosen))
+            timetable = score_timetable(chosen, preferences)
+            key = (-timetable.score, timetable.section_ids)
+            position = bisect_left(best_keys, key)
+            if position < limit:
+                best_keys.insert(position, key)
+                best.insert(position, timetable)
+                if len(best) > limit:
+                    best_keys.pop()
+                    best.pop()
             return
         _, _, options = groups[index]
         for option in options:
             if examined >= max_combinations:
+                search_limit_reached = True
                 return
-            # Early cut-off: reject as soon as the partial selection clashes.
-            if any(first_overlap(option, picked) is not None for picked in chosen):
-                examined += 1
+            examined += 1
+            if occupied & masks[option.id]:
                 continue
             chosen.append(option)
-            backtrack(index + 1, chosen)
+            backtrack(
+                index + 1,
+                chosen,
+                occupied | masks[option.id],
+                penalty | penalties[option.id],
+                matched or option.instructor in wanted,
+            )
             chosen.pop()
+            if search_limit_reached:
+                return
 
-    backtrack(0, [])
+    backtrack(0, [], 0, 0, False)
 
-    if not solutions:
-        return TimetableSearchResult(
-            blocking_pairs=_find_blocking_pairs(groups),
-            unavailable_courses=tuple(unavailable),
-            combinations_examined=examined,
-        )
-
-    scored = [score_timetable(sections, preferences) for sections in solutions]
-    # Stable order, so the same input always yields the same output.
-    scored.sort(key=lambda t: (-t.score, t.section_ids))
     return TimetableSearchResult(
-        timetables=tuple(scored[:limit]),
+        timetables=tuple(best),
+        blocking_pairs=_find_blocking_pairs(groups)
+        if not best and not search_limit_reached
+        else (),
         unavailable_courses=tuple(unavailable),
         combinations_examined=examined,
+        search_complete=not search_limit_reached,
+        search_limit_reached=search_limit_reached,
     )
+
+
+def _occupancy_masks(
+    groups: Sequence[Tuple[str, SectionKind, Tuple[Section, ...]]],
+) -> Dict[str, int]:
+    boundaries: Dict[Weekday, set] = {}
+    for _, _, sections in groups:
+        for section in sections:
+            for slot in section.slots:
+                boundaries.setdefault(slot.weekday, set()).update((slot.start, slot.end))
+    indexes = {}
+    offset = 0
+    for day in Weekday:
+        ordered = sorted(boundaries.get(day, ()))
+        indexes[day] = {boundary: offset + index for index, boundary in enumerate(ordered)}
+        offset += max(0, len(ordered) - 1)
+    masks = {}
+    for _, _, sections in groups:
+        for section in sections:
+            mask = 0
+            for slot in section.slots:
+                start = indexes[slot.weekday][slot.start]
+                end = indexes[slot.weekday][slot.end]
+                mask |= ((1 << (end - start)) - 1) << start
+            masks[section.id] = mask
+    return masks
+
+
+def _preference_penalties(
+    groups: Sequence[Tuple[str, SectionKind, Tuple[Section, ...]]], preferences: Preferences
+) -> Tuple[Dict[str, int], Tuple[float, ...]]:
+    weights = []
+    if preferences.earliest_start is not None:
+        weights.append(PREFERENCE_WEIGHTS["earliest_start"])
+    if preferences.latest_end is not None:
+        weights.append(PREFERENCE_WEIGHTS["latest_end"])
+    weights.extend(PREFERENCE_WEIGHTS["free_day"] for _ in preferences.preferred_free_days)
+    penalties = {}
+    for _, _, sections in groups:
+        for section in sections:
+            failed = []
+            if preferences.earliest_start is not None:
+                failed.append(
+                    any(slot.start < preferences.earliest_start for slot in section.slots)
+                )
+            if preferences.latest_end is not None:
+                failed.append(any(slot.end > preferences.latest_end for slot in section.slots))
+            failed.extend(
+                any(slot.weekday == day for slot in section.slots)
+                for day in preferences.preferred_free_days
+            )
+            penalties[section.id] = sum(
+                1 << index for index, failure in enumerate(failed) if failure
+            )
+    return penalties, tuple(weights)
 
 
 def score_timetable(

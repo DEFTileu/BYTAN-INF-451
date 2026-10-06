@@ -238,6 +238,7 @@ def test_studies_are_saved_and_a_student_record_is_created(client, session_facto
         "program": "Computer Science",
         "year": 2,
         "credit_limit": 21,
+        "credit_limit_known": True,
         "source": "bytan",
         "editable": True,
     }
@@ -268,6 +269,7 @@ def test_a_second_save_reuses_the_same_student_record(client, session_factory):
         "program": "Information Systems",
         "year": 3,
         "credit_limit": 21,
+        "credit_limit_known": True,
         "source": "bytan",
         "editable": True,
     }
@@ -324,6 +326,7 @@ def test_saved_studies_are_read_back(client):
         "program": "Mathematics",
         "year": 2,
         "credit_limit": 21,
+        "credit_limit_known": True,
         "source": "bytan",
         "editable": True,
     }
@@ -349,6 +352,7 @@ def test_another_accounts_studies_are_never_visible(client):
         "program": "Physics",
         "year": 4,
         "credit_limit": 21,
+        "credit_limit_known": True,
         "source": "bytan",
         "editable": True,
     }

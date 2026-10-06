@@ -83,6 +83,8 @@ def test_courses_and_the_student_come_through_the_transcript_parser():
     assert student.completed[0].passed is True
     assert student.study_plan == ("INF271",)
     assert student.credit_limit is None
+    assert not student.credit_limit_known
+    assert not catalog.prerequisites_known
     assert student.year == 1
 
 
@@ -368,6 +370,7 @@ def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client
         "program": "Information Systems",
         "year": 1,
         "credit_limit": None,
+        "credit_limit_known": False,
         "source": "sdu_platform",
         "editable": False,
     }
@@ -455,3 +458,26 @@ def test_a_missing_portal_program_is_null_not_a_placeholder(client, wired):
 
     assert client.get("/api/v1/profile").json()["program"] is None
     assert client.get("/api/v1/account/studies").json()["program"] is None
+
+
+def test_no_credit_transcript_row_keeps_its_prerequisite_evidence():
+    provider = _provider()
+    provider.courses_body["courses"].append(
+        course_row("INF 100", credits=None, grade="B", passed=True, sections_action=None)
+    )
+
+    repository = _repository(provider)
+
+    assert "INF100" in repository.default_student().passed_codes
+    assert "INF100" not in repository.catalog().courses
+
+
+def test_live_course_details_show_unknown_prerequisites(client, wired):
+    _, sign_in = wired
+    sign_in(with_token=True)
+
+    body = client.get("/api/v1/courses/INF271").json()
+
+    assert body["prerequisites_known"] is False
+    assert body["requires"] is None
+    assert body["corequires"] is None

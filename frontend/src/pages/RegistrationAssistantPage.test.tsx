@@ -32,6 +32,7 @@ async function renderPage() {
           <Routes>
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<RegistrationAssistantPage />} />
+              <Route path="/courses" element={<h1>Course catalog</h1>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -44,6 +45,8 @@ async function renderPage() {
 }
 
 beforeEach(() => {
+  // Preserve the prototype interaction tests while production hides this scripted tool.
+  vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'true')
   getCurrentAccount.mockReset()
   logout.mockReset()
   getCurrentAccount.mockResolvedValue({
@@ -181,6 +184,37 @@ function electiveTurn() {
 }
 
 describe('RegistrationAssistantPage', () => {
+  it('opens the course catalog from the bottom of the chat sidebar', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    const courses = within(sidebar).getByRole('link', { name: 'Courses' })
+
+    expect(courses).toHaveAttribute('href', '/courses')
+    expect(courses.parentElement).toContainElement(
+      within(sidebar).getByRole('button', { name: /Your account/ }),
+    )
+    await user.click(courses)
+    expect(screen.getByRole('heading', { name: 'Course catalog' })).toBeInTheDocument()
+  })
+
+  it('shows the original chat and sidebar without the scripted question tool by default', async () => {
+    vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'false')
+    await renderPage()
+
+    expect(screen.getByLabelText('Chat history and profile')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Registration assistant' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeInTheDocument()
+    expect(screen.getByText(/Welcome to BYTAN/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Database Systems/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'What electives are left?')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(screen.getByText('What electives are left?')).toBeInTheDocument()
+  })
+
   it('walks the required -> elective flow to the completion message', async () => {
     const user = userEvent.setup()
     await renderPage()

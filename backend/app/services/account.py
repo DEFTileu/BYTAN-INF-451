@@ -76,6 +76,7 @@ class StudiesReading:
     year: int
     credit_limit: Optional[int]
     editable: bool
+    credit_limit_known: bool = True
 
 
 class AccountSettingsService:
@@ -169,7 +170,13 @@ class AccountSettingsService:
 
         if account.auth_method == AuthMethod.SDU.value:
             platform = resolver.resolve(account=account)
-            return StudiesReading(platform.program, platform.year, platform.credit_limit, False)
+            return StudiesReading(
+                platform.program,
+                platform.year,
+                platform.credit_limit,
+                False,
+                platform.credit_limit_known,
+            )
         saved = self.get_studies(account)
         if saved is None:
             return None

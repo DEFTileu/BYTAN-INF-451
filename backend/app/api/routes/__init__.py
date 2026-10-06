@@ -10,6 +10,7 @@ from app.api.routes import (
     eligibility,
     profile,
     recommendations,
+    registration,
     sdu_platform_auth,
     timetable,
 )
@@ -24,5 +25,6 @@ api_router.include_router(eligibility.router)
 api_router.include_router(profile.router)
 api_router.include_router(timetable.router)
 api_router.include_router(recommendations.router)
+api_router.include_router(registration.router)
 
 __all__ = ["api_router"]

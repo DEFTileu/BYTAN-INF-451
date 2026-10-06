@@ -71,13 +71,15 @@ def get_course(
     service: CatalogService = Depends(get_catalog_service),
 ) -> CourseDetailRead:
     course = service.get_course(code)
-    rule = service.catalog().rule(code)
+    catalog = service.catalog()
+    rule = catalog.rule(code)
     base = CourseRead.from_domain(course)
     return CourseDetailRead(
         **base.model_dump(),
         sections=[SectionRead.from_domain(s) for s in service.sections_for(code)],
-        requires=list(rule.requires),
-        corequires=list(rule.corequires),
+        requires=list(rule.requires) if catalog.prerequisites_known else None,
+        corequires=list(rule.corequires) if catalog.prerequisites_known else None,
+        prerequisites_known=catalog.prerequisites_known,
     )
 
 

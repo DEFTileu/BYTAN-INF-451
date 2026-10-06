@@ -426,17 +426,27 @@ def test_multiple_required_free_days_exclude_sections_on_either_and_a_spanning_s
         Preferences(required_free_days=(MON, Weekday.WEDNESDAY)),
     )
 
-    # A still has a Friday-only alternative, so it stays schedulable.
-    assert result.found
-    assert result.timetables[0].section_ids == ("A-03N",)
-    for timetable in result.timetables:
-        assert all(
-            slot.weekday not in (MON, Weekday.WEDNESDAY)
-            for s in timetable.sections
-            for slot in s.slots
-        )
-    # B's only section spans both required-free days, so B has nothing viable at all.
+    assert not result.found
+    assert result.timetables == ()
     assert result.unavailable_courses == ("B",)
+
+
+def test_unscheduled_section_cannot_prove_a_conflict_free_timetable():
+    catalog = tiny_catalog(section("A-1N", "A", SectionKind.LECTURE))
+
+    result = build_timetables(["A"], catalog)
+
+    assert not result.found
+    assert result.unavailable_courses == ("A",)
+
+
+def test_duplicate_courses_do_not_duplicate_required_sections():
+    catalog = tiny_catalog(section("A-1N", "A", SectionKind.LECTURE, slot(MON, "09:00", "10:00")))
+
+    result = build_timetables(["A", "A"], catalog)
+
+    assert result.found
+    assert result.timetables[0].section_ids == ("A-1N",)
 
 
 # --- against the committed fixture -----------------------------------------------

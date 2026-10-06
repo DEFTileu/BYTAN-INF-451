@@ -20,7 +20,7 @@ export const routes: RouteObject[] = [
     element: <ProtectedRoute />,
     children: [
       { index: true, element: <RegistrationAssistantPage /> },
-      // Reached by path only; nothing links here.
+      // The assistant sidebar links to the course catalog.
       { path: 'courses', element: <CoursesPage /> },
       // Retired URLs only redirect, so an existing link or bookmark still lands somewhere useful.
       // Profile, settings and admin are panes of the account dialog (`ProfileDialogHost`).

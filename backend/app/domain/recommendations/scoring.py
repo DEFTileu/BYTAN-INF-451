@@ -7,12 +7,13 @@ structure that produced the rank. The weights are a product decision owned by th
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 
 from app.domain.eligibility import check_eligibility, unlocking_power
-from app.domain.eligibility.rules import EligibilityResult
+from app.domain.eligibility.rules import EligibilityResult, ReasonCode
 from app.domain.models import Catalog, CourseKind, Student
+from app.domain.recommendations.candidates import build_candidate_pool
 
 SIGNAL_WEIGHTS: Dict[str, float] = {
     # Not optional — the study plan says to take it this semester.
@@ -60,6 +61,17 @@ class Recommendation:
         return tuple(s.reason for s in ordered if s.contribution > 0)
 
 
+def _with_remaining_budget(student: Student, remaining_credits: Optional[int]) -> Student:
+    if remaining_credits is None:
+        return student
+    budget = (
+        remaining_credits
+        if student.credit_limit is None
+        else min(student.credit_limit, remaining_credits)
+    )
+    return replace(student, credit_limit=budget)
+
+
 def score_course(
     course_code: str,
     student: Student,
@@ -73,8 +85,9 @@ def score_course(
     if course is None:
         return Recommendation(course_code=course_code, score=0.0, eligible=False)
 
-    if remaining_credits is None:
-        remaining_credits = student.credit_limit
+    budget_student = _with_remaining_budget(student, remaining_credits)
+    budget_known = remaining_credits is not None or student.credit_limit_known
+    remaining_credits = budget_student.credit_limit
 
     signals: List[SignalContribution] = []
 
@@ -113,7 +126,7 @@ def score_course(
             )
         )
 
-    if remaining_credits is None or course.credits <= remaining_credits:
+    if budget_known and (remaining_credits is None or course.credits <= remaining_credits):
         signals.append(
             SignalContribution(
                 signal="fits_credit_budget",
@@ -149,13 +162,8 @@ def score_course(
 
     eligibility = check_eligibility(
         course_code,
-        student,
+        budget_student,
         catalog,
-        selected_credits=(
-            0
-            if student.credit_limit is None or remaining_credits is None
-            else student.credit_limit - remaining_credits
-        ),
     )
 
     score = sum(s.contribution for s in signals)
@@ -183,10 +191,39 @@ def recommend_courses(
     "what should I work towards?" view.
     """
 
-    codes = list(candidates) if candidates is not None else sorted(catalog.courses)
+    pool = (
+        build_candidate_pool(_with_remaining_budget(student, remaining_credits), catalog)
+        if candidates is None
+        else None
+    )
+    codes = (
+        list(dict.fromkeys(candidates))
+        if candidates is not None
+        else sorted(catalog.courses)
+        if include_ineligible
+        else list(pool.candidate_codes)
+    )
     scored = [
         score_course(code, student, catalog, remaining_credits=remaining_credits) for code in codes
     ]
+    if pool is not None:
+        eligibility = {
+            candidate.course_code: candidate.eligibility for candidate in pool.candidates
+        }
+        for excluded in pool.excluded:
+            eligibility[excluded.course_code] = EligibilityResult(
+                course_code=excluded.course_code,
+                eligible=False,
+                reasons=excluded.reasons,
+                complete=not any(r.code == ReasonCode.DATA_UNAVAILABLE for r in excluded.reasons),
+            )
+        reconciled = []
+        for item in scored:
+            verdict = eligibility.get(item.course_code)
+            if verdict is not None:
+                item = replace(item, eligible=verdict.eligible, eligibility=verdict)
+            reconciled.append(item)
+        scored = reconciled
 
     if not include_ineligible:
         scored = [r for r in scored if r.eligible]

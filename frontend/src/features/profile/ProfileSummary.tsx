@@ -17,6 +17,7 @@ import { cn } from '@/lib/cn'
  */
 export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
   const attempts = profile.passed_count + profile.failed_count
+  const creditLimitUnknown = profile.credit_limit_known === false
 
   return (
     <div className="space-y-5">
@@ -44,11 +45,13 @@ export function ProfileSummary({ profile }: { profile: StudentProfileRead }) {
       <dl
         className={cn(
           'grid divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]',
-          profile.credit_limit === null ? 'grid-cols-2' : 'grid-cols-3',
+          profile.credit_limit === null && !creditLimitUnknown ? 'grid-cols-2' : 'grid-cols-3',
         )}
       >
         <Figure label="Credits earned" value={profile.earned_credits} unit="in total" />
-        {profile.credit_limit === null ? null : (
+        {creditLimitUnknown ? (
+          <Figure label="Credit limit" value="Unknown" unit="not provided by SDU Platform" />
+        ) : profile.credit_limit === null ? null : (
           <Figure label="Credit limit" value={profile.credit_limit} unit="per semester" />
         )}
         <Figure label="Courses passed" value={profile.passed_count} unit={`of ${attempts}`} />

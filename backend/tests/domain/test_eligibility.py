@@ -162,3 +162,92 @@ def test_failed_course_is_flagged_as_a_retake(student, catalog):
 
     assert result.eligible
     assert ReasonCode.RETAKE_AVAILABLE in {r.code for r in result.reasons}
+
+
+def test_unknown_academic_inputs_do_not_confirm_eligibility(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+    catalog = replace(simple_catalog, prerequisites_known=False)
+
+    result = check_eligibility("B200", student, catalog)
+
+    assert not result.eligible
+    assert not result.complete
+    reason = next(r for r in result.reasons if r.code == ReasonCode.DATA_UNAVAILABLE)
+    assert reason.details["missing_fields"] == ["prerequisites", "credit_limit"]
+
+
+def test_known_blocker_stays_certain_with_unknown_other_inputs(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+    catalog = replace(simple_catalog, prerequisites_known=False)
+
+    result = check_eligibility("A100", student, catalog)
+
+    assert not result.eligible
+    assert result.complete
+    assert ReasonCode.DATA_UNAVAILABLE not in {r.code for r in result.reasons}
+
+
+def test_unknown_course_stays_certain_with_unknown_academic_inputs(simple_student, simple_catalog):
+    result = check_eligibility(
+        "UNKNOWN",
+        replace(simple_student, credit_limit_known=False),
+        replace(simple_catalog, prerequisites_known=False),
+    )
+
+    assert result.complete
+    assert not result.eligible
+
+
+def test_in_progress_and_later_passed_attempts_are_not_retakes():
+    student = Student(
+        id="s",
+        program=None,
+        year=1,
+        credit_limit=20,
+        completed=(
+            CompletedCourse("A1", grade="IP", passed=False),
+            CompletedCourse("B2", grade="F", passed=False),
+            CompletedCourse("B2", grade="B", passed=True),
+            CompletedCourse("C3", grade="F", passed=False),
+        ),
+    )
+
+    assert student.failed_codes == frozenset({"C3"})
+
+
+def test_selection_does_not_use_a_budget_blocked_corequisite():
+    catalog = Catalog(
+        courses={code: Course(code, code, 5) for code in ("A1", "B2")},
+        prerequisites={"A1": PrerequisiteRule("A1", corequires=("B2",))},
+    )
+    student = Student("s", None, 1, 5)
+
+    results = check_selection(["A1", "B2"], student, catalog)
+
+    assert not any(result.eligible for result in results)
+    assert results[0].missing_prerequisites == ("B2",)
+    assert ReasonCode.CREDIT_LIMIT_EXCEEDED in {r.code for r in results[1].reasons}
+
+
+def test_selection_does_not_use_a_prerequisite_blocked_corequisite():
+    catalog = Catalog(
+        courses={code: Course(code, code, 5) for code in ("A1", "B2", "C3")},
+        prerequisites={
+            "A1": PrerequisiteRule("A1", corequires=("B2",)),
+            "B2": PrerequisiteRule("B2", requires=("C3",)),
+        },
+    )
+    student = Student("s", None, 1, 20)
+
+    results = check_selection(["A1", "B2"], student, catalog)
+
+    assert results[0].missing_prerequisites == ("B2",)
+    assert results[1].missing_prerequisites == ("C3",)
+
+
+def test_duplicate_selection_does_not_charge_credits_twice():
+    catalog = Catalog(courses={"A1": Course("A1", "A1", 5)})
+    results = check_selection(["A1", "A1"], Student("s", None, 1, 5), catalog)
+
+    assert len(results) == 1
+    assert results[0].eligible

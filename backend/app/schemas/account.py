@@ -143,8 +143,11 @@ class StudentStudiesRead(BaseModel):
     year: int = Field(description="Year of study, 1-based.")
     credit_limit: Optional[int] = Field(
         description="Maximum credits the student may register in one semester. Not settable here — "
-        "it is an academic policy value, not a preference, so it keeps the stored default. Null "
-        "when the source is sdu_platform, which carries no limit."
+        "it is an academic policy value, not a preference, so it keeps the stored default. "
+        "Null means no known numeric limit; consult credit_limit_known."
+    )
+    credit_limit_known: bool = Field(
+        default=True, description="False when the source did not provide a credit policy."
     )
     source: ProfileSource = Field(
         default=ProfileSource.BYTAN, description=PROFILE_SOURCE_DESCRIPTION

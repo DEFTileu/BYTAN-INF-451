@@ -67,8 +67,15 @@ class CourseRead(BaseModel):
 
 class CourseDetailRead(CourseRead):
     sections: List[SectionRead] = []
-    requires: List[str] = []
-    corequires: List[str] = []
+    requires: Optional[List[str]] = Field(
+        default_factory=list, description="Null when prerequisite rules are unknown."
+    )
+    corequires: Optional[List[str]] = Field(
+        default_factory=list, description="Null when co-requisite rules are unknown."
+    )
+    prerequisites_known: bool = Field(
+        default=True, description="False when the source did not provide prerequisite policy."
+    )
 
 
 class CourseListItemRead(CourseRead):

@@ -147,6 +147,11 @@ describe('CoursesPage filters (BYTAN-19)', () => {
   it('Scenario 1: filtering by a credit value leaves only courses with that many credits', async () => {
     renderPage()
     await waitForCatalog()
+    expect(
+      screen.getByText(
+        'Eligibility is checked against the current student record, one course at a time.',
+      ),
+    ).toBeInTheDocument()
 
     await userEvent.selectOptions(screen.getByLabelText('Credits'), '6')
 

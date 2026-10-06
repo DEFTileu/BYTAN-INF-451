@@ -41,19 +41,10 @@ class EligibilityService:
         catalog = self._catalog.catalog()
         student = self._resolver.resolve(student_id=student_id, account=account)
 
-        selected_credits = 0
-        for code in selected_codes:
-            course = catalog.course(code)
-            if course is not None and code != course_code:
-                selected_credits += course.credits
-
-        return check_eligibility(
-            course_code,
-            student,
-            catalog,
-            selected_credits=selected_credits,
-            selected_codes=selected_codes,
-        )
+        if not selected_codes:
+            return check_eligibility(course_code, student, catalog)
+        cart = [code for code in selected_codes if code != course_code] + [course_code]
+        return check_selection(cart, student, catalog)[-1]
 
     def check_many(
         self,

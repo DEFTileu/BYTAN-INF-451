@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
 
 import type { ReasonRead } from '@/api/generated'
 
@@ -16,7 +16,12 @@ export function ReasonList({ reasons }: { reasons: ReasonRead[] }) {
           key={`${reason.code}-${(reason.courses ?? []).join(',')}`}
           className="flex gap-2 text-sm"
         >
-          {reason.blocking ? (
+          {reason.code === 'data_unavailable' ? (
+            <CircleHelp
+              className="mt-0.5 size-4 shrink-0 text-[var(--color-warning)]"
+              aria-hidden="true"
+            />
+          ) : reason.blocking ? (
             <CircleAlert
               className="mt-0.5 size-4 shrink-0 text-[var(--color-danger)]"
               aria-hidden="true"
@@ -30,7 +35,13 @@ export function ReasonList({ reasons }: { reasons: ReasonRead[] }) {
           <span
             className={reason.blocking ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}
           >
-            <span className="sr-only">{reason.blocking ? 'Blocking: ' : 'Satisfied: '}</span>
+            <span className="sr-only">
+              {reason.code === 'data_unavailable'
+                ? 'Needs data: '
+                : reason.blocking
+                  ? 'Blocking: '
+                  : 'Satisfied: '}
+            </span>
             {reason.message}
           </span>
         </li>

@@ -69,6 +69,20 @@ describe('ProfileOverview', () => {
     expect(screen.queryByText('per semester')).not.toBeInTheDocument()
   })
 
+  it('shows an unknown credit limit when the platform has not provided one', async () => {
+    await renderPage({
+      ...PROFILE,
+      source: 'sdu_platform',
+      credit_limit: null,
+      credit_limit_known: false,
+    })
+
+    expect(screen.getByText('Credit limit')).toBeInTheDocument()
+    expect(screen.getByText('Unknown')).toBeInTheDocument()
+    expect(screen.getByText('not provided by SDU Platform')).toBeInTheDocument()
+    expect(screen.queryByText(/unlimited/i)).not.toBeInTheDocument()
+  })
+
   it('lists the completed courses with a pass and fail tally', async () => {
     await renderPage()
 

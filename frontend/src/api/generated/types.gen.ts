@@ -194,6 +194,18 @@ export type BuildTimetableResponse = {
    */
   found: boolean
   /**
+   * Search Complete
+   *
+   * True when the best results or infeasibility are proven within the search budget.
+   */
+  search_complete?: boolean
+  /**
+   * Search Limit Reached
+   *
+   * True when unexplored alternatives remain after the search budget is exhausted.
+   */
+  search_limit_reached?: boolean
+  /**
    * Timetables
    */
   timetables?: Array<TimetableRead>
@@ -299,8 +311,10 @@ export type CourseDetailRead = {
   code: string
   /**
    * Corequires
+   *
+   * Null when co-requisite rules are unknown.
    */
-  corequires?: Array<string>
+  corequires?: Array<string> | null
   /**
    * Credits
    */
@@ -316,9 +330,17 @@ export type CourseDetailRead = {
    */
   kind: string
   /**
-   * Requires
+   * Prerequisites Known
+   *
+   * False when the source did not provide prerequisite policy.
    */
-  requires?: Array<string>
+  prerequisites_known?: boolean
+  /**
+   * Requires
+   *
+   * Null when prerequisite rules are unknown.
+   */
+  requires?: Array<string> | null
   /**
    * Sections
    */
@@ -388,6 +410,56 @@ export type CourseListResponse = {
 }
 
 /**
+ * CourseRead
+ */
+export type CourseRead = {
+  /**
+   * Code
+   */
+  code: string
+  /**
+   * Credits
+   */
+  credits: number
+  /**
+   * Department
+   */
+  department?: string | null
+  /**
+   * Kind
+   *
+   * "mandatory" or "elective" for the student's program.
+   */
+  kind: string
+  /**
+   * Title
+   */
+  title: string
+}
+
+/**
+ * DataGapRead
+ */
+export type DataGapRead = {
+  /**
+   * Course Codes
+   */
+  course_codes?: Array<string>
+  /**
+   * Field
+   */
+  field: string
+  /**
+   * Message
+   */
+  message: string
+  /**
+   * Section Ids
+   */
+  section_ids?: Array<string>
+}
+
+/**
  * EligibilityCheckRequest
  */
 export type EligibilityCheckRequest = {
@@ -419,6 +491,12 @@ export type EligibilityCheckResponse = {
  * EligibilityRead
  */
 export type EligibilityRead = {
+  /**
+   * Complete
+   *
+   * False when required academic data is unknown.
+   */
+  complete?: boolean
   /**
    * Course Code
    */
@@ -652,7 +730,7 @@ export type PreferencesRequest = {
    *
    * Soft. Weekday names, e.g. ["friday"]. Ranks timetables; never excludes one.
    */
-  preferred_free_days?: Array<string>
+  preferred_free_days?: Array<Weekday>
   /**
    * Preferred Instructors
    */
@@ -662,7 +740,7 @@ export type PreferencesRequest = {
    *
    * Hard. Weekday names, e.g. ["wednesday"]. Sections meeting on these days are never offered, even if that makes a course unavailable.
    */
-  required_free_days?: Array<string>
+  required_free_days?: Array<Weekday>
 }
 
 /**
@@ -759,6 +837,114 @@ export type RegisterRequest = {
    * Between 8 and 128 characters.
    */
   password: string
+}
+
+/**
+ * RegistrationContextRead
+ */
+export type RegistrationContextRead = {
+  /**
+   * Missing Data
+   */
+  missing_data: Array<DataGapRead>
+  /**
+   * Offered Courses
+   */
+  offered_courses: Array<CourseRead>
+  preferences: PreferencesRequest
+  /**
+   * Prerequisites Known
+   */
+  prerequisites_known: boolean
+  /**
+   * Section Count
+   */
+  section_count: number
+  /**
+   * Source
+   */
+  source: 'fixture' | 'stored' | 'sdu'
+  student: RegistrationStudentRead
+}
+
+/**
+ * RegistrationStudentRead
+ */
+export type RegistrationStudentRead = {
+  /**
+   * Credit Limit
+   */
+  credit_limit: number | null
+  /**
+   * Credit Limit Known
+   */
+  credit_limit_known: boolean
+  /**
+   * Failed Codes
+   */
+  failed_codes: Array<string>
+  /**
+   * Interests
+   */
+  interests: Array<string>
+  /**
+   * Passed Codes
+   */
+  passed_codes: Array<string>
+  /**
+   * Program
+   */
+  program: string | null
+  /**
+   * Study Plan
+   */
+  study_plan: Array<string>
+  /**
+   * Year
+   */
+  year: number
+}
+
+/**
+ * RegistrationToolRequest
+ */
+export type RegistrationToolRequest = {
+  /**
+   * Arguments
+   */
+  arguments?: {
+    [key: string]: unknown
+  }
+  /**
+   * Name
+   */
+  name: string
+}
+
+/**
+ * RegistrationToolSpecRead
+ */
+export type RegistrationToolSpecRead = {
+  /**
+   * Description
+   */
+  description: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Parameters
+   */
+  parameters: {
+    [key: string]: unknown
+  }
+  /**
+   * Result Schema
+   */
+  result_schema: {
+    [key: string]: unknown
+  }
 }
 
 /**
@@ -880,9 +1066,15 @@ export type StudentProfileRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Null when the student has no limit.
+   * Maximum credits the student may register in one semester. Null means no known numeric limit; consult credit_limit_known.
    */
   credit_limit: number | null
+  /**
+   * Credit Limit Known
+   *
+   * False when the data source did not provide the credit policy.
+   */
+  credit_limit_known?: boolean
   /**
    * Earned Credits
    *
@@ -941,9 +1133,15 @@ export type StudentStudiesRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default. Null when the source is sdu_platform, which carries no limit.
+   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default. Null means no known numeric limit; consult credit_limit_known.
    */
   credit_limit: number | null
+  /**
+   * Credit Limit Known
+   *
+   * False when the source did not provide a credit policy.
+   */
+  credit_limit_known?: boolean
   /**
    * Editable
    *
@@ -1035,6 +1233,40 @@ export type TimetableRead = {
    */
   sections: Array<SectionRead>
 }
+
+/**
+ * ToolResult
+ *
+ * What every BYTAN tool returns. ``data`` only for ``ok``.
+ */
+export type ToolResult = {
+  /**
+   * Data
+   */
+  data?: {
+    [key: string]: unknown
+  } | null
+  /**
+   * Details
+   */
+  details?: {
+    [key: string]: unknown
+  }
+  /**
+   * Message
+   */
+  message?: string | null
+  status: ToolStatus
+  /**
+   * Tool
+   */
+  tool: string
+}
+
+/**
+ * ToolStatus
+ */
+export type ToolStatus = 'ok' | 'validation_error' | 'insufficient_data' | 'system_error'
 
 /**
  * ValidationError
@@ -1809,6 +2041,68 @@ export type RecommendCoursesResponses = {
 }
 
 export type RecommendCoursesResponse = RecommendCoursesResponses[keyof RecommendCoursesResponses]
+
+export type GetRegistrationContextData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/registration/context'
+}
+
+export type GetRegistrationContextResponses = {
+  /**
+   * Successful Response
+   */
+  200: RegistrationContextRead
+}
+
+export type GetRegistrationContextResponse =
+  GetRegistrationContextResponses[keyof GetRegistrationContextResponses]
+
+export type ListRegistrationToolsData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/registration/tools'
+}
+
+export type ListRegistrationToolsResponses = {
+  /**
+   * Response List Registration Tools
+   *
+   * Successful Response
+   */
+  200: Array<RegistrationToolSpecRead>
+}
+
+export type ListRegistrationToolsResponse =
+  ListRegistrationToolsResponses[keyof ListRegistrationToolsResponses]
+
+export type CallRegistrationToolData = {
+  body: RegistrationToolRequest
+  path?: never
+  query?: never
+  url: '/api/v1/registration/tools'
+}
+
+export type CallRegistrationToolErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CallRegistrationToolError = CallRegistrationToolErrors[keyof CallRegistrationToolErrors]
+
+export type CallRegistrationToolResponses = {
+  /**
+   * Successful Response
+   */
+  200: ToolResult
+}
+
+export type CallRegistrationToolResponse =
+  CallRegistrationToolResponses[keyof CallRegistrationToolResponses]
 
 export type BuildTimetableData = {
   body: BuildTimetableRequest

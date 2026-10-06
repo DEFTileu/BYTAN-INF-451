@@ -8,8 +8,9 @@ import {
   type ComponentProps,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   Maximize2,
@@ -153,6 +154,9 @@ function seededDraft(committed: string[]): QuestionDraft {
 }
 
 export function RegistrationAssistantPage() {
+  // Keep the prototype question tool for later agent integration. Its scripted UI is hidden by
+  // default while the normal sidebar, thread and composer stay mounted.
+  const SHOW_MOCK_QUESTION_TOOL = import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL === 'true'
   // The sidebar's account menu needs the identity to show and a way out. The mutation lives in `useLogout`, the navigation on settle lives here.
   const { account } = useAuth()
   const navigate = useNavigate()
@@ -417,8 +421,9 @@ export function RegistrationAssistantPage() {
    * every width, where the student is already looking and typing — not buried in the thread, which
    * scrolls away as soon as the next message arrives.
    */
-  const activeQuestion =
-    requiredAnswer === undefined
+  const activeQuestion = !SHOW_MOCK_QUESTION_TOOL
+    ? undefined
+    : requiredAnswer === undefined
       ? requiredQuestion
       : electiveAnswer === undefined
         ? electiveQuestion
@@ -555,6 +560,20 @@ export function RegistrationAssistantPage() {
             ))}
           </nav>
           <div className="relative border-t border-[var(--color-border)]/40 p-3">
+            <Link
+              to="/courses"
+              aria-label="Courses"
+              title="Courses"
+              className={cn(
+                'courses-link mb-2 flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-[var(--color-surface)]/70',
+                !sidebarOpen && 'justify-center',
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
+                <BookOpen size={18} aria-hidden="true" />
+              </span>
+              {sidebarOpen ? <span className="truncate">Courses</span> : null}
+            </Link>
             {/* Was a direct `<Link to={PROFILE_PATH}>`. It is the account menu's trigger now
                 (docs/design/account-menu.md): the profile is one click further away, and in
                 exchange this row stops being a single-purpose link and becomes the account surface
@@ -725,17 +744,25 @@ export function RegistrationAssistantPage() {
                   </span>
                   <div className="min-w-0 flex-1 space-y-3">
                     <p className="text-sm leading-6 text-[var(--color-fg)]">
-                      I found <strong>3 required courses</strong> in your study plan. Choose the
-                      sections you want and I’ll build the timetable on the right.
+                      {SHOW_MOCK_QUESTION_TOOL ? (
+                        <>
+                          I found <strong>3 required courses</strong> in your study plan. Choose the
+                          sections you want and I’ll build the timetable on the right.
+                        </>
+                      ) : (
+                        <>Welcome to BYTAN. Open your semester schedule with the calendar button.</>
+                      )}
                     </p>
-                    {requiredAnswer ? <QuestionCard {...requiredQuestion} /> : null}
+                    {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
+                      <QuestionCard {...requiredQuestion} />
+                    ) : null}
                   </div>
                 </div>
 
                 {/* The rest of the exchange only exists once the first question is answered —
                     a thread that already shows the follow-up would be telling the student the
                     assistant asked something it has not asked yet. */}
-                {requiredAnswer ? (
+                {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
                   <>
                     <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
                       Use those required courses. Then show me my elective options.
@@ -749,13 +776,15 @@ export function RegistrationAssistantPage() {
                         <p className="text-sm leading-6 text-[var(--color-fg)]">
                           Choose <strong>1 course</strong> from the Data Science elective group.
                         </p>
-                        {electiveAnswer ? <QuestionCard {...electiveQuestion} /> : null}
+                        {SHOW_MOCK_QUESTION_TOOL && electiveAnswer ? (
+                          <QuestionCard {...electiveQuestion} />
+                        ) : null}
                       </div>
                     </div>
                   </>
                 ) : null}
 
-                {allRequired && electiveSelected ? (
+                {SHOW_MOCK_QUESTION_TOOL && allRequired && electiveSelected ? (
                   <div className="flex items-start gap-2.5">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)]">
                       <CheckCircle2 className="size-4" aria-hidden="true" />

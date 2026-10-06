@@ -53,6 +53,7 @@ class StudentProgress:
     year: int
     credit_limit: Optional[int]
     earned_credits: int
+    credit_limit_known: bool = True
     completed: Tuple[CompletedCourseProgress, ...] = ()
     #: Attempted codes the catalog does not carry. Excluded from ``earned_credits`` — BYTAN has no
     #: credit value for them and does not guess one — and surfaced so the total can be explained.
@@ -109,6 +110,7 @@ def summarize_progress(student: Student, catalog: Catalog) -> StudentProgress:
         year=student.year,
         credit_limit=student.credit_limit,
         earned_credits=sum(item.earned_credits for item in counted.values()),
+        credit_limit_known=student.credit_limit_known,
         completed=tuple(resolved),
         unknown_codes=tuple(sorted(set(unknown))),
     )

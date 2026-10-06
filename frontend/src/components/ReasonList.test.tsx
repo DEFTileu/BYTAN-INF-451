@@ -55,4 +55,15 @@ describe('EligibilityBadge', () => {
 
     expect(screen.getByText('Eligible')).toBeInTheDocument()
   })
+
+  it.each([true, false])(
+    'shows missing data instead of a verdict when incomplete (%s)',
+    (eligible) => {
+      render(<EligibilityBadge eligible={eligible} complete={false} />)
+
+      expect(screen.getByText('Needs data')).toBeInTheDocument()
+      expect(screen.queryByText('Eligible')).not.toBeInTheDocument()
+      expect(screen.queryByText('Locked')).not.toBeInTheDocument()
+    },
+  )
 })

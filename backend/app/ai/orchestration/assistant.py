@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from app.ai.orchestration.grounding import GroundingReport, check_grounding
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse
-from app.ai.schemas.conversation import ConversationState
+from app.ai.schemas.conversation import ConversationState, PreferencesDelta, StoredPreferences
 from app.ai.schemas.intents import Intent, IntentExtraction
 from app.ai.schemas.tools import ToolResult, ToolStatus
 from app.ai.tools.registry import TOOL_SPECS, ToolRegistry
@@ -77,7 +77,10 @@ class Assistant:
         self._system = system_prompt if system_prompt is not None else load_system_prompt()
 
     def ask(self, message: str, state: Optional[ConversationState] = None) -> TurnResult:
-        state = state or ConversationState(conversation_id="local")
+        state = state or ConversationState(
+            conversation_id="local",
+            preferences=StoredPreferences.from_domain(self._tools.preferences),
+        )
         messages: List[Dict[str, str]] = [{"role": "user", "content": message}]
         model_calls = 0
 
@@ -114,7 +117,8 @@ class Assistant:
 
         while response.wants_tool and len(tool_results) < MAX_TOOL_CALLS:
             assert response.tool_name is not None
-            result = self._tools.call(response.tool_name, **response.tool_arguments)
+            tools = self._tools.with_preferences(state.preferences.to_domain())
+            result = tools.call(response.tool_name, **response.tool_arguments)
             tool_results.append(result)
 
             if result.status is not ToolStatus.OK:
@@ -126,6 +130,27 @@ class Assistant:
                     state=state,
                     model_calls=model_calls,
                 )
+
+            if (
+                result.tool == "build_timetable"
+                and result.data is not None
+                and result.data.get("search_complete") is False
+                and not result.data.get("found")
+            ):
+                return TurnResult(
+                    text=(
+                        "The timetable search reached its limit before finding a schedule. "
+                        "I can't confirm whether this selection is feasible. "
+                        "Try a smaller selection or different preferences."
+                    ),
+                    intent=extraction.intent if extraction else None,
+                    tool_results=tool_results,
+                    state=state,
+                    model_calls=model_calls,
+                )
+
+            if result.tool == "update_preferences" and result.data is not None:
+                state = state.apply(PreferencesDelta.model_validate(result.data["preferences"]))
 
             messages = [
                 *messages,

@@ -142,6 +142,7 @@ def get_account_studies(
         program=reading.program,
         year=reading.year,
         credit_limit=reading.credit_limit,
+        credit_limit_known=reading.credit_limit_known,
         source=profile_source_for(account.auth_method),
         editable=reading.editable,
     )

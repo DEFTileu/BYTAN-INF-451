@@ -620,3 +620,50 @@ def test_a_sign_in_without_a_fullname_keeps_the_stored_one(client, platform):
     _sign_in(client, provider)
 
     assert client.get("/api/v1/auth/me").json()["first_name"] == "Fake Student"
+
+
+def test_sdu_registration_tools_read_the_oauth_students_data_without_identity(client, platform):
+    from tests.fake_sdu_platform import course_row, section_node
+
+    provider = FakePlatform(_new_student_id(), fullname="Private Student Name")
+    provider.courses_body = {
+        "courses": [
+            course_row("CSS 105", grade="A", passed=True, sections_action=None),
+            course_row("INF 271", semester=3),
+        ]
+    }
+    provider.sections_body = {
+        "INF 271": {
+            "courses": [
+                section_node("INF 271", "1", "N"),
+                section_node("INF 271", "1", "P", schedule="Вт 10:00–10:50"),
+            ]
+        }
+    }
+    platform(provider)
+    _sign_in(client, provider)
+    context_response = client.get("/api/v1/registration/context")
+    assert context_response.status_code == 200
+    context = context_response.json()
+    assert context["source"] == "sdu"
+    assert context["student"]["passed_codes"] == ["CSS105"]
+    assert [course["code"] for course in context["offered_courses"]] == ["INF271"]
+    assert context["prerequisites_known"] is False
+    assert context["student"]["credit_limit_known"] is False
+    for private in (provider.student_id, provider.fullname, provider.token, "CSS 105", "grade"):
+        assert private not in context_response.text
+    tool = client.post(
+        "/api/v1/registration/tools",
+        json={"name": "get_course_details", "arguments": {"course_code": "INF 271"}},
+    ).json()
+    assert tool["status"] == "ok"
+    assert tool["data"]["course"]["code"] == "INF271"
+    verdict = client.post(
+        "/api/v1/registration/tools",
+        json={"name": "check_eligibility", "arguments": {"course_code": "INF271"}},
+    ).json()
+    assert verdict["status"] == "insufficient_data"
+    provider.data_status = 401
+    denied = client.get("/api/v1/registration/context")
+    assert denied.status_code == 401
+    assert denied.json()["error"]["code"] == "sdu_session_expired"

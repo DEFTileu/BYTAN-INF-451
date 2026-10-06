@@ -9,7 +9,9 @@ from __future__ import annotations
 from datetime import time
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domain.models import Preferences, Weekday
 
 
 class PreferencesDelta(BaseModel):
@@ -24,18 +26,47 @@ class PreferencesDelta(BaseModel):
     earliest_start: Optional[time] = None
     latest_end: Optional[time] = None
     preferred_free_days: Optional[List[str]] = None
+    required_free_days: Optional[List[str]] = None
     preferred_instructors: Optional[List[str]] = None
 
     clear_earliest_start: bool = False
     clear_latest_end: bool = False
     clear_free_days: bool = False
+    clear_required_free_days: bool = False
+
+    @field_validator("preferred_free_days", "required_free_days")
+    @classmethod
+    def validate_days(cls, values):
+        if values is None:
+            return None
+        return list(dict.fromkeys(Weekday(value).value for value in values))
 
 
 class StoredPreferences(BaseModel):
     earliest_start: Optional[time] = None
     latest_end: Optional[time] = None
     preferred_free_days: List[str] = Field(default_factory=list)
+    required_free_days: List[str] = Field(default_factory=list)
     preferred_instructors: List[str] = Field(default_factory=list)
+
+    @classmethod
+    def from_domain(cls, preferences: Preferences) -> StoredPreferences:
+        return cls(
+            earliest_start=preferences.earliest_start,
+            latest_end=preferences.latest_end,
+            preferred_free_days=[day.value for day in preferences.preferred_free_days],
+            required_free_days=[day.value for day in preferences.required_free_days],
+            preferred_instructors=list(preferences.preferred_instructors),
+        )
+
+    def to_domain(self) -> Preferences:
+        return Preferences(
+            earliest_start=self.earliest_start,
+            latest_end=self.latest_end,
+            preferred_free_days=tuple(Weekday(day) for day in self.preferred_free_days),
+            required_free_days=tuple(Weekday(day) for day in self.required_free_days),
+            preferred_instructors=tuple(self.preferred_instructors),
+        )
 
 
 class ConversationState(BaseModel):
@@ -76,5 +107,12 @@ class ConversationState(BaseModel):
 
         if delta.preferred_instructors is not None:
             prefs.preferred_instructors = list(delta.preferred_instructors)
+
+        if delta.clear_required_free_days:
+            prefs.required_free_days = []
+        elif delta.required_free_days is not None:
+            prefs.required_free_days = list(
+                dict.fromkeys([*prefs.required_free_days, *delta.required_free_days])
+            )
 
         return self.model_copy(update={"preferences": prefs})

@@ -6,6 +6,9 @@ import type {
   BuildTimetableData,
   BuildTimetableErrors,
   BuildTimetableResponses,
+  CallRegistrationToolData,
+  CallRegistrationToolErrors,
+  CallRegistrationToolResponses,
   CheckEligibilityData,
   CheckEligibilityErrors,
   CheckEligibilityForSelectionData,
@@ -30,6 +33,8 @@ import type {
   GetCurrentAccountData,
   GetCurrentAccountErrors,
   GetCurrentAccountResponses,
+  GetRegistrationContextData,
+  GetRegistrationContextResponses,
   GetSignInMethodsData,
   GetSignInMethodsResponses,
   GetStudentProfileData,
@@ -43,6 +48,8 @@ import type {
   ListCourseSectionsResponses,
   ListCoursesErrors,
   ListCoursesResponses,
+  ListRegistrationToolsData,
+  ListRegistrationToolsResponses,
   ListUnlockedCoursesData,
   ListUnlockedCoursesErrors,
   ListUnlockedCoursesResponses,
@@ -421,6 +428,47 @@ export const recommendCourses = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<RecommendCoursesResponses, RecommendCoursesErrors, ThrowOnError>({
     url: '/api/v1/recommendations',
     ...options,
+  })
+
+/**
+ * Read the current student's registration context and missing data
+ */
+export const getRegistrationContext = <ThrowOnError extends boolean = false>(
+  options?: Options<GetRegistrationContextData, ThrowOnError>,
+): RequestResult<GetRegistrationContextResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetRegistrationContextResponses, unknown, ThrowOnError>({
+    url: '/api/v1/registration/context',
+    ...options,
+  })
+
+/**
+ * List deterministic tools and their input/output schemas
+ */
+export const listRegistrationTools = <ThrowOnError extends boolean = false>(
+  options?: Options<ListRegistrationToolsData, ThrowOnError>,
+): RequestResult<ListRegistrationToolsResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<ListRegistrationToolsResponses, unknown, ThrowOnError>({
+    url: '/api/v1/registration/tools',
+    ...options,
+  })
+
+/**
+ * Run a deterministic registration tool for the current student
+ */
+export const callRegistrationTool = <ThrowOnError extends boolean = false>(
+  options: Options<CallRegistrationToolData, ThrowOnError>,
+): RequestResult<CallRegistrationToolResponses, CallRegistrationToolErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    CallRegistrationToolResponses,
+    CallRegistrationToolErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/registration/tools',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
   })
 
 /**

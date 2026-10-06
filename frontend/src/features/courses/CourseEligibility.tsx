@@ -17,7 +17,7 @@ export function CourseEligibility({ courseCode }: { courseCode: string }) {
           : error
             ? `Eligibility unavailable for ${courseCode}`
             : data
-              ? `${courseCode}: ${data.eligible ? 'Eligible' : 'Locked'}`
+              ? `${courseCode}: ${data.complete === false ? 'Eligibility unknown' : data.eligible ? 'Eligible' : 'Locked'}`
               : ''}
       </p>
       {isPending || isFetching ? (
@@ -46,7 +46,7 @@ export function CourseEligibility({ courseCode }: { courseCode: string }) {
         </Alert>
       ) : data ? (
         <>
-          <EligibilityBadge eligible={data.eligible} />
+          <EligibilityBadge eligible={data.eligible} complete={data.complete} />
           <ReasonList reasons={data.reasons ?? []} />
         </>
       ) : null}
