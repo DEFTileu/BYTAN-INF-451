@@ -1768,6 +1768,47 @@
         "title": "StudentStudiesUpdate",
         "type": "object"
       },
+      "StudentTranscriptRead": {
+        "properties": {
+          "cumulative_gpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calculated by SDU Platform, not verified as official registrar GPA.",
+            "title": "Cumulative Gpa"
+          },
+          "passed_credits": {
+            "description": "SDU Platform's calculated passed units; may mix ECTS and internal credits.",
+            "title": "Passed Credits",
+            "type": "integer"
+          },
+          "semesters": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptSemesterRead"
+            },
+            "title": "Semesters",
+            "type": "array"
+          },
+          "total_credits": {
+            "description": "SDU Platform's calculated units; may mix ECTS and internal credits.",
+            "title": "Total Credits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "semesters",
+          "cumulative_gpa",
+          "total_credits",
+          "passed_credits"
+        ],
+        "title": "StudentTranscriptRead",
+        "type": "object"
+      },
       "TimeSlotRead": {
         "properties": {
           "end": {
@@ -1889,6 +1930,128 @@
         ],
         "title": "ToolStatus",
         "type": "string"
+      },
+      "TranscriptCourseRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits"
+          },
+          "ects": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ects"
+          },
+          "grade_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Percent"
+          },
+          "grade_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Point"
+          },
+          "letter_grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letter Grade"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "passed"
+        ],
+        "title": "TranscriptCourseRead",
+        "type": "object"
+      },
+      "TranscriptSemesterRead": {
+        "properties": {
+          "courses": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptCourseRead"
+            },
+            "title": "Courses",
+            "type": "array"
+          },
+          "gpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpa"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "passed_credits": {
+            "description": "SDU Platform's calculated passed units; may mix ECTS and internal credits.",
+            "title": "Passed Credits",
+            "type": "integer"
+          },
+          "total_credits": {
+            "description": "SDU Platform's calculated units; may mix ECTS and internal credits.",
+            "title": "Total Credits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "total_credits",
+          "passed_credits",
+          "courses"
+        ],
+        "title": "TranscriptSemesterRead",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -3173,6 +3336,27 @@
           }
         },
         "summary": "Get the student's program, credit budget and transcript",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/api/v1/profile/transcript": {
+      "get": {
+        "operationId": "get_live_transcript",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentTranscriptRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read the signed-in SDU student's semester transcript",
         "tags": [
           "profile"
         ]

@@ -7,13 +7,27 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies.auth import get_optional_account
-from app.api.dependencies.services import get_profile_service
+from app.api.dependencies.services import get_profile_service, get_transcript_service
 from app.models.account import AccountModel
 from app.schemas.common import STUDENT_ID_DESCRIPTION, profile_source_for
 from app.schemas.profile import StudentProfileRead
+from app.schemas.transcript import StudentTranscriptRead
 from app.services.profile import ProfileService
+from app.services.transcript import TranscriptService
 
 router = APIRouter(prefix="/profile", tags=["profile"])
+
+
+@router.get(
+    "/transcript",
+    response_model=StudentTranscriptRead,
+    operation_id="get_live_transcript",
+    summary="Read the signed-in SDU student's semester transcript",
+)
+def get_live_transcript(
+    service: TranscriptService = Depends(get_transcript_service),
+) -> StudentTranscriptRead:
+    return StudentTranscriptRead.from_domain(service.read())
 
 
 @router.get(

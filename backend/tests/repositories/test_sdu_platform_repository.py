@@ -33,6 +33,7 @@ from tests.fake_sdu_platform import (
     course_row,
     section_node,
 )
+from tests.repositories.test_sdu_platform_transcript import sample_transcript
 
 
 def _repository(provider: FakePlatform) -> SduPlatformRepository:
@@ -275,6 +276,33 @@ def test_an_sdu_account_with_a_platform_token_reads_through_the_platform(client,
     assert response.status_code == 200
     assert {c["code"] for c in response.json()["items"]} == {"CSS105", "INF271"}
     assert any(r.url.path == "/api/student-courses" for r in provider.requests)
+
+
+def test_live_transcript_is_read_once_without_loading_the_profile(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.transcript_body = sample_transcript()
+
+    response = client.get("/api/v1/profile/transcript")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cumulative_gpa"] == 3.23
+    assert body["semesters"][0]["courses"][0]["grade_percent"] == 91
+    assert body["semesters"][0]["courses"][1]["credits"] is None
+    assert "private" not in response.text
+    assert [request.url.path for request in provider.requests] == ["/api/analytics/transcript"]
+
+
+def test_live_transcript_reports_a_rejected_sdu_token(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+    provider.data_status = 401
+
+    response = client.get("/api/v1/profile/transcript")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "sdu_session_expired"
 
 
 def test_a_provider_401_reaches_the_client_as_sdu_session_expired(client, wired):

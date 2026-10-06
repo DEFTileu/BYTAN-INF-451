@@ -24,6 +24,7 @@ DATA_ROUTES = [
     ("get", "/api/v1/courses/INF451", {}),
     ("post", "/api/v1/timetable/conflicts", {"json": {"section_ids": []}}),
     ("get", "/api/v1/profile", {}),
+    ("get", "/api/v1/profile/transcript", {}),
     ("get", "/api/v1/recommendations", {}),
     ("post", "/api/v1/assistant/chat", {"json": {"message": "Can I take INF451?"}}),
 ]

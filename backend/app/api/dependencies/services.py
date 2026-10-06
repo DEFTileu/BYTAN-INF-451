@@ -6,18 +6,54 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.ai.orchestration.openrouter import DEFAULT_MODEL, OpenRouterPlanExtractor
-from app.api.dependencies.data_source import get_data_repository
-from app.core.config import get_settings
+from app.api.dependencies.auth import get_current_account
+from app.api.dependencies.data_source import (
+    get_data_repository,
+    get_data_source_ceiling,
+    get_sdu_platform_http,
+    get_sdu_settings,
+)
+from app.core.config import Settings, get_settings
+from app.core.errors import (
+    SduSessionExpiredError,
+    SduSourceDisabledError,
+    SduTranscriptAccountRequiredError,
+)
 from app.db.session import get_session
+from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
+from app.repositories.sdu_platform.http import SduPlatformHttp
 from app.repositories.students import StudentRepository
 from app.services.assistant import AssistantService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
 from app.services.profile import ProfileService
 from app.services.recommendations import RecommendationService
+from app.services.sdu_platform_auth import active_platform_token
 from app.services.students import StudentResolver
 from app.services.timetable import TimetableService
+from app.services.transcript import TranscriptService
+
+
+def get_transcript_service(
+    account: AccountModel = Depends(get_current_account),
+    ceiling: str = Depends(get_data_source_ceiling),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_sdu_settings),
+    http: SduPlatformHttp = Depends(get_sdu_platform_http),
+) -> TranscriptService:
+    if account.auth_method != AuthMethod.SDU.value:
+        raise SduTranscriptAccountRequiredError(
+            "Sign in with SDU Platform to read the live transcript."
+        )
+    if ceiling != "live":
+        raise SduSourceDisabledError(
+            "SDU accounts are disabled in this deployment (BYTAN_DATA_SOURCE=fixture)."
+        )
+    token = active_platform_token(session, account, settings)
+    if token is None:
+        raise SduSessionExpiredError("no active SDU session; sign in with SDU again")
+    return TranscriptService(http, token)
 
 
 def get_catalog_service(

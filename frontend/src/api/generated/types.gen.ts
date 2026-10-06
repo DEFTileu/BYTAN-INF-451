@@ -1235,6 +1235,34 @@ export type StudentStudiesUpdate = {
 }
 
 /**
+ * StudentTranscriptRead
+ */
+export type StudentTranscriptRead = {
+  /**
+   * Cumulative Gpa
+   *
+   * Calculated by SDU Platform, not verified as official registrar GPA.
+   */
+  cumulative_gpa: number | null
+  /**
+   * Passed Credits
+   *
+   * SDU Platform's calculated passed units; may mix ECTS and internal credits.
+   */
+  passed_credits: number
+  /**
+   * Semesters
+   */
+  semesters: Array<TranscriptSemesterRead>
+  /**
+   * Total Credits
+   *
+   * SDU Platform's calculated units; may mix ECTS and internal credits.
+   */
+  total_credits: number
+}
+
+/**
  * TimeSlotRead
  */
 export type TimeSlotRead = {
@@ -1311,6 +1339,74 @@ export type ToolResult = {
  * ToolStatus
  */
 export type ToolStatus = 'ok' | 'validation_error' | 'insufficient_data' | 'system_error'
+
+/**
+ * TranscriptCourseRead
+ */
+export type TranscriptCourseRead = {
+  /**
+   * Code
+   */
+  code: string
+  /**
+   * Credits
+   */
+  credits?: number | null
+  /**
+   * Ects
+   */
+  ects?: number | null
+  /**
+   * Grade Percent
+   */
+  grade_percent?: number | null
+  /**
+   * Grade Point
+   */
+  grade_point?: string | null
+  /**
+   * Letter Grade
+   */
+  letter_grade?: string | null
+  /**
+   * Passed
+   */
+  passed: boolean
+  /**
+   * Title
+   */
+  title: string
+}
+
+/**
+ * TranscriptSemesterRead
+ */
+export type TranscriptSemesterRead = {
+  /**
+   * Courses
+   */
+  courses: Array<TranscriptCourseRead>
+  /**
+   * Gpa
+   */
+  gpa?: number | null
+  /**
+   * Number
+   */
+  number: number
+  /**
+   * Passed Credits
+   *
+   * SDU Platform's calculated passed units; may mix ECTS and internal credits.
+   */
+  passed_credits: number
+  /**
+   * Total Credits
+   *
+   * SDU Platform's calculated units; may mix ECTS and internal credits.
+   */
+  total_credits: number
+}
 
 /**
  * ValidationError
@@ -2058,6 +2154,22 @@ export type GetStudentProfileResponses = {
 }
 
 export type GetStudentProfileResponse = GetStudentProfileResponses[keyof GetStudentProfileResponses]
+
+export type GetLiveTranscriptData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/profile/transcript'
+}
+
+export type GetLiveTranscriptResponses = {
+  /**
+   * Successful Response
+   */
+  200: StudentTranscriptRead
+}
+
+export type GetLiveTranscriptResponse = GetLiveTranscriptResponses[keyof GetLiveTranscriptResponses]
 
 export type RecommendCoursesData = {
   body?: never

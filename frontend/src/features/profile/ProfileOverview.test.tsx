@@ -40,7 +40,10 @@ const PROFILE: StudentProfileRead = {
   unknown_codes: [],
 }
 
-async function renderPage(profile: StudentProfileRead = PROFILE, firstName: string | null = 'Aigerim') {
+async function renderPage(
+  profile: StudentProfileRead = PROFILE,
+  firstName: string | null = 'Aigerim',
+) {
   getStudentProfile.mockResolvedValue({ data: profile, response: { ok: true, status: 200 } })
   getCurrentAccount.mockResolvedValue({
     data: {
@@ -74,11 +77,11 @@ describe('ProfileOverview', () => {
     expect(screen.getByText('21')).toBeInTheDocument()
   })
 
-  it('keeps the transcript readable when the account has no name', async () => {
+  it('keeps the compact profile useful when the account has no name', async () => {
     await renderPage(PROFILE, null)
 
     expect(screen.queryByText('Aigerim Nurlanqyzy')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Programming' })).toBeInTheDocument()
+    expect(screen.getByText('Information Systems')).toBeInTheDocument()
   })
 
   it('hides the credit limit when there is none', async () => {
@@ -103,61 +106,12 @@ describe('ProfileOverview', () => {
     expect(screen.queryByText(/unlimited/i)).not.toBeInTheDocument()
   })
 
-  it('lists the completed courses with a pass and fail tally', async () => {
+  it('keeps course history out of the Profile tab', async () => {
     await renderPage()
 
-    expect(screen.getByRole('heading', { name: 'Completed courses' })).toBeInTheDocument()
-    expect(screen.getByText('3 passed · 1 not passed')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Programming' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Databases' })).toBeInTheDocument()
-  })
-
-  it('warns about a course the catalog does not know and says it is uncounted', async () => {
-    await renderPage({
-      ...PROFILE,
-      unknown_codes: ['ZZZ999'],
-      completed: [
-        { code: 'ZZZ999', title: null, credits: null, grade: 'B', passed: true, earned_credits: 0 },
-      ],
-    })
-
-    // Two live regions are on this page (the sr-only count and this notice), so anchor on the
-    // notice's own heading rather than on the role alone.
-    const notice = screen
-      .getByText(/could not be matched to this semester’s catalog/)
-      .closest('[role="status"]')
-    expect(notice).toHaveTextContent('ZZZ999')
-    expect(notice).toHaveTextContent(/left out of your earned credits/)
-  })
-
-  it('says nothing about unmatched courses when there are none', async () => {
-    await renderPage()
-
-    expect(screen.queryByText(/could not be matched/)).not.toBeInTheDocument()
-  })
-
-  it('announces the transcript size once loading settles', async () => {
-    await renderPage()
-
-    expect(screen.getByText('2 completed courses on record')).toBeInTheDocument()
-  })
-
-  it('does not claim an empty transcript when the request failed', async () => {
-    // `isPending` is false on an error and the list is empty, so a naive announcement would read
-    // "0 completed courses on record" right next to an alert saying the load failed.
-    getStudentProfile.mockResolvedValue({
-      error: { error: { code: 'data_unavailable', message: 'Not loaded yet.' } },
-      response: { ok: false, status: 503 },
-    })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ProfileOverview />
-      </QueryClientProvider>,
-    )
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your profile')
-    expect(screen.queryByText(/completed courses on record/)).not.toBeInTheDocument()
-    expect(screen.getByText('Your transcript could not be loaded')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Completed courses' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Programming' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Databases' })).not.toBeInTheDocument()
+    expect(screen.getByText('Credits earned')).toBeInTheDocument()
   })
 })
