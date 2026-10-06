@@ -28,7 +28,8 @@
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  /* Headings and the auth brand panel only. Never a label, never an input, never body copy. */
+  /* Headings, the auth brand panel and the "BYTAN" wordmark in a brand lockup. Never a label,
+     never an input, never body copy. */
   --font-display: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
 
   --radius-sm: 0.25rem;
@@ -233,6 +234,19 @@
   --color-brand-panel-line: #3a2b5c;
   --color-brand-glow: #8839ef;
 
+  /* boot intro — the overlay the app opens under (features/boot-intro). Declared here only and
+     never redefined for dark: the overlay is the same dark plate in both themes, then cross-fades
+     into whichever theme is underneath. The mark and check inks are the ones in
+     public/brand/bytan-mark.svg, so the drawn mark and the asset it lands on are the same colour. */
+  --color-intro-bg: #18042f;
+  --color-intro-fg: #f6f3fc;
+  --color-intro-line: #c7bbe2;
+  --color-intro-mark: #773ae2;
+  --color-intro-check: #26c2fa;
+  --color-intro-glow: #8839ef;
+  --color-intro-tip: #f1e9ff;
+  --color-intro-tip-mid: #b78cff;
+
   /* status — each pairs a foreground with a tinted background.
      success and warning are darkened hues: the palette's #40a02b and #df8e1d are 3.3:1 and 2.6:1. */
   --color-success: #2f7d20;
@@ -321,6 +335,19 @@ body {
    axis automatically; this is only an explicit opt-in so it survives a reset. */
 .font-display {
   font-optical-sizing: auto;
+}
+
+/* The "BYTAN" beside the mark in a brand lockup: the assistant's rail and phone header, and the auth
+   panel. The boot intro's wordmark lands on it (features/boot-intro), so the face, the size, the
+   tracking and the 1em line box have to stay what `.boot-intro-word` scales down to — any drift
+   shows as a jump when the two swap. */
+.brand-wordmark {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 400;
+  font-optical-sizing: auto;
+  line-height: 1;
+  letter-spacing: 0.14em;
 }
 
 /* A theme switch cross-fades the whole page (`withThemeTransition`, src/lib/theme.ts). The browser's

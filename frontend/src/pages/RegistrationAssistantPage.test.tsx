@@ -846,3 +846,54 @@ describe('RegistrationAssistantPage', () => {
     })
   })
 })
+
+/**
+ * What the boot intro (features/boot-intro) needs from this page. The hooks are data attributes
+ * with no accessible handle, so they are queried directly.
+ */
+describe('RegistrationAssistantPage as a boot intro landing', () => {
+  it('exposes its brand lockups as the place the mark and wordmark land', async () => {
+    const { container } = await renderPage()
+
+    const rail = container.querySelector('#chat-history')
+    assert(rail)
+    const mark = rail.querySelector('[data-bi="tMark"]')
+    expect(mark).toHaveAttribute('src', '/brand/bytan-mark.svg')
+    expect(mark).toHaveAttribute('data-bi-viewbox', '240 395 544 232')
+    const word = rail.querySelector('[data-bi="tWord"]')
+    expect(word).toHaveTextContent('BYTAN')
+    expect(word).toHaveClass('brand-wordmark')
+
+    // The phone header carries the same lockup for the widths where the rail is a drawer.
+    expect(container.querySelectorAll('[data-bi="tWord"]')).toHaveLength(2)
+  })
+
+  it('keeps every lockup outside the staggered regions, so the landing spot never moves', async () => {
+    const { container } = await renderPage()
+
+    const lockups = container.querySelectorAll('[data-bi="tMark"], [data-bi="tWord"]')
+    expect(lockups.length).toBeGreaterThan(0)
+    for (const el of lockups) expect(el.closest('[data-bi-layer]')).toBeNull()
+  })
+
+  it('marks the regions that build up around it, none inside another', async () => {
+    const { container } = await renderPage()
+
+    const layers = [...container.querySelectorAll<HTMLElement>('[data-bi-layer]')]
+    expect(new Set(layers.map((el) => el.dataset.biLayer))).toEqual(
+      new Set(['0', '1', '2', '3', '4']),
+    )
+    // Nested regions would multiply each other's opacity and the inner one could never lead.
+    for (const layer of layers) expect(layer.parentElement?.closest('[data-bi-layer]')).toBeNull()
+
+    expect(screen.getByRole('navigation', { name: 'Conversations' })).toHaveAttribute(
+      'data-bi-layer',
+      '1',
+    )
+    expect(container.querySelector('#schedule-canvas')).toHaveAttribute('data-bi-layer', '2')
+    expect(screen.getByPlaceholderText('Ask BYTAN…').closest('form')).toHaveAttribute(
+      'data-bi-layer',
+      '4',
+    )
+  })
+})

@@ -57,6 +57,9 @@ export function ScheduleCanvas({
         arriving && 'pane-arriving',
       )}
       onAnimationEnd={onArrivalEnd}
+      // A region of the boot intro's stagger (features/boot-intro).
+      data-bi-layer="2"
+      data-bi-dy="10"
     >
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--color-border)]/60 pr-2 pl-5">
         <CalendarDays className="size-5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
