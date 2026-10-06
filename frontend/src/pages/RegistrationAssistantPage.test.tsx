@@ -8,20 +8,35 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
-const { getCurrentAccount, getStudentProfile, logout } = vi.hoisted(() => ({
+const { getCurrentAccount, getStudentProfile, logout, chatWithAssistant } = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   getStudentProfile: vi.fn(),
   logout: vi.fn(),
+  chatWithAssistant: vi.fn(),
 }))
 
-vi.mock('@/api/generated', () => ({ getCurrentAccount, getStudentProfile, logout }))
+vi.mock('@/api/generated', () => ({
+  getCurrentAccount,
+  getStudentProfile,
+  logout,
+  chatWithAssistant,
+}))
 
 /**
  * The sidebar's account menu reads the session and its `Profile` item is a `<Link>`, so the page
  * needs a query client, the auth provider and a router in scope. In the app all three are above it,
  * and it mounts behind `ProtectedRoute` — which is also what opens the profile dialog over it.
  */
-async function renderPage() {
+async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan') {
+  getCurrentAccount.mockResolvedValue({
+    data: {
+      id: '1',
+      email: 'student@sdu.edu.kz',
+      created_at: '2026-01-01T00:00:00Z',
+      profile_source: profileSource,
+    },
+    response: { ok: true, status: 200 },
+  })
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -48,6 +63,7 @@ beforeEach(() => {
   // Preserve the prototype interaction tests while production hides this scripted tool.
   vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'true')
   getCurrentAccount.mockReset()
+  chatWithAssistant.mockReset()
   logout.mockReset()
   getCurrentAccount.mockResolvedValue({
     data: { id: '1', email: 'student@sdu.edu.kz', created_at: '2026-01-01T00:00:00Z' },
@@ -215,6 +231,135 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.getByText('What electives are left?')).toBeInTheDocument()
   })
 
+  it('sends SDU messages to the assistant and renders only the returned structured facts', async () => {
+    const user = userEvent.setup()
+    chatWithAssistant.mockResolvedValue({
+      data: {
+        intent: 'check_eligibility',
+        status: 'ok',
+        reply: 'Eligibility was checked against your registration data.',
+        course_codes: ['INF302'],
+        sections: ['INF302-01'],
+        reasons: ['Prerequisite INF201 is completed.'],
+        eligible: true,
+      },
+      response: { ok: true, status: 200 },
+    })
+    await renderPage('sdu_platform')
+
+    const input = screen.getByPlaceholderText('Ask BYTAN…')
+    await user.type(input, '  Can I take INF302?  ')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+
+    expect(chatWithAssistant).toHaveBeenCalledWith({ body: { message: 'Can I take INF302?' } })
+    expect(
+      await screen.findByText('Eligibility was checked against your registration data.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Eligibility: Eligible')).toBeInTheDocument()
+    expect(screen.getByText('Courses: INF302')).toBeInTheDocument()
+    expect(screen.getByText('Sections: INF302-01')).toBeInTheDocument()
+    expect(screen.getByText('Prerequisite INF201 is completed.')).toBeInTheDocument()
+    expect(input).toHaveValue('')
+  })
+
+  it('keeps the live message on error and retries it without a duplicate pending submit', async () => {
+    const user = userEvent.setup()
+    let resolveChat: ((value: unknown) => void) | undefined
+    chatWithAssistant
+      .mockRejectedValueOnce(new Error('Network unavailable'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveChat = resolve
+          }),
+      )
+    await renderPage('sdu_platform')
+
+    const input = screen.getByPlaceholderText('Ask BYTAN…')
+    await user.type(input, 'Show my sections')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network unavailable')
+    expect(input).toHaveValue('Show my sections')
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    expect(input).toBeDisabled()
+    const form = input.closest('form')
+    assert(form, 'the composer should be a form')
+    fireEvent.submit(form)
+    expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+    resolveChat?.({
+      data: {
+        intent: 'list_sections',
+        status: 'insufficient_data',
+        reply: 'Sections are unavailable.',
+      },
+      response: { ok: true, status: 200 },
+    })
+    expect(await screen.findByText('Sections are unavailable.')).toBeInTheDocument()
+    expect(input).toHaveValue('')
+  })
+
+  it('prevents switching chats while a live response is pending', async () => {
+    const user = userEvent.setup()
+    let resolveChat: ((value: unknown) => void) | undefined
+    chatWithAssistant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve
+        }),
+    )
+    await renderPage('sdu_platform')
+
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'List my courses')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(await screen.findByText(/Chat switching is disabled/)).toBeInTheDocument()
+
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    for (const button of within(sidebar).getAllByRole('button', { name: 'New chat' })) {
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('aria-describedby', 'chat-switching-note')
+    }
+    const chatRow = screen.getByRole('button', { name: 'Fall semester plan' })
+    expect(chatRow).toBeDisabled()
+    expect(chatRow).toHaveAttribute('aria-describedby', 'chat-switching-note')
+
+    resolveChat?.({
+      data: { intent: 'list_courses', status: 'ok', reply: 'Here are your available courses.' },
+      response: { ok: true, status: 200 },
+    })
+    expect(await screen.findByText('Here are your available courses.')).toBeInTheDocument()
+    expect(chatRow).not.toBeDisabled()
+  })
+
+  it('does not present fixture courses or timetable claims for an SDU Platform account', async () => {
+    await renderPage('sdu_platform')
+
+    expect(
+      screen.getByText(
+        'Live chat can show courses in your SDU study data and their section records. Registration availability, schedule building and eligibility checks are limited.',
+      ),
+    ).toHaveTextContent(
+      'Registration availability, schedule building and eligibility checks are limited.',
+    )
+    expect(
+      screen.queryByText(/Database Systems|Software Engineering|Project Management/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Machine Learning|Data Visualization|Mobile Development/),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/I found|elective group|conflicts/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+
+    expect(screen.getByText(/BYTAN draft · 0 selected sections · Not your saved SDU schedule/)).toBeInTheDocument()
+    expect(screen.getByText(/Live section selection is not connected yet/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+    expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
+    expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
+  })
+
   it('walks the required -> elective flow to the completion message', async () => {
     const user = userEvent.setup()
     await renderPage()
@@ -226,9 +371,10 @@ describe('RegistrationAssistantPage', () => {
 
     await answerElective(user)
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
-    // The canvas's plan follows the answers: every step done once both are in.
-    const plan = screen.getByRole('list', { name: 'Registration plan' })
-    expect(within(plan).getByText(/Review timetable/)).toHaveTextContent('Review timetable, done')
+    // The compact canvas reflects the draft, without claiming registration is verified.
+    const schedule = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(within(schedule).getByText(/Draft selections are complete/)).toBeInTheDocument()
+    expect(within(schedule).getByText(/registration availability have not been verified/)).toBeInTheDocument()
   })
 
   it('does not complete the semester with only a partial required answer', async () => {
@@ -306,6 +452,41 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
   })
 
+  it('keeps the preview comment in its own chat while the page is open', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+
+    const note = () => screen.getByRole('textbox', { name: 'Your comment on this draft' })
+    await user.type(note(), 'Prefer a free Friday')
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    expect(note()).toHaveValue('')
+
+    await user.type(note(), 'Try morning sections')
+    await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
+    expect(note()).toHaveValue('Prefer a free Friday')
+
+    await user.click(screen.getByRole('button', { name: 'Semester plan 2' }))
+    expect(note()).toHaveValue('Try morning sections')
+  })
+
+  it('keeps a live SDU draft comment in its chat and drops it on reload', async () => {
+    const user = userEvent.setup()
+    const view = await renderPage('sdu_platform')
+    const note = () => screen.getByRole('textbox', { name: 'Your comment on this draft' })
+
+    await user.type(note(), 'Prefer a free Friday')
+    const sidebar = screen.getByLabelText('Chat history and profile')
+    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    expect(note()).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
+    expect(note()).toHaveValue('Prefer a free Friday')
+
+    view.unmount()
+    await renderPage('sdu_platform')
+    expect(note()).toHaveValue('')
+  })
+
   it('keeps a draft in the chat it was started in', async () => {
     const user = userEvent.setup()
     await renderPage()
@@ -333,7 +514,7 @@ describe('RegistrationAssistantPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(within(schedule).getByText('Live canvas · 4 selected sections')).toBeInTheDocument()
+    expect(within(schedule).getByText(/Sample draft · 4 selected sections/)).toBeInTheDocument()
   })
 
   it('leaves a draft in its own chat when the student moves between them', async () => {
@@ -378,7 +559,7 @@ describe('RegistrationAssistantPage', () => {
       screen.getByText('Choose one course from the Data Science elective group.'),
     ).toBeInTheDocument()
     const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(within(schedule).getByText('Live canvas · 1 selected sections')).toBeInTheDocument()
+    expect(within(schedule).getByText(/Sample draft · 1 selected sections/)).toBeInTheDocument()
   })
 
   it('collapsed rail: the logo takes the top slot and the toggle stays keyboard-operable', async () => {
@@ -705,7 +886,7 @@ describe('RegistrationAssistantPage', () => {
       expect(screen.getByText('evening sections if possible')).toBeInTheDocument()
       // All three reached the timetable — including the one ticked at the other width.
       const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-      expect(within(schedule).getByText('Live canvas · 3 selected sections')).toBeInTheDocument()
+      expect(within(schedule).getByText(/Sample draft · 3 selected sections/)).toBeInTheDocument()
     })
 
     it('drops the thread schedule card while the canvas is beside the conversation', async () => {

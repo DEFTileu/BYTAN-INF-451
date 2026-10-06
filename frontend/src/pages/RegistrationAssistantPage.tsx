@@ -26,6 +26,7 @@ import { BrandMark } from '@/components/ui/BrandMark'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
+import { useAssistantChat } from '@/features/assistant/useAssistantChat'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
@@ -37,6 +38,7 @@ import {
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
+import type { AssistantChatResponse } from '@/api/generated'
 import { timeRange, type ScheduleSection } from '@/features/schedule/types'
 import '@/styles/workspace.css'
 import './RegistrationAssistantPage.css'
@@ -159,17 +161,23 @@ export function RegistrationAssistantPage() {
   const SHOW_MOCK_QUESTION_TOOL = import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL === 'true'
   // The sidebar's account menu needs the identity to show and a way out. The mutation lives in `useLogout`, the navigation on settle lives here.
   const { account } = useAuth()
+  const isLiveSduAccount = account?.profile_source === 'sdu_platform'
   const navigate = useNavigate()
   const logoutMutation = useLogout()
+  const assistantChat = useAssistantChat()
   const [selected, setSelected] = useState<string[]>([])
   // Which assistant questions have been answered, and with what. A question stays open until the
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
   const [requiredAnswer, setRequiredAnswer] = useState<QuestionAnswer>()
   const [electiveAnswer, setElectiveAnswer] = useState<QuestionAnswer>()
-  // Freeform composer messages the student typed, echoed back so Send visibly does something —
-  // the assistant reply stays canned (there is no backend yet), but the student's own words must
-  // still show up in the thread. Chat-scoped, same as the sections and question answers above.
+  // Fixture accounts echo freeform composer messages locally; live SDU accounts use the typed
+  // assistant response. Both histories are chat-scoped, like section and question state.
   const [composerMessages, setComposerMessages] = useState<string[]>([])
+  const [composerText, setComposerText] = useState('')
+  const [assistantReplies, setAssistantReplies] = useState<
+    Array<{ message: string; response: AssistantChatResponse }>
+  >([])
+  const [scheduleNote, setScheduleNote] = useState('')
   /**
    * What the student has ticked and typed into the open question but not yet submitted.
    *
@@ -226,6 +234,8 @@ export function RegistrationAssistantPage() {
       electiveAnswer: undefined as QuestionAnswer | undefined,
       drafts: {} as QuestionDrafts,
       messages: [] as string[],
+      replies: [] as Array<{ message: string; response: AssistantChatResponse }>,
+      scheduleNote: '',
     },
   ])
   const [activeChat, setActiveChat] = useState(1)
@@ -244,12 +254,15 @@ export function RegistrationAssistantPage() {
             electiveAnswer,
             drafts,
             messages: composerMessages,
+            replies: assistantReplies,
+            scheduleNote,
           }
         : item,
     )
   }
 
   function switchChat(id: number) {
+    if (assistantChat.isPending) return
     // The row for the chat already on screen is a no-op, not a reload. Without this, the restore
     // below reads the snapshot taken on the way *in* to this chat — wiping whatever has been
     // ticked, typed or answered since.
@@ -261,6 +274,10 @@ export function RegistrationAssistantPage() {
     setElectiveAnswer(target?.electiveAnswer)
     setDrafts(target?.drafts ?? {})
     setComposerMessages(target?.messages ?? [])
+    setAssistantReplies(target?.replies ?? [])
+    setScheduleNote(target?.scheduleNote ?? '')
+    setComposerText('')
+    assistantChat.reset()
     setActiveChat(id)
   }
 
@@ -273,6 +290,7 @@ export function RegistrationAssistantPage() {
   }
 
   function newChat() {
+    if (assistantChat.isPending) return
     const id = Math.max(...chats.map((item) => item.id)) + 1
     setChats((items) => [
       ...snapshotActiveChat(items),
@@ -284,6 +302,8 @@ export function RegistrationAssistantPage() {
         electiveAnswer: undefined,
         drafts: {},
         messages: [],
+        replies: [],
+        scheduleNote: '',
       },
     ])
     setActiveChat(id)
@@ -292,6 +312,10 @@ export function RegistrationAssistantPage() {
     setElectiveAnswer(undefined)
     setDrafts({})
     setComposerMessages([])
+    setAssistantReplies([])
+    setScheduleNote('')
+    setComposerText('')
+    assistantChat.reset()
     setCanvasOpen(true)
   }
 
@@ -421,7 +445,7 @@ export function RegistrationAssistantPage() {
    * every width, where the student is already looking and typing — not buried in the thread, which
    * scrolls away as soon as the next message arrives.
    */
-  const activeQuestion = !SHOW_MOCK_QUESTION_TOOL
+  const activeQuestion = isLiveSduAccount || !SHOW_MOCK_QUESTION_TOOL
     ? undefined
     : requiredAnswer === undefined
       ? requiredQuestion
@@ -440,6 +464,31 @@ export function RegistrationAssistantPage() {
    * shows the whole canvas beside the conversation, and stays everywhere else.
    */
   const showScheduleShortcut = !(splitView && canvasOpen)
+
+  async function submitLiveMessage(message: string) {
+    const trimmed = message.trim()
+    if (!trimmed || assistantChat.isPending) return
+    try {
+      const response = await assistantChat.mutateAsync(trimmed)
+      setAssistantReplies((current) => [...current, { message: trimmed, response }])
+      setComposerText('')
+      setLastAnnouncement('Assistant response received.')
+    } catch {
+      setLastAnnouncement('Message could not be sent. The text is still available to retry.')
+    }
+  }
+
+  function submitComposerMessage() {
+    const message = composerText.trim()
+    if (!message || assistantChat.isPending) return
+    if (isLiveSduAccount) {
+      void submitLiveMessage(message)
+      return
+    }
+    setComposerMessages((current) => [...current, message])
+    setLastAnnouncement('Message sent. Live assistant responses are not connected yet.')
+    setComposerText('')
+  }
 
   /**
    * A question arriving in the dock takes its height out of the thread above it, and the thread
@@ -531,6 +580,8 @@ export function RegistrationAssistantPage() {
           <button
             type="button"
             onClick={newChat}
+            disabled={assistantChat.isPending}
+            aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
             className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--color-surface)]/75 px-2 text-sm"
             aria-label="New chat"
             data-bi-layer="1"
@@ -555,6 +606,8 @@ export function RegistrationAssistantPage() {
                 title={chat.title}
                 aria-current={activeChat === chat.id ? 'page' : undefined}
                 onClick={() => switchChat(chat.id)}
+                disabled={assistantChat.isPending}
+                aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
                 className={cn(
                   'mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm',
                   // Collapsed to the rail the icon is the whole button, so it sits in the middle
@@ -730,6 +783,8 @@ export function RegistrationAssistantPage() {
               <button
                 type="button"
                 onClick={newChat}
+                disabled={assistantChat.isPending}
+                aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
                 aria-label="New chat"
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
                 data-bi-layer="0"
@@ -755,37 +810,49 @@ export function RegistrationAssistantPage() {
                     <span className="flex-1 text-sm">
                       <strong className="block">Semester schedule</strong>
                       <span className="text-xs text-[var(--color-fg-muted)]">
-                        {activeSections.length} sections · Open canvas
+                        {isLiveSduAccount
+                          ? 'Live schedule unavailable · Open status'
+                          : `${activeSections.length} sections · Open canvas`}
                       </span>
                     </span>
                     <Maximize2 size={16} />
                   </button>
                 ) : null}
-                <div className="flex items-start gap-2.5">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
-                    <BrandMark className="h-2.5" />
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-3">
-                    <p className="text-sm leading-6 text-[var(--color-fg)]">
-                      {SHOW_MOCK_QUESTION_TOOL ? (
-                        <>
-                          I found <strong>3 required courses</strong> in your study plan. Choose the
-                          sections you want and I’ll build the timetable on the right.
-                        </>
-                      ) : (
-                        <>Welcome to BYTAN. Open your semester schedule with the calendar button.</>
-                      )}
-                    </p>
-                    {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
-                      <QuestionCard {...requiredQuestion} />
-                    ) : null}
+                {isLiveSduAccount ? (
+                  <div
+                    role="status"
+                    className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-4 py-3 text-sm leading-6 text-[var(--color-fg-muted)]"
+                  >
+                    Live chat can show courses in your SDU study data and their section records.
+                    Registration availability, schedule building and eligibility checks are limited.
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-start gap-2.5">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                      <BrandMark className="h-2.5" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <p className="text-sm leading-6 text-[var(--color-fg)]">
+                        {SHOW_MOCK_QUESTION_TOOL ? (
+                          <>
+                            I found <strong>3 required courses</strong> in your study plan. Choose the
+                            sections you want and I’ll build the timetable on the right.
+                          </>
+                        ) : (
+                          <>Welcome to BYTAN. Open your semester schedule with the calendar button.</>
+                        )}
+                      </p>
+                      {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
+                        <QuestionCard {...requiredQuestion} />
+                      ) : null}
+                    </div>
+                  </div>
+                )}
 
                 {/* The rest of the exchange only exists once the first question is answered —
                     a thread that already shows the follow-up would be telling the student the
                     assistant asked something it has not asked yet. */}
-                {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
+                {!isLiveSduAccount && SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
                   <>
                     <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
                       Use those required courses. Then show me my elective options.
@@ -807,7 +874,7 @@ export function RegistrationAssistantPage() {
                   </>
                 ) : null}
 
-                {SHOW_MOCK_QUESTION_TOOL && allRequired && electiveSelected ? (
+                {!isLiveSduAccount && SHOW_MOCK_QUESTION_TOOL && allRequired && electiveSelected ? (
                   <div className="flex items-start gap-2.5">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)]">
                       <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -830,6 +897,59 @@ export function RegistrationAssistantPage() {
                     {message}
                   </div>
                 ))}
+                {assistantReplies.map(({ message, response }, index) => (
+                  <div key={`${index}-${message}`} className="space-y-2">
+                    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
+                      {message}
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                        <BrandMark className="h-2.5" />
+                      </span>
+                      <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
+                        <p>{response.reply}</p>
+                        {response.status === 'insufficient_data' ? (
+                          <p className="text-xs text-[var(--color-fg-muted)]">
+                            I could not verify this from the available registration data.
+                          </p>
+                        ) : null}
+                        {response.eligible !== undefined && response.eligible !== null ? (
+                          <p className="font-medium">
+                            Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
+                          </p>
+                        ) : null}
+                        {response.course_codes?.length ? (
+                          <p>Courses: {response.course_codes.join(', ')}</p>
+                        ) : null}
+                        {response.sections?.length ? (
+                          <p>Sections: {response.sections.join(', ')}</p>
+                        ) : null}
+                        {response.reasons?.length ? (
+                          <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
+                            {response.reasons.map((reason, reasonIndex) => (
+                              <li key={`${reasonIndex}-${reason}`}>{reason}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {assistantChat.isError ? (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[var(--color-danger)]/30 bg-[var(--color-danger-bg)]/60 p-3 text-sm"
+                  >
+                    <p>{assistantChat.error.message || 'Message could not be sent. Try again.'}</p>
+                    <button
+                      type="button"
+                      className="mt-2 min-h-11 rounded-lg px-3 font-medium underline"
+                      onClick={() => void submitLiveMessage(composerText)}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -851,16 +971,7 @@ export function RegistrationAssistantPage() {
                 ref={composerFormRef}
                 onSubmit={(event) => {
                   event.preventDefault()
-                  const input = event.currentTarget.elements.namedItem(
-                    'assistant-input',
-                  ) as HTMLInputElement
-                  const message = input.value.trim()
-                  if (!message) return
-                  setComposerMessages((current) => [...current, message])
-                  setLastAnnouncement(
-                    'Message sent. Live assistant responses are not connected yet.',
-                  )
-                  event.currentTarget.reset()
+                  void submitComposerMessage()
                 }}
                 className="flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"
                 data-bi-layer="4"
@@ -880,29 +991,46 @@ export function RegistrationAssistantPage() {
                   id="assistant-input"
                   name="assistant-input"
                   placeholder="Ask BYTAN…"
+                  value={composerText}
+                  onChange={(event) => setComposerText(event.currentTarget.value)}
+                  disabled={assistantChat.isPending}
                   className="h-10 min-w-0 flex-1 bg-transparent px-1 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
                 />
                 <button
                   type="submit"
                   aria-label="Send message"
+                  disabled={assistantChat.isPending || !composerText.trim()}
                   className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)] transition-transform active:scale-95"
                 >
                   <Send className="size-4" aria-hidden="true" />
                 </button>
               </form>
+              {assistantChat.isPending ? (
+                <p
+                  id="chat-switching-note"
+                  role="status"
+                  className="mt-2 text-center text-xs text-[var(--color-fg-muted)]"
+                >
+                  BYTAN is checking your registration data. Chat switching is disabled until the
+                  response arrives.
+                </p>
+              ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--color-fg-subtle)]">
                 BYTAN can make mistakes. Review your schedule before registration.
               </p>
               <p className="sr-only" aria-live="polite">
-                {lastAnnouncement}
+                {lastAnnouncement ||
+                  (isLiveSduAccount
+                    ? 'Live chat can show SDU study data and section records. Registration availability, schedule building and eligibility checks are limited.'
+                    : '')}
               </p>
             </div>
           </section>
 
-          {canvasOpen && (
+          {canvasOpen ? (
             <ScheduleCanvas
-              sections={activeSections}
-              steps={[
+              sections={isLiveSduAccount ? [] : activeSections}
+              steps={isLiveSduAccount ? [] : [
                 { label: 'Required sections', done: allRequired },
                 { label: 'One elective', done: electiveSelected },
                 { label: 'Review timetable', done: allRequired && electiveSelected },
@@ -913,8 +1041,11 @@ export function RegistrationAssistantPage() {
               headingRef={scheduleHeadingRef}
               onToggleExpand={() => setCanvasExpanded(!canvasExpanded)}
               onCollapse={() => showPane('chat')}
+              note={scheduleNote}
+              onNoteChange={setScheduleNote}
+              source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
             />
-          )}
+          ) : null}
         </div>
       </div>
     </main>

@@ -59,7 +59,7 @@ class Settings(BaseSettings):
 
     #: "fake" is the scripted model used by evals and local development.
     bytan_llm_provider: str = "fake"
-    bytan_llm_model: str = ""
+    bytan_llm_model: str = "deepseek/deepseek-v4.1-flash"
     bytan_llm_api_key: str = ""
 
     fixtures_dir: Path = FIXTURES_DIR
