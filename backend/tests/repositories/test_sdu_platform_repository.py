@@ -390,7 +390,7 @@ def test_an_sdu_profile_is_read_only_and_comes_from_the_platform(client, wired):
 
 
 def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client, wired):
-    _, sign_in = wired
+    provider, sign_in = wired
     sign_in(with_token=True)
 
     response = client.get("/api/v1/account/studies")
@@ -404,6 +404,10 @@ def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client
         "source": "sdu_platform",
         "editable": False,
     }
+    assert [request.url.path for request in provider.requests] == [
+        "/api/student-courses",
+        "/api/sdu/profile",
+    ]
 
 
 def test_the_account_of_an_sdu_student_says_its_profile_is_read_only(client, wired):
