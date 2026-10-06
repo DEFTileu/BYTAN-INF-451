@@ -498,9 +498,11 @@ export function RegistrationAssistantPage() {
         >
           <div className="flex items-center justify-between gap-2 p-3">
             {sidebarOpen && (
-              <span className="flex items-center gap-2 px-2 text-sm font-semibold tracking-wide">
-                <BrandMark />
-                BYTAN
+              <span className="flex items-center gap-3 px-2">
+                <BrandMark data-bi="tMark" />
+                <span data-bi="tWord" className="brand-wordmark">
+                  BYTAN
+                </span>
               </span>
             )}
             <button
@@ -520,7 +522,7 @@ export function RegistrationAssistantPage() {
                    where the reasoning lives. Neither icon is ever the button's accessible name;
                    that stays the `aria-label` above. */
                 <>
-                  <BrandMark className="rail-toggle-mark h-3.5" />
+                  <BrandMark data-bi="tMark" className="rail-toggle-mark h-3.5" />
                   <PanelLeftOpen size={18} aria-hidden="true" className="rail-toggle-chevron" />
                 </>
               )}
@@ -531,11 +533,18 @@ export function RegistrationAssistantPage() {
             onClick={newChat}
             className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--color-surface)]/75 px-2 text-sm"
             aria-label="New chat"
+            data-bi-layer="1"
+            data-bi-dx="-10"
           >
             <Plus size={18} />
             {sidebarOpen && <span>New chat</span>}
           </button>
-          <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-3 py-6">
+          <nav
+            aria-label="Conversations"
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-6"
+            data-bi-layer="1"
+            data-bi-dx="-10"
+          >
             {sidebarOpen && (
               <p className="mb-3 px-2 text-xs text-[var(--color-fg-muted)]">Your chats</p>
             )}
@@ -559,7 +568,11 @@ export function RegistrationAssistantPage() {
               </button>
             ))}
           </nav>
-          <div className="relative border-t border-[var(--color-border)]/40 p-3">
+          <div
+            className="relative border-t border-[var(--color-border)]/40 p-3"
+            data-bi-layer="1"
+            data-bi-dx="-10"
+          >
             <Link
               to="/courses"
               aria-label="Courses"
@@ -676,7 +689,11 @@ export function RegistrationAssistantPage() {
 
             {/* From `sm` up this bar carries the schedule toggle alone. Below it, the mobile header
                 right underneath does the job, and two stacked bars would just eat the viewport. */}
-            <header className="hidden h-12 shrink-0 items-center justify-end border-b border-white/45 px-3 sm:flex">
+            <header
+              className="hidden h-12 shrink-0 items-center justify-end border-b border-white/45 px-3 sm:flex"
+              data-bi-layer="0"
+              data-bi-dy="-6"
+            >
               <button
                 type="button"
                 aria-label={canvasOpen ? 'Hide schedule' : 'Open schedule'}
@@ -697,27 +714,33 @@ export function RegistrationAssistantPage() {
                 aria-label="Open chat history"
                 aria-expanded={sidebarOpen}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
+                data-bi-layer="0"
+                data-bi-dy="-6"
               >
                 <PanelLeftOpen className="size-5" aria-hidden="true" />
               </button>
               {/* `truncate` belongs on the text, not on this flex container: `text-overflow`
                   does not reach the anonymous flex item a bare text node becomes. */}
-              <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-                <BrandMark />
-                <span className="truncate">BYTAN</span>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                <BrandMark data-bi="tMark" />
+                <span data-bi="tWord" className="brand-wordmark truncate">
+                  BYTAN
+                </span>
               </span>
               <button
                 type="button"
                 onClick={newChat}
                 aria-label="New chat"
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
+                data-bi-layer="0"
+                data-bi-dy="-6"
               >
                 <Plus className="size-5" aria-hidden="true" />
               </button>
             </header>
 
             <div ref={threadRef} className="chat-thread min-h-0 flex-1 overflow-y-auto px-4 py-5">
-              <div className="mx-auto w-full max-w-2xl space-y-5">
+              <div className="mx-auto w-full max-w-2xl space-y-5" data-bi-layer="3" data-bi-dy="8">
                 {/* Not rendered while the canvas is open beside the conversation: the schedule is
                     already on screen in full, and a second card claiming to be the schedule is the
                     louder of the two. Everywhere else it stays — below 640px the header that holds
@@ -840,6 +863,8 @@ export function RegistrationAssistantPage() {
                   event.currentTarget.reset()
                 }}
                 className="flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"
+                data-bi-layer="4"
+                data-bi-dy="10"
               >
                 <button
                   type="button"

@@ -17,14 +17,28 @@ import { cn } from '@/lib/cn'
  * Size it by height and let the width follow — `h-5` by default, `className="h-6"` to grow it. The
  * intrinsic `width`/`height` hand the browser the aspect ratio before the file arrives, so the mark
  * reserves its box and nothing beside it reflows.
+ *
+ * `data-bi="tMark"` marks the one the boot intro's mark lands on (features/boot-intro). It also
+ * publishes the asset's viewBox, because the intro draws the same artwork in a tighter one and has
+ * to line up the drawing, not the two boxes.
  */
-export function BrandMark({ className, label }: { className?: string; label?: string }) {
+export function BrandMark({
+  className,
+  label,
+  'data-bi': introTarget,
+}: {
+  className?: string
+  label?: string
+  'data-bi'?: 'tMark'
+}) {
   return (
     <img
       src="/brand/bytan-mark.svg"
       alt={label ?? ''}
       width={544}
       height={232}
+      data-bi={introTarget}
+      data-bi-viewbox={introTarget ? '240 395 544 232' : undefined}
       className={cn('h-5 w-auto shrink-0', className)}
     />
   )

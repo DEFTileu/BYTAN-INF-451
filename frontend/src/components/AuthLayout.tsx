@@ -40,25 +40,29 @@ export function AuthLayout({
       <AuthBrandPanel headline={panelHeadline} />
 
       <main className="flex flex-col justify-center px-4 py-12 sm:px-8 lg:px-12 lg:py-14">
-        {/* No fixed max-width below `sm` — the card fills the viewport, gutter comes from `px-4`. */}
-        <div className="mx-auto w-full animate-rise [animation-delay:120ms] sm:max-w-[26rem]">
-          {/* Bezel: shell padding is `p-1.5` (0.375rem), so the inner radius subtracts exactly that
+        {/* The boot intro's region is this wrapper, not `main`: `main` fills the viewport row, and
+            offsetting it would make the page scroll for the length of the stagger. */}
+        <div data-bi-layer="2" data-bi-dy="10">
+          {/* No fixed max-width below `sm` — the card fills the viewport, gutter comes from `px-4`. */}
+          <div className="mx-auto w-full animate-rise [animation-delay:120ms] sm:max-w-[26rem]">
+            {/* Bezel: shell padding is `p-1.5` (0.375rem), so the inner radius subtracts exactly that
               from the outer one and the two curves stay concentric. */}
-          <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface-muted)] p-1.5 shadow-[var(--shadow-md)]">
-            <div className="space-y-7 rounded-[calc(var(--radius-lg)-0.375rem)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8">
-              <div className="space-y-2">
-                <h1 className="font-display text-[1.75rem] leading-tight font-normal tracking-[-0.015em] text-[var(--color-fg)]">
-                  {title}
-                </h1>
-                <div className="space-y-1 text-sm leading-relaxed text-[var(--color-fg-muted)]">
-                  {subtitle}
+            <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface-muted)] p-1.5 shadow-[var(--shadow-md)]">
+              <div className="space-y-7 rounded-[calc(var(--radius-lg)-0.375rem)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8">
+                <div className="space-y-2">
+                  <h1 className="font-display text-[1.75rem] leading-tight font-normal tracking-[-0.015em] text-[var(--color-fg)]">
+                    {title}
+                  </h1>
+                  <div className="space-y-1 text-sm leading-relaxed text-[var(--color-fg-muted)]">
+                    {subtitle}
+                  </div>
                 </div>
+                {children}
               </div>
-              {children}
             </div>
-          </div>
 
-          <p className="mt-5 text-sm text-[var(--color-fg-muted)]">{footer}</p>
+            <p className="mt-5 text-sm text-[var(--color-fg-muted)]">{footer}</p>
+          </div>
         </div>
       </main>
     </div>

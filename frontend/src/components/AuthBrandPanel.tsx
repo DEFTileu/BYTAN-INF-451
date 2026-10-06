@@ -11,7 +11,8 @@ import { BrandMark } from '@/components/ui/BrandMark'
  * (CLAUDE.md §1); none of it is marketing filler nobody on the team could defend.
  *
  * The public-surface floor still applies: tokens rather than literals, the accessibility floor, and
- * a form that is typeable from the first frame no matter what is still animating beside it.
+ * a form that is typeable no matter what is still animating beside it — the boot intro on a fresh
+ * load is the one recorded exception (docs/design-system.md).
  *
  * Below `lg` it collapses to a compact header band: the proof points and the trust line are the
  * first things to go, because on a 360px screen they would push the form under the fold.
@@ -42,13 +43,17 @@ export function AuthBrandPanel({ headline }: { headline: string }) {
 
       <Link
         to="/"
-        className="inline-flex w-fit items-center gap-2.5 text-[var(--color-brand-panel-fg)] animate-rise"
+        className="inline-flex w-fit items-center gap-3 text-[var(--color-brand-panel-fg)] animate-rise"
       >
-        <BrandMark />
-        <span className="text-sm font-semibold tracking-[0.18em] uppercase">BYTAN</span>
+        <BrandMark data-bi="tMark" />
+        <span data-bi="tWord" className="brand-wordmark">
+          BYTAN
+        </span>
       </Link>
 
-      <div className="mt-10 lg:mt-0">
+      {/* The boot intro's regions (`data-bi-layer`) are wrappers, never the `animate-rise` elements
+          themselves: a CSS animation outranks the inline styles the intro drives them with. */}
+      <div className="mt-10 lg:mt-0" data-bi-layer="1" data-bi-dy="8">
         <p
           // 0.6875rem (11px): one step below the type scale's smallest token, reserved for this
           // all-caps eyebrow label where the wide letter-tracking needs the extra density.
@@ -80,10 +85,12 @@ export function AuthBrandPanel({ headline }: { headline: string }) {
         </ul>
       </div>
 
-      <p className="mt-10 hidden max-w-sm border-t border-[var(--color-brand-panel-line)] pt-6 text-sm leading-relaxed text-[var(--color-brand-panel-muted)] animate-rise [animation-delay:440ms] lg:block">
-        BYTAN never submits a registration to the SDU portal. It does the checking; the last click
-        is always yours.
-      </p>
+      <div className="mt-10 hidden lg:block" data-bi-layer="3" data-bi-dy="6">
+        <p className="max-w-sm border-t border-[var(--color-brand-panel-line)] pt-6 text-sm leading-relaxed text-[var(--color-brand-panel-muted)] animate-rise [animation-delay:440ms]">
+          BYTAN never submits a registration to the SDU portal. It does the checking; the last click
+          is always yours.
+        </p>
+      </div>
     </aside>
   )
 }

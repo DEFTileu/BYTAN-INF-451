@@ -1,0 +1,143 @@
+/* The boot intro overlay (BYTAN-87). Geometry and opacities are the design prototype's; colours are
+   the theme-stable --color-intro-* tokens in index.css. Everything that moves is driven from
+   engine.ts, so there are no keyframes or transitions here. */
+
+.boot-intro {
+  position: fixed;
+  inset: 0;
+  /* Above every in-page layer; the account menu's panel is the highest of those, at 50. */
+  z-index: 100;
+  overflow: hidden;
+}
+.boot-intro-bg,
+.boot-intro-grid,
+.boot-intro-stage {
+  position: absolute;
+  inset: 0;
+}
+.boot-intro-bg {
+  background: var(--color-intro-bg);
+}
+.boot-intro-grid {
+  --grid-line: color-mix(in srgb, var(--color-intro-line) 4.5%, transparent);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: center;
+  -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, black 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, black 30%, transparent 100%);
+}
+.boot-intro-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 960px;
+  height: 960px;
+  margin: -528px 0 0 -480px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-intro-mark) 30%, transparent),
+    color-mix(in srgb, var(--color-intro-mark) 10%, transparent) 45%,
+    color-mix(in srgb, var(--color-intro-mark) 0%, transparent) 100%
+  );
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+.boot-intro-net {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1600px;
+  height: 1000px;
+  margin: -500px 0 0 -800px;
+  overflow: visible;
+  /* Hidden until the engine starts: the intro waits briefly for the wordmark's font, and the
+     undrawn lines would otherwise show in full first. */
+  opacity: 0;
+}
+.boot-intro-cell {
+  fill: var(--color-intro-glow);
+  fill-opacity: 0.07;
+}
+.boot-intro-lines {
+  fill: none;
+  stroke: var(--color-intro-line);
+  stroke-opacity: 0.16;
+  stroke-width: 1;
+}
+.boot-intro-nodes {
+  fill: var(--color-intro-line);
+  fill-opacity: 0.32;
+}
+.boot-intro-result {
+  fill: var(--color-intro-check);
+  fill-opacity: 0.4;
+}
+
+.boot-intro-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+.boot-intro-mark {
+  width: min(400px, 72vw);
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: transform;
+}
+.boot-intro-mark-in {
+  transform-origin: 50% 50%;
+}
+.boot-intro-mark svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.boot-intro-ink {
+  fill: var(--color-intro-mark);
+}
+.boot-intro-check {
+  fill: var(--color-intro-check);
+}
+.boot-intro-ring {
+  fill: none;
+  stroke: var(--color-intro-check);
+  stroke-width: 1.5;
+}
+.boot-intro-cyan {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.boot-intro-tip-core {
+  stop-color: var(--color-intro-tip);
+}
+.boot-intro-tip-mid {
+  stop-color: var(--color-intro-tip-mid);
+}
+.boot-intro-tip-edge {
+  stop-color: var(--color-intro-glow);
+}
+.boot-intro-check-stop {
+  stop-color: var(--color-intro-check);
+}
+
+.boot-intro-word {
+  font-family: var(--font-display);
+  font-size: min(60px, 11vw);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  /* Fraunces redraws its letters per optical size. Pinned to the size of the lockup this lands on
+     (`.brand-wordmark`, 18px), so the scaled-down copy and the real one are the same drawing. */
+  font-variation-settings: 'opsz' 18;
+  color: var(--color-intro-fg);
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
