@@ -122,6 +122,31 @@ def test_the_load_is_cached_for_the_request():
     assert [r.url.path for r in provider.requests].count("/api/student-courses") == 1
 
 
+def test_profile_catalog_skips_sections_until_the_full_catalog_is_needed():
+    provider = _provider()
+    repository = _repository(provider)
+
+    student = repository.default_student()
+    profile_catalog = repository.profile_catalog()
+
+    assert student.program == "Information Systems"
+    assert profile_catalog.courses["CSS105"].credits == 3
+    assert profile_catalog.sections == {}
+    assert [r.url.path for r in provider.requests] == [
+        "/api/student-courses",
+        "/api/sdu/profile",
+    ]
+
+    catalog = repository.catalog()
+
+    assert "INF271-1N" in catalog.sections
+    assert [r.url.path for r in provider.requests] == [
+        "/api/student-courses",
+        "/api/sdu/profile",
+        "/api/courses/sections/INF 271",
+    ]
+
+
 def test_the_bearer_token_is_sent_to_both_data_routes():
     provider = _provider()
     _repository(provider).catalog()
@@ -356,11 +381,16 @@ def test_an_sdu_profile_is_read_only_and_comes_from_the_platform(client, wired):
     assert body["editable"] is False
     assert body["program"] == "Information Systems"
     assert [c["code"] for c in body["completed"]] == ["CSS105"]
-    assert any(r.url.path == "/api/sdu/profile" for r in provider.requests)
+    assert body["completed"][0]["credits"] == 3
+    assert body["earned_credits"] == 3
+    assert [r.url.path for r in provider.requests] == [
+        "/api/student-courses",
+        "/api/sdu/profile",
+    ]
 
 
 def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client, wired):
-    _, sign_in = wired
+    provider, sign_in = wired
     sign_in(with_token=True)
 
     response = client.get("/api/v1/account/studies")
@@ -374,6 +404,10 @@ def test_an_sdu_accounts_studies_are_read_from_the_platform_and_read_only(client
         "source": "sdu_platform",
         "editable": False,
     }
+    assert [request.url.path for request in provider.requests] == [
+        "/api/student-courses",
+        "/api/sdu/profile",
+    ]
 
 
 def test_the_account_of_an_sdu_student_says_its_profile_is_read_only(client, wired):

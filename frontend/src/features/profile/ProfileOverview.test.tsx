@@ -5,9 +5,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { StudentProfileRead } from '@/api/generated'
 import { ProfileOverview } from '@/features/profile/ProfileOverview'
 
-const { getStudentProfile } = vi.hoisted(() => ({ getStudentProfile: vi.fn() }))
+const { getStudentProfile, getCurrentAccount } = vi.hoisted(() => ({
+  getStudentProfile: vi.fn(),
+  getCurrentAccount: vi.fn(),
+}))
 
-vi.mock('@/api/generated', () => ({ getStudentProfile }))
+vi.mock('@/api/generated', () => ({ getStudentProfile, getCurrentAccount }))
 
 const PROFILE: StudentProfileRead = {
   program: 'Information Systems',
@@ -37,8 +40,17 @@ const PROFILE: StudentProfileRead = {
   unknown_codes: [],
 }
 
-async function renderPage(profile: StudentProfileRead = PROFILE) {
+async function renderPage(profile: StudentProfileRead = PROFILE, firstName: string | null = 'Aigerim') {
   getStudentProfile.mockResolvedValue({ data: profile, response: { ok: true, status: 200 } })
+  getCurrentAccount.mockResolvedValue({
+    data: {
+      id: 'account-1',
+      email: 'student@sdu.edu.kz',
+      first_name: firstName,
+      last_name: firstName ? 'Nurlanqyzy' : null,
+    },
+    response: { ok: true, status: 200 },
+  })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
@@ -53,12 +65,20 @@ describe('ProfileOverview', () => {
   it('shows the program, year and earned credits', async () => {
     await renderPage()
 
+    expect(await screen.findByText('Aigerim Nurlanqyzy')).toBeInTheDocument()
     expect(screen.getByText('Year of study')).toBeInTheDocument()
     expect(screen.getByText(/^Year 3/)).toBeInTheDocument()
     expect(screen.getByText('Credits earned')).toBeInTheDocument()
     expect(screen.getByText('16')).toBeInTheDocument()
     expect(screen.getByText('Credit limit')).toBeInTheDocument()
     expect(screen.getByText('21')).toBeInTheDocument()
+  })
+
+  it('keeps the transcript readable when the account has no name', async () => {
+    await renderPage(PROFILE, null)
+
+    expect(screen.queryByText('Aigerim Nurlanqyzy')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Programming' })).toBeInTheDocument()
   })
 
   it('hides the credit limit when there is none', async () => {
