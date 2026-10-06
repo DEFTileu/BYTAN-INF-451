@@ -4,7 +4,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { SettingsSection } from '@/features/account/SettingsSection'
-import { useAccountStudies } from '@/features/account/useAccountStudies'
+import { useProfile } from '@/features/profile/useProfile'
 
 const SOURCE_NOTE = 'From SDU Platform'
 
@@ -41,7 +41,7 @@ export function SduEmailSection({ account }: { account: AccountRead }) {
 }
 
 export function SduStudiesSection() {
-  const { data, isPending, error, refetch } = useAccountStudies()
+  const { data, isPending, error, refetch } = useProfile()
 
   return (
     <SettingsSection id="studies" title="Studies" description={SOURCE_NOTE}>

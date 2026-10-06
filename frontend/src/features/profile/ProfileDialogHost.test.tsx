@@ -156,6 +156,70 @@ describe('ProfileDialogHost', () => {
     )
   })
 
+  it('direct SDU Studies entry uses the profile query and never requests account studies', async () => {
+    signInAs(false)
+    api.getCurrentAccount.mockImplementation(() =>
+      ok({
+        id: '1',
+        email: 'student@sdu.edu.kz',
+        created_at: '2026-01-01T00:00:00Z',
+        first_name: null,
+        last_name: null,
+        profile_source: 'sdu_platform',
+        profile_editable: false,
+      }),
+    )
+    renderHost('/?panel=studies')
+
+    expect(await screen.findByText('Information Systems')).toBeInTheDocument()
+    expect(api.getStudentProfile).toHaveBeenCalledTimes(1)
+    expect(api.getAccountStudies).not.toHaveBeenCalled()
+  })
+
+  it('direct SDU Studies entry announces profile loading', async () => {
+    api.getCurrentAccount.mockImplementation(() =>
+      ok({
+        id: '1',
+        email: 'student@sdu.edu.kz',
+        created_at: '2026-01-01T00:00:00Z',
+        first_name: null,
+        last_name: null,
+        profile_source: 'sdu_platform',
+        profile_editable: false,
+      }),
+    )
+    api.getStudentProfile.mockImplementation(() => new Promise(() => {}))
+    renderHost('/?panel=studies')
+
+    expect(await screen.findByText('Loading your program and year')).toHaveAttribute(
+      'role',
+      'status',
+    )
+    expect(api.getAccountStudies).not.toHaveBeenCalled()
+  })
+
+  it('switching from SDU Profile to Studies reuses the fresh profile query', async () => {
+    const user = userEvent.setup()
+    api.getCurrentAccount.mockImplementation(() =>
+      ok({
+        id: '1',
+        email: 'student@sdu.edu.kz',
+        created_at: '2026-01-01T00:00:00Z',
+        first_name: null,
+        last_name: null,
+        profile_source: 'sdu_platform',
+        profile_editable: false,
+      }),
+    )
+    renderHost('/?panel=profile')
+
+    expect(await screen.findByText('Information Systems')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Studies' }))
+    expect(await screen.findByText('30 credits per semester')).toBeInTheDocument()
+    expect(api.getStudentProfile).toHaveBeenCalledTimes(1)
+    expect(api.getAccountStudies).not.toHaveBeenCalled()
+  })
+
   it('closing removes only its own parameter, and hands focus back to the account trigger', async () => {
     const user = userEvent.setup()
     renderHost('/?search=math&panel=profile')
