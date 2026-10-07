@@ -12,6 +12,7 @@ const WEEKDAY_LABELS: Record<string, string> = {
   thursday: 'Thu',
   friday: 'Fri',
   saturday: 'Sat',
+  sunday: 'Sun',
 }
 
 const WEEKDAY_LONG_LABELS: Record<string, string> = {
@@ -21,6 +22,7 @@ const WEEKDAY_LONG_LABELS: Record<string, string> = {
   thursday: 'Thursday',
   friday: 'Friday',
   saturday: 'Saturday',
+  sunday: 'Sunday',
 }
 
 /** `"09:00:00"` → `"09:00"`. */

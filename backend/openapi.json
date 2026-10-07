@@ -174,11 +174,37 @@
       },
       "AssistantChatRequest": {
         "properties": {
+          "course_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Course Codes",
+            "type": "array"
+          },
           "message": {
             "maxLength": 2000,
             "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferencesRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Section Ids",
+            "type": "array"
           }
         },
         "required": [
@@ -189,6 +215,16 @@
       },
       "AssistantChatResponse": {
         "properties": {
+          "conflicts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictCheckResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "course_codes": {
             "items": {
               "type": "string"
@@ -212,10 +248,22 @@
               "list_courses",
               "list_sections",
               "check_eligibility",
+              "build_timetable",
+              "check_draft",
               "unsupported"
             ],
             "title": "Intent",
             "type": "string"
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferencesRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reasons": {
             "items": {
@@ -259,6 +307,16 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "timetables": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildTimetableResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -267,6 +325,415 @@
           "reply"
         ],
         "title": "AssistantChatResponse",
+        "type": "object"
+      },
+      "AssistantDraftBuildRequest": {
+        "properties": {
+          "limit": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "AssistantDraftBuildRequest",
+        "type": "object"
+      },
+      "AssistantDraftBuildResponse": {
+        "properties": {
+          "alternatives": {
+            "$ref": "#/components/schemas/BuildTimetableResponse"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/AssistantDraftRead"
+          }
+        },
+        "required": [
+          "draft",
+          "alternatives"
+        ],
+        "title": "AssistantDraftBuildResponse",
+        "type": "object"
+      },
+      "AssistantDraftCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "course_codes": {
+            "items": {
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[A-Z0-9]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Course Codes",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesRequest"
+          },
+          "section_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Section Ids",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "AssistantDraftCreate",
+        "type": "object"
+      },
+      "AssistantDraftList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantDraftSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AssistantDraftList",
+        "type": "object"
+      },
+      "AssistantDraftRead": {
+        "properties": {
+          "course_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Course Codes",
+            "type": "array"
+          },
+          "data_source": {
+            "enum": [
+              "fixture",
+              "live"
+            ],
+            "title": "Data Source",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "missing_section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Section Ids",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesRequest"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Ids",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionRead"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "sections_fetched_at": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "BYTAN receipt times; upstream data may itself be cached.",
+            "title": "Sections Fetched At",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/AssistantDraftValidation"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "updated_at",
+          "data_source",
+          "course_codes",
+          "section_ids",
+          "preferences",
+          "note",
+          "sections",
+          "validation"
+        ],
+        "title": "AssistantDraftRead",
+        "type": "object"
+      },
+      "AssistantDraftSummary": {
+        "properties": {
+          "data_source": {
+            "enum": [
+              "fixture",
+              "live"
+            ],
+            "title": "Data Source",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "updated_at",
+          "data_source"
+        ],
+        "title": "AssistantDraftSummary",
+        "type": "object"
+      },
+      "AssistantDraftUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "course_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 32,
+                  "minLength": 1,
+                  "pattern": "^[A-Z0-9]+$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Codes"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferencesRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "section_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Ids"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "AssistantDraftUpdate",
+        "type": "object"
+      },
+      "AssistantDraftValidation": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictRead"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "credit_limit_known": {
+            "default": true,
+            "title": "Credit Limit Known",
+            "type": "boolean"
+          },
+          "duplicate_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/DraftSectionKind"
+            },
+            "title": "Duplicate Kinds",
+            "type": "array"
+          },
+          "eligibility": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityRead"
+            },
+            "title": "Eligibility",
+            "type": "array"
+          },
+          "full_section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Full Section Ids",
+            "type": "array"
+          },
+          "missing_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/DraftSectionKind"
+            },
+            "title": "Missing Kinds",
+            "type": "array"
+          },
+          "missing_schedule_section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Schedule Section Ids",
+            "type": "array"
+          },
+          "prerequisites_known": {
+            "default": true,
+            "title": "Prerequisites Known",
+            "type": "boolean"
+          },
+          "required_free_day_section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Free Day Section Ids",
+            "type": "array"
+          },
+          "section_combination_known": {
+            "default": true,
+            "title": "Section Combination Known",
+            "type": "boolean"
+          },
+          "unavailable_courses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Courses",
+            "type": "array"
+          },
+          "unknown_capacity_section_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Capacity Section Ids",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "complete"
+        ],
+        "title": "AssistantDraftValidation",
         "type": "object"
       },
       "AssistantStreamEvent": {
@@ -413,6 +880,17 @@
             "title": "Combinations Examined",
             "type": "integer"
           },
+          "construction_assumption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Construction Assumption"
+          },
           "found": {
             "title": "Found",
             "type": "boolean"
@@ -427,6 +905,12 @@
             "default": false,
             "description": "True when unexplored alternatives remain after the search budget is exhausted.",
             "title": "Search Limit Reached",
+            "type": "boolean"
+          },
+          "section_combinations_verified": {
+            "default": true,
+            "description": "Whether component requirements and permitted pairings are known for this data source.",
+            "title": "Section Combinations Verified",
             "type": "boolean"
           },
           "timetables": {
@@ -818,6 +1302,24 @@
           "message"
         ],
         "title": "DataGapRead",
+        "type": "object"
+      },
+      "DraftSectionKind": {
+        "properties": {
+          "course_code": {
+            "title": "Course Code",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "course_code",
+          "kind"
+        ],
+        "title": "DraftSectionKind",
         "type": "object"
       },
       "EligibilityCheckRequest": {
@@ -2726,6 +3228,252 @@
           }
         },
         "summary": "Stream assistant progress and a grounded final result",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/drafts": {
+      "get": {
+        "operationId": "list_assistant_drafts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Assistant Drafts",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "post": {
+        "operationId": "create_assistant_draft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantDraftCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Assistant Draft",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/drafts/{draft_id}": {
+      "get": {
+        "operationId": "get_assistant_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Assistant Draft",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "patch": {
+        "operationId": "update_assistant_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantDraftUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Assistant Draft",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/drafts/{draft_id}/build": {
+      "post": {
+        "operationId": "build_assistant_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantDraftBuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftBuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Assistant Draft",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/drafts/{draft_id}/check": {
+      "post": {
+        "operationId": "check_assistant_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraftRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Assistant Draft",
         "tags": [
           "assistant"
         ]

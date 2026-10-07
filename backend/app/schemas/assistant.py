@@ -7,20 +7,34 @@ from pydantic import BaseModel, Field
 
 from app.schemas.catalog import SectionRead
 from app.schemas.common import ErrorDetail
+from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, PreferencesRequest
 
 
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    course_codes: list[str] = Field(default_factory=list, max_length=20)
+    section_ids: list[str] = Field(default_factory=list, max_length=60)
+    preferences: Optional[PreferencesRequest] = None
 
 
 class AssistantChatResponse(BaseModel):
-    intent: Literal["list_courses", "list_sections", "check_eligibility", "unsupported"]
+    intent: Literal[
+        "list_courses",
+        "list_sections",
+        "check_eligibility",
+        "build_timetable",
+        "check_draft",
+        "unsupported",
+    ]
     status: Literal["ok", "insufficient_data"]
     reply: str
     course_codes: list[str] = Field(default_factory=list)
     sections: list[str] = Field(default_factory=list)
     eligible: Optional[bool] = None
     reasons: list[str] = Field(default_factory=list)
+    timetables: Optional[BuildTimetableResponse] = None
+    conflicts: Optional[ConflictCheckResponse] = None
+    preferences: Optional[PreferencesRequest] = None
     section_details: list[SectionRead] = Field(
         default_factory=list, description="Normalized section and seat data from the data source."
     )

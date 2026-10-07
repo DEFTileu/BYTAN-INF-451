@@ -19,11 +19,16 @@ from app.domain.models import (
 )
 from app.repositories.fixtures import FixtureRepository
 from app.repositories.protocols import DataRepository
+from app.repositories.sdu_platform.repository import SduPlatformRepository
 
 
 class CatalogService:
     def __init__(self, repository: Optional[DataRepository] = None) -> None:
         self._repository = repository or FixtureRepository()
+
+    @property
+    def section_combinations_verified(self) -> bool:
+        return not isinstance(self._repository, SduPlatformRepository)
 
     def catalog(self) -> Catalog:
         return self._repository.catalog()

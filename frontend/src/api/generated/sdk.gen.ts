@@ -10,6 +10,9 @@ import type {
 } from './client'
 import { client } from './client.gen'
 import type {
+  BuildAssistantDraftData,
+  BuildAssistantDraftErrors,
+  BuildAssistantDraftResponses,
   BuildTimetableData,
   BuildTimetableErrors,
   BuildTimetableResponses,
@@ -19,12 +22,18 @@ import type {
   ChatWithAssistantData,
   ChatWithAssistantErrors,
   ChatWithAssistantResponses,
+  CheckAssistantDraftData,
+  CheckAssistantDraftErrors,
+  CheckAssistantDraftResponses,
   CheckEligibilityData,
   CheckEligibilityErrors,
   CheckEligibilityForSelectionData,
   CheckEligibilityForSelectionErrors,
   CheckEligibilityForSelectionResponses,
   CheckEligibilityResponses,
+  CreateAssistantDraftData,
+  CreateAssistantDraftErrors,
+  CreateAssistantDraftResponses,
   DetectConflictsData,
   DetectConflictsErrors,
   DetectConflictsResponses,
@@ -37,6 +46,9 @@ import type {
   GetAdminSettingsData,
   GetAdminSettingsErrors,
   GetAdminSettingsResponses,
+  GetAssistantDraftData,
+  GetAssistantDraftErrors,
+  GetAssistantDraftResponses,
   GetCourseData,
   GetCourseErrors,
   GetCourseResponses,
@@ -54,6 +66,8 @@ import type {
   GetStudentProfileResponses,
   HealthData,
   HealthResponses,
+  ListAssistantDraftsData,
+  ListAssistantDraftsResponses,
   ListCoursesData,
   ListCourseSectionsData,
   ListCourseSectionsErrors,
@@ -99,6 +113,9 @@ import type {
   UpdateAdminSettingsData,
   UpdateAdminSettingsErrors,
   UpdateAdminSettingsResponses,
+  UpdateAssistantDraftData,
+  UpdateAssistantDraftErrors,
+  UpdateAssistantDraftResponses,
 } from './types.gen'
 
 export type Options<
@@ -294,6 +311,96 @@ export const streamAssistantChat = <ThrowOnError extends boolean = false>(
       ...options.headers,
     },
   })
+
+/**
+ * List Assistant Drafts
+ */
+export const listAssistantDrafts = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAssistantDraftsData, ThrowOnError>,
+): RequestResult<ListAssistantDraftsResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<ListAssistantDraftsResponses, unknown, ThrowOnError>({
+    url: '/api/v1/assistant/drafts',
+    ...options,
+  })
+
+/**
+ * Create Assistant Draft
+ */
+export const createAssistantDraft = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAssistantDraftData, ThrowOnError>,
+): RequestResult<CreateAssistantDraftResponses, CreateAssistantDraftErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    CreateAssistantDraftResponses,
+    CreateAssistantDraftErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/drafts',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Get Assistant Draft
+ */
+export const getAssistantDraft = <ThrowOnError extends boolean = false>(
+  options: Options<GetAssistantDraftData, ThrowOnError>,
+): RequestResult<GetAssistantDraftResponses, GetAssistantDraftErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetAssistantDraftResponses, GetAssistantDraftErrors, ThrowOnError>(
+    { url: '/api/v1/assistant/drafts/{draft_id}', ...options },
+  )
+
+/**
+ * Update Assistant Draft
+ */
+export const updateAssistantDraft = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAssistantDraftData, ThrowOnError>,
+): RequestResult<UpdateAssistantDraftResponses, UpdateAssistantDraftErrors, ThrowOnError> =>
+  (options.client ?? client).patch<
+    UpdateAssistantDraftResponses,
+    UpdateAssistantDraftErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/drafts/{draft_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Build Assistant Draft
+ */
+export const buildAssistantDraft = <ThrowOnError extends boolean = false>(
+  options: Options<BuildAssistantDraftData, ThrowOnError>,
+): RequestResult<BuildAssistantDraftResponses, BuildAssistantDraftErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    BuildAssistantDraftResponses,
+    BuildAssistantDraftErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/drafts/{draft_id}/build',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Check Assistant Draft
+ */
+export const checkAssistantDraft = <ThrowOnError extends boolean = false>(
+  options: Options<CheckAssistantDraftData, ThrowOnError>,
+): RequestResult<CheckAssistantDraftResponses, CheckAssistantDraftErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    CheckAssistantDraftResponses,
+    CheckAssistantDraftErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/drafts/{draft_id}/check', ...options })
 
 /**
  * Authenticate with an email and a password and start a session

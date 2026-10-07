@@ -6,6 +6,7 @@ from app.api.routes import (
     account,
     admin,
     assistant,
+    assistant_drafts,
     auth,
     catalog,
     eligibility,
@@ -21,6 +22,7 @@ api_router.include_router(auth.router)
 api_router.include_router(sdu_platform_auth.router)
 api_router.include_router(account.router)
 api_router.include_router(assistant.router)
+api_router.include_router(assistant_drafts.router)
 api_router.include_router(admin.router)
 api_router.include_router(catalog.router)
 api_router.include_router(eligibility.router)

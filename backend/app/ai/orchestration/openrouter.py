@@ -7,6 +7,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
+from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -25,6 +26,16 @@ _INTENT_WORDS = {
     "курстар": "courses",
     "курсы": "courses",
     "секции": "sections",
+    "расписание": "timetable",
+    "расписания": "timetable",
+    "составь": "build",
+    "построй": "build",
+    "собери": "build",
+    "кесте": "timetable",
+    "құр": "build",
+    "конфликты": "conflicts",
+    "проверь": "check",
+    "черновик": "draft",
 }
 
 
@@ -64,6 +75,22 @@ def safe_request_text(message: str) -> str:
             "recommend",
             "schedule",
             "timetable",
+            "build",
+            "make",
+            "create",
+            "draft",
+            "conflict",
+            "conflicts",
+            "расписание",
+            "расписания",
+            "составь",
+            "построй",
+            "собери",
+            "кесте",
+            "құр",
+            "конфликты",
+            "проверь",
+            "черновик",
             "section",
             "sections",
             "quota",
@@ -102,6 +129,8 @@ def safe_request_text(message: str) -> str:
             "аламын",
         }:
             safe.append(_INTENT_WORDS.get(token.casefold(), token.casefold()))
+    if preference_delta(message).model_dump(exclude_defaults=True):
+        safe.extend(["build", "timetable"])
     return " ".join(safe)
 
 
@@ -119,8 +148,11 @@ class OpenRouterPlanExtractor:
                 {
                     "role": "system",
                     "content": (
-                        "Classify intent as list_courses, list_sections, check_eligibility, or "
-                        "unsupported. Requests for quotas or remaining seats mean list_sections. "
+                        "Classify intent as list_courses, list_sections, check_eligibility, "
+                        "build_timetable, check_draft, or unsupported. "
+                        "Requests to build/change a schedule mean build_timetable; requests to "
+                        "check a draft or timetable conflicts mean check_draft. "
+                        "Requests for quotas or remaining seats mean list_sections. "
                         "Never extract identifiers, determine eligibility, or "
                         "report catalog facts. Return JSON: {intent}."
                     ),
