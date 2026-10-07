@@ -59,4 +59,6 @@ def build_timetable(
     else:
         preferences = settings.get_preferences(account) if account else None
     result = service.build(payload.course_codes, preferences, limit=payload.limit)
-    return BuildTimetableResponse.from_domain(result)
+    return BuildTimetableResponse.from_domain(
+        result, section_combinations_verified=service.section_combinations_verified
+    )

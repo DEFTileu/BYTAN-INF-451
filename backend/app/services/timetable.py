@@ -23,6 +23,10 @@ class TimetableService:
     def __init__(self, catalog_service: Optional[CatalogService] = None) -> None:
         self._catalog = catalog_service or CatalogService()
 
+    @property
+    def section_combinations_verified(self) -> bool:
+        return self._catalog.section_combinations_verified
+
     def detect_conflicts(self, section_ids: List[str]) -> Tuple[Conflict, ...]:
         sections = self._catalog.get_sections(section_ids)
         missing = [section.id for section in sections if not section.slots]

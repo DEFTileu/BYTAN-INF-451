@@ -7,6 +7,7 @@ import a model module directly and skip this one.
 from app.db.base import Base
 from app.models.account import AccountModel
 from app.models.app_setting import AppSettingModel
+from app.models.assistant_draft import AssistantDraftModel
 from app.models.catalog import (
     CourseModel,
     PrerequisiteEdgeModel,
@@ -23,6 +24,7 @@ from app.models.student import (
 __all__ = [
     "AccountModel",
     "AppSettingModel",
+    "AssistantDraftModel",
     "Base",
     "CompletedCourseModel",
     "CourseModel",

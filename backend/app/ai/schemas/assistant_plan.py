@@ -8,4 +8,11 @@ from pydantic import BaseModel, ConfigDict
 class AssistantPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    intent: Literal["list_courses", "list_sections", "check_eligibility", "unsupported"]
+    intent: Literal[
+        "list_courses",
+        "list_sections",
+        "check_eligibility",
+        "build_timetable",
+        "check_draft",
+        "unsupported",
+    ]

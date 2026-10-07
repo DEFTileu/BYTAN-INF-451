@@ -139,10 +139,21 @@ class BuildTimetableRequest(BaseModel):
         return value
 
 
+SECTION_CONSTRUCTION_ASSUMPTION = (
+    "One section per offered kind; SDU requirements and permitted pairings are unverified."
+)
+
+
 class BuildTimetableResponse(BaseModel):
     """Zero timetables is a successful answer; read ``blocking_pairs``."""
 
     found: bool
+    section_combinations_verified: bool = Field(
+        default=True,
+        description="Whether component requirements and permitted pairings are known "
+        "for this data source.",
+    )
+    construction_assumption: Optional[str] = None
     timetables: List[TimetableRead] = []
     blocking_pairs: List[BlockingPairRead] = Field(
         default_factory=list,
@@ -165,9 +176,15 @@ class BuildTimetableResponse(BaseModel):
     )
 
     @classmethod
-    def from_domain(cls, result: TimetableSearchResult) -> BuildTimetableResponse:
+    def from_domain(
+        cls, result: TimetableSearchResult, *, section_combinations_verified: bool = True
+    ) -> BuildTimetableResponse:
         return cls(
             found=result.found,
+            section_combinations_verified=section_combinations_verified,
+            construction_assumption=None
+            if section_combinations_verified
+            else SECTION_CONSTRUCTION_ASSUMPTION,
             timetables=[TimetableRead.from_domain(t) for t in result.timetables],
             blocking_pairs=[BlockingPairRead.from_domain(p) for p in result.blocking_pairs],
             unavailable_courses=list(result.unavailable_courses),

@@ -4,13 +4,23 @@ import re
 from typing import Iterator, Optional
 
 from app.ai.orchestration.openrouter import PlanExtractor
+from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
+from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError, DataUnavailableError
+from app.domain.timetable import build_timetables, find_conflicts
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
+from app.repositories.sdu_platform.repository import SduPlatformRepository
 from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStreamEvent
 from app.schemas.catalog import SectionRead
 from app.schemas.common import ErrorDetail
+from app.schemas.timetable import (
+    BuildTimetableResponse,
+    ConflictCheckResponse,
+    ConflictRead,
+    PreferencesRequest,
+)
 from app.services.eligibility import EligibilityService
 from app.services.students import StudentResolver
 
@@ -81,7 +91,15 @@ class AssistantService:
             return self._missing(
                 plan.intent, "That course is not in the course data for this session."
             )
+        context_codes = [code.upper().replace(" ", "") for code in request.course_codes]
+        if any(code not in normalized for code in context_codes):
+            return self._missing(plan.intent, "A draft course is no longer in the session catalog.")
         canonical = list(dict.fromkeys(normalized[code] for code in local_codes))
+        if plan.intent in {"build_timetable", "check_draft"}:
+            canonical = list(
+                dict.fromkeys([*(normalized[code] for code in context_codes), *canonical])
+            )
+            return self._schedule_response(request, plan.intent, canonical)
 
         if plan.intent == "list_courses":
             live = account is not None and account.auth_method == AuthMethod.SDU.value
@@ -150,11 +168,110 @@ class AssistantService:
             reasons=[reason.message for item in results for reason in item.reasons],
         )
 
+    def _schedule_response(
+        self, request: AssistantChatRequest, intent: str, codes: list[str]
+    ) -> AssistantChatResponse:
+        from app.services.selection_catalog import read_selection_catalog
+
+        if not codes:
+            return self._missing(
+                intent, "Add courses to your draft or name course codes to build a timetable."
+            )
+        base = request.preferences or PreferencesRequest()
+        state = ConversationState(
+            conversation_id="request", preferences=StoredPreferences.from_domain(base.to_domain())
+        ).apply(preference_delta(request.message))
+        preferences = PreferencesRequest.model_validate(state.preferences.model_dump())
+        selection = read_selection_catalog(self._repository, codes)
+        catalog = selection.catalog
+        if intent == "check_draft":
+            if not request.section_ids:
+                return self._missing(
+                    intent, "Select sections in your draft before checking conflicts."
+                )
+            missing = [key for key in request.section_ids if key not in catalog.sections]
+            if missing:
+                return self._missing(
+                    intent, "Some selected sections are no longer available. Refresh your draft."
+                )
+            sections = [catalog.sections[key] for key in dict.fromkeys(request.section_ids)]
+            if any(not row.slots for row in sections):
+                return self._missing(
+                    intent,
+                    "Meeting times are missing for selected sections; "
+                    "conflicts cannot be verified.",
+                )
+            conflicts = find_conflicts(sections)
+            return AssistantChatResponse(
+                intent="check_draft",
+                status="ok",
+                course_codes=codes,
+                reply=(
+                    "The backend found timetable conflicts. Review the reported pairs."
+                    if conflicts
+                    else "No time overlaps were found in the returned meeting times. "
+                    "Academic eligibility and registration availability are not confirmed."
+                ),
+                conflicts=ConflictCheckResponse(
+                    has_conflict=bool(conflicts),
+                    conflicts=[ConflictRead.from_domain(row) for row in conflicts],
+                ),
+                preferences=preferences,
+            )
+        unknown = [
+            row.id for row in catalog.sections.values() if not row.slots or row.capacity <= 0
+        ]
+        if unknown:
+            return AssistantChatResponse(
+                intent="build_timetable",
+                status="insufficient_data",
+                course_codes=codes,
+                reply=(
+                    "Some candidate sections have no meeting times or seat capacity; "
+                    "a complete timetable search cannot be verified."
+                ),
+                reasons=unknown,
+                preferences=preferences,
+            )
+        result = build_timetables(codes, catalog, preferences.to_domain(), limit=3)
+        response = BuildTimetableResponse.from_domain(
+            result,
+            section_combinations_verified=not isinstance(self._repository, SduPlatformRepository),
+        )
+        return AssistantChatResponse(
+            intent="build_timetable",
+            status="ok",
+            course_codes=codes,
+            reply=(
+                "These are proposed timetables from the backend. Apply a variant to your draft; "
+                "academic eligibility and current seats remain unverified."
+                if result.found
+                else "The search found no timetable for these courses and constraints. "
+                "Review unavailable courses and blocking pairs."
+                if result.search_complete
+                else "The search limit was reached before finding a timetable; "
+                "feasibility is not proven."
+            )
+            + (
+                " This result assumes one section per offered kind; "
+                "SDU requirements and permitted pairings are unverified."
+                if not response.section_combinations_verified
+                else ""
+            ),
+            timetables=response,
+            preferences=preferences,
+        )
+
     @staticmethod
     def _offline_plan(message: str) -> AssistantPlan:
         return AssistantPlan(
             intent=(
-                "list_sections"
+                "check_draft"
+                if re.search(r"conflict|check.*draft|конфликт|проверь.*черновик", message, re.I)
+                else "build_timetable"
+                if preference_delta(message).model_dump(exclude_defaults=True)
+                or re.search(r"schedule|timetable|build|расписан|кесте", message, re.I)
+                else "list_sections"
                 if re.search(r"section|quota|seat|групп|секц|квот|мест|орын|бөлім", message, re.I)
                 else "list_courses"
                 if re.search(

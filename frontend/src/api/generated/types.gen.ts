@@ -137,15 +137,25 @@ export type AdminSettingsUpdate = {
  */
 export type AssistantChatRequest = {
   /**
+   * Course Codes
+   */
+  course_codes?: Array<string>
+  /**
    * Message
    */
   message: string
+  preferences?: PreferencesRequest | null
+  /**
+   * Section Ids
+   */
+  section_ids?: Array<string>
 }
 
 /**
  * AssistantChatResponse
  */
 export type AssistantChatResponse = {
+  conflicts?: ConflictCheckResponse | null
   /**
    * Course Codes
    */
@@ -157,7 +167,14 @@ export type AssistantChatResponse = {
   /**
    * Intent
    */
-  intent: 'list_courses' | 'list_sections' | 'check_eligibility' | 'unsupported'
+  intent:
+    | 'list_courses'
+    | 'list_sections'
+    | 'check_eligibility'
+    | 'build_timetable'
+    | 'check_draft'
+    | 'unsupported'
+  preferences?: PreferencesRequest | null
   /**
    * Reasons
    */
@@ -188,6 +205,233 @@ export type AssistantChatResponse = {
    * Status
    */
   status: 'ok' | 'insufficient_data'
+  timetables?: BuildTimetableResponse | null
+}
+
+/**
+ * AssistantDraftBuildRequest
+ */
+export type AssistantDraftBuildRequest = {
+  /**
+   * Limit
+   */
+  limit?: number
+  /**
+   * Revision
+   */
+  revision: number
+}
+
+/**
+ * AssistantDraftBuildResponse
+ */
+export type AssistantDraftBuildResponse = {
+  alternatives: BuildTimetableResponse
+  draft: AssistantDraftRead
+}
+
+/**
+ * AssistantDraftCreate
+ */
+export type AssistantDraftCreate = {
+  /**
+   * Course Codes
+   */
+  course_codes?: Array<string>
+  /**
+   * Note
+   */
+  note?: string
+  preferences?: PreferencesRequest
+  /**
+   * Section Ids
+   */
+  section_ids?: Array<string>
+  /**
+   * Title
+   */
+  title: string
+}
+
+/**
+ * AssistantDraftList
+ */
+export type AssistantDraftList = {
+  /**
+   * Items
+   */
+  items: Array<AssistantDraftSummary>
+}
+
+/**
+ * AssistantDraftRead
+ */
+export type AssistantDraftRead = {
+  /**
+   * Course Codes
+   */
+  course_codes: Array<string>
+  /**
+   * Data Source
+   */
+  data_source: 'fixture' | 'live'
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Missing Section Ids
+   */
+  missing_section_ids?: Array<string>
+  /**
+   * Note
+   */
+  note: string
+  preferences: PreferencesRequest
+  /**
+   * Revision
+   */
+  revision: number
+  /**
+   * Section Ids
+   */
+  section_ids: Array<string>
+  /**
+   * Sections
+   */
+  sections: Array<SectionRead>
+  /**
+   * Sections Fetched At
+   *
+   * BYTAN receipt times; upstream data may itself be cached.
+   */
+  sections_fetched_at?: {
+    [key: string]: string
+  }
+  /**
+   * Title
+   */
+  title: string
+  /**
+   * Updated At
+   */
+  updated_at: string
+  validation: AssistantDraftValidation
+}
+
+/**
+ * AssistantDraftSummary
+ */
+export type AssistantDraftSummary = {
+  /**
+   * Data Source
+   */
+  data_source: 'fixture' | 'live'
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Revision
+   */
+  revision: number
+  /**
+   * Title
+   */
+  title: string
+  /**
+   * Updated At
+   */
+  updated_at: string
+}
+
+/**
+ * AssistantDraftUpdate
+ */
+export type AssistantDraftUpdate = {
+  /**
+   * Course Codes
+   */
+  course_codes?: Array<string> | null
+  /**
+   * Note
+   */
+  note?: string | null
+  preferences?: PreferencesRequest | null
+  /**
+   * Revision
+   */
+  revision: number
+  /**
+   * Section Ids
+   */
+  section_ids?: Array<string> | null
+  /**
+   * Title
+   */
+  title?: string | null
+}
+
+/**
+ * AssistantDraftValidation
+ */
+export type AssistantDraftValidation = {
+  /**
+   * Complete
+   */
+  complete: boolean
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<ConflictRead>
+  /**
+   * Credit Limit Known
+   */
+  credit_limit_known?: boolean
+  /**
+   * Duplicate Kinds
+   */
+  duplicate_kinds?: Array<DraftSectionKind>
+  /**
+   * Eligibility
+   */
+  eligibility?: Array<EligibilityRead>
+  /**
+   * Full Section Ids
+   */
+  full_section_ids?: Array<string>
+  /**
+   * Missing Kinds
+   */
+  missing_kinds?: Array<DraftSectionKind>
+  /**
+   * Missing Schedule Section Ids
+   */
+  missing_schedule_section_ids?: Array<string>
+  /**
+   * Prerequisites Known
+   */
+  prerequisites_known?: boolean
+  /**
+   * Required Free Day Section Ids
+   */
+  required_free_day_section_ids?: Array<string>
+  /**
+   * Section Combination Known
+   */
+  section_combination_known?: boolean
+  /**
+   * Unavailable Courses
+   */
+  unavailable_courses?: Array<string>
+  /**
+   * Unknown Capacity Section Ids
+   */
+  unknown_capacity_section_ids?: Array<string>
+  /**
+   * Valid
+   */
+  valid: boolean
 }
 
 /**
@@ -268,6 +512,10 @@ export type BuildTimetableResponse = {
    */
   combinations_examined: number
   /**
+   * Construction Assumption
+   */
+  construction_assumption?: string | null
+  /**
    * Found
    */
   found: boolean
@@ -283,6 +531,12 @@ export type BuildTimetableResponse = {
    * True when unexplored alternatives remain after the search budget is exhausted.
    */
   search_limit_reached?: boolean
+  /**
+   * Section Combinations Verified
+   *
+   * Whether component requirements and permitted pairings are known for this data source.
+   */
+  section_combinations_verified?: boolean
   /**
    * Timetables
    */
@@ -535,6 +789,20 @@ export type DataGapRead = {
    * Section Ids
    */
   section_ids?: Array<string>
+}
+
+/**
+ * DraftSectionKind
+ */
+export type DraftSectionKind = {
+  /**
+   * Course Code
+   */
+  course_code: string
+  /**
+   * Kind
+   */
+  kind: string
 }
 
 /**
@@ -1786,6 +2054,172 @@ export type StreamAssistantChatResponses = {
 
 export type StreamAssistantChatResponse =
   StreamAssistantChatResponses[keyof StreamAssistantChatResponses]
+
+export type ListAssistantDraftsData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/api/v1/assistant/drafts'
+}
+
+export type ListAssistantDraftsResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantDraftList
+}
+
+export type ListAssistantDraftsResponse =
+  ListAssistantDraftsResponses[keyof ListAssistantDraftsResponses]
+
+export type CreateAssistantDraftData = {
+  body: AssistantDraftCreate
+  path?: never
+  query?: never
+  url: '/api/v1/assistant/drafts'
+}
+
+export type CreateAssistantDraftErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateAssistantDraftError = CreateAssistantDraftErrors[keyof CreateAssistantDraftErrors]
+
+export type CreateAssistantDraftResponses = {
+  /**
+   * Successful Response
+   */
+  201: AssistantDraftRead
+}
+
+export type CreateAssistantDraftResponse =
+  CreateAssistantDraftResponses[keyof CreateAssistantDraftResponses]
+
+export type GetAssistantDraftData = {
+  body?: never
+  path: {
+    /**
+     * Draft Id
+     */
+    draft_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/drafts/{draft_id}'
+}
+
+export type GetAssistantDraftErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type GetAssistantDraftError = GetAssistantDraftErrors[keyof GetAssistantDraftErrors]
+
+export type GetAssistantDraftResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantDraftRead
+}
+
+export type GetAssistantDraftResponse = GetAssistantDraftResponses[keyof GetAssistantDraftResponses]
+
+export type UpdateAssistantDraftData = {
+  body: AssistantDraftUpdate
+  path: {
+    /**
+     * Draft Id
+     */
+    draft_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/drafts/{draft_id}'
+}
+
+export type UpdateAssistantDraftErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAssistantDraftError = UpdateAssistantDraftErrors[keyof UpdateAssistantDraftErrors]
+
+export type UpdateAssistantDraftResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantDraftRead
+}
+
+export type UpdateAssistantDraftResponse =
+  UpdateAssistantDraftResponses[keyof UpdateAssistantDraftResponses]
+
+export type BuildAssistantDraftData = {
+  body: AssistantDraftBuildRequest
+  path: {
+    /**
+     * Draft Id
+     */
+    draft_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/drafts/{draft_id}/build'
+}
+
+export type BuildAssistantDraftErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type BuildAssistantDraftError = BuildAssistantDraftErrors[keyof BuildAssistantDraftErrors]
+
+export type BuildAssistantDraftResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantDraftBuildResponse
+}
+
+export type BuildAssistantDraftResponse =
+  BuildAssistantDraftResponses[keyof BuildAssistantDraftResponses]
+
+export type CheckAssistantDraftData = {
+  body?: never
+  path: {
+    /**
+     * Draft Id
+     */
+    draft_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/drafts/{draft_id}/check'
+}
+
+export type CheckAssistantDraftErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CheckAssistantDraftError = CheckAssistantDraftErrors[keyof CheckAssistantDraftErrors]
+
+export type CheckAssistantDraftResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantDraftRead
+}
+
+export type CheckAssistantDraftResponse =
+  CheckAssistantDraftResponses[keyof CheckAssistantDraftResponses]
 
 export type LoginData = {
   body: LoginRequest
