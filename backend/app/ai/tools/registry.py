@@ -102,10 +102,7 @@ TOOL_SPECS: List[ToolSpec] = [
     ),
     ToolSpec(
         "check_selection",
-        (
-            "Check a whole course selection in order, including co-requisites and the "
-            "accumulating semester credit budget."
-        ),
+        ("Check a whole course selection, including whether its co-requisites are eligible."),
         SelectionInput,
         EligibilityCheckResponse,
     ),
@@ -349,12 +346,9 @@ class ToolRegistry:
         )
 
     def _missing_academic_data(self, name: str) -> ToolResult:
-        student = self._resolver.resolve(account=self._account)
         missing = []
         if not self._catalog.catalog().prerequisites_known:
             missing.append("prerequisites")
-        if not student.credit_limit_known:
-            missing.append("credit_limit")
         return ToolResult.insufficient_data(
             name,
             "Required academic data was not supplied: " + ", ".join(missing),
@@ -362,10 +356,7 @@ class ToolRegistry:
         )
 
     def _academic_data_missing(self) -> bool:
-        return (
-            not self._catalog.catalog().prerequisites_known
-            or not self._resolver.resolve(account=self._account).credit_limit_known
-        )
+        return not self._catalog.catalog().prerequisites_known
 
     def get_recommendation_candidates(self) -> ToolResult:
         if self._academic_data_missing():
@@ -400,7 +391,6 @@ class ToolRegistry:
         self,
         limit: int = 5,
         include_ineligible: bool = False,
-        remaining_credits: Optional[int] = None,
     ) -> ToolResult:
         if self._academic_data_missing():
             return self._missing_academic_data("recommend_courses")
@@ -408,7 +398,6 @@ class ToolRegistry:
             account=self._account,
             limit=limit,
             include_ineligible=include_ineligible,
-            remaining_credits=remaining_credits,
         )
         return ToolResult.success(
             "recommend_courses",

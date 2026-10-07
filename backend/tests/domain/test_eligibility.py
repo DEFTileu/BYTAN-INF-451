@@ -46,50 +46,39 @@ def test_already_passed_course_is_blocked(simple_student, simple_catalog):
     assert any(r.code is ReasonCode.ALREADY_PASSED for r in result.reasons)
 
 
-def test_credit_limit_is_checked_across_the_whole_selection(simple_student, simple_catalog):
-    # limit 15; B200 is 6 credits, so 10 already selected leaves only 5.
-    result = check_eligibility("B200", simple_student, simple_catalog, selected_credits=10)
+def test_course_larger_than_credit_limit_is_still_eligible(simple_student, simple_catalog):
+    result = check_eligibility("B200", replace(simple_student, credit_limit=0), simple_catalog)
+
+    assert result.eligible and result.complete
+    assert not any("credit" in reason.code.value for reason in result.reasons)
+
+
+def test_unknown_credit_limit_does_not_prevent_eligibility(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+
+    result = check_eligibility("B200", student, simple_catalog)
+
+    assert result.eligible and result.complete
+    assert ReasonCode.DATA_UNAVAILABLE not in {reason.code for reason in result.reasons}
+
+
+def test_known_credit_limit_does_not_change_other_eligibility_rules(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=0)
+
+    result = check_eligibility("C300", student, simple_catalog)
 
     assert not result.eligible
-    reason = next(r for r in result.reasons if r.code is ReasonCode.CREDIT_LIMIT_EXCEEDED)
-    assert reason.details["credit_limit"] == 15
+    assert result.missing_prerequisites == ("B200",)
 
 
-def test_a_student_with_no_credit_limit_is_never_over_it(simple_student, simple_catalog):
-    unlimited = replace(simple_student, credit_limit=None)
+def test_large_selection_is_not_blocked_by_credit_totals():
+    catalog = Catalog(courses={code: Course(code, code, 6) for code in ("E100", "E200", "E300")})
+    student = Student(id="s", program="p", year=1, credit_limit=0)
 
-    result = check_eligibility("B200", unlimited, simple_catalog, selected_credits=10_000)
-
-    assert result.eligible
-    assert ReasonCode.CREDIT_LIMIT_EXCEEDED not in {r.code for r in result.reasons}
-    assert not any("limit" in r.message for r in result.reasons)
-
-
-def test_credit_limit_hit_exactly_is_allowed(simple_student, simple_catalog):
-    """The boundary: 9 + 6 == 15 is fine; 10 + 6 is not. Off-by-one lives here."""
-
-    result = check_eligibility("B200", simple_student, simple_catalog, selected_credits=9)
-
-    assert result.eligible
-
-
-def test_selection_blocks_the_course_that_crosses_the_limit():
-    """Credits accumulate in order, so the course that crosses the limit is the one blocked —
-    which is what a student expects when they add a fifth course."""
-
-    catalog = Catalog(
-        courses={
-            "E100": Course(code="E100", title="E100", credits=6),
-            "E200": Course(code="E200", title="E200", credits=6),
-        }
-    )
-    student = Student(id="s", program="p", year=1, credit_limit=10)
-
-    results = check_selection(["E100", "E200"], student, catalog)
-
-    assert results[0].eligible
-    assert not results[1].eligible
-    assert ReasonCode.CREDIT_LIMIT_EXCEEDED in {r.code for r in results[1].reasons}
+    for codes in (["E100", "E200", "E300"], ["E300", "E200", "E100"]):
+        results = check_selection(codes, student, catalog)
+        assert len(results) == 3
+        assert all(result.eligible and result.complete for result in results)
 
 
 def test_corequisite_satisfied_by_another_course_in_the_same_cart():
@@ -173,7 +162,7 @@ def test_unknown_academic_inputs_do_not_confirm_eligibility(simple_student, simp
     assert not result.eligible
     assert not result.complete
     reason = next(r for r in result.reasons if r.code == ReasonCode.DATA_UNAVAILABLE)
-    assert reason.details["missing_fields"] == ["prerequisites", "credit_limit"]
+    assert reason.details["missing_fields"] == ["prerequisites"]
 
 
 def test_known_blocker_stays_certain_with_unknown_other_inputs(simple_student, simple_catalog):
@@ -215,18 +204,16 @@ def test_in_progress_and_later_passed_attempts_are_not_retakes():
     assert student.failed_codes == frozenset({"C3"})
 
 
-def test_selection_does_not_use_a_budget_blocked_corequisite():
+def test_selection_keeps_corequisites_despite_low_credit_limit():
     catalog = Catalog(
         courses={code: Course(code, code, 5) for code in ("A1", "B2")},
         prerequisites={"A1": PrerequisiteRule("A1", corequires=("B2",))},
     )
-    student = Student("s", None, 1, 5)
+    student = Student("s", None, 1, 0)
 
     results = check_selection(["A1", "B2"], student, catalog)
 
-    assert not any(result.eligible for result in results)
-    assert results[0].missing_prerequisites == ("B2",)
-    assert ReasonCode.CREDIT_LIMIT_EXCEEDED in {r.code for r in results[1].reasons}
+    assert all(result.eligible and result.complete for result in results)
 
 
 def test_selection_does_not_use_a_prerequisite_blocked_corequisite():
@@ -245,7 +232,7 @@ def test_selection_does_not_use_a_prerequisite_blocked_corequisite():
     assert results[1].missing_prerequisites == ("C3",)
 
 
-def test_duplicate_selection_does_not_charge_credits_twice():
+def test_duplicate_selection_is_checked_once():
     catalog = Catalog(courses={"A1": Course("A1", "A1", 5)})
     results = check_selection(["A1", "A1"], Student("s", None, 1, 5), catalog)
 

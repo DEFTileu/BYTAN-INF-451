@@ -650,7 +650,8 @@ def test_sdu_registration_tools_read_the_oauth_students_data_without_identity(cl
     assert context["student"]["passed_codes"] == ["CSS105"]
     assert [course["code"] for course in context["offered_courses"]] == ["INF271"]
     assert context["prerequisites_known"] is False
-    assert context["student"]["credit_limit_known"] is False
+    assert "credit_limit_known" not in context["student"]
+    assert "credit_limit" not in {gap["field"] for gap in context["missing_data"]}
     for private in (provider.student_id, provider.fullname, provider.token, "CSS 105", "grade"):
         assert private not in context_response.text
     tool = client.post(

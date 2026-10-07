@@ -5,6 +5,10 @@ const KINDS: Record<string, string> = { N: 'lecture', P: 'practice', L: 'lab' }
 
 export function DraftChecks({ draft }: { draft: AssistantDraftRead }) {
   const check = draft.validation
+  const unverifiedRules = [
+    ...(check.prerequisites_known === false ? ['prerequisites'] : []),
+    ...(check.section_combination_known === false ? ['required section combinations'] : []),
+  ]
   return (
     <section aria-label="Draft checks" className="space-y-2 text-sm">
       <h3 className="font-semibold">Draft checks</h3>
@@ -79,46 +83,26 @@ export function DraftChecks({ draft }: { draft: AssistantDraftRead }) {
           announce={false}
         />
       ) : null}
-      {(check.eligibility ?? []).map((eligibility) => (
-        <div key={eligibility.course_code}>
-          <p className="font-medium">
-            {eligibility.course_code}:{' '}
-            {eligibility.complete === false
-              ? 'Eligibility not fully verified'
-              : eligibility.eligible
+      {(check.eligibility ?? [])
+        .filter((eligibility) => eligibility.complete !== false)
+        .map((eligibility) => (
+          <div key={eligibility.course_code}>
+            <p className="font-medium">
+              {eligibility.course_code}:{' '}
+              {eligibility.eligible
                 ? 'Eligible under available rules'
                 : 'Not eligible under available rules'}
-          </p>
-          <ul className="text-xs">
-            {eligibility.reasons?.map((reason) => (
-              <li key={reason.code}>{reason.message}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {check.prerequisites_known === false ||
-      check.credit_limit_known === false ||
-      check.section_combination_known === false ? (
-        <Alert
-          title={
-            check.prerequisites_known === false || check.credit_limit_known === false
-              ? 'Prerequisites and credit limit not verified'
-              : 'Section combination requirements not verified'
-          }
-          quiet
-          announce={false}
-        >
-          {check.prerequisites_known === false ? 'Prerequisite rules unavailable. ' : ''}
-          {check.credit_limit_known === false ? 'Authoritative credit limit unavailable. ' : ''}
-          {check.section_combination_known === false
-            ? 'Section combination requirements not verified. '
-            : ''}
-          A saved BYTAN draft is not registration approval.
-        </Alert>
-      ) : null}
-      {!check.complete ? (
+            </p>
+            <ul className="text-xs">
+              {eligibility.reasons?.map((reason) => (
+                <li key={reason.code}>{reason.message}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      {unverifiedRules.length ? (
         <p className="text-xs text-[var(--color-fg-muted)]">
-          Some checks are incomplete. Review the missing data above.
+          Not verified: {unverifiedRules.join(', ')}.
         </p>
       ) : null}
     </section>

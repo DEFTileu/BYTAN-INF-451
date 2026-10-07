@@ -1,0 +1,243 @@
+"""Scoped chat persistence with atomic turn admission and completed-result replay."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConflictError, NotFoundError
+from app.models.assistant_conversation import (
+    AssistantConversationModel as Conversation,
+)
+from app.models.assistant_conversation import (
+    AssistantTurnModel as Turn,
+)
+from app.models.assistant_conversation import (
+    utcnow,
+)
+from app.schemas.assistant_conversations import AssistantTurnRequest
+
+# A crashed worker must not hold a chat forever. This is a processing lease, not data retention.
+TURN_LEASE = timedelta(minutes=10)
+
+
+def expired(turn: Turn) -> bool:
+    started = turn.started_at.replace(tzinfo=timezone.utc)
+    return turn.status == "pending" and utcnow() - started >= TURN_LEASE
+
+
+class AssistantConversationRepository:
+    def __init__(self, session: Session, account_id: str, data_source: str):
+        self.session = session
+        self.account_id = account_id
+        self.data_source = data_source
+
+    def _scope(self):
+        return (
+            Conversation.account_id == self.account_id,
+            Conversation.data_source == self.data_source,
+        )
+
+    def get(self, conversation_id: str) -> Conversation:
+        row = self.session.scalar(
+            select(Conversation)
+            .where(*self._scope(), Conversation.id == conversation_id)
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            raise NotFoundError("No chat with this id.")
+        return row
+
+    def list(self, offset: int, limit: int) -> list[Conversation]:
+        return list(
+            self.session.scalars(
+                select(Conversation)
+                .where(*self._scope())
+                .order_by(Conversation.updated_at.desc(), Conversation.id)
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        )
+
+    def create(self, draft_id: str, title: str) -> Conversation:
+        existing = self.session.scalar(
+            select(Conversation).where(*self._scope(), Conversation.draft_id == draft_id)
+        )
+        if existing is not None:
+            return existing
+        row = Conversation(
+            id=uuid.uuid4().hex,
+            account_id=self.account_id,
+            data_source=self.data_source,
+            draft_id=draft_id,
+            title=title,
+        )
+        self.session.add(row)
+        try:
+            self.session.commit()
+        except IntegrityError:
+            self.session.rollback()
+            existing = self.session.scalar(
+                select(Conversation).where(*self._scope(), Conversation.draft_id == draft_id)
+            )
+            if existing is None:
+                raise
+            return existing
+        return self.get(row.id)
+
+    def turns(self, conversation_id: str, before: Optional[int], limit: int) -> list[Turn]:
+        self.get(conversation_id)
+        query = select(Turn).where(Turn.conversation_id == conversation_id)
+        if before is not None:
+            query = query.where(Turn.sequence < before)
+        return list(
+            self.session.scalars(
+                query.order_by(Turn.sequence.desc())
+                .limit(limit + 1)
+                .execution_options(populate_existing=True)
+            )
+        )
+
+    def begin(
+        self, conversation_id: str, payload: AssistantTurnRequest, draft_revision: int
+    ) -> tuple[Turn, Optional[str]]:
+        conversation = self.get(conversation_id)
+        existing = self.session.scalar(
+            select(Turn).where(
+                Turn.conversation_id == conversation_id, Turn.request_id == str(payload.request_id)
+            )
+        )
+        if existing is not None:
+            if existing.message != payload.message:
+                raise ConflictError("This request id belongs to a different message.")
+            if existing.status == "completed":
+                return existing, None
+            latest = self.session.scalar(
+                select(Turn.sequence)
+                .where(Turn.conversation_id == conversation_id)
+                .order_by(Turn.sequence.desc())
+                .limit(1)
+            )
+            if latest != existing.sequence:
+                raise ConflictError("A newer message exists. Send this as a new message.")
+        if conversation.revision != payload.revision:
+            raise ConflictError(
+                "This chat changed. Reload its history before sending.",
+                details={"reason": "stale_revision"},
+            )
+        active = (
+            self.session.scalar(
+                select(Turn).where(
+                    Turn.conversation_id == conversation_id,
+                    Turn.claim_id == conversation.active_turn_id,
+                )
+            )
+            if conversation.active_turn_id
+            else None
+        )
+        if active is not None and not expired(active):
+            raise ConflictError(
+                "This chat is still processing a message. Reload its history.",
+                details={"reason": "turn_pending"},
+            )
+        claim = uuid.uuid4().hex
+        accepted = self.session.execute(
+            update(Conversation)
+            .where(
+                *self._scope(),
+                Conversation.id == conversation_id,
+                Conversation.revision == payload.revision,
+                Conversation.active_turn_id == conversation.active_turn_id,
+            )
+            .values(revision=payload.revision + 1, active_turn_id=claim, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        if accepted.rowcount != 1:
+            self.session.rollback()
+            raise ConflictError(
+                "This chat changed. Reload its history before sending.",
+                details={"reason": "stale_revision"},
+            )
+        if active is not None:
+            active.status = "interrupted"
+        if existing is None:
+            existing = Turn(
+                id=uuid.uuid4().hex,
+                conversation_id=conversation_id,
+                request_id=str(payload.request_id),
+                sequence=payload.revision + 1,
+                message=payload.message,
+                status="pending",
+                draft_revision=draft_revision,
+                claim_id=claim,
+            )
+            self.session.add(existing)
+        else:
+            existing.status = "pending"
+            existing.started_at = utcnow()
+            existing.draft_revision = draft_revision
+            existing.error = None
+            existing.http_status = None
+            existing.claim_id = claim
+        self.session.commit()
+        self.session.refresh(existing)
+        return existing, claim
+
+    def finish(
+        self,
+        turn: Turn,
+        claim: str,
+        *,
+        result: Optional[dict] = None,
+        error: Optional[dict] = None,
+        http_status: Optional[int] = None,
+        interrupted: bool = False,
+        context: Optional[dict] = None,
+    ) -> bool:
+        values = {"active_turn_id": None, "updated_at": utcnow(), **(context or {})}
+        accepted = self.session.execute(
+            update(Conversation)
+            .where(
+                *self._scope(),
+                Conversation.id == turn.conversation_id,
+                Conversation.active_turn_id == claim,
+            )
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        )
+        if accepted.rowcount != 1:
+            self.session.rollback()
+            return False
+        self.session.execute(
+            update(Turn)
+            .where(Turn.id == turn.id, Turn.claim_id == claim)
+            .values(
+                status="interrupted" if interrupted else "failed" if error else "completed",
+                result=result,
+                error=error,
+                http_status=http_status,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        self.session.commit()
+        return True
+
+    def delete(self, conversation_id: str) -> None:
+        conversation = self.get(conversation_id)
+        self.session.execute(
+            select(Conversation)
+            .where(*self._scope(), Conversation.id == conversation_id)
+            .with_for_update()
+        )
+        # Lock admission by removing the owned aggregate atomically. Late worker results cannot
+        # recreate it; the saved plan remains available separately.
+        self.session.execute(delete(Turn).where(Turn.conversation_id == conversation.id))
+        self.session.execute(
+            delete(Conversation).where(*self._scope(), Conversation.id == conversation.id)
+        )
+        self.session.commit()

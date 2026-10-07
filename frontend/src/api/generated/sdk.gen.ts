@@ -31,9 +31,15 @@ import type {
   CheckEligibilityForSelectionErrors,
   CheckEligibilityForSelectionResponses,
   CheckEligibilityResponses,
+  CreateAssistantConversationData,
+  CreateAssistantConversationErrors,
+  CreateAssistantConversationResponses,
   CreateAssistantDraftData,
   CreateAssistantDraftErrors,
   CreateAssistantDraftResponses,
+  DeleteAssistantConversationData,
+  DeleteAssistantConversationErrors,
+  DeleteAssistantConversationResponses,
   DetectConflictsData,
   DetectConflictsErrors,
   DetectConflictsResponses,
@@ -46,6 +52,9 @@ import type {
   GetAdminSettingsData,
   GetAdminSettingsErrors,
   GetAdminSettingsResponses,
+  GetAssistantConversationData,
+  GetAssistantConversationErrors,
+  GetAssistantConversationResponses,
   GetAssistantDraftData,
   GetAssistantDraftErrors,
   GetAssistantDraftResponses,
@@ -66,6 +75,9 @@ import type {
   GetStudentProfileResponses,
   HealthData,
   HealthResponses,
+  ListAssistantConversationsData,
+  ListAssistantConversationsErrors,
+  ListAssistantConversationsResponses,
   ListAssistantDraftsData,
   ListAssistantDraftsResponses,
   ListCoursesData,
@@ -98,6 +110,10 @@ import type {
   StreamAssistantChatErrors,
   StreamAssistantChatResponse,
   StreamAssistantChatResponses,
+  StreamAssistantTurnData,
+  StreamAssistantTurnErrors,
+  StreamAssistantTurnResponse,
+  StreamAssistantTurnResponses,
   UpdateAccountEmailData,
   UpdateAccountEmailErrors,
   UpdateAccountEmailResponses,
@@ -305,6 +321,92 @@ export const streamAssistantChat = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({
     url: '/api/v1/assistant/chat/stream',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * List Assistant Conversations
+ */
+export const listAssistantConversations = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAssistantConversationsData, ThrowOnError>,
+): RequestResult<
+  ListAssistantConversationsResponses,
+  ListAssistantConversationsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListAssistantConversationsResponses,
+    ListAssistantConversationsErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/conversations', ...options })
+
+/**
+ * Create Assistant Conversation
+ */
+export const createAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAssistantConversationData, ThrowOnError>,
+): RequestResult<
+  CreateAssistantConversationResponses,
+  CreateAssistantConversationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateAssistantConversationResponses,
+    CreateAssistantConversationErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/conversations',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Delete Assistant Conversation
+ */
+export const deleteAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAssistantConversationData, ThrowOnError>,
+): RequestResult<
+  DeleteAssistantConversationResponses,
+  DeleteAssistantConversationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAssistantConversationResponses,
+    DeleteAssistantConversationErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/conversations/{conversation_id}', ...options })
+
+/**
+ * Get Assistant Conversation
+ */
+export const getAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<GetAssistantConversationData, ThrowOnError>,
+): RequestResult<GetAssistantConversationResponses, GetAssistantConversationErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetAssistantConversationResponses,
+    GetAssistantConversationErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/conversations/{conversation_id}', ...options })
+
+/**
+ * Stream Assistant Turn
+ */
+export const streamAssistantTurn = <ThrowOnError extends boolean = false>(
+  options: Options<StreamAssistantTurnData, ThrowOnError, StreamAssistantTurnResponse>,
+): Promise<ServerSentEventsResult<StreamAssistantTurnResponses>> =>
+  (options.client ?? client).sse.post<
+    StreamAssistantTurnResponses,
+    StreamAssistantTurnErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/conversations/{conversation_id}/turns/stream',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -523,7 +625,7 @@ export const listCourseSections = <ThrowOnError extends boolean = false>(
   >({ url: '/api/v1/courses/{code}/sections', ...options })
 
 /**
- * Check a whole selection, accumulating credits in order
+ * Check a whole selection, including co-requisites
  */
 export const checkEligibilityForSelection = <ThrowOnError extends boolean = false>(
   options: Options<CheckEligibilityForSelectionData, ThrowOnError>,

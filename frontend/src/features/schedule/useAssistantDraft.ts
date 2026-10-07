@@ -22,7 +22,11 @@ type Operation =
   | { kind: 'check'; draft: AssistantDraftRead }
   | { kind: 'build'; draft: AssistantDraftRead }
 
-export function useAssistantDraft(accountId: string | undefined, enabled: boolean) {
+export function useAssistantDraft(
+  accountId: string | undefined,
+  enabled: boolean,
+  conversationDraftId?: string,
+) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [search, setSearch] = useSearchParams()
@@ -46,7 +50,7 @@ export function useAssistantDraft(accountId: string | undefined, enabled: boolea
     queryFn: ({ signal }) => unwrap(listAssistantDrafts({ signal })),
     staleTime: 30_000,
   })
-  const activeId = search.get('draft') ?? list.data?.items[0]?.id
+  const activeId = conversationDraftId ?? search.get('draft') ?? list.data?.items[0]?.id
   const draftKey = ['assistant-draft', accountId, activeId] as const
   const query = useQuery<AssistantDraftRead, ApiError>({
     queryKey: draftKey,

@@ -48,7 +48,8 @@ All 12 deterministic tools were exercised through the HTTP API on synthetic data
 This does not mean the live conversational model orchestrates all 12 tools: its public chat
 implementation currently classifies `list_courses`, `list_sections`, `check_eligibility` and
 `unsupported`. Full conversational Q&A remains incomplete under BYTAN-32. Live SDU lacks
-prerequisite policy and an authoritative credit limit; dependent tools return `insufficient_data`.
+prerequisite policy; dependent tools return `insufficient_data`. Credit limits are not enforced
+and missing credit metadata does not block tools or drafts.
 BYTAN never submits a registration to the portal.
 
 ## Production observations and remaining verification
@@ -108,3 +109,25 @@ The implementation is committed on the named issue branch in
 Authenticated production quotas and deployed streaming remain unverified; the existing public
 production site cannot demonstrate the new cache or streaming behavior until these changes are
 merged and deployed. Full conversational orchestration remains incomplete under BYTAN-32.
+
+
+## Conversation API startup compatibility
+
+The API image uses Python 3.12. A class method named `list` in
+`AssistantConversationRepository` shadowed the builtin used by a later `list[Turn]`
+annotation. Without postponed annotations, importing the application raised
+`TypeError: 'function' object is not subscriptable` on Python 3.12. Railway rejected
+both the chat-history and subsequent credit-policy deployments and continued serving
+the previous image, whose conversation endpoints returned 404.
+
+Postpone annotations in that repository. Verify imports, OpenAPI generation and the
+conversation route with Python 3.12 and the actual `Dockerfile.api` image; a local
+Python 3.14 import check alone does not reproduce this failure. The startup regression
+requires the conversation-list route to appear in OpenAPI and return the existing
+401 `not_authenticated` envelope when called without a session.
+
+After deploying, confirm Railway promotes the intended revision, the database reaches
+`a7d9f1b3c5e8`, and the conversation list returns 200 for an authenticated account
+through both the API domain and the frontend proxy. `/health` alone is insufficient.
+GitHub backend/frontend workflows were manually disabled during this incident; no
+GitHub CI result is inferred from a successful Vercel frontend deployment.

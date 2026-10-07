@@ -209,6 +209,102 @@ export type AssistantChatResponse = {
 }
 
 /**
+ * AssistantConversationCreate
+ */
+export type AssistantConversationCreate = {
+  /**
+   * Draft Id
+   *
+   * An owned saved plan.
+   */
+  draft_id: string
+}
+
+/**
+ * AssistantConversationList
+ */
+export type AssistantConversationList = {
+  /**
+   * Items
+   */
+  items: Array<AssistantConversationSummary>
+  /**
+   * Next Offset
+   */
+  next_offset?: number | null
+}
+
+/**
+ * AssistantConversationRead
+ */
+export type AssistantConversationRead = {
+  /**
+   * Data Source
+   */
+  data_source: 'live' | 'fixture'
+  /**
+   * Draft Id
+   */
+  draft_id: string
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Next Before
+   *
+   * Cursor for older turns.
+   */
+  next_before?: number | null
+  /**
+   * Revision
+   */
+  revision: number
+  /**
+   * Title
+   */
+  title: string
+  /**
+   * Turns
+   */
+  turns: Array<AssistantTurnRead>
+  /**
+   * Updated At
+   */
+  updated_at: string
+}
+
+/**
+ * AssistantConversationSummary
+ */
+export type AssistantConversationSummary = {
+  /**
+   * Data Source
+   */
+  data_source: 'live' | 'fixture'
+  /**
+   * Draft Id
+   */
+  draft_id: string
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Revision
+   */
+  revision: number
+  /**
+   * Title
+   */
+  title: string
+  /**
+   * Updated At
+   */
+  updated_at: string
+}
+
+/**
  * AssistantDraftBuildRequest
  */
 export type AssistantDraftBuildRequest = {
@@ -385,10 +481,6 @@ export type AssistantDraftValidation = {
    */
   conflicts?: Array<ConflictRead>
   /**
-   * Credit Limit Known
-   */
-  credit_limit_known?: boolean
-  /**
    * Duplicate Kinds
    */
   duplicate_kinds?: Array<DraftSectionKind>
@@ -452,6 +544,64 @@ export type AssistantStreamEvent = {
    */
   message?: string | null
   result?: AssistantChatResponse | null
+}
+
+/**
+ * AssistantTurnRead
+ */
+export type AssistantTurnRead = {
+  /**
+   * Created At
+   */
+  created_at: string
+  /**
+   * Draft Revision
+   */
+  draft_revision: number
+  error?: ErrorDetail | null
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Message
+   */
+  message: string
+  /**
+   * Request Id
+   */
+  request_id: string
+  result?: AssistantChatResponse | null
+  /**
+   * Sequence
+   */
+  sequence: number
+  /**
+   * Status
+   */
+  status: 'pending' | 'completed' | 'failed' | 'interrupted'
+}
+
+/**
+ * AssistantTurnRequest
+ */
+export type AssistantTurnRequest = {
+  /**
+   * Message
+   */
+  message: string
+  /**
+   * Request Id
+   *
+   * Reuse this UUID only when retrying the same message.
+   */
+  request_id: string
+  /**
+   * Revision
+   *
+   * Conversation revision at submission.
+   */
+  revision: number
 }
 
 /**
@@ -812,7 +962,7 @@ export type EligibilityCheckRequest = {
   /**
    * Course Codes
    *
-   * Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason.
+   * Check each course, including whether selected co-requisites are eligible.
    */
   course_codes: Array<string>
   /**
@@ -1218,14 +1368,6 @@ export type RegistrationContextRead = {
  */
 export type RegistrationStudentRead = {
   /**
-   * Credit Limit
-   */
-  credit_limit: number | null
-  /**
-   * Credit Limit Known
-   */
-  credit_limit_known: boolean
-  /**
    * Failed Codes
    */
   failed_codes: Array<string>
@@ -1412,13 +1554,17 @@ export type StudentProfileRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Null means no known numeric limit; consult credit_limit_known.
+   * Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.
+   *
+   * @deprecated
    */
   credit_limit: number | null
   /**
    * Credit Limit Known
    *
-   * False when the data source did not provide the credit policy.
+   * Legacy metadata availability; not a validation requirement.
+   *
+   * @deprecated
    */
   credit_limit_known?: boolean
   /**
@@ -1479,13 +1625,17 @@ export type StudentStudiesRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default. Null means no known numeric limit; consult credit_limit_known.
+   * Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.
+   *
+   * @deprecated
    */
   credit_limit: number | null
   /**
    * Credit Limit Known
    *
-   * False when the source did not provide a credit policy.
+   * Legacy metadata availability; not a validation requirement.
+   *
+   * @deprecated
    */
   credit_limit_known?: boolean
   /**
@@ -2054,6 +2204,173 @@ export type StreamAssistantChatResponses = {
 
 export type StreamAssistantChatResponse =
   StreamAssistantChatResponses[keyof StreamAssistantChatResponses]
+
+export type ListAssistantConversationsData = {
+  body?: never
+  path?: never
+  query?: {
+    /**
+     * Offset
+     */
+    offset?: number
+    /**
+     * Limit
+     */
+    limit?: number
+  }
+  url: '/api/v1/assistant/conversations'
+}
+
+export type ListAssistantConversationsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type ListAssistantConversationsError =
+  ListAssistantConversationsErrors[keyof ListAssistantConversationsErrors]
+
+export type ListAssistantConversationsResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantConversationList
+}
+
+export type ListAssistantConversationsResponse =
+  ListAssistantConversationsResponses[keyof ListAssistantConversationsResponses]
+
+export type CreateAssistantConversationData = {
+  body: AssistantConversationCreate
+  path?: never
+  query?: never
+  url: '/api/v1/assistant/conversations'
+}
+
+export type CreateAssistantConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type CreateAssistantConversationError =
+  CreateAssistantConversationErrors[keyof CreateAssistantConversationErrors]
+
+export type CreateAssistantConversationResponses = {
+  /**
+   * Successful Response
+   */
+  201: AssistantConversationSummary
+}
+
+export type CreateAssistantConversationResponse =
+  CreateAssistantConversationResponses[keyof CreateAssistantConversationResponses]
+
+export type DeleteAssistantConversationData = {
+  body?: never
+  path: {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/conversations/{conversation_id}'
+}
+
+export type DeleteAssistantConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type DeleteAssistantConversationError =
+  DeleteAssistantConversationErrors[keyof DeleteAssistantConversationErrors]
+
+export type DeleteAssistantConversationResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type DeleteAssistantConversationResponse =
+  DeleteAssistantConversationResponses[keyof DeleteAssistantConversationResponses]
+
+export type GetAssistantConversationData = {
+  body?: never
+  path: {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string
+  }
+  query?: {
+    /**
+     * Before
+     */
+    before?: number | null
+    /**
+     * Limit
+     */
+    limit?: number
+  }
+  url: '/api/v1/assistant/conversations/{conversation_id}'
+}
+
+export type GetAssistantConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type GetAssistantConversationError =
+  GetAssistantConversationErrors[keyof GetAssistantConversationErrors]
+
+export type GetAssistantConversationResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantConversationRead
+}
+
+export type GetAssistantConversationResponse =
+  GetAssistantConversationResponses[keyof GetAssistantConversationResponses]
+
+export type StreamAssistantTurnData = {
+  body: AssistantTurnRequest
+  path: {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/conversations/{conversation_id}/turns/stream'
+}
+
+export type StreamAssistantTurnErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type StreamAssistantTurnError = StreamAssistantTurnErrors[keyof StreamAssistantTurnErrors]
+
+export type StreamAssistantTurnResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantStreamEvent
+}
+
+export type StreamAssistantTurnResponse =
+  StreamAssistantTurnResponses[keyof StreamAssistantTurnResponses]
 
 export type ListAssistantDraftsData = {
   body?: never
@@ -2679,6 +2996,10 @@ export type RecommendCoursesData = {
     student_id?: string | null
     /**
      * Remaining Credits
+     *
+     * Ignored for compatibility. BYTAN does not enforce credit limits.
+     *
+     * @deprecated
      */
     remaining_credits?: number | null
     /**

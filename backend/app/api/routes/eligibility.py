@@ -41,7 +41,7 @@ def check_eligibility(
     "/check",
     response_model=EligibilityCheckResponse,
     operation_id="check_eligibility_for_selection",
-    summary="Check a whole selection, accumulating credits in order",
+    summary="Check a whole selection, including co-requisites",
 )
 def check_eligibility_for_selection(
     payload: EligibilityCheckRequest,

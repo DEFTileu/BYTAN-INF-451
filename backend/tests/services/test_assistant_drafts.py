@@ -11,6 +11,7 @@ from app.domain.models import Preferences, SectionKind, Weekday
 from app.domain.timetable.draft import check_draft_selection
 from app.models.account import AuthMethod
 from app.repositories.assistant_drafts import AssistantDraftRepository
+from app.repositories.fixtures import FixtureRepository
 from app.repositories.sdu_platform.repository import SduPlatformRepository
 from app.schemas.assistant_drafts import (
     AssistantDraftBuildRequest,
@@ -85,7 +86,7 @@ def test_live_targeted_data_receipt_and_academic_unknowns(live_service):
     )
     assert repository.requested == ["B200"]
     assert not draft.validation.prerequisites_known
-    assert not draft.validation.credit_limit_known
+    assert "credit_limit_known" not in draft.validation.model_dump()
     assert not draft.validation.section_combination_known
     assert not draft.validation.complete
     assert not draft.validation.valid
@@ -267,3 +268,40 @@ def test_removing_course_preserves_unmapped_historical_selection(live_service):
     updated = service.update(draft.id, AssistantDraftUpdate(revision=1, course_codes=[]))
     assert updated.section_ids == ["historical-id-without-known-course"]
     assert updated.missing_section_ids == updated.section_ids
+
+
+@pytest.mark.parametrize("credit_limit,known", [(0, True), (1, True), (None, False)])
+def test_complete_draft_does_not_depend_on_credit_metadata(
+    test_db_engine, simple_student, credit_limit, known, request
+):
+    lecture = section(
+        "B200-01N", "B200", SectionKind.LECTURE, slot(Weekday.MONDAY, "09:15", "10:40")
+    )
+    catalog = tiny_catalog(lecture)
+
+    class Repository(FixtureRepository):
+        def profile_catalog(self):
+            return catalog
+
+        def catalog(self):
+            return catalog
+
+    student = replace(simple_student, credit_limit=credit_limit, credit_limit_known=known)
+    with Session(test_db_engine, expire_on_commit=False) as session:
+        account = create_account(session, f"{request.node.name}@example.com")
+        service = AssistantDraftService(
+            AssistantDraftRepository(session, account.id, "fixture"),
+            Repository(),
+            account,
+            Resolver(student),
+        )
+        draft = service.create(
+            AssistantDraftCreate(
+                title="No credit restriction",
+                course_codes=["B200"],
+                section_ids=[lecture.id],
+            )
+        )
+        assert draft.validation.complete and draft.validation.valid
+        assert all(item.eligible and item.complete for item in draft.validation.eligibility)
+        assert "credit_limit_known" not in draft.validation.model_dump()

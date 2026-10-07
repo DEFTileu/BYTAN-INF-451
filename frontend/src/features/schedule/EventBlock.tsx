@@ -54,7 +54,12 @@ export function EventBlock({
       >
         {section.course}
       </p>
-      <p className={cn('truncate text-[var(--color-fg-muted)] tabular-nums', layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]')}>
+      <p
+        className={cn(
+          'truncate text-[var(--color-fg-muted)] tabular-nums',
+          layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]',
+        )}
+      >
         {section.code}
         {splitLines ? null : ` · ${timeRange(section)}`}
       </p>
@@ -64,10 +69,19 @@ export function EventBlock({
         </p>
       ) : null}
       {compact ? null : (
-        <p className={cn('truncate text-[var(--color-fg-muted)]', layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]')}>{section.teacher}</p>
+        <p
+          className={cn(
+            'truncate text-[var(--color-fg-muted)]',
+            layout === 'agenda' ? 'mt-1 text-xs' : 'text-[11px]',
+          )}
+        >
+          {section.teacher}
+        </p>
       )}
       {layout === 'agenda' ? (
-        <p className="mt-2 text-xs font-medium text-[var(--color-fg-muted)]">{tone.label} section</p>
+        <p className="mt-2 text-xs font-medium text-[var(--color-fg-muted)]">
+          {tone.label} section
+        </p>
       ) : null}
       <span className="sr-only">
         {layout === 'grid' ? `, ${tone.label}` : ''}

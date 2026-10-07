@@ -215,7 +215,8 @@ describe('ProfileDialogHost', () => {
 
     expect(await screen.findByText('Information Systems')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Studies' }))
-    expect(await screen.findByText('30 credits per semester')).toBeInTheDocument()
+    expect(await screen.findByText('Year of study')).toBeInTheDocument()
+    expect(screen.queryByText('30 credits per semester')).not.toBeInTheDocument()
     expect(api.getStudentProfile).toHaveBeenCalledTimes(1)
     expect(api.getAccountStudies).not.toHaveBeenCalled()
   })

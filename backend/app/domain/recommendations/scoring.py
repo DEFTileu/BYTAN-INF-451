@@ -22,8 +22,6 @@ SIGNAL_WEIGHTS: Dict[str, float] = {
     "retake_needed": 9.0,
     # A bottleneck course taken early opens more of next semester.
     "unlocks_courses": 2.0,
-    # A course that does not fit the remaining budget cannot be taken at all.
-    "fits_credit_budget": 4.0,
     # The student's stated preference — real, but it does not outrank the study plan.
     "matches_interest": 3.0,
     # Mandatory-but-not-planned still beats a free elective.
@@ -61,33 +59,16 @@ class Recommendation:
         return tuple(s.reason for s in ordered if s.contribution > 0)
 
 
-def _with_remaining_budget(student: Student, remaining_credits: Optional[int]) -> Student:
-    if remaining_credits is None:
-        return student
-    budget = (
-        remaining_credits
-        if student.credit_limit is None
-        else min(student.credit_limit, remaining_credits)
-    )
-    return replace(student, credit_limit=budget)
-
-
 def score_course(
     course_code: str,
     student: Student,
     catalog: Catalog,
-    *,
-    remaining_credits: Optional[int] = None,
 ) -> Recommendation:
     """Score one course for one student. Deterministic."""
 
     course = catalog.course(course_code)
     if course is None:
         return Recommendation(course_code=course_code, score=0.0, eligible=False)
-
-    budget_student = _with_remaining_budget(student, remaining_credits)
-    budget_known = remaining_credits is not None or student.credit_limit_known
-    remaining_credits = budget_student.credit_limit
 
     signals: List[SignalContribution] = []
 
@@ -126,20 +107,6 @@ def score_course(
             )
         )
 
-    if budget_known and (remaining_credits is None or course.credits <= remaining_credits):
-        signals.append(
-            SignalContribution(
-                signal="fits_credit_budget",
-                weight=SIGNAL_WEIGHTS["fits_credit_budget"],
-                value=1.0,
-                reason=(
-                    f"Its {course.credits} credits fit your remaining {remaining_credits}."
-                    if remaining_credits is not None
-                    else f"Its {course.credits} credits fit: there is no credit limit."
-                ),
-            )
-        )
-
     if course.department and course.department in student.interests:
         signals.append(
             SignalContribution(
@@ -162,7 +129,7 @@ def score_course(
 
     eligibility = check_eligibility(
         course_code,
-        budget_student,
+        student,
         catalog,
     )
 
@@ -181,7 +148,6 @@ def recommend_courses(
     catalog: Catalog,
     *,
     candidates: Optional[Sequence[str]] = None,
-    remaining_credits: Optional[int] = None,
     include_ineligible: bool = False,
     limit: int = 10,
 ) -> Tuple[Recommendation, ...]:
@@ -191,11 +157,7 @@ def recommend_courses(
     "what should I work towards?" view.
     """
 
-    pool = (
-        build_candidate_pool(_with_remaining_budget(student, remaining_credits), catalog)
-        if candidates is None
-        else None
-    )
+    pool = build_candidate_pool(student, catalog) if candidates is None else None
     codes = (
         list(dict.fromkeys(candidates))
         if candidates is not None
@@ -203,9 +165,7 @@ def recommend_courses(
         if include_ineligible
         else list(pool.candidate_codes)
     )
-    scored = [
-        score_course(code, student, catalog, remaining_credits=remaining_credits) for code in codes
-    ]
+    scored = [score_course(code, student, catalog) for code in codes]
     if pool is not None:
         eligibility = {
             candidate.course_code: candidate.eligibility for candidate in pool.candidates

@@ -30,7 +30,6 @@ class RecommendationService:
         student_id: Optional[str] = None,
         account: Optional[AccountModel] = None,
         candidates: Optional[Sequence[str]] = None,
-        remaining_credits: Optional[int] = None,
         include_ineligible: bool = False,
         limit: int = 10,
     ) -> Tuple[Recommendation, ...]:
@@ -38,7 +37,6 @@ class RecommendationService:
             self._resolver.resolve(student_id=student_id, account=account),
             self._catalog.catalog(),
             candidates=candidates,
-            remaining_credits=remaining_credits,
             include_ineligible=include_ineligible,
             limit=limit,
         )

@@ -32,3 +32,10 @@ list of signals that contributed and their weights.
 - Weights are a product decision owned by the Product Owner, not a tuning exercise.
 - If the team later wants a learned component, it ranks *within* the eligible set and must still
   emit per-signal reasons.
+
+## Product policy update — 2026-10-07
+
+At the repo owner’s request, credit limits and the credit-budget fit signal are removed.
+Ranking remains a deterministic weighted sum of the other named signals. Course credits
+and earned transcript credits remain informational. The original decision above records
+the earlier policy; current behavior is documented in `docs/registration-foundation.md`.

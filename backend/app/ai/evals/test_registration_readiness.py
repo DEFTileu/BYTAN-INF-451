@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from app.ai.evals.harness import extraction, tool_call
+from app.ai.evals.harness import extraction, says, tool_call
 from app.ai.orchestration.assistant import Assistant
 from app.ai.schemas.intents import Intent
 from app.ai.schemas.tools import ToolStatus
@@ -80,3 +80,26 @@ def test_validated_tool_preference_updates_are_saved_in_conversation_state(fake_
     )
     turn = assistant.ask("Keep Saturday completely free")
     assert turn.state.preferences.required_free_days == ["saturday"]
+
+
+class UnknownCreditRepository(FixtureRepository):
+    def default_student(self):
+        return replace(super().default_student(), credit_limit=None, credit_limit_known=False)
+
+
+def test_unknown_credit_limit_does_not_block_a_grounded_eligibility_answer(fake_model):
+    resolver = StudentResolver(CatalogService(UnknownCreditRepository()))
+    assistant = Assistant(fake_model, registry=ToolRegistry(resolver=resolver))
+    fake_model.script(
+        extraction(Intent.CHECK_ELIGIBILITY, course_codes=["INF351"]),
+        tool_call("check_eligibility", course_code="INF351"),
+        says("INF351 is eligible under the available prerequisite rules."),
+    )
+
+    turn = assistant.ask("Can I take INF351?")
+
+    assert turn.tool_results[0].status == ToolStatus.OK
+    assert turn.tool_results[0].data["eligible"]
+    assert turn.tool_results[0].data["complete"]
+    assert "credit" not in turn.text.lower()
+    assert turn.model_calls == 3

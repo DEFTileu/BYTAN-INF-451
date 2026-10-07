@@ -34,6 +34,39 @@ beforeEach(() => {
 })
 
 describe('assistant SSE transport', () => {
+  it('ignores a delayed authentication error from an unmounted account workspace', async () => {
+    let reject: ((reason: unknown) => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((_, failure) => {
+            reject = failure
+          }),
+      ),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    queryClient.setQueryData(ACCOUNT_QUERY_KEY, { id: 'old-account' })
+    const { result, unmount } = renderHook(() => useAssistantChat('old-account'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      ),
+    })
+    let pending: Promise<unknown> | undefined
+    act(() => {
+      pending = result.current.mutateAsync('Show quotas INF271').catch(() => undefined)
+    })
+    await waitFor(() => expect(reject).toBeDefined())
+    unmount()
+    queryClient.setQueryData(ACCOUNT_QUERY_KEY, { id: 'new-account' })
+    queryClient.setQueryData(['private-new-account-data'], { saved: true })
+    reject?.(new Error('old request failed'))
+    await pending
+    expect(queryClient.getQueryData(ACCOUNT_QUERY_KEY)).toEqual({ id: 'new-account' })
+    expect(queryClient.getQueryData(['private-new-account-data'])).toEqual({ saved: true })
+  })
   it('ends the SDU session and redirects on an SSE error without repeating the POST', async () => {
     const fetch = vi.fn(
       async () =>

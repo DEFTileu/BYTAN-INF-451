@@ -17,7 +17,7 @@ That sentence is the whole design. Everything below follows from it.
 |---|---|
 | understand a natural-language request | determine eligibility |
 | extract intent | check prerequisites |
-| extract preferences | check credit limits |
+| extract preferences | validate selected co-requisites |
 | select a tool | detect timetable conflicts |
 | combine tool results | build timetables |
 | explain a structured result in English | rank recommendations |

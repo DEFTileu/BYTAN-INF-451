@@ -19,14 +19,16 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MessageSquare,
+  Trash2,
 } from 'lucide-react'
 
 import { AccountMenu } from '@/components/AccountMenu'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
-import { useAssistantChat } from '@/features/assistant/useAssistantChat'
+import { useAssistantConversations } from '@/features/assistant/useAssistantConversations'
 import { AssistantSections } from '@/features/assistant/AssistantSections'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
@@ -159,7 +161,12 @@ const RAIL_BUDGET_PX = 12 + 340 + 360 + 2
 type QuestionKey = 'required' | 'elective'
 /** Answers in progress, per question. Chat-scoped, like the answers and the messages. */
 type QuestionDrafts = Partial<Record<QuestionKey, QuestionDraft>>
-type ChatReply = { message: string; response: AssistantChatResponse; draftRevision?: number }
+type ChatReply = {
+  message: string
+  response: AssistantChatResponse | null
+  draftRevision?: number
+  status?: string
+}
 
 /** A question nobody has touched yet starts from whatever that group already has committed. */
 function seededDraft(committed: string[]): QuestionDraft {
@@ -180,16 +187,30 @@ function RegistrationAssistantWorkspace() {
   const isLiveSduAccount = account?.profile_source === 'sdu_platform'
   const navigate = useNavigate()
   const logoutMutation = useLogout()
-  const assistantChat = useAssistantChat()
-  const liveDraft = useAssistantDraft(account?.id, isLiveSduAccount)
+  const usesSavedWorkspace = Boolean(account) && (isLiveSduAccount || !SHOW_MOCK_QUESTION_TOOL)
+  const conversations = useAssistantConversations(account?.id, usesSavedWorkspace)
+  const assistantChat = conversations.chat
+  const liveDraft = useAssistantDraft(account?.id, usesSavedWorkspace, conversations.draftId)
   const liveContext = `${account?.id ?? ''}:${liveDraft.activeId ?? 'new'}`
   const activeContext = useRef(liveContext)
   activeContext.current = liveContext
-  const [liveHistory, setLiveHistory] = useState<Record<string, ChatReply[]>>({})
-  const liveReplies = liveHistory[liveContext] ?? []
+  const liveReplies: ChatReply[] = conversations.turns.map((turn) => ({
+    message: turn.message,
+    response: turn.result ?? null,
+    draftRevision: turn.draft_revision,
+    status: turn.status,
+  }))
   const [liveNotes, setLiveNotes] = useState<Record<string, string>>({})
+  const [deleteChatId, setDeleteChatId] = useState<string | null>(null)
   const liveNote = liveNotes[liveContext] ?? liveDraft.draft?.note ?? ''
-  const busy = assistantChat.isPending || liveDraft.busy || (isLiveSduAccount && liveDraft.loading)
+  const busy =
+    assistantChat.isPending ||
+    liveDraft.busy ||
+    (usesSavedWorkspace &&
+      (liveDraft.loading ||
+        conversations.loading ||
+        conversations.busy ||
+        conversations.pendingTurn))
   const [selected, setSelected] = useState<string[]>([])
   // Which assistant questions have been answered, and with what. A question stays open until the
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
@@ -257,7 +278,7 @@ function RegistrationAssistantWorkspace() {
       electiveAnswer: undefined as QuestionAnswer | undefined,
       drafts: {} as QuestionDrafts,
       messages: [] as string[],
-      replies: [] as Array<{ message: string; response: AssistantChatResponse }>,
+      replies: [] as ChatReply[],
       scheduleNote: '',
     },
   ])
@@ -314,8 +335,11 @@ function RegistrationAssistantWorkspace() {
 
   function newChat() {
     if (busy) return
-    if (isLiveSduAccount) {
-      void liveDraft.create().catch(() => undefined)
+    if (usesSavedWorkspace) {
+      void liveDraft
+        .create()
+        .then(({ draft }) => conversations.create(draft))
+        .catch(() => undefined)
       setCanvasOpen(true)
       setComposerText('')
       assistantChat.reset()
@@ -476,7 +500,7 @@ function RegistrationAssistantWorkspace() {
    * scrolls away as soon as the next message arrives.
    */
   const activeQuestion =
-    isLiveSduAccount || !SHOW_MOCK_QUESTION_TOOL
+    usesSavedWorkspace || !SHOW_MOCK_QUESTION_TOOL
       ? undefined
       : requiredAnswer === undefined
         ? requiredQuestion
@@ -498,29 +522,14 @@ function RegistrationAssistantWorkspace() {
 
   async function submitLiveMessage(message: string) {
     const trimmed = message.trim()
-    if (!trimmed || busy) return false
+    if (!trimmed || busy || conversations.error) return false
     const context = liveContext
     const currentDraft = liveDraft.draft
     try {
-      const response = await assistantChat.mutateAsync(
-        currentDraft
-          ? {
-              message: trimmed,
-              course_codes: currentDraft.course_codes,
-              section_ids: currentDraft.section_ids,
-              preferences: currentDraft.preferences,
-            }
-          : trimmed,
-      )
-      if (activeContext.current !== context) return false
-      setLiveHistory((current) => ({
-        ...current,
-        [context]: [
-          ...(current[context] ?? []),
-          { message: trimmed, response, draftRevision: currentDraft?.revision },
-        ],
-      }))
-      setComposerText('')
+      const draft = currentDraft ?? (await liveDraft.ensureDraft())
+      await conversations.send(trimmed, draft)
+      if (activeContext.current !== context && !context.endsWith(':new')) return false
+      setComposerText((current) => (current.trim() === trimmed ? '' : current))
       setLastAnnouncement('Assistant response received.')
       return true
     } catch {
@@ -535,7 +544,6 @@ function RegistrationAssistantWorkspace() {
       const draft = await liveDraft.ensureDraft()
       if (!liveDraft.activeId) {
         const destination = `${account?.id ?? ''}:${draft.id}`
-        setLiveHistory((current) => ({ ...current, [destination]: current[liveContext] ?? [] }))
         setLiveNotes((current) => ({
           ...current,
           [destination]: current[liveContext] ?? draft.note,
@@ -564,7 +572,6 @@ function RegistrationAssistantWorkspace() {
       const draft = await liveDraft.ensureDraft()
       if (!liveDraft.activeId) {
         const destination = `${account?.id ?? ''}:${draft.id}`
-        setLiveHistory((current) => ({ ...current, [destination]: current[liveContext] ?? [] }))
         setLiveNotes((current) => ({
           ...current,
           [destination]: current[liveContext] ?? draft.note,
@@ -619,13 +626,17 @@ function RegistrationAssistantWorkspace() {
   async function sendLiveNote() {
     const note = liveNote.trim()
     const context = liveContext
-    if (await submitLiveMessage(note)) setLiveNotes((current) => ({ ...current, [context]: '' }))
+    if (await submitLiveMessage(note))
+      setLiveNotes((current) => {
+        if ((current[context] ?? liveDraft.draft?.note ?? '').trim() !== note) return current
+        return { ...current, [context]: '' }
+      })
   }
 
   function submitComposerMessage() {
     const message = composerText.trim()
     if (!message || assistantChat.isPending) return
-    if (isLiveSduAccount) {
+    if (usesSavedWorkspace) {
       void submitLiveMessage(message)
       return
     }
@@ -646,7 +657,7 @@ function RegistrationAssistantWorkspace() {
     // The container's own scroll, not `scrollIntoView`: that would scroll every ancestor with it,
     // and its smooth form ignores `prefers-reduced-motion`.
     thread.scrollTop = thread.scrollHeight
-  }, [activeQuestion?.question])
+  }, [activeQuestion?.question, liveReplies.length])
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[var(--color-bg)] p-2 sm:p-3">
@@ -743,20 +754,21 @@ function RegistrationAssistantWorkspace() {
             {sidebarOpen && (
               <p className="mb-3 px-2 text-xs text-[var(--color-fg-muted)]">Your chats</p>
             )}
-            {(isLiveSduAccount ? liveDraft.summaries : chats).map((chat) => (
+            {(usesSavedWorkspace ? conversations.summaries : chats).map((chat) => (
               <button
                 type="button"
                 key={chat.id}
                 title={chat.title}
                 aria-current={
-                  (isLiveSduAccount ? liveDraft.activeId === chat.id : activeChat === chat.id)
+                  (usesSavedWorkspace ? conversations.activeId === chat.id : activeChat === chat.id)
                     ? 'page'
                     : undefined
                 }
                 onClick={() => {
                   if (busy) return
-                  if (isLiveSduAccount) {
-                    liveDraft.switchDraft(String(chat.id))
+                  if (usesSavedWorkspace) {
+                    const conversation = conversations.summaries.find((item) => item.id === chat.id)
+                    if (conversation) conversations.select(conversation)
                     setComposerText('')
                     assistantChat.reset()
                   } else switchChat(Number(chat.id))
@@ -768,14 +780,72 @@ function RegistrationAssistantWorkspace() {
                   // Collapsed to the rail the icon is the whole button, so it sits in the middle
                   // like the toggle and New chat above it.
                   !sidebarOpen && 'justify-center px-0',
-                  (isLiveSduAccount ? liveDraft.activeId === chat.id : activeChat === chat.id) &&
-                    'bg-[var(--color-primary)]/10',
+                  (usesSavedWorkspace
+                    ? conversations.activeId === chat.id
+                    : activeChat === chat.id) && 'bg-[var(--color-primary)]/10',
                 )}
               >
                 <MessageSquare size={16} className="shrink-0" />
                 {sidebarOpen && <span className="truncate">{chat.title}</span>}
               </button>
             ))}
+            {usesSavedWorkspace && conversations.hasMore ? (
+              <button
+                type="button"
+                className="min-h-11 px-2 text-sm underline"
+                onClick={() => void conversations.loadMore()}
+              >
+                More chats
+              </button>
+            ) : null}
+            {usesSavedWorkspace && conversations.activeId ? (
+              <button
+                type="button"
+                disabled={busy}
+                aria-label="Delete chat history"
+                title="Delete chat history"
+                className="flex min-h-11 items-center justify-center gap-2 px-2 text-sm"
+                onClick={() => {
+                  setSidebarOpen(true)
+                  setDeleteChatId(conversations.activeId ?? null)
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                {sidebarOpen ? 'Delete chat history' : null}
+              </button>
+            ) : null}
+            {deleteChatId === conversations.activeId && deleteChatId ? (
+              <div
+                role="group"
+                aria-label="Confirm chat history deletion"
+                className="space-y-2 p-2 text-sm"
+              >
+                <p>
+                  Delete this chat and all its messages? This cannot be undone. Your saved plan
+                  stays.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="min-h-11 px-2 underline"
+                  onClick={() => {
+                    void conversations
+                      .remove()
+                      .then(() => setDeleteChatId(null))
+                      .catch(() => undefined)
+                  }}
+                >
+                  Delete permanently
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 px-2 underline"
+                  onClick={() => setDeleteChatId(null)}
+                >
+                  Cancel deletion
+                </button>
+              </div>
+            ) : null}
           </nav>
           <div
             className="relative border-t border-[var(--color-border)]/40 p-3"
@@ -966,7 +1036,7 @@ function RegistrationAssistantWorkspace() {
                     <span className="flex-1 text-sm">
                       <strong className="block">Semester schedule</strong>
                       <span className="text-xs text-[var(--color-fg-muted)]">
-                        {isLiveSduAccount
+                        {usesSavedWorkspace
                           ? `${liveDraft.draft?.section_ids.length ?? 0} sections · Open saved draft`
                           : `${activeSections.length} sections · Open canvas`}
                       </span>
@@ -974,7 +1044,7 @@ function RegistrationAssistantWorkspace() {
                     <Maximize2 size={16} />
                   </button>
                 ) : null}
-                {isLiveSduAccount ? (
+                {usesSavedWorkspace ? (
                   <div
                     role="status"
                     className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-4 py-3 text-sm leading-6 text-[var(--color-fg-muted)]"
@@ -1011,7 +1081,7 @@ function RegistrationAssistantWorkspace() {
                 {/* The rest of the exchange only exists once the first question is answered —
                     a thread that already shows the follow-up would be telling the student the
                     assistant asked something it has not asked yet. */}
-                {!isLiveSduAccount && SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
+                {!usesSavedWorkspace && SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
                   <>
                     <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
                       Use those required courses. Then show me my elective options.
@@ -1033,7 +1103,10 @@ function RegistrationAssistantWorkspace() {
                   </>
                 ) : null}
 
-                {!isLiveSduAccount && SHOW_MOCK_QUESTION_TOOL && allRequired && electiveSelected ? (
+                {!usesSavedWorkspace &&
+                SHOW_MOCK_QUESTION_TOOL &&
+                allRequired &&
+                electiveSelected ? (
                   <div className="flex items-start gap-2.5">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)]">
                       <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -1056,88 +1129,138 @@ function RegistrationAssistantWorkspace() {
                     {message}
                   </div>
                 ))}
-                {(isLiveSduAccount ? liveReplies : assistantReplies).map(
-                  ({ message, response, draftRevision }, index) => (
-                    <div key={`${index}-${message}`} className="space-y-2">
-                      <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
-                        {message}
+                {usesSavedWorkspace && conversations.loading ? (
+                  <div role="status" aria-label="Loading saved chat" className="space-y-3">
+                    <Skeleton className="ml-auto h-12 w-2/3" />
+                    <Skeleton className="h-24 w-4/5" />
+                    <span className="sr-only">Loading saved chat…</span>
+                  </div>
+                ) : null}
+                {usesSavedWorkspace && conversations.error ? (
+                  <div role="alert">
+                    <p>Could not load or update chat history.</p>
+                    <button
+                      type="button"
+                      className="min-h-11 px-3 underline"
+                      onClick={conversations.retry}
+                    >
+                      Reload chat history
+                    </button>
+                  </div>
+                ) : null}
+                {usesSavedWorkspace && conversations.hasOlder ? (
+                  <button
+                    type="button"
+                    className="min-h-11 px-3 underline"
+                    onClick={() => void conversations.loadOlder()}
+                  >
+                    Earlier messages
+                  </button>
+                ) : null}
+                {(usesSavedWorkspace ? liveReplies : assistantReplies).map(
+                  ({ message, response, draftRevision, status }, index) =>
+                    !response ? (
+                      <div key={`${index}-${message}`} className="space-y-2">
+                        <p className="ml-auto max-w-[85%] rounded-2xl bg-[var(--color-info-bg)] px-4 py-2.5 text-sm">
+                          {message}
+                        </p>
+                        <p role="status" className="text-sm text-[var(--color-fg-muted)]">
+                          {status === 'pending'
+                            ? 'This message is still processing. History updates automatically.'
+                            : 'The response did not finish. Your message is saved.'}
+                        </p>
+                        {status !== 'pending' && index === liveReplies.length - 1 ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className="min-h-11 px-3 underline"
+                            onClick={() => void submitLiveMessage(message)}
+                          >
+                            Retry saved message
+                          </button>
+                        ) : null}
                       </div>
-                      <div className="flex items-start gap-2.5">
-                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
-                          <BrandMark className="h-2.5" />
-                        </span>
-                        <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
-                          <p>{response.reply}</p>
-                          {response.status === 'insufficient_data' ? (
-                            <p className="text-xs text-[var(--color-fg-muted)]">
-                              I could not verify this from the available registration data.
-                            </p>
-                          ) : null}
-                          {response.eligible !== undefined && response.eligible !== null ? (
-                            <p className="font-medium">
-                              Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
-                            </p>
-                          ) : null}
-                          {response.course_codes?.length ? (
-                            <p>Courses: {response.course_codes.join(', ')}</p>
-                          ) : null}
-                          {response.sections?.length || response.section_details?.length ? (
-                            <AssistantSections
-                              response={response}
-                              selected={liveDraft.draft?.sections}
-                              busy={busy}
-                              onSelect={
-                                isLiveSduAccount
-                                  ? (section) => void selectLiveSection(section)
-                                  : undefined
-                              }
-                            />
-                          ) : null}
-                          {response.timetables ? (
-                            <TimetableAlternatives
-                              result={response.timetables}
-                              busy={busy || draftRevision !== liveDraft.draft?.revision}
-                              preferences={response.preferences ?? undefined}
-                              onApply={(timetable, preferences) =>
-                                void applyLiveVariant(timetable, preferences)
-                              }
-                            />
-                          ) : null}
-                          {response.timetables && draftRevision !== liveDraft.draft?.revision ? (
-                            <p className="text-xs">
-                              The saved draft changed after this preview. Build alternatives again
-                              before applying.
-                            </p>
-                          ) : null}
-                          {response.preferences ? (
-                            <DraftPreferences
-                              preferences={response.preferences}
-                              busy={busy || draftRevision !== liveDraft.draft?.revision}
-                              onSave={(preferences) => {
-                                void liveDraft
-                                  .ensureDraft()
-                                  .then((draft) => liveDraft.save(draft, { preferences }))
-                                  .catch(() => undefined)
-                              }}
-                            />
-                          ) : null}
-                          {response.conflicts?.conflicts?.map((conflict, index) => (
-                            <p key={index} className="text-sm text-[var(--color-danger)]">
-                              {conflict.first_section_id} / {conflict.second_section_id}:{' '}
-                              {conflict.description}
-                            </p>
-                          ))}
-                          {response.reasons?.length ? (
-                            <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
-                              {response.reasons.map((reason, reasonIndex) => (
-                                <li key={`${reasonIndex}-${reason}`}>{reason}</li>
-                              ))}
-                            </ul>
-                          ) : null}
+                    ) : (
+                      <div key={`${index}-${message}`} className="space-y-2">
+                        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
+                          {message}
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                            <BrandMark className="h-2.5" />
+                          </span>
+                          <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
+                            <p>{response.reply}</p>
+                            {response.status === 'insufficient_data' ? (
+                              <p className="text-xs text-[var(--color-fg-muted)]">
+                                I could not verify this from the available registration data.
+                              </p>
+                            ) : null}
+                            {response.eligible !== undefined && response.eligible !== null ? (
+                              <p className="font-medium">
+                                Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
+                              </p>
+                            ) : null}
+                            {response.course_codes?.length ? (
+                              <p>Courses: {response.course_codes.join(', ')}</p>
+                            ) : null}
+                            {response.sections?.length || response.section_details?.length ? (
+                              <AssistantSections
+                                response={response}
+                                selected={liveDraft.draft?.sections}
+                                busy={busy}
+                                onSelect={
+                                  usesSavedWorkspace
+                                    ? (section) => void selectLiveSection(section)
+                                    : undefined
+                                }
+                              />
+                            ) : null}
+                            {response.timetables ? (
+                              <TimetableAlternatives
+                                result={response.timetables}
+                                busy={busy || draftRevision !== liveDraft.draft?.revision}
+                                preferences={response.preferences ?? undefined}
+                                onApply={(timetable, preferences) =>
+                                  void applyLiveVariant(timetable, preferences)
+                                }
+                              />
+                            ) : null}
+                            {response.timetables && draftRevision !== liveDraft.draft?.revision ? (
+                              <p className="text-xs">
+                                The saved draft changed after this preview. Build alternatives again
+                                before applying.
+                              </p>
+                            ) : null}
+                            {response.preferences ? (
+                              <DraftPreferences
+                                preferences={response.preferences}
+                                busy={busy || draftRevision !== liveDraft.draft?.revision}
+                                onSave={(preferences) => {
+                                  void liveDraft
+                                    .ensureDraft()
+                                    .then((draft) => liveDraft.save(draft, { preferences }))
+                                    .catch(() => undefined)
+                                }}
+                              />
+                            ) : null}
+                            {response.conflicts?.conflicts?.map((conflict, index) => (
+                              <p key={index} className="text-sm text-[var(--color-danger)]">
+                                {conflict.first_section_id} / {conflict.second_section_id}:{' '}
+                                {conflict.description}
+                              </p>
+                            ))}
+                            {response.reasons?.length ? (
+                              <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
+                                {response.reasons.map((reason, reasonIndex) => (
+                                  <li key={`${reasonIndex}-${reason}`}>{reason}</li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ),
+                    ),
                 )}
                 {assistantChat.isError ? (
                   <div
@@ -1224,7 +1347,7 @@ function RegistrationAssistantWorkspace() {
               </p>
               <p className="sr-only" aria-live="polite">
                 {lastAnnouncement ||
-                  (isLiveSduAccount
+                  (usesSavedWorkspace
                     ? 'Ask for course sections, save selections and check your BYTAN draft. Register manually in SDU.'
                     : '')}
               </p>
@@ -1233,9 +1356,9 @@ function RegistrationAssistantWorkspace() {
 
           {canvasOpen ? (
             <ScheduleCanvas
-              sections={isLiveSduAccount ? [] : activeSections}
+              sections={usesSavedWorkspace ? [] : activeSections}
               steps={
-                isLiveSduAccount
+                usesSavedWorkspace
                   ? []
                   : [
                       { label: 'Required sections', done: allRequired },
@@ -1254,7 +1377,7 @@ function RegistrationAssistantWorkspace() {
               source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
               liveSectionCount={liveDraft.draft?.section_ids.length}
             >
-              {isLiveSduAccount ? (
+              {usesSavedWorkspace ? (
                 <LiveCanvasBody
                   state={liveDraft}
                   note={liveNote}
