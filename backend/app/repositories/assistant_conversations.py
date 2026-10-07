@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -103,8 +103,23 @@ class AssistantConversationRepository:
             )
         )
 
+    def latest_result(self, conversation_id: str) -> Optional[dict]:
+        return self.session.scalar(
+            select(Turn.result)
+            .join(Conversation, Conversation.id == Turn.conversation_id)
+            .where(
+                *self._scope(), Turn.conversation_id == conversation_id, Turn.status == "completed"
+            )
+            .order_by(Turn.sequence.desc())
+            .limit(1)
+        )
+
     def begin(
-        self, conversation_id: str, payload: AssistantTurnRequest, draft_revision: int
+        self,
+        conversation_id: str,
+        payload: AssistantTurnRequest,
+        draft_revision: int,
+        before_admit: Optional[Callable[[], None]] = None,
     ) -> tuple[Turn, Optional[str]]:
         conversation = self.get(conversation_id)
         existing = self.session.scalar(
@@ -145,6 +160,8 @@ class AssistantConversationRepository:
                 "This chat is still processing a message. Reload its history.",
                 details={"reason": "turn_pending"},
             )
+        if before_admit is not None:
+            before_admit()
         claim = uuid.uuid4().hex
         accepted = self.session.execute(
             update(Conversation)

@@ -5,7 +5,7 @@ import {
   type InfiniteData,
 } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { ApiError, unwrap } from '@/api/client'
 import {
@@ -16,13 +16,15 @@ import {
   type AssistantConversationSummary,
   type AssistantConversationList,
   type AssistantDraftRead,
+  type AssistantTurnRequest,
 } from '@/api/generated'
 import { useAssistantChat, type PersistentChatRequest } from '@/features/assistant/useAssistantChat'
-import { endSessionIfRejected } from '@/features/auth/session'
+import { endSessionIfRejected, handleSduSessionExpired } from '@/features/auth/session'
 
 export function useAssistantConversations(accountId: string | undefined, enabled: boolean) {
   const queryClient = useQueryClient()
   const [search, setSearch] = useSearchParams()
+  const navigate = useNavigate()
   const chat = useAssistantChat(accountId)
   const mounted = useRef(true)
   const retryRequest = useRef<PersistentChatRequest | null>(null)
@@ -142,20 +144,44 @@ export function useAssistantConversations(accountId: string | undefined, enabled
   })
   const error = create.error ?? remove.error ?? history.error ?? list.error
   useEffect(() => {
-    if (error instanceof ApiError) endSessionIfRejected(queryClient, error)
-  }, [error, queryClient])
-  async function send(message: string, draft: AssistantDraftRead) {
+    if (error instanceof ApiError) {
+      endSessionIfRejected(queryClient, error)
+      if (error.code === 'sdu_session_expired' || error.code === 'sdu_source_disabled')
+        handleSduSessionExpired(navigate, queryClient)
+    }
+  }, [error, queryClient, navigate])
+  async function send(
+    message: string,
+    draft: AssistantDraftRead,
+    payload: Omit<AssistantTurnRequest, 'revision' | 'request_id' | 'message'> = {},
+  ) {
     const item = summary?.draft_id === draft.id ? summary : await create.mutateAsync(draft)
     if (!mounted.current) throw new ApiError(499, undefined)
     let revision = item.revision
     const latest = turns.at(-1)
     const existing =
-      latest?.message === message && latest.status !== 'completed' ? latest : undefined
+      latest?.message === message &&
+      latest.status !== 'completed' &&
+      (latest.action ?? 'message') === (payload.action ?? 'message') &&
+      JSON.stringify(latest.answer ?? null) === JSON.stringify(payload.answer ?? null)
+        ? latest
+        : undefined
     const previous = retryRequest.current
-    if (!previous || previous.conversationId !== item.id || previous.turn.message !== message) {
+    if (
+      !previous ||
+      previous.conversationId !== item.id ||
+      previous.turn.message !== message ||
+      (previous.turn.action ?? 'message') !== (payload.action ?? 'message') ||
+      JSON.stringify(previous.turn.answer ?? null) !== JSON.stringify(payload.answer ?? null)
+    ) {
       retryRequest.current = {
         conversationId: item.id,
-        turn: { message, revision, request_id: existing?.request_id ?? crypto.randomUUID() },
+        turn: {
+          ...payload,
+          message,
+          revision,
+          request_id: existing?.request_id ?? crypto.randomUUID(),
+        },
       }
     } else {
       const fresh = await unwrap(getAssistantConversation({ path: { conversation_id: item.id } }))
@@ -173,6 +199,7 @@ export function useAssistantConversations(accountId: string | undefined, enabled
           queryKey: ['assistant-conversation', accountId, item.id],
         })
         await queryClient.invalidateQueries({ queryKey: listKey })
+        await queryClient.invalidateQueries({ queryKey: ['assistant-draft', accountId, draft.id] })
       }
     }
   }

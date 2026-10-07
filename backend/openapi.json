@@ -243,6 +243,17 @@
             ],
             "title": "Eligible"
           },
+          "flow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantFlowState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Resumable guided state."
+          },
           "intent": {
             "enum": [
               "list_courses",
@@ -255,6 +266,12 @@
             "title": "Intent",
             "type": "string"
           },
+          "is_greeting": {
+            "default": false,
+            "description": "A bootstrap turn has no user bubble.",
+            "title": "Is Greeting",
+            "type": "boolean"
+          },
           "preferences": {
             "anyOf": [
               {
@@ -264,6 +281,17 @@
                 "type": "null"
               }
             ]
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active ask_question tool result, if input is needed."
           },
           "reasons": {
             "items": {
@@ -308,6 +336,16 @@
             "title": "Status",
             "type": "string"
           },
+          "student_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantStudentContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timetables": {
             "anyOf": [
               {
@@ -317,6 +355,14 @@
                 "type": "null"
               }
             ]
+          },
+          "tools_called": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Tools Called",
+            "type": "array"
           }
         },
         "required": [
@@ -881,6 +927,221 @@
         "title": "AssistantDraftValidation",
         "type": "object"
       },
+      "AssistantFlowState": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_course_codes": {
+            "description": "Draft courses observed at this turn; detects later manual plan edits.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Draft Course Codes",
+            "type": "array"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "build_timetable",
+                  "list_courses",
+                  "list_sections",
+                  "check_draft",
+                  "check_eligibility"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "language": {
+            "default": "en",
+            "enum": [
+              "en",
+              "ru",
+              "kk"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "selected_course_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Selected Course Codes",
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "goal",
+              "courses",
+              "preferences",
+              "complete"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "AssistantFlowState",
+        "type": "object"
+      },
+      "AssistantQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_other": {
+            "default": true,
+            "description": "Accept a bounded free-text answer.",
+            "title": "Allow Other",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Id of this open question.",
+            "maxLength": 32,
+            "minLength": 32,
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "default": "single",
+            "enum": [
+              "single",
+              "multi"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "optional": {
+            "default": false,
+            "description": "Whether an empty answer is valid.",
+            "title": "Optional",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantQuestionOption"
+            },
+            "maxItems": 50,
+            "title": "Options",
+            "type": "array"
+          },
+          "prompt": {
+            "description": "Localized question text.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "stage": {
+            "description": "The information the assistant needs next.",
+            "enum": [
+              "goal",
+              "courses",
+              "preferences"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "prompt",
+          "id"
+        ],
+        "title": "AssistantQuestion",
+        "type": "object"
+      },
+      "AssistantQuestionAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "other": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other"
+          },
+          "question_id": {
+            "maxLength": 32,
+            "minLength": 32,
+            "title": "Question Id",
+            "type": "string"
+          },
+          "selected": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Selected",
+            "type": "array"
+          }
+        },
+        "required": [
+          "question_id"
+        ],
+        "title": "AssistantQuestionAnswer",
+        "type": "object"
+      },
+      "AssistantQuestionOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "id": {
+            "description": "Stable server-owned answer value.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Localized choice label.",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "AssistantQuestionOption",
+        "type": "object"
+      },
       "AssistantStreamEvent": {
         "properties": {
           "error": {
@@ -943,8 +1204,77 @@
         "title": "AssistantStreamEvent",
         "type": "object"
       },
+      "AssistantStudentContext": {
+        "properties": {
+          "course_count": {
+            "description": "Courses in the normalized study catalog.",
+            "minimum": 0.0,
+            "title": "Course Count",
+            "type": "integer"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
+          "source": {
+            "description": "Source of student context.",
+            "enum": [
+              "sdu",
+              "stored",
+              "fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "source",
+          "course_count"
+        ],
+        "title": "AssistantStudentContext",
+        "type": "object"
+      },
       "AssistantTurnRead": {
         "properties": {
+          "action": {
+            "default": "message",
+            "enum": [
+              "message",
+              "start",
+              "change_courses",
+              "change_preferences"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantQuestionAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1016,9 +1346,47 @@
       "AssistantTurnRequest": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "default": "message",
+            "description": "Start or revisit a step without applying draft changes.",
+            "enum": [
+              "message",
+              "start",
+              "change_courses",
+              "change_preferences"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantQuestionAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "ru",
+                  "kk"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "message": {
+            "default": "",
             "maxLength": 2000,
-            "minLength": 1,
             "title": "Message",
             "type": "string"
           },
@@ -1037,8 +1405,7 @@
         },
         "required": [
           "request_id",
-          "revision",
-          "message"
+          "revision"
         ],
         "title": "AssistantTurnRequest",
         "type": "object"

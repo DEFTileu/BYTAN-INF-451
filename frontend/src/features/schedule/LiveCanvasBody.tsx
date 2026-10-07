@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type {
   AssistantDraftRead,
   BuildTimetableResponse,
@@ -6,14 +5,15 @@ import type {
   SectionRead,
   TimetableRead,
 } from '@/api/generated'
+import { guidedCopy } from '@/features/assistant/guidedCopy'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { SectionRow } from '@/features/courses/SectionRow'
 import { DraftChecks } from '@/features/schedule/DraftChecks'
 import { DraftPreferences } from '@/features/schedule/DraftPreferences'
-import { LiveMeetings } from '@/features/schedule/LiveMeetings'
-import { LiveWeekCalendar } from '@/features/schedule/LiveWeekCalendar'
+import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import type { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
 
@@ -29,6 +29,10 @@ export function LiveCanvasBody({
   alternatives,
   chatBusy,
   onChoose,
+  guided,
+  onChangeCourses,
+  onChangePreferences,
+  previewPreferences,
 }: {
   state: ReturnType<typeof useAssistantDraft>
   note: string
@@ -41,10 +45,14 @@ export function LiveCanvasBody({
   alternatives?: BuildTimetableResponse
   chatBusy: boolean
   onChoose: () => void
+  guided?: { language: string; courseCodes: string[] }
+  onChangeCourses?: () => void
+  onChangePreferences?: () => void
+  previewPreferences?: PreferencesRequest
 }) {
-  const [showWeek, setShowWeek] = useState(false)
   const busy = state.busy || chatBusy
   const draft = state.draft
+  const copy = guidedCopy(guided?.language)
   const run = (action: Promise<unknown>) => {
     void action.catch(() => undefined)
   }
@@ -90,9 +98,9 @@ export function LiveCanvasBody({
             : draft
               ? `Saved · ${new Date(draft.updated_at).toLocaleString()}`
               : 'No saved draft yet'}
-        . Schedule and preferences are saved; chat messages last while this page is open.
+        . Your plan and chat are saved to your account.
       </p>
-      {draft ? (
+      {draft && (draft.section_ids.length > 0 || !guided) ? (
         <>
           <p className="text-sm">
             {draft.course_codes.length} courses · {draft.section_ids.length} sections ·{' '}
@@ -119,7 +127,25 @@ export function LiveCanvasBody({
           ) : null}
         </>
       ) : null}
-      {!draft?.section_ids.length && !state.loading ? (
+      {guided ? (
+        <div className="space-y-2">
+          <p className="text-sm">
+            {guided.courseCodes.length ? guided.courseCodes.join(', ') : copy.choose}
+          </p>
+          <p className="text-xs text-[var(--color-fg-muted)]">{copy.draftRetained}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy} onClick={onChangeCourses ?? onChoose}>
+              {copy.changeCourses}
+            </Button>
+            {guided.courseCodes.length ? (
+              <Button variant="secondary" disabled={busy} onClick={onChangePreferences}>
+                {copy.changePreferences}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {!guided && !draft?.section_ids.length && !state.loading ? (
         <Alert
           title="No sections selected yet"
           quiet
@@ -132,9 +158,39 @@ export function LiveCanvasBody({
           Ask for a course and add a section to start your draft.
         </Alert>
       ) : null}
+      {alternatives ? (
+        <TimetableAlternatives
+          result={alternatives}
+          onApply={onApply}
+          busy={busy}
+          preferences={previewPreferences}
+          language={guided?.language}
+          calendar
+        />
+      ) : null}
       {draft?.section_ids.length ? (
         <>
-          <LiveMeetings sections={draft.sections} conflicts={draft.validation.conflicts} />
+          {alternatives?.timetables?.length ? (
+            <details>
+              <summary className="cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">
+                {scheduleCopy(guided?.language).saved}
+              </summary>
+              <LiveScheduleView
+                sections={draft.sections}
+                conflicts={draft.validation.conflicts}
+                language={guided?.language}
+              />
+            </details>
+          ) : (
+            <section aria-label={scheduleCopy(guided?.language).saved} className="space-y-3">
+              <h3 className="font-semibold">{scheduleCopy(guided?.language).saved}</h3>
+              <LiveScheduleView
+                sections={draft.sections}
+                conflicts={draft.validation.conflicts}
+                language={guided?.language}
+              />
+            </section>
+          )}
           <section aria-label="Selected sections" className="space-y-4">
             <h3 className="font-semibold">Selected sections</h3>
             {draft.sections.map((section) => (
@@ -186,25 +242,10 @@ export function LiveCanvasBody({
               />
             ))}
           </section>
-          <div className="hidden @min-[42rem]:block">
-            <Button
-              variant="secondary"
-              onClick={() => setShowWeek(!showWeek)}
-              aria-expanded={showWeek}
-            >
-              {showWeek ? 'Hide week overview' : 'Show week overview'}
-            </Button>
-            {showWeek ? (
-              <LiveWeekCalendar sections={draft.sections} conflicts={draft.validation.conflicts} />
-            ) : null}
-          </div>
         </>
       ) : null}
       {draft?.course_codes.length ? <DraftChecks draft={draft} /> : null}
-      {alternatives ? (
-        <TimetableAlternatives result={alternatives} onApply={onApply} busy={busy} />
-      ) : null}
-      {draft ? (
+      {draft && (!guided || draft.section_ids.length > 0) ? (
         <DraftPreferences
           key={`${draft.id}-${JSON.stringify(draft.preferences)}`}
           preferences={draft.preferences}

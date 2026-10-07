@@ -192,3 +192,83 @@ def test_completion_between_prepare_and_admission_uses_fresh_compact_context(con
         next_turn = service.prepare(conversation_id, payload(revision=2))
         assert next_turn.request.preferences.earliest_start.hour == 10
         assert next_turn.target_codes == ["INF271"]
+
+
+def question_result(question_id, stage):
+    return {
+        "intent": "build_timetable",
+        "status": "ok",
+        "reply": "Choose courses",
+        "question": {
+            "id": question_id,
+            "stage": stage,
+            "prompt": "Choose courses",
+            "options": [{"id": "INF271", "title": "INF271"}],
+            "mode": "single",
+            "allow_other": True,
+            "optional": False,
+        },
+        "flow": {"stage": stage, "language": "en", "goal": "build_timetable"},
+    }
+
+
+def test_completion_during_admission_uses_fresh_guided_question(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        first = service.prepare(conversation_id, payload())
+        begin = repo.begin
+        fresh = question_result(uuid.uuid4().hex, "courses")
+
+        def complete_then_admit(*args):
+            assert repo.finish(first.turn, first.claim, result=fresh)
+            return begin(*args)
+
+        repo.begin = complete_then_admit
+        next_turn = service.prepare(
+            conversation_id,
+            AssistantTurnRequest(revision=2, request_id=uuid.uuid4(), message="INF271"),
+        )
+        assert next_turn.previous.question.id == fresh["question"]["id"]
+        assert next_turn.previous.flow.stage == "courses"
+
+
+def test_stale_answer_after_interleaved_completion_does_not_admit_or_leave_claim(conversation_db):
+    from app.schemas.assistant_questions import AssistantQuestionAnswer
+
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        first = service.prepare(conversation_id, payload())
+        old = question_result(uuid.uuid4().hex, "courses")
+        assert repo.finish(first.turn, first.claim, result=old)
+        second = service.prepare(conversation_id, payload(revision=2))
+        begin = repo.begin
+        fresh = question_result(uuid.uuid4().hex, "preferences")
+
+        def complete_then_admit(*args):
+            assert repo.finish(second.turn, second.claim, result=fresh)
+            return begin(*args)
+
+        repo.begin = complete_then_admit
+        with pytest.raises(ConflictError) as rejected:
+            service.prepare(
+                conversation_id,
+                AssistantTurnRequest(
+                    revision=3,
+                    request_id=uuid.uuid4(),
+                    answer=AssistantQuestionAnswer(
+                        question_id=old["question"]["id"], selected=["INF271"]
+                    ),
+                ),
+            )
+        assert rejected.value.details["reason"] == "stale_question"
+        assert repo.get(conversation_id).active_turn_id is None
+        assert repo.get(conversation_id).revision == 3
+        assert len(repo.turns(conversation_id, None, 50)) == 2

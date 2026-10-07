@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { AssistantTurnRequest } from '@/api/generated'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -53,6 +55,8 @@ let savedConversations = new Map<
       id: string
       sequence: number
       message: string
+      action?: AssistantTurnRequest['action']
+      answer?: AssistantTurnRequest['answer']
       status: string
       request_id: string
       result?: unknown
@@ -80,7 +84,7 @@ vi.mock('@/api/generated', () => ({
   chatWithAssistant,
   streamAssistantTurn: async (options: {
     path: { conversation_id: string }
-    body: { message: string; revision: number; request_id: string }
+    body: AssistantTurnRequest
   }) => ({
     stream: (async function* () {
       const chat = savedConversations.get(options.path.conversation_id)
@@ -89,7 +93,9 @@ vi.mock('@/api/generated', () => ({
       const turn = {
         id: options.body.request_id,
         sequence: chat.revision + 1,
-        message: options.body.message,
+        message: options.body.message ?? '',
+        action: options.body.action,
+        answer: options.body.answer,
         request_id: options.body.request_id,
         status: 'pending',
         draft_revision: draftResult.data.revision,
@@ -99,7 +105,32 @@ vi.mock('@/api/generated', () => ({
       chat.revision += 1
       yield { event: 'status', message: 'Checking your registration data.' }
       try {
-        const { data } = await chatWithAssistant({ body: options.body })
+        const { data } =
+          options.body.action === 'start'
+            ? {
+                data: {
+                  intent: 'unsupported',
+                  status: 'ok',
+                  reply: 'Здравствуйте! Что хотите сделать?',
+                  is_greeting: true,
+                  tools_called: [],
+                  flow: {
+                    stage: 'goal',
+                    language: 'ru',
+                    selected_course_codes: [],
+                    draft_course_codes: [],
+                  },
+                  question: {
+                    id: 'initial-goal',
+                    stage: 'goal',
+                    prompt: 'Что хотите сделать?',
+                    mode: 'single',
+                    allow_other: true,
+                    options: [{ id: 'build_timetable', title: 'Собрать расписание' }],
+                  },
+                },
+              }
+            : await chatWithAssistant({ body: options.body })
         Object.assign(turn, { status: 'completed', result: data })
         yield { event: 'result', result: data }
       } catch (error) {
@@ -136,25 +167,41 @@ async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan') {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const view = render(
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<ProtectedRoute />}>
-              <Route path="/" element={<RegistrationAssistantPage />} />
-              <Route path="/courses" element={<h1>Course catalog</h1>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<ProtectedRoute />}>
+                <Route path="/" element={<RegistrationAssistantPage />} />
+                <Route path="/courses" element={<h1>Course catalog</h1>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </StrictMode>,
   )
   // `ProtectedRoute` renders the page only once the session check resolves.
   await screen.findByRole('button', { name: /Your account/ })
+  if (
+    profileSource === 'sdu_platform' ||
+    import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL !== 'true'
+  ) {
+    await waitFor(() => expect(savedConversations.size).toBeGreaterThan(0))
+    await waitFor(() =>
+      expect(
+        [...savedConversations.values()].some((chat) =>
+          chat.turns.some((turn) => turn.status === 'completed'),
+        ),
+      ).toBe(true),
+    )
+  }
   return { ...view, queryClient }
 }
 
 beforeEach(() => {
+  sessionStorage.clear()
   // Preserve the prototype interaction tests while production hides this scripted tool.
   vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'true')
   listAssistantDrafts.mockResolvedValue({
@@ -398,7 +445,7 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.getByLabelText('Chat history and profile')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Registration assistant' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeInTheDocument()
-    expect(screen.getByText(/Ask for a course/)).toBeInTheDocument()
+    expect(screen.getByText('Здравствуйте! Что хотите сделать?')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Database Systems/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
 
@@ -573,9 +620,7 @@ describe('RegistrationAssistantPage', () => {
   it('does not present fixture courses or timetable claims for an SDU Platform account', async () => {
     await renderPage('sdu_platform')
 
-    expect(
-      screen.getByText(/Ask for a course, add sections to your saved BYTAN draft/),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Здравствуйте! Что хотите сделать?')).toBeInTheDocument()
     expect(
       screen.queryByText(/Database Systems|Software Engineering|Project Management/),
     ).not.toBeInTheDocument()
@@ -584,13 +629,13 @@ describe('RegistrationAssistantPage', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/I found|elective group|conflicts/)).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Собрать расписание/ })).toBeInTheDocument()
 
     expect(
       screen.getByText(/BYTAN draft · 0 selected sections · Register manually in SDU/),
     ).toBeInTheDocument()
     expect(
-      await screen.findByText(/Ask for a course and add a section to start your draft/),
+      (await screen.findAllByText('Выберите курсы, чтобы собрать расписание'))[0],
     ).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
@@ -1433,12 +1478,19 @@ describe('live saved registration canvas', () => {
     expect(
       await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' }),
     ).toBeInTheDocument()
-    expect(within(canvas).getByRole('region', { name: 'Sunday' })).toHaveTextContent(
-      '13:20–14:10 · D-402',
-    )
-    expect(within(canvas).getByRole('region', { name: 'Monday' })).toHaveTextContent(
-      '09:15–10:35 · C-201',
-    )
+    const weeklyTable = within(canvas).getByRole('region', { name: 'Weekly meeting grid' })
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
+    ).toHaveTextContent('13:20–14:10')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
+    ).toHaveTextContent('D-402')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
+    ).toHaveTextContent('09:15–10:35')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
+    ).toHaveTextContent('C-201')
     expect(
       within(canvas).getByText('Not verified: prerequisites, required section combinations.'),
     ).toBeInTheDocument()
@@ -1533,7 +1585,7 @@ describe('live saved registration canvas', () => {
     expect(screen.getByText('No sections selected yet')).toBeInTheDocument()
     await user.click(reload)
     expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
-    expect(getAssistantDraft).toHaveBeenCalledTimes(2)
+    expect(getAssistantDraft.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 })
 
@@ -1622,7 +1674,8 @@ it('isolates saved canvas and chat messages when the account changes', async () 
   await screen.findByText('Could not load or update chat history.')
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
-  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+  await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
 })
 
 it('keeps a rejected variant and the original draft available for retry', async () => {
@@ -1664,7 +1717,7 @@ it('retains an unsent canvas note when the assistant fails', async () => {
 it('retains the originating answer when the first selection creates a durable draft', async () => {
   const user = userEvent.setup()
   const store = setupSavedDraft()
-  listAssistantDrafts.mockResolvedValueOnce({
+  listAssistantDrafts.mockResolvedValue({
     data: { items: [] },
     response: { ok: true, status: 200 },
   })
@@ -1673,7 +1726,7 @@ it('retains the originating answer when the first selection creates a durable dr
     response: { ok: true, status: 200 },
   }))
   await renderPage('sdu_platform')
-  await screen.findByText(/No saved draft yet/)
+  await screen.findByText(/Saved ·/)
   await askForLiveSections(user)
   await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
   expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
@@ -1718,7 +1771,8 @@ it('restores the saved comment and selections when switching live chats', async 
     }),
   )
   await screen.findByRole('button', { name: 'Another live plan' })
-  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+  await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
   expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
@@ -1746,4 +1800,153 @@ it('invalidates a built preview after preferences change', async () => {
   expect(updateAssistantDraft.mock.calls.at(-1)?.[0].body.preferences.required_free_days).toEqual([
     'friday',
   ])
+})
+
+describe('guided assistant flow', () => {
+  function guidedResponse(stage: 'courses' | 'preferences' | 'complete') {
+    return {
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: `Stage: ${stage}`,
+      flow: {
+        stage,
+        language: 'ru',
+        selected_course_codes: stage === 'courses' ? [] : ['CSS410'],
+        draft_course_codes: [],
+      },
+      question:
+        stage === 'complete'
+          ? null
+          : {
+              id: `question-${stage}`,
+              stage,
+              prompt: stage === 'courses' ? 'Выберите предметы' : 'Какие предпочтения?',
+              mode: 'multi',
+              allow_other: true,
+              optional: stage === 'preferences',
+              options:
+                stage === 'courses'
+                  ? [{ id: 'CSS410', title: 'CSS410 — Algorithms' }]
+                  : [
+                      { id: 'after_10', title: 'После 10:00' },
+                      { id: 'any', title: 'Без предпочтений' },
+                    ],
+            },
+      preferences: { earliest_start: '10:00:00' },
+      ...(stage === 'complete'
+        ? {
+            timetables: {
+              found: true,
+              combinations_examined: 1,
+              timetables: [{ sections: [LIVE_SECTION], score: 1, scores: [] }],
+            },
+          }
+        : {}),
+    }
+  }
+  it('starts once in StrictMode, asks questions, previews in canvas, applies explicitly and resumes after reload', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant.mockImplementation(async ({ body }: { body: AssistantTurnRequest }) => ({
+      data: guidedResponse(
+        body.answer?.question_id === 'question-courses'
+          ? 'preferences'
+          : body.answer?.question_id === 'question-preferences'
+            ? 'complete'
+            : 'courses',
+      ),
+    }))
+    let view = await renderPage('sdu_platform')
+    expect(
+      [...savedConversations.values()]
+        .flatMap((chat) => chat.turns)
+        .filter((turn) => turn.action === 'start'),
+    ).toHaveLength(1)
+    expect(screen.queryByText('Require free days (hard)')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Собрать расписание/ }))
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await screen.findByRole('checkbox', { name: /CSS410 — Algorithms/ })
+    await user.click(screen.getByRole('checkbox', { name: /CSS410 — Algorithms/ }))
+    await user.type(screen.getByLabelText('Свой ответ'), 'Утром')
+    view.unmount()
+    view = await renderPage('sdu_platform')
+    expect(screen.getByRole('checkbox', { name: /CSS410 — Algorithms/ })).toBeChecked()
+    expect(screen.getByLabelText('Свой ответ')).toHaveValue('Утром')
+    expect(
+      [...savedConversations.values()]
+        .flatMap((chat) => chat.turns)
+        .filter((turn) => turn.action === 'start'),
+    ).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await screen.findByRole('checkbox', { name: /После 10:00/ })
+    await user.click(screen.getByRole('checkbox', { name: /После 10:00/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Без предпочтений/ }))
+    expect(screen.getByRole('checkbox', { name: /После 10:00/ })).not.toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: /После 10:00/ }))
+    expect(screen.getByRole('checkbox', { name: /Без предпочтений/ })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Собрать расписание' }))
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
+    expect(within(canvas).getByRole('button', { name: 'Таблица' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    await user.click(within(canvas).getByRole('button', { name: 'Apply variant 1' }))
+    await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' })
+    expect(store.read().section_ids).toEqual(['CSS410-03N'])
+    expect(store.read().preferences).toEqual({ earliest_start: '10:00:00' })
+    const savedSchedule = within(canvas).getByRole('region', { name: 'Сохранённое расписание' })
+    expect(
+      within(savedSchedule).getByRole('region', { name: 'Weekly meeting grid' }),
+    ).toBeInTheDocument()
+    expect(within(canvas).queryByRole('button', { name: 'Variant 1' })).not.toBeInTheDocument()
+    view.unmount()
+  })
+  it('retries navigation with its saved action instead of sending an empty freeform message', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant
+      .mockRejectedValueOnce(new Error('Navigation unavailable'))
+      .mockResolvedValue({ data: guidedResponse('courses') })
+    await renderPage('sdu_platform')
+    await user.click(screen.getByRole('button', { name: 'Изменить курсы' }))
+    await screen.findByText('Navigation unavailable')
+    await user.click(screen.getByRole('button', { name: 'Retry saved message' }))
+    await screen.findByRole('checkbox', { name: /CSS410 — Algorithms/ })
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.action).toBe('change_courses')
+    expect(chatWithAssistant.mock.calls[0]?.[0].body.request_id).toBe(
+      chatWithAssistant.mock.calls[1]?.[0].body.request_id,
+    )
+  })
+  it('bounds readable summaries without truncating structured course IDs or custom answers', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    const courses = guidedResponse('courses')
+    const title = `CSS410 — ${'Long course title '.repeat(50)}`
+    assert(courses.question)
+    courses.question.options = [{ id: 'CSS410', title }]
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: courses })
+      .mockResolvedValue({ data: guidedResponse('preferences') })
+    await renderPage('sdu_platform')
+    await user.click(screen.getByRole('radio', { name: /Собрать расписание/ }))
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await screen.findByRole('checkbox', { name: /CSS410 — Long/ })
+    await user.click(screen.getByRole('checkbox', { name: /CSS410 — Long/ }))
+    fireEvent.change(screen.getByLabelText('Свой ответ'), {
+      target: { value: 'Custom '.repeat(260) },
+    })
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await screen.findByRole('checkbox', { name: /После 10:00/ })
+    const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
+    expect(request.message).toHaveLength(2000)
+    expect(request.answer.selected).toEqual(['CSS410'])
+    expect(request.answer.other).toBe('Custom '.repeat(260).trim())
+  })
 })
