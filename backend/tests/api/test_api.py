@@ -302,7 +302,7 @@ def test_eligibility_reasons_carry_stable_codes(client):
     assert "missing_prerequisite" in codes
 
 
-def test_selection_check_accumulates_credits(client):
+def test_selection_checks_all_requested_courses(client):
     response = client.post(
         "/api/v1/eligibility/check",
         json={"course_codes": ["INF271", "INF351", "MAT271", "INF372"]},
@@ -310,7 +310,6 @@ def test_selection_check_accumulates_credits(client):
 
     assert response.status_code == 200
     results = response.json()["results"]
-    # The fixture study plan is exactly 21 credits — the student's limit.
     assert all(r["eligible"] for r in results)
 
 

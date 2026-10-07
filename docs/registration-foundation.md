@@ -56,16 +56,17 @@ continues through `PUT /api/v1/account/preferences`.
 
 ## What is known, and what is missing
 
-The current SDU Platform course payload contains no prerequisite graph and no semester credit
-limit. The live adapter marks both unknown. Missing rules must never become empty rules;
-unknown `credit_limit=null` must never become a confirmed unlimited budget.
+The current SDU Platform course payload contains no prerequisite graph. Missing prerequisite
+rules must never become empty rules. BYTAN does not enforce semester credit limits: supplied
+limits and their availability are legacy profile metadata and never block a selection, draft
+or recommendation.
 
 Eligibility has an additive `complete` field. A known rejection, such as already passed, can
 still be returned with `complete=true`; when missing academic evidence prevents confirmation,
 `complete=false` and `data_unavailable` reasons identify the gaps. Consumers must show **Needs data**.
 The tools return `insufficient_data` rather than claiming a verdict or ranking eligible courses
 from those missing policies. Academic approval for live SDU still needs an authoritative
-prerequisite/credit-policy source; this implementation does not invent one.
+prerequisite-policy source; this implementation does not invent one.
 
 Timetable construction and conflict checks can work independently of academic approval, using
 actual section data. Sections with unknown times do not establish a conflict-free schedule.
@@ -75,13 +76,13 @@ A timetable is a time plan, not permission to register.
 ## Algorithm behavior and compatibility
 
 - Default recommendations now use offered candidate courses, including co-requisites takeable
-  together within the remaining credit budget, rather than ranking future courses with no sections.
+  together, rather than ranking future courses with no sections.
   Required co-requisite chains are evaluated as a bundle; a denied prerequisite course cannot
   certify its dependent course. Explicit candidate lists remain
   available for forward planning; `include_ineligible` retains the goals/locked-course view.
-- Selection validation accumulates credits in submitted order. A rejected co-requisite cannot
-  enable another course. It validates the proposed selection conservatively; it does not optimize
-  a replacement selection or a co-requisite bundle against the credit budget.
+- Selection validation checks prerequisites, completed courses and co-requisite eligibility.
+  A rejected co-requisite cannot enable another course. There is no credit accumulation,
+  credit-budget filter or credit-fit scoring signal.
 - Required free days are hard constraints; preferred free days only rank feasible schedules.
 - Building fails the full request if any requested course lacks usable sections. Known overlaps
   can return a proven blocking section pair. The REST builder excludes sections with unknown
@@ -102,7 +103,10 @@ A timetable is a time plan, not permission to register.
   that no timetable exists. Both fields are exposed through REST and the typed timetable tool.
 - `CourseDetailRead.requires/corequires` can now be null when the graph is unknown, with
   `prerequisites_known=false`. Clients must consult that flag instead of interpreting null as
-  no requirements. Profile/studies responses add `credit_limit_known`; eligibility adds `complete`.
+  no requirements. Eligibility exposes `complete`. Legacy profile/studies credit metadata remains
+  deprecated for compatibility. Registration context and draft validation no longer expose credit
+  policy fields. The REST recommendation parameter `remaining_credits` is deprecated and ignored;
+  it is removed from model tools.
 
 These behavior corrections, the search-counter semantics and nullable course-detail fields are compatibility changes.
 OpenAPI and the generated TypeScript client are regenerated together. No schema persistence

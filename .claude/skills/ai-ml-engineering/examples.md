@@ -15,8 +15,7 @@ the student cannot tell which time.
 
 > `check_eligibility(course="INF451")` → `ok`, eligible, no missing prerequisites.
 >
-> Yes — INF 451 is open to you. You've passed both prerequisites (INF 251, INF 264) and it fits
-> your remaining 9 credits.
+> Yes — INF 451 is open to you. You've passed both prerequisites (INF 251, INF 264).
 
 Every claim traces to a field in the tool result.
 
@@ -79,15 +78,16 @@ A student's belief became an academic fact.
 Students may take at most 21 credits per semester. Do not recommend more than that.
 ```
 
-Untestable, silently version-dependent, and now two places own the credit limit.
+Untestable, silently version-dependent, and contrary to the current product policy: BYTAN
+does not enforce credit limits.
 
 **Good** — in `prompts/system.md`:
 
 ```text
-Call check_eligibility before saying whether a course can be taken. It applies the credit limit.
+Call check_eligibility before saying whether a course can be taken. It checks prerequisites.
 ```
 
-…with the number in `app/domain/eligibility/`, unit-tested.
+…with the prerequisite checks in `app/domain/eligibility/`, unit-tested.
 
 ## 6. Context
 

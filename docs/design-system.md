@@ -171,7 +171,7 @@ with different values; a component never branches on theme.
 | `--color-primary`, `--color-primary-fg` | primary action |
 | `--color-success`, `--color-success-bg` | eligible, no conflict, confirmed |
 | `--color-warning`, `--color-warning-bg` | near a limit, low seats, soft preference missed |
-| `--color-danger`, `--color-danger-bg` | conflict, locked, over the credit limit |
+| `--color-danger`, `--color-danger-bg` | conflict, locked |
 | `--color-info`, `--color-info-bg` | explanations, assistant messages |
 | `--color-accent`, `--color-accent-fg` | supporting highlight and fills — **never text** |
 | `--color-chart-1` … `--color-chart-5` | chart series, in order |

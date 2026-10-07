@@ -35,12 +35,6 @@ class RegistrationContextService:
             gaps.append(
                 DataGapRead(field="prerequisites", message="Prerequisite rules were not supplied.")
             )
-        if not student.credit_limit_known:
-            gaps.append(
-                DataGapRead(
-                    field="credit_limit", message="The semester credit limit was not supplied."
-                )
-            )
         if student.program is None:
             gaps.append(
                 DataGapRead(field="program", message="The degree program was not supplied.")
@@ -74,8 +68,6 @@ class RegistrationContextService:
             student=RegistrationStudentRead(
                 program=student.program,
                 year=student.year,
-                credit_limit=student.credit_limit,
-                credit_limit_known=student.credit_limit_known,
                 passed_codes=sorted(student.passed_codes),
                 failed_codes=sorted(student.failed_codes),
                 study_plan=list(student.study_plan),

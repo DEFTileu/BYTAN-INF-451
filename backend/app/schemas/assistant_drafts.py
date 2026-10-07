@@ -100,7 +100,6 @@ class AssistantDraftValidation(BaseModel):
     valid: bool
     complete: bool
     prerequisites_known: bool = True
-    credit_limit_known: bool = True
     section_combination_known: bool = True
     conflicts: list[ConflictRead] = Field(default_factory=list)
     missing_schedule_section_ids: list[str] = Field(default_factory=list)

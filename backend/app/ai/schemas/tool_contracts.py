@@ -59,7 +59,6 @@ class SelectionInput(ToolInput):
 class RecommendationInput(ToolInput):
     limit: int = Field(default=5, ge=1, le=50, strict=True)
     include_ineligible: bool = Field(default=False, strict=True)
-    remaining_credits: Optional[int] = Field(default=None, ge=0, strict=True)
 
 
 class ConflictsInput(ToolInput):

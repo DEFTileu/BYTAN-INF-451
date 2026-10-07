@@ -103,7 +103,7 @@ pytest, under `backend/tests/`, mirroring the package layout.
 
 - **Domain tests first**, and they need nothing but the function. Cover the boundaries: slots that
   touch but do not overlap, an exactly-full section, an empty candidate set, a prerequisite cycle,
-  a credit limit hit exactly.
+  a selected co-requisite that is itself ineligible.
 - **API tests** through `TestClient`: status codes, validation, the error envelope.
 - **Repository tests** where the query is non-trivial.
 - No test may require the live SDU portal or a model call.

@@ -65,7 +65,7 @@ MCP is not connected in your session, say so and stop rather than guessing board
 2. **One Jira issue → one branch → one PR.**
    Before creating any PR, including Draft, run an independent `bytan-code-reviewer` pass using
    `.claude/skills/code-review/SKILL.md` and resolve its Blocker and Required findings.
-3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites, credit limits,
+3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites,
    timetable conflicts, timetable construction and recommendation scoring live in
    `backend/app/domain/` and are testable without a model call. Never move a domain rule into a
    prompt.

@@ -73,8 +73,8 @@ describe('ProfileOverview', () => {
     expect(screen.getByText(/^Year 3/)).toBeInTheDocument()
     expect(screen.getByText('Credits earned')).toBeInTheDocument()
     expect(screen.getByText('16')).toBeInTheDocument()
-    expect(screen.getByText('Credit limit')).toBeInTheDocument()
-    expect(screen.getByText('21')).toBeInTheDocument()
+    expect(screen.queryByText('Credit limit')).not.toBeInTheDocument()
+    expect(screen.queryByText('21')).not.toBeInTheDocument()
   })
 
   it('keeps the compact profile useful when the account has no name', async () => {
@@ -92,7 +92,7 @@ describe('ProfileOverview', () => {
     expect(screen.queryByText('per semester')).not.toBeInTheDocument()
   })
 
-  it('shows an unknown credit limit when the platform has not provided one', async () => {
+  it('omits credit-limit warnings when the platform has not provided one', async () => {
     await renderPage({
       ...PROFILE,
       source: 'sdu_platform',
@@ -100,9 +100,10 @@ describe('ProfileOverview', () => {
       credit_limit_known: false,
     })
 
-    expect(screen.getByText('Credit limit')).toBeInTheDocument()
-    expect(screen.getByText('Unknown')).toBeInTheDocument()
-    expect(screen.getByText('not provided by SDU Platform')).toBeInTheDocument()
+    expect(screen.queryByText('Credit limit')).not.toBeInTheDocument()
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+    expect(screen.queryByText('not provided by SDU Platform')).not.toBeInTheDocument()
+    expect(screen.getByText('Credits earned')).toBeInTheDocument()
     expect(screen.queryByText(/unlimited/i)).not.toBeInTheDocument()
   })
 

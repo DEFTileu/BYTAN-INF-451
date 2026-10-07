@@ -1343,7 +1343,6 @@ function setupSavedDraft() {
       unavailable_courses: [],
       eligibility: [],
       prerequisites_known: false,
-      credit_limit_known: false,
       section_combination_known: false,
     },
   }
@@ -1441,7 +1440,7 @@ describe('live saved registration canvas', () => {
       '09:15–10:35 · C-201',
     )
     expect(
-      within(canvas).getByText('Prerequisites and credit limit not verified'),
+      within(canvas).getByText('Not verified: prerequisites, required section combinations.'),
     ).toBeInTheDocument()
     await user.click(within(canvas).getByRole('button', { name: 'Check draft' }))
     expect(checkAssistantDraft).toHaveBeenCalledWith({ path: { draft_id: 'draft-a' } })

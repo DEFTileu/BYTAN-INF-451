@@ -49,9 +49,9 @@ Mirrored in Jira as issue type *Эпик*.
 
 | EPIC | Jira | Description | Owner |
 |---|---|---|---|
-| E1. Course recommendation | BYTAN-5 | Suggest courses that fit the student's program, completed courses, credit budget and interests | Bakdaulet Omirzak |
+| E1. Course recommendation | BYTAN-5 | Suggest courses that fit the student's program, completed courses and interests | Bakdaulet Omirzak |
 | E2. Schedule conflict detection | BYTAN-6 | Detect timetable overlaps between selected sections and propose alternatives | Alpamys Naukan |
-| E3. Eligibility checking | BYTAN-7 | Verify prerequisites, co-requisites, credit limits and program rules before registration | Alpamys Naukan |
+| E3. Eligibility checking | BYTAN-7 | Verify prerequisites, co-requisites and program rules before registration | Alpamys Naukan |
 | E4. Registration assistant | BYTAN-8 | Conversational interface over E1–E3 that answers registration questions | Tileuzhan Sairanbek |
 | E5. Data & catalog | BYTAN-9 | Course catalog, sections, timetable and student transcript data model | Toleubek Yerassyl |
 | E6. Project management artifacts | BYTAN-10 | Backlog, sprint deliverables, board hygiene, final presentation | Nurdaulet Berdikul (PO), Toleubek Yerassyl (SM) |

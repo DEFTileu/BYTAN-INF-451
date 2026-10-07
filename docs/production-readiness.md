@@ -48,7 +48,8 @@ All 12 deterministic tools were exercised through the HTTP API on synthetic data
 This does not mean the live conversational model orchestrates all 12 tools: its public chat
 implementation currently classifies `list_courses`, `list_sections`, `check_eligibility` and
 `unsupported`. Full conversational Q&A remains incomplete under BYTAN-32. Live SDU lacks
-prerequisite policy and an authoritative credit limit; dependent tools return `insufficient_data`.
+prerequisite policy; dependent tools return `insufficient_data`. Credit limits are not enforced
+and missing credit metadata does not block tools or drafts.
 BYTAN never submits a registration to the portal.
 
 ## Production observations and remaining verification

@@ -107,7 +107,7 @@ describe('catalog eligibility (BYTAN-21)', () => {
           {
             code: 'data_unavailable',
             blocking: true,
-            message: 'The semester credit limit is not available from SDU Platform.',
+            message: 'Prerequisite rules are not available from SDU Platform.',
           },
         ],
       }),
@@ -116,7 +116,7 @@ describe('catalog eligibility (BYTAN-21)', () => {
 
     expect(await screen.findByText('Needs data')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('INF271: Eligibility unknown')
-    expect(screen.getByText(/semester credit limit is not available/)).toBeInTheDocument()
+    expect(screen.getByText(/Prerequisite rules are not available/)).toBeInTheDocument()
     expect(screen.getByText('Needs data:')).toBeInTheDocument()
     expect(screen.queryByText('Eligible')).not.toBeInTheDocument()
     expect(screen.queryByText('Locked')).not.toBeInTheDocument()

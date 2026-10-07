@@ -593,7 +593,7 @@ describe('AccountSettings', () => {
       expect(api.getAccountStudies).not.toHaveBeenCalled()
     })
 
-    it('shows the credit limit when SDU provides one', async () => {
+    it('omits the unused credit limit even when SDU provides one', async () => {
       serverStudies = {
         program: 'Information Systems',
         year: 2,
@@ -603,7 +603,9 @@ describe('AccountSettings', () => {
       }
       await renderPage()
 
-      expect(await section('Studies').findByText('24 credits per semester')).toBeInTheDocument()
+      expect(await section('Studies').findByText('Information Systems')).toBeInTheDocument()
+      expect(section('Studies').queryByText('Credit limit')).not.toBeInTheDocument()
+      expect(section('Studies').queryByText('24 credits per semester')).not.toBeInTheDocument()
     })
 
     it('shows an absent program from the profile as unknown', async () => {
