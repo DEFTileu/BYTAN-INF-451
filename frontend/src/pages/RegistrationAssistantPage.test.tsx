@@ -19,6 +19,10 @@ const {
   updateAssistantDraft,
   checkAssistantDraft,
   buildAssistantDraft,
+  listAssistantConversations,
+  getAssistantConversation,
+  createAssistantConversation,
+  deleteAssistantConversation,
 } = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   getStudentProfile: vi.fn(),
@@ -30,9 +34,40 @@ const {
   updateAssistantDraft: vi.fn(),
   checkAssistantDraft: vi.fn(),
   buildAssistantDraft: vi.fn(),
+  listAssistantConversations: vi.fn(),
+  getAssistantConversation: vi.fn(),
+  createAssistantConversation: vi.fn(),
+  deleteAssistantConversation: vi.fn(),
 }))
 
+let savedConversations = new Map<
+  string,
+  {
+    id: string
+    draft_id: string
+    title: string
+    revision: number
+    data_source: string
+    updated_at: string
+    turns: Array<{
+      id: string
+      sequence: number
+      message: string
+      status: string
+      request_id: string
+      result?: unknown
+      draft_revision: number
+      created_at: string
+    }>
+  }
+>()
+
 vi.mock('@/api/generated', () => ({
+  listAssistantConversations,
+  getAssistantConversation,
+  createAssistantConversation,
+  deleteAssistantConversation,
+
   listAssistantDrafts,
   createAssistantDraft,
   getAssistantDraft,
@@ -43,6 +78,36 @@ vi.mock('@/api/generated', () => ({
   getStudentProfile,
   logout,
   chatWithAssistant,
+  streamAssistantTurn: async (options: {
+    path: { conversation_id: string }
+    body: { message: string; revision: number; request_id: string }
+  }) => ({
+    stream: (async function* () {
+      const chat = savedConversations.get(options.path.conversation_id)
+      if (!chat) throw new Error('Chat not found')
+      const draftResult = await getAssistantDraft.mock.results.at(-1)?.value
+      const turn = {
+        id: options.body.request_id,
+        sequence: chat.revision + 1,
+        message: options.body.message,
+        request_id: options.body.request_id,
+        status: 'pending',
+        draft_revision: draftResult.data.revision,
+        created_at: '2026-10-07T00:00:00Z',
+      }
+      chat.turns.push(turn)
+      chat.revision += 1
+      yield { event: 'status', message: 'Checking your registration data.' }
+      try {
+        const { data } = await chatWithAssistant({ body: options.body })
+        Object.assign(turn, { status: 'completed', result: data })
+        yield { event: 'result', result: data }
+      } catch (error) {
+        turn.status = 'failed'
+        throw error
+      }
+    })(),
+  }),
   streamAssistantChat: async (options: { body: { message: string } }) => ({
     stream: (async function* () {
       yield { event: 'status', message: 'Checking your registration data.' }
@@ -96,8 +161,81 @@ beforeEach(() => {
     data: { items: [] },
     response: { ok: true, status: 200 },
   })
+  savedConversations = new Map()
+  const ok = (data: unknown) => ({ data, response: { ok: true, status: 200 } })
+  listAssistantConversations.mockReset()
+  listAssistantConversations.mockImplementation(async () => {
+    await Promise.resolve()
+    const result = listAssistantDrafts.mock.results.at(-1)?.value
+    const drafts = result ? (await result).data.items : []
+    for (const draft of drafts) {
+      const id = `chat-${draft.id}`
+      if (!savedConversations.has(id))
+        savedConversations.set(id, { ...draft, id, draft_id: draft.id, revision: 1, turns: [] })
+    }
+    return ok({
+      items: Array.from(savedConversations.values()).map((chat) => ({ ...chat, turns: undefined })),
+    })
+  })
+  getAssistantConversation.mockReset()
+  getAssistantConversation.mockImplementation(
+    async ({ path }: { path: { conversation_id: string } }) =>
+      ok(structuredClone(savedConversations.get(path.conversation_id))),
+  )
+  createAssistantConversation.mockReset()
+  createAssistantConversation.mockImplementation(
+    async ({ body }: { body: { draft_id: string } }) => {
+      const { data: draft } = await getAssistantDraft({ path: { draft_id: body.draft_id } })
+      const item = {
+        id: `chat-${draft.id}`,
+        draft_id: draft.id,
+        title: draft.title,
+        revision: 1,
+        data_source: draft.data_source,
+        updated_at: draft.updated_at,
+        turns: [],
+      }
+      savedConversations.set(item.id, item)
+      return ok(item)
+    },
+  )
+  deleteAssistantConversation.mockReset()
+  deleteAssistantConversation.mockImplementation(
+    async ({ path }: { path: { conversation_id: string } }) => {
+      savedConversations.delete(path.conversation_id)
+      listAssistantDrafts.mockResolvedValue(ok({ items: [] }))
+      return { response: { ok: true, status: 204 } }
+    },
+  )
   createAssistantDraft.mockReset()
   getAssistantDraft.mockReset()
+  const emptyDraft = {
+    id: 'empty-draft',
+    title: 'Semester plan',
+    revision: 1,
+    updated_at: '2026-10-07T00:00:00Z',
+    data_source: 'fixture',
+    course_codes: [],
+    section_ids: [],
+    preferences: {},
+    note: '',
+    sections: [],
+    validation: {
+      conflicts: [],
+      missing_kinds: [],
+      duplicate_kinds: [],
+      missing_schedule_section_ids: [],
+      full_section_ids: [],
+      unknown_capacity_section_ids: [],
+      required_free_day_section_ids: [],
+      unavailable_courses: [],
+      eligibility: [],
+      valid: true,
+      complete: false,
+    },
+  }
+  createAssistantDraft.mockResolvedValue(ok(emptyDraft))
+  getAssistantDraft.mockResolvedValue(ok(emptyDraft))
   updateAssistantDraft.mockReset()
   checkAssistantDraft.mockReset()
   buildAssistantDraft.mockReset()
@@ -260,14 +398,17 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.getByLabelText('Chat history and profile')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Registration assistant' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeInTheDocument()
-    expect(screen.getByText(/Welcome to BYTAN/)).toBeInTheDocument()
+    expect(screen.getByText(/Ask for a course/)).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Database Systems/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
 
+    chatWithAssistant.mockResolvedValue({
+      data: { intent: 'unsupported', status: 'insufficient_data', reply: 'Name a course code.' },
+    })
     const user = userEvent.setup()
     await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'What electives are left?')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
-    expect(screen.getByText('What electives are left?')).toBeInTheDocument()
+    await screen.findByText('What electives are left?')
   })
 
   it('shows reported seats, fetch time and unknown capacity from the streamed result', async () => {
@@ -339,7 +480,13 @@ describe('RegistrationAssistantPage', () => {
     await user.type(input, '  Can I take INF302?  ')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
-    expect(chatWithAssistant).toHaveBeenCalledWith({ body: { message: 'Can I take INF302?' } })
+    expect(chatWithAssistant).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        message: 'Can I take INF302?',
+        request_id: expect.any(String),
+        revision: expect.any(Number),
+      }),
+    })
     expect(
       await screen.findByText('Eligibility was checked against your registration data.'),
     ).toBeInTheDocument()
@@ -510,7 +657,7 @@ describe('RegistrationAssistantPage', () => {
     await user.type(input, 'What electives are left?')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
-    expect(screen.getByText('What electives are left?')).toBeInTheDocument()
+    await screen.findByText('What electives are left?')
     expect(input).toHaveValue('')
   })
 
@@ -1331,6 +1478,9 @@ describe('live saved registration canvas', () => {
     view.unmount()
     await renderPage('sdu_platform')
     expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
+    expect(screen.getByText('Show sections for CSS410')).toBeInTheDocument()
+    expect(chatWithAssistant).toHaveBeenCalledTimes(1)
   })
   it('sends a canvas note through contextual chat and never auto-applies the response', async () => {
     const user = userEvent.setup()
@@ -1360,9 +1510,8 @@ describe('live saved registration canvas', () => {
     expect(chatWithAssistant.mock.calls.at(-1)?.[0]).toEqual({
       body: {
         message: 'Keep Friday free',
-        course_codes: ['CSS410'],
-        section_ids: ['CSS410-03N'],
-        preferences: {},
+        request_id: expect.any(String),
+        revision: expect.any(Number),
       },
     })
     expect(note).toHaveValue('')
@@ -1389,6 +1538,57 @@ describe('live saved registration canvas', () => {
   })
 })
 
+it('preserves a new comment while an earlier assistant request finishes', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  let finish: ((value: unknown) => void) | undefined
+  chatWithAssistant.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
+  await user.type(note, 'Free Friday')
+  await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
+  await user.clear(note)
+  await user.type(note, 'Prefer morning now')
+  finish?.({
+    data: { intent: 'build_timetable', status: 'ok', reply: 'Earlier request completed.' },
+  })
+  await screen.findByText('Earlier request completed.')
+  expect(note).toHaveValue('Prefer morning now')
+  expect(
+    screen.getByText('Comment changes are not saved. Save comment to keep them after reload.'),
+  ).toBeInTheDocument()
+})
+
+it('asks explicitly before deleting chat history and keeps its saved plan', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Delete chat history' }))
+  expect(screen.getByRole('group', { name: 'Confirm chat history deletion' })).toHaveTextContent(
+    'Your saved plan stays.',
+  )
+  expect(deleteAssistantConversation).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Cancel deletion' }))
+  expect(deleteAssistantConversation).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Delete chat history' }))
+  await user.click(screen.getByRole('button', { name: 'Delete permanently' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument(),
+  )
+  expect(deleteAssistantConversation).toHaveBeenCalledWith({
+    path: { conversation_id: 'chat-draft-a' },
+  })
+  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+})
+
 it('isolates saved canvas and chat messages when the account changes', async () => {
   const user = userEvent.setup()
   setupSavedDraft()
@@ -1401,6 +1601,18 @@ it('isolates saved canvas and chat messages when the account changes', async () 
     data: { items: [] },
     response: { ok: true, status: 200 },
   })
+  listAssistantConversations.mockResolvedValue({
+    data: { items: [] },
+    response: { ok: true, status: 200 },
+  })
+  getAssistantConversation.mockResolvedValue({
+    error: { error: { code: 'not_found', message: 'No chat with this id.' } },
+    response: { ok: false, status: 404 },
+  })
+  getAssistantDraft.mockResolvedValue({
+    error: { error: { code: 'not_found', message: 'No saved plan with this id.' } },
+    response: { ok: false, status: 404 },
+  })
   act(() =>
     view.queryClient.setQueryData(['auth', 'account'], {
       id: 'another-student',
@@ -1408,7 +1620,7 @@ it('isolates saved canvas and chat messages when the account changes', async () 
       profile_source: 'sdu_platform',
     }),
   )
-  await screen.findByText('No sections selected yet')
+  await screen.findByText('Could not load or update chat history.')
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')

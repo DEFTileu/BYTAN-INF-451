@@ -228,6 +228,11 @@ export function LiveCanvasBody({
           value={note}
           onChange={(event) => onNoteChange(event.currentTarget.value)}
         />
+        {draft && note !== draft.note ? (
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            Comment changes are not saved. Save comment to keep them after reload.
+          </p>
+        ) : null}
         {draft ? (
           <Button
             variant="secondary"

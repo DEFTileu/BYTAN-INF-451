@@ -1,0 +1,194 @@
+"""Multiple database sessions cannot lose turns or overwrite a recovered claim."""
+
+import os
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+
+import pytest
+from sqlalchemy import create_engine, select, text, update
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConflictError, NotFoundError
+from app.db.base import Base
+from app.models.account import AccountModel
+from app.models.assistant_conversation import AssistantTurnModel, utcnow
+from app.models.assistant_draft import AssistantDraftModel
+from app.repositories.assistant_conversations import TURN_LEASE, AssistantConversationRepository
+from app.repositories.assistant_drafts import AssistantDraftRepository
+from app.schemas.assistant_conversations import AssistantTurnRequest
+from app.services.assistant_conversations import AssistantConversationService
+
+
+@pytest.fixture(
+    params=["sqlite", "postgres"] if os.getenv("BYTAN_TEST_POSTGRES_URL") else ["sqlite"]
+)
+def conversation_db(tmp_path, request):
+    admin = None
+    schema = "chat_test_" + uuid.uuid4().hex
+    if request.param == "postgres":
+        url = os.environ["BYTAN_TEST_POSTGRES_URL"]
+        admin = create_engine(url, hide_parameters=True)
+        with admin.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        engine = create_engine(
+            url, hide_parameters=True, connect_args={"options": f"-c search_path={schema}"}
+        )
+    else:
+        engine = create_engine(
+            f"sqlite:///{tmp_path / 'chats.db'}", connect_args={"check_same_thread": False}
+        )
+    Base.metadata.create_all(engine)
+    with Session(engine, expire_on_commit=False) as session:
+        account = AccountModel(
+            id="synthetic-owner", email="owned@example.com", password_hash="synthetic"
+        )
+        session.add(account)
+        session.commit()
+        draft = AssistantDraftModel(
+            account_id=account.id, data_source="fixture", title="Saved plan"
+        )
+        session.add(draft)
+        session.commit()
+        conversation = AssistantConversationRepository(session, account.id, "fixture").create(
+            draft.id, draft.title
+        )
+        conversation_id = conversation.id
+    yield engine, conversation_id
+    engine.dispose()
+    if admin is not None:
+        with admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        admin.dispose()
+
+
+def payload(revision=1, request_id=None):
+    return AssistantTurnRequest(
+        revision=revision, request_id=request_id or uuid.uuid4(), message="Show sections INF271"
+    )
+
+
+def test_concurrent_distinct_turns_have_one_atomic_winner(conversation_db):
+    engine, conversation_id = conversation_db
+    barrier = Barrier(2)
+
+    def attempt():
+        with Session(engine, expire_on_commit=False) as session:
+            repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+            get = repo.get
+
+            def snapshot(key):
+                value = get(key)
+                barrier.wait(timeout=5)
+                return value
+
+            repo.get = snapshot
+            try:
+                repo.begin(conversation_id, payload(), 1)
+            except ConflictError:
+                return "conflict"
+            return "accepted"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: attempt(), range(2)))
+    assert sorted(results) == ["accepted", "conflict"]
+    with Session(engine) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        assert len(repo.turns(conversation_id, None, 50)) == 1
+        assert repo.get(conversation_id).revision == 2
+
+
+def test_pending_recovery_fences_the_crashed_worker_and_reuses_one_turn(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        request = payload()
+        turn, old_claim = repo.begin(conversation_id, request, 1)
+        with pytest.raises(ConflictError):
+            repo.begin(conversation_id, payload(2, request.request_id), 1)
+        session.execute(
+            update(AssistantTurnModel)
+            .where(AssistantTurnModel.id == turn.id)
+            .values(started_at=utcnow() - TURN_LEASE - timedelta(seconds=1))
+        )
+        session.commit()
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        assert service.read(conversation_id, None, 50).turns[0].status == "interrupted"
+        recovered, claim = repo.begin(conversation_id, payload(2, request.request_id), 1)
+        assert recovered.id == turn.id
+        assert claim != old_claim
+        assert not repo.finish(turn, old_claim, result={"reply": "obsolete"})
+        assert repo.finish(
+            recovered,
+            claim,
+            result={"intent": "unsupported", "status": "insufficient_data", "reply": "Saved"},
+        )
+        assert len(repo.turns(conversation_id, None, 50)) == 1
+        assert repo.turns(conversation_id, None, 50)[0].result["reply"] == "Saved"
+
+
+def test_disconnect_before_execution_releases_claim_and_completed_delivery_is_replayable(
+    conversation_db,
+):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        prepared = service.prepare(conversation_id, payload())
+        stream = service.stream(prepared, None, None)
+        assert "event: status" in next(stream)
+        stream.close()
+        assert repo.get(conversation_id).active_turn_id is None
+        row = session.scalar(
+            select(AssistantTurnModel)
+            .where(AssistantTurnModel.id == prepared.turn.id)
+            .execution_options(populate_existing=True)
+        )
+        assert row.status == "interrupted"
+        assert row.message == prepared.request.message
+
+
+def test_scope_and_deleted_chat_reject_late_worker_result(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        with pytest.raises(NotFoundError):
+            AssistantConversationRepository(session, "synthetic-owner", "live").get(conversation_id)
+        turn, claim = repo.begin(conversation_id, payload(), 1)
+        repo.delete(conversation_id)
+        assert not repo.finish(turn, claim, result={"reply": "Late"})
+        assert not list(session.scalars(select(AssistantTurnModel)))
+
+
+def test_completion_between_prepare_and_admission_uses_fresh_compact_context(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        first = service.prepare(conversation_id, payload())
+        begin = repo.begin
+
+        def complete_then_admit(*args):
+            assert repo.finish(
+                first.turn,
+                first.claim,
+                result={"intent": "unsupported", "status": "insufficient_data", "reply": "First"},
+                context={
+                    "preferences": {"earliest_start": "10:00"},
+                    "context_draft_preferences": {},
+                    "target_codes": ["INF271"],
+                },
+            )
+            return begin(*args)
+
+        repo.begin = complete_then_admit
+        next_turn = service.prepare(conversation_id, payload(revision=2))
+        assert next_turn.request.preferences.earliest_start.hour == 10
+        assert next_turn.target_codes == ["INF271"]

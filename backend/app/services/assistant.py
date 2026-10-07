@@ -71,7 +71,11 @@ class AssistantService:
         yield encode(AssistantStreamEvent(event="result", result=result))
 
     def chat(
-        self, request: AssistantChatRequest, *, account: Optional[AccountModel]
+        self,
+        request: AssistantChatRequest,
+        *,
+        account: Optional[AccountModel],
+        target_codes: Optional[list[str]] = None,
     ) -> AssistantChatResponse:
         try:
             plan = (
@@ -95,6 +99,13 @@ class AssistantService:
         if any(code not in normalized for code in context_codes):
             return self._missing(plan.intent, "A draft course is no longer in the session catalog.")
         canonical = list(dict.fromkeys(normalized[code] for code in local_codes))
+        if not local_codes and plan.intent in {"list_sections", "check_eligibility"}:
+            targets = [code.upper().replace(" ", "") for code in (target_codes or [])]
+            if any(code not in normalized for code in targets):
+                return self._missing(
+                    plan.intent, "The earlier course is no longer in the session catalog."
+                )
+            canonical = list(dict.fromkeys(normalized[code] for code in targets))
         if plan.intent in {"build_timetable", "check_draft"}:
             canonical = list(
                 dict.fromkeys([*(normalized[code] for code in context_codes), *canonical])
@@ -129,7 +140,9 @@ class AssistantService:
                     sections.extend(catalog.sections_for(code))
             section_ids = sorted(section.id for section in sections)
             if not section_ids:
-                return self._missing("list_sections", "I do not have section data for that course.")
+                return self._missing(
+                    "list_sections", "I do not have section data for that course.", canonical
+                )
             return AssistantChatResponse(
                 intent="list_sections",
                 status="ok",
@@ -155,6 +168,7 @@ class AssistantService:
                 "check_eligibility",
                 "I have your SDU study data, but prerequisite rules are not available to "
                 "verify this course.",
+                canonical,
             )
 
         results = self._eligibility.check_many(canonical, account=account)
@@ -304,5 +318,9 @@ class AssistantService:
         ]
 
     @staticmethod
-    def _missing(intent: str, reply: str) -> AssistantChatResponse:
-        return AssistantChatResponse(intent=intent, status="insufficient_data", reply=reply)
+    def _missing(
+        intent: str, reply: str, codes: Optional[list[str]] = None
+    ) -> AssistantChatResponse:
+        return AssistantChatResponse(
+            intent=intent, status="insufficient_data", reply=reply, course_codes=codes or []
+        )

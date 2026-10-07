@@ -1,0 +1,191 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { transferableAbortController } from 'node:util'
+import type { ReactNode } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import { client } from '@/api/generated/client.gen'
+import type {
+  AssistantConversationRead,
+  AssistantDraftRead,
+  AssistantTurnRequest,
+} from '@/api/generated'
+import { useAssistantConversations } from './useAssistantConversations'
+
+const draft = { id: 'd'.repeat(32), revision: 4 } as AssistantDraftRead
+let saved: AssistantConversationRead
+let executions: number
+let submissions: AssistantTurnRequest[]
+let interruptDelivery: boolean
+
+function mount(withLocation = false) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  queryClient.setQueryData(['auth', 'account'], { id: 'synthetic-owner' })
+  return renderHook(
+    () => {
+      const chats = useAssistantConversations('synthetic-owner', true)
+      const location = useLocation()
+      return { ...chats, location: withLocation ? location : undefined }
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      ),
+    },
+  )
+}
+
+beforeEach(() => {
+  client.setConfig({ baseUrl: 'http://localhost:8000', credentials: 'include' })
+  vi.stubGlobal(
+    'AbortController',
+    class {
+      constructor() {
+        return transferableAbortController()
+      }
+    },
+  )
+  saved = {
+    id: 'c'.repeat(32),
+    draft_id: draft.id,
+    title: 'Saved chat',
+    revision: 1,
+    updated_at: '2026-10-07T00:00:00Z',
+    data_source: 'fixture',
+    turns: [],
+  }
+  executions = 0
+  submissions = []
+  interruptDelivery = false
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Request) => {
+      const request = input
+      const path = new URL(request.url).pathname
+      if (request.method === 'POST' && path.endsWith('/turns/stream')) {
+        const body = (await request.json()) as AssistantTurnRequest
+        submissions.push(body)
+        let turn = saved.turns.find((item) => item.request_id === body.request_id)
+        if (!turn) {
+          executions += 1
+          saved.revision += 1
+          turn = {
+            id: body.request_id,
+            request_id: body.request_id,
+            sequence: saved.revision,
+            message: body.message,
+            status: 'completed',
+            draft_revision: draft.revision,
+            created_at: '2026-10-07T00:00:00Z',
+            result: {
+              intent: 'list_sections',
+              status: 'ok',
+              reply: 'Reported seats.',
+              course_codes: ['INF271'],
+            },
+          }
+          saved.turns.push(turn)
+        }
+        if (interruptDelivery) {
+          interruptDelivery = false
+          return new Response('event: status\ndata: {"event":"status"}\n\n')
+        }
+        return new Response(
+          `event: result\ndata: ${JSON.stringify({ event: 'result', result: turn.result })}\n\n`,
+        )
+      }
+      return Response.json(path.endsWith('/conversations') ? { items: [saved] } : saved)
+    }),
+  )
+})
+
+it('removes a deleted chat from cache before a slow list refresh can restore its URL', async () => {
+  let finishList: (() => void) | undefined
+  const initialFetch = globalThis.fetch
+  let deleted = false
+  const deletedId = saved.id
+  const survivor = { ...saved, id: 'b'.repeat(32), draft_id: 'e'.repeat(32), title: 'Other chat' }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Request) => {
+      const request = input
+      const path = new URL(request.url).pathname
+      if (request.method === 'DELETE') {
+        deleted = true
+        return new Response(null, { status: 204 })
+      }
+      if (path.endsWith('/conversations')) {
+        if (deleted)
+          await new Promise<void>((resolve) => {
+            finishList = resolve
+          })
+        return Response.json({ items: deleted ? [survivor] : [saved, survivor] })
+      }
+      if (path.endsWith(survivor.id)) return Response.json(survivor)
+      return initialFetch(input)
+    }),
+  )
+  const { result } = mount(true)
+  await waitFor(() => expect(result.current.location?.search).toContain(deletedId))
+  let deletion: Promise<unknown> | undefined
+  act(() => {
+    deletion = result.current.remove()
+  })
+  await waitFor(() => expect(finishList).toBeDefined())
+  await waitFor(() => expect(result.current.location?.search).toContain(survivor.id))
+  expect(result.current.location?.search).not.toContain(deletedId)
+  act(() => finishList?.())
+  await act(async () => {
+    await deletion
+  })
+  await waitFor(() => expect(result.current.summaries).toHaveLength(1))
+  expect(result.current.activeId).toBe(survivor.id)
+  expect(result.current.location?.search).not.toContain(deletedId)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+it('restores server history with a new query cache after unmount', async () => {
+  const first = mount()
+  await waitFor(() => expect(first.result.current.activeId).toBe(saved.id))
+  await act(async () => {
+    await first.result.current.send('Show quotas INF271', draft)
+  })
+  expect(first.result.current.turns[0]?.message).toBe('Show quotas INF271')
+  first.unmount()
+  const reloaded = mount()
+  await waitFor(() => expect(reloaded.result.current.turns).toHaveLength(1))
+  expect(reloaded.result.current.turns[0]?.result?.reply).toBe('Reported seats.')
+  expect(reloaded.result.current.draftId).toBe(draft.id)
+  expect(executions).toBe(1)
+})
+
+it('reuses the request UUID after losing the final event, then gives a new turn a new UUID', async () => {
+  interruptDelivery = true
+  const { result } = mount()
+  await waitFor(() => expect(result.current.loading).toBe(false))
+  await act(async () => {
+    await expect(result.current.send('Show quotas INF271', draft)).rejects.toMatchObject({
+      code: 'stream_interrupted',
+    })
+  })
+  expect(result.current.turns[0]?.status).toBe('completed')
+  await act(async () => {
+    await result.current.send('Show quotas INF271', draft)
+  })
+  expect(submissions[0]?.request_id).toBe(submissions[1]?.request_id)
+  expect(submissions[1]?.revision).toBe(2)
+  expect(executions).toBe(1)
+  expect(saved.turns).toHaveLength(1)
+  await act(async () => {
+    await result.current.send('Show quotas INF271', draft)
+  })
+  expect(submissions[2]?.request_id).not.toBe(submissions[0]?.request_id)
+  expect(executions).toBe(2)
+  expect(submissions[0]).not.toHaveProperty('course_codes')
+  expect(submissions[0]).not.toHaveProperty('section_ids')
+})

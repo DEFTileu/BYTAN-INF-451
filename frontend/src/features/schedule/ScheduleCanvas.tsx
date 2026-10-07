@@ -79,7 +79,7 @@ export function ScheduleCanvas({
           <p className="text-xs text-[var(--color-fg-muted)]">
             {source === 'sdu_platform'
               ? `BYTAN draft · ${liveSectionCount ?? sections.length} selected sections · Register manually in SDU`
-              : `Sample draft · ${sections.length} selected sections · Not checked against live SDU data`}
+              : `Sample draft · ${liveSectionCount ?? sections.length} selected sections · Not checked against live SDU data`}
           </p>
         </div>
         <button
