@@ -124,11 +124,12 @@ take, so a checker looks redundant. Argument for keeping it — three things the
 1. **Explanation.** "Locked because you have not passed INF 251" is our feature, not the portal's.
 2. **Forward planning.** Which courses does taking X *unlock* next semester? This is the whole
    reason a graph beats a flat list, and it is the strongest demo moment.
-3. **Credit limit and co-requisites** across the whole selection, not per course.
+3. **Co-requisites** across the whole selection: a blocked companion cannot satisfy another course.
 
 Scope it as an **adjacency list over our own program's ~40–60 courses**, not the university
 catalog, not a graph database. `{course: [prerequisites]}` in JSON plus a traversal function is
-enough. Eligibility = `prerequisites ⊆ passed ∧ credits + course.credits ≤ limit`.
+enough. Eligibility requires passed prerequisites, eligible selected or passed co-requisites,
+and a course that has not already been passed. Credit totals do not restrict selection.
 
 Implementation: `backend/app/domain/eligibility/`.
 
@@ -138,7 +139,7 @@ Two layers. Do not mix them up: they answer different questions.
 
 ### Layer A — which courses (course level)
 
-Input: study plan, completed courses, credit limit, eligibility results.
+Input: study plan, completed courses, interests, eligibility results.
 Output: ranked list of courses for this semester.
 
 Score = weighted sum of:
@@ -148,7 +149,6 @@ Score = weighted sum of:
 | Mandatory this semester in the study plan | highest weight — these are not optional |
 | Retake needed (failed / low grade) | must be scheduled first |
 | Unlocking power (how many future courses this one opens) | takes a bottleneck course early |
-| Fits the remaining credit budget | a course that overflows the limit is useless |
 | Student's stated interest / department | the "preference" part |
 
 Since the portal hands us the required list, Layer A is mostly **ordering and elective choice**,

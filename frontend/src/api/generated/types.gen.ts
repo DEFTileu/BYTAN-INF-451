@@ -481,10 +481,6 @@ export type AssistantDraftValidation = {
    */
   conflicts?: Array<ConflictRead>
   /**
-   * Credit Limit Known
-   */
-  credit_limit_known?: boolean
-  /**
    * Duplicate Kinds
    */
   duplicate_kinds?: Array<DraftSectionKind>
@@ -966,7 +962,7 @@ export type EligibilityCheckRequest = {
   /**
    * Course Codes
    *
-   * Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason.
+   * Check each course, including whether selected co-requisites are eligible.
    */
   course_codes: Array<string>
   /**
@@ -1372,14 +1368,6 @@ export type RegistrationContextRead = {
  */
 export type RegistrationStudentRead = {
   /**
-   * Credit Limit
-   */
-  credit_limit: number | null
-  /**
-   * Credit Limit Known
-   */
-  credit_limit_known: boolean
-  /**
    * Failed Codes
    */
   failed_codes: Array<string>
@@ -1566,13 +1554,17 @@ export type StudentProfileRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Null means no known numeric limit; consult credit_limit_known.
+   * Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.
+   *
+   * @deprecated
    */
   credit_limit: number | null
   /**
    * Credit Limit Known
    *
-   * False when the data source did not provide the credit policy.
+   * Legacy metadata availability; not a validation requirement.
+   *
+   * @deprecated
    */
   credit_limit_known?: boolean
   /**
@@ -1633,13 +1625,17 @@ export type StudentStudiesRead = {
   /**
    * Credit Limit
    *
-   * Maximum credits the student may register in one semester. Not settable here — it is an academic policy value, not a preference, so it keeps the stored default. Null means no known numeric limit; consult credit_limit_known.
+   * Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.
+   *
+   * @deprecated
    */
   credit_limit: number | null
   /**
    * Credit Limit Known
    *
-   * False when the source did not provide a credit policy.
+   * Legacy metadata availability; not a validation requirement.
+   *
+   * @deprecated
    */
   credit_limit_known?: boolean
   /**
@@ -3000,6 +2996,10 @@ export type RecommendCoursesData = {
     student_id?: string | null
     /**
      * Remaining Credits
+     *
+     * Ignored for compatibility. BYTAN does not enforce credit limits.
+     *
+     * @deprecated
      */
     remaining_credits?: number | null
     /**

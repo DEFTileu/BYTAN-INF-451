@@ -24,7 +24,11 @@ router = APIRouter(prefix="/recommendations", tags=["recommendations"])
 )
 def recommend_courses(
     student_id: Optional[str] = Query(default=None, description=STUDENT_ID_DESCRIPTION),
-    remaining_credits: Optional[int] = Query(default=None, ge=0),
+    remaining_credits: Optional[int] = Query(
+        default=None,
+        deprecated=True,
+        description="Ignored for compatibility. BYTAN does not enforce credit limits.",
+    ),
     include_ineligible: bool = Query(
         default=False,
         description="Include locked courses — for the 'what should I work towards?' view.",
@@ -40,7 +44,6 @@ def recommend_courses(
         student_id=student_id,
         account=account,
         candidates=candidates,
-        remaining_credits=remaining_credits,
         include_ineligible=include_ineligible,
         limit=limit,
     )

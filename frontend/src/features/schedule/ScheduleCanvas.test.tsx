@@ -33,7 +33,12 @@ const STEPS: PlanStep[] = [
 ]
 
 function renderCanvas(sections: ScheduleSection[] = [DB, ML]) {
-  const props = { onCollapse: vi.fn(), onToggleExpand: vi.fn(), onArrivalEnd: vi.fn(), onNoteChange: vi.fn() }
+  const props = {
+    onCollapse: vi.fn(),
+    onToggleExpand: vi.fn(),
+    onArrivalEnd: vi.fn(),
+    onNoteChange: vi.fn(),
+  }
   render(
     <ScheduleCanvas
       sections={sections}
@@ -53,7 +58,11 @@ describe('ScheduleCanvas', () => {
     renderCanvas()
 
     expect(screen.getByText(/Sample draft · 2 selected sections/)).toBeInTheDocument()
-    expect(screen.getByText(/Conflicts, prerequisites, seats and registration availability have not been verified/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Conflicts, prerequisites, seats and registration availability have not been verified/,
+      ),
+    ).toBeInTheDocument()
     expect(screen.queryByText('0 conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText('Live canvas')).not.toBeInTheDocument()
   })
@@ -77,8 +86,13 @@ describe('ScheduleCanvas', () => {
 
     expect(screen.queryByRole('list', { name: 'Monday' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show weekly grid' }))
-    expect(screen.getByRole('button', { name: 'Hide weekly grid' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(screen.getByRole('list', { name: 'Monday' })).getByRole('listitem')).toHaveTextContent('Database Systems')
+    expect(screen.getByRole('button', { name: 'Hide weekly grid' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(
+      within(screen.getByRole('list', { name: 'Monday' })).getByRole('listitem'),
+    ).toHaveTextContent('Database Systems')
     await user.click(screen.getByRole('button', { name: 'Hide weekly grid' }))
     expect(screen.queryByRole('list', { name: 'Monday' })).not.toBeInTheDocument()
 

@@ -166,7 +166,6 @@ def test_unknown_inputs_remain_unknown_across_tools(client):
         context = client.get(CONTEXT).json()
         assert {gap["field"] for gap in context["missing_data"]} == {
             "prerequisites",
-            "credit_limit",
         }
         detail = call(client, "get_course_details", course_code="INF351")["data"]
         assert detail["prerequisites_known"] is False
@@ -187,6 +186,53 @@ def test_unknown_inputs_remain_unknown_across_tools(client):
             call(client, "build_timetable", course_codes=["INF351", "INF372"])["data"]["found"]
             is True
         )
+    finally:
+        app.dependency_overrides.pop(get_data_repository, None)
+
+
+class CreditMetadataRepository(FixtureRepository):
+    def __init__(self, credit_limit, credit_limit_known):
+        super().__init__()
+        self.credit_limit = credit_limit
+        self.credit_limit_known = credit_limit_known
+
+    def default_student(self):
+        return replace(
+            super().default_student(),
+            credit_limit=self.credit_limit,
+            credit_limit_known=self.credit_limit_known,
+        )
+
+
+@pytest.mark.parametrize("credit_limit,known", [(0, True), (1, True), (None, False)])
+def test_credit_metadata_does_not_block_tools_or_api(client, credit_limit, known):
+    expected = client.get("/api/v1/recommendations").json()
+    repository = CreditMetadataRepository(credit_limit, known)
+    app.dependency_overrides[get_data_repository] = lambda: repository
+    try:
+        context = client.get(CONTEXT).json()
+        assert "credit_limit" not in context["student"]
+        assert "credit_limit_known" not in context["student"]
+        assert "credit_limit" not in {gap["field"] for gap in context["missing_data"]}
+        verdict = call(client, "check_eligibility", course_code="INF351")
+        assert verdict["status"] == "ok"
+        assert verdict["data"]["eligible"] and verdict["data"]["complete"]
+        selection = call(client, "check_selection", course_codes=["INF351", "INF372"])
+        assert selection["status"] == "ok"
+        assert all(item["eligible"] and item["complete"] for item in selection["data"]["results"])
+        assert (
+            call(client, "explain_locked_course", course_code="INF351")["data"]["locked"] is False
+        )
+        assert call(client, "get_recommendation_candidates")["data"]["candidates"]
+        assert call(client, "recommend_courses")["data"]["recommendations"]
+        assert client.get("/api/v1/recommendations").json() == expected
+        for legacy_budget in (0, 1, -1, 10000):
+            response = client.get(
+                "/api/v1/recommendations", params={"remaining_credits": legacy_budget}
+            )
+            assert response.status_code == 200
+            assert response.json() == expected
+        assert call(client, "check_eligibility", course_code="INF451")["data"]["eligible"] is False
     finally:
         app.dependency_overrides.pop(get_data_repository, None)
 

@@ -20,7 +20,6 @@ class ReasonCode(str, Enum):
     MISSING_PREREQUISITE = "missing_prerequisite"
     MISSING_COREQUISITE = "missing_corequisite"
     ALREADY_PASSED = "already_passed"
-    CREDIT_LIMIT_EXCEEDED = "credit_limit_exceeded"
     UNKNOWN_COURSE = "unknown_course"
     NOT_OFFERED = "not_offered"
     PREREQUISITES_SATISFIED = "prerequisites_satisfied"
@@ -68,12 +67,10 @@ def check_eligibility(
     student: Student,
     catalog: Catalog,
     *,
-    selected_credits: int = 0,
     selected_codes: Sequence[str] = (),
 ) -> EligibilityResult:
     """Decide whether ``student`` may register for ``course_code`` this semester.
 
-    ``selected_credits`` makes the credit limit apply across the whole cart, not per course;
     ``selected_codes`` lets a co-requisite be satisfied by another course in the same cart.
     """
 
@@ -142,25 +139,6 @@ def check_eligibility(
             )
         )
 
-    total = selected_credits + course.credits
-    if student.credit_limit is not None and total > student.credit_limit:
-        reasons.append(
-            Reason(
-                code=ReasonCode.CREDIT_LIMIT_EXCEEDED,
-                message=(
-                    f"Adding {course_code} brings you to {total} credits, over your "
-                    f"{student.credit_limit}-credit limit."
-                ),
-                blocking=True,
-                courses=(course_code,),
-                details={
-                    "selected_credits": selected_credits,
-                    "course_credits": course.credits,
-                    "credit_limit": student.credit_limit,
-                },
-            )
-        )
-
     if course_code in student.failed_codes:
         reasons.append(
             Reason(
@@ -184,8 +162,6 @@ def check_eligibility(
         missing_fields = []
         if not catalog.prerequisites_known:
             missing_fields.append("prerequisites")
-        if not student.credit_limit_known:
-            missing_fields.append("credit_limit")
         if missing_fields:
             complete = False
             reasons.append(
@@ -210,25 +186,12 @@ def check_selection(
     student: Student,
     catalog: Catalog,
 ) -> Tuple[EligibilityResult, ...]:
-    """Check a whole cart, accumulating credits in order.
+    """Check a whole cart, including whether its co-requisites are themselves eligible."""
 
-    Order is deliberate: the course that crosses the limit is the one blocked.
-    """
-
-    results: List[EligibilityResult] = []
-    credits = 0
-    for code in dict.fromkeys(course_codes):
-        result = check_eligibility(
-            code,
-            student,
-            catalog,
-            selected_credits=credits,
-            selected_codes=course_codes,
-        )
-        results.append(result)
-        course = catalog.course(code)
-        if result.eligible and course is not None:
-            credits += course.credits
+    results = [
+        check_eligibility(code, student, catalog, selected_codes=course_codes)
+        for code in dict.fromkeys(course_codes)
+    ]
     # A listed co-requisite only satisfies the cart when its own verdict survives validation.
     while True:
         surviving = tuple(result.course_code for result in results if result.eligible)

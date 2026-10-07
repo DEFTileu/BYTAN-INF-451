@@ -59,8 +59,7 @@ class EligibilityRead(BaseModel):
 class EligibilityCheckRequest(BaseModel):
     course_codes: List[str] = Field(
         min_length=1,
-        description="Checked in order; credits accumulate, so the course that pushes the "
-        "selection over the limit is the one that gets the blocking reason.",
+        description="Check each course, including whether selected co-requisites are eligible.",
     )
     student_id: Optional[str] = Field(default=None, description=STUDENT_ID_DESCRIPTION)
 

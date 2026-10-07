@@ -325,8 +325,8 @@ Three things this copy does on purpose:
   which is empty until imported. That is a large visible change (earned credits drop to 0,
   prerequisites read as missing), and a student who is not told will read it as BYTAN breaking.
   What does **not** change anything is the *values*: `check_eligibility` keys on the transcript, the
-  catalog's prerequisites and `selected_credits` against `credit_limit` (a separate stored field this
-  screen does not touch), and no engine branches on `program` or `year` — `program` appears once,
+  catalog's prerequisites and selected co-requisites. Credit limits are not enforced;
+  no engine branches on `program` or `year` — `program` appears once,
   inside a fixed recommendation reason string (`backend/app/domain/recommendations/scoring.py:142`),
   and `year` is read by nothing under `backend/app/domain/eligibility/`. So the copy says the values
   are shown as typed, and claims nothing about them feeding a rule.

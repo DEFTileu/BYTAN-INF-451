@@ -66,23 +66,20 @@ def test_ineligible_courses_can_be_requested_for_forward_planning(student, catal
     assert "INF451" in codes
 
 
-def test_a_course_that_does_not_fit_the_budget_loses_that_signal(simple_student, simple_catalog):
-    generous = score_course("B200", simple_student, simple_catalog, remaining_credits=10)
-    tight = score_course("B200", simple_student, simple_catalog, remaining_credits=2)
+def test_credit_limit_does_not_change_scores_or_reasons(simple_student, simple_catalog):
+    generous = score_course("B200", replace(simple_student, credit_limit=30), simple_catalog)
+    zero = score_course("B200", replace(simple_student, credit_limit=0), simple_catalog)
 
-    assert generous.score > tight.score
-    assert not any(s.signal == "fits_credit_budget" for s in tight.signals)
+    assert generous == zero
+    assert zero.eligible
+    assert not any(s.signal == "fits_credit_budget" for s in zero.signals)
+    assert not any("credit" in reason.lower() for reason in zero.reasons)
 
 
-def test_with_no_credit_limit_every_course_fits_the_budget(simple_student, simple_catalog):
-    unlimited = replace(simple_student, credit_limit=None)
+def test_unknown_credit_limit_has_no_effect_on_ranking(student, catalog):
+    unknown = replace(student, credit_limit=None, credit_limit_known=False)
 
-    for code in ("B200", "C300"):
-        scored = score_course(code, unlimited, simple_catalog)
-        assert any(s.signal == "fits_credit_budget" for s in scored.signals)
-        assert not scored.eligibility or not any(
-            r.code is ReasonCode.CREDIT_LIMIT_EXCEEDED for r in scored.eligibility.reasons
-        )
+    assert recommend_courses(unknown, catalog) == recommend_courses(student, catalog)
 
 
 def test_unlocking_power_rewards_a_bottleneck_course():
@@ -183,72 +180,62 @@ def test_default_ranking_keeps_jointly_takeable_corequisites():
     assert all(r.eligible for r in items)
 
 
-def test_unknown_credit_budget_has_no_fit_signal(simple_student, simple_catalog):
+def test_unknown_credit_limit_does_not_make_scored_course_incomplete(
+    simple_student, simple_catalog
+):
     student = replace(simple_student, credit_limit=None, credit_limit_known=False)
 
     item = score_course("B200", student, simple_catalog)
 
+    assert item.eligible
+    assert item.eligibility is not None and item.eligibility.complete
     assert not any(s.signal == "fits_credit_budget" for s in item.signals)
-    assert not item.eligible
-    assert item.eligibility is not None and not item.eligibility.complete
 
 
-def test_default_ranking_respects_remaining_budget_after_pool_filter(student, catalog):
-    assert recommend_courses(student, catalog, remaining_credits=0) == ()
+def test_zero_credit_limit_does_not_empty_recommendations(student, catalog):
+    assert recommend_courses(replace(student, credit_limit=0), catalog) == recommend_courses(
+        student, catalog
+    )
 
 
-def test_remaining_budget_rejects_a_course_with_a_budget_blocked_corequisite():
-    courses = {
-        "A1": Course("A1", "A1", 5),
-        "B2": Course("B2", "B2", 10),
-    }
+def test_recommendations_keep_eligible_corequisites_with_low_credit_limit():
+    courses = {"A1": Course("A1", "A1", 5), "B2": Course("B2", "B2", 10)}
     sections = [section(code + "-1N", code, SectionKind.LECTURE) for code in courses]
     catalog = Catalog(
         courses=courses,
         sections={s.id: s for s in sections},
         prerequisites={"A1": PrerequisiteRule("A1", corequires=("B2",))},
     )
-    student = Student("s", None, 1, 20)
+    student = Student("s", None, 1, 0)
 
-    assert recommend_courses(student, catalog, remaining_credits=5) == ()
-    items = recommend_courses(student, catalog, remaining_credits=5, include_ineligible=True)
-    first = next(item for item in items if item.course_code == "A1")
-    assert not first.eligible
-    assert first.eligibility.missing_prerequisites == ("B2",)
+    items = recommend_courses(student, catalog)
+
+    assert [item.course_code for item in items] == ["A1", "B2"]
+    assert all(item.eligible for item in items)
+
+
+def test_explicit_candidates_are_not_filtered_by_credit_limit(simple_student, simple_catalog):
+    student = replace(simple_student, credit_limit=0)
+
     assert [
-        item.course_code for item in recommend_courses(student, catalog, remaining_credits=10)
-    ] == ["B2"]
+        item.course_code for item in recommend_courses(student, simple_catalog, candidates=["B200"])
+    ] == ["B200"]
 
 
-def test_known_unlimited_student_respects_an_explicit_remaining_budget(simple_catalog):
-    student = Student("s", None, 1, None)
-
-    item = score_course("B200", student, simple_catalog, remaining_credits=0)
+def test_low_credit_limit_does_not_hide_a_missing_prerequisite(simple_student, simple_catalog):
+    item = score_course("C300", replace(simple_student, credit_limit=0), simple_catalog)
 
     assert not item.eligible
-    assert ReasonCode.CREDIT_LIMIT_EXCEEDED in {r.code for r in item.eligibility.reasons}
-    assert (
-        recommend_courses(student, simple_catalog, candidates=["B200"], remaining_credits=0) == ()
-    )
+    assert item.eligibility.missing_prerequisites == ("B200",)
 
 
-def test_remaining_budget_cannot_loosen_an_academic_limit(simple_catalog):
-    student = Student("s", None, 1, 5)
-
-    item = score_course("B200", student, simple_catalog, remaining_credits=30)
-
-    assert not item.eligible
-    assert not any(s.signal == "fits_credit_budget" for s in item.signals)
-    reason = next(r for r in item.eligibility.reasons if r.code == ReasonCode.CREDIT_LIMIT_EXCEEDED)
-    assert reason.details["credit_limit"] == 5
-
-
-def test_explicit_remaining_budget_preserves_unknown_academic_policy(
+def test_missing_prerequisite_rules_still_prevent_confirmed_eligibility(
     simple_student, simple_catalog
 ):
     student = replace(simple_student, credit_limit=None, credit_limit_known=False)
+    catalog = replace(simple_catalog, prerequisites_known=False)
 
-    item = score_course("B200", student, simple_catalog, remaining_credits=10)
+    item = score_course("B200", student, catalog)
 
     assert not item.eligible
     assert not item.eligibility.complete

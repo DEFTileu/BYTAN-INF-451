@@ -17,8 +17,7 @@ never types their own grades in (they would stop being evidence).
 ## Information hierarchy
 
 1. **Who the system thinks you are** — program, study year.
-2. **Where you stand** — earned credits, and the per-semester credit limit those credits are
-   checked against.
+2. **Where you stand** — total earned credits and the number of courses passed.
 3. **What you have taken** — in a separate Transcript pane, every attempted course with its grade
    and pass/fail outcome.
 4. **What is missing** — completed codes that are not in this semester's catalog, so a gap is
@@ -88,8 +87,8 @@ Profile pane:
 
 - Account name when available, then program as `<dl>` entries (not headings — the transcript's
   `<h2>` is the pane's one heading), with the study year beneath them.
-- One strip of three figures divided by hairlines — credits earned (in total), credit limit (per
-  semester), courses passed (of all attempts) — not three cards.
+- One strip of two figures divided by hairlines — credits earned (in total) and courses passed
+  (of all attempts).
 - The transcript as a columned list: grade chip · course (title, then code and credits) · result.
   The grade sits in a fixed-width column so grades line up into a scannable strip. Result is a
   check or a cross with its word; on a phone the word is visually hidden on a pass only.
@@ -103,9 +102,8 @@ Log out stay in the account menu.
 
 Nothing on the Profile pane edits the student's record.
 
-Earned credits and the credit limit are never shown as a ratio or a progress bar: the first is a
-lifetime total and the second is per semester, so "28 / 21" would read as an overrun that is not
-one.
+Credits earned are a lifetime total. Semester credit limits are not enforced or displayed.
+Course credit values remain available in the catalog and transcript.
 
 ## Mobile (≥ 360px)
 

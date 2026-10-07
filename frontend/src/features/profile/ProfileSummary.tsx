@@ -1,7 +1,6 @@
 import { GraduationCap } from 'lucide-react'
 
 import type { AccountRead, StudentProfileRead } from '@/api/generated'
-import { cn } from '@/lib/cn'
 
 /**
  * Where the student stands: their program and year as the pane's heading, then the figures every
@@ -10,10 +9,6 @@ import { cn } from '@/lib/cn'
  * `earned_credits` is rendered exactly as the API returned it. The frontend does not sum the
  * transcript itself — that computation lives in `backend/app/domain/profile`, and two
  * implementations of it would eventually disagree.
- *
- * Earned credits and the limit are deliberately *not* shown as a ratio or a progress bar: earned
- * credits are a lifetime total and the limit is per semester, so "28 / 21" would read as an
- * overrun that is not one. They sit side by side as separate figures, each with its own unit.
  */
 export function ProfileSummary({
   profile,
@@ -23,7 +18,6 @@ export function ProfileSummary({
   account?: AccountRead
 }) {
   const attempts = profile.passed_count + profile.failed_count
-  const creditLimitUnknown = profile.credit_limit_known === false
   const name = [account?.first_name, account?.last_name].filter(Boolean).join(' ')
 
   return (
@@ -55,18 +49,8 @@ export function ProfileSummary({
       </div>
 
       {/* One strip divided by hairlines, not three cards: the figures are read together. */}
-      <dl
-        className={cn(
-          'grid divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]',
-          profile.credit_limit === null && !creditLimitUnknown ? 'grid-cols-2' : 'grid-cols-3',
-        )}
-      >
+      <dl className="grid grid-cols-2 divide-x divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)]">
         <Figure label="Credits earned" value={profile.earned_credits} unit="in total" />
-        {creditLimitUnknown ? (
-          <Figure label="Credit limit" value="Unknown" unit="not provided by SDU Platform" />
-        ) : profile.credit_limit === null ? null : (
-          <Figure label="Credit limit" value={profile.credit_limit} unit="per semester" />
-        )}
         <Figure label="Courses passed" value={profile.passed_count} unit={`of ${attempts}`} />
       </dl>
     </div>

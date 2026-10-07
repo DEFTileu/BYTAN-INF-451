@@ -803,11 +803,6 @@
             "title": "Conflicts",
             "type": "array"
           },
-          "credit_limit_known": {
-            "default": true,
-            "title": "Credit Limit Known",
-            "type": "boolean"
-          },
           "duplicate_kinds": {
             "items": {
               "$ref": "#/components/schemas/DraftSectionKind"
@@ -1575,7 +1570,7 @@
       "EligibilityCheckRequest": {
         "properties": {
           "course_codes": {
-            "description": "Checked in order; credits accumulate, so the course that pushes the selection over the limit is the one that gets the blocking reason.",
+            "description": "Check each course, including whether selected co-requisites are eligible.",
             "items": {
               "type": "string"
             },
@@ -2162,21 +2157,6 @@
       },
       "RegistrationStudentRead": {
         "properties": {
-          "credit_limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
-          },
-          "credit_limit_known": {
-            "title": "Credit Limit Known",
-            "type": "boolean"
-          },
           "failed_codes": {
             "items": {
               "type": "string"
@@ -2224,8 +2204,6 @@
         "required": [
           "program",
           "year",
-          "credit_limit",
-          "credit_limit_known",
           "passed_codes",
           "failed_codes",
           "study_plan",
@@ -2446,12 +2424,14 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum credits the student may register in one semester. Null means no known numeric limit; consult credit_limit_known.",
+            "deprecated": true,
+            "description": "Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.",
             "title": "Credit Limit"
           },
           "credit_limit_known": {
             "default": true,
-            "description": "False when the data source did not provide the credit policy.",
+            "deprecated": true,
+            "description": "Legacy metadata availability; not a validation requirement.",
             "title": "Credit Limit Known",
             "type": "boolean"
           },
@@ -2528,12 +2508,14 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum credits the student may register in one semester. Not settable here \u2014 it is an academic policy value, not a preference, so it keeps the stored default. Null means no known numeric limit; consult credit_limit_known.",
+            "deprecated": true,
+            "description": "Legacy source metadata, retained for compatibility. Not enforced by BYTAN. Null means no supplied numeric value; consult credit_limit_known.",
             "title": "Credit Limit"
           },
           "credit_limit_known": {
             "default": true,
-            "description": "False when the source did not provide a credit policy.",
+            "deprecated": true,
+            "description": "Legacy metadata availability; not a validation requirement.",
             "title": "Credit Limit Known",
             "type": "boolean"
           },
@@ -4554,7 +4536,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Check a whole selection, accumulating credits in order",
+        "summary": "Check a whole selection, including co-requisites",
         "tags": [
           "eligibility"
         ]
@@ -4779,19 +4761,22 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Ignored for compatibility. BYTAN does not enforce credit limits.",
             "in": "query",
             "name": "remaining_credits",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "minimum": 0,
                   "type": "integer"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Ignored for compatibility. BYTAN does not enforce credit limits.",
               "title": "Remaining Credits"
             }
           },

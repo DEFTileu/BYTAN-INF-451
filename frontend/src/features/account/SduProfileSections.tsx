@@ -72,9 +72,6 @@ export function SduStudiesSection() {
           rows={[
             { label: 'Program', value: data.program ?? 'Not provided by SDU Platform' },
             { label: 'Year of study', value: String(data.year) },
-            ...(data.credit_limit === null
-              ? []
-              : [{ label: 'Credit limit', value: `${data.credit_limit} credits per semester` }]),
           ]}
         />
       ) : (

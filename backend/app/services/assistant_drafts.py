@@ -200,7 +200,6 @@ class AssistantDraftService:
                 or checked.unavailable_courses
             )
             and catalog.prerequisites_known
-            and student.credit_limit_known
             and row.data_source != "live"
             and all(item.complete for item in eligibility)
         )
@@ -219,7 +218,6 @@ class AssistantDraftService:
             valid=valid,
             complete=complete,
             prerequisites_known=catalog.prerequisites_known,
-            credit_limit_known=student.credit_limit_known,
             section_combination_known=combination_known,
             conflicts=[ConflictRead.from_domain(value) for value in checked.conflicts],
             missing_schedule_section_ids=list(checked.missing_schedule_section_ids),

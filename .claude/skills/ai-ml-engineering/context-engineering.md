@@ -54,7 +54,7 @@ appears in turn nine.
 ```json
 {
   "preferences": {"avoid_before": "10:00", "preferred_free_days": ["friday"]},
-  "academic":    {"source": "tool", "completed_credits": 96, "credit_limit": 21}
+  "academic":    {"source": "tool", "passed_codes": ["INF151", "INF251"]}
 }
 ```
 

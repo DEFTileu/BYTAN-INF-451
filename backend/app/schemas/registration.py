@@ -13,8 +13,6 @@ from app.schemas.timetable import PreferencesRequest
 class RegistrationStudentRead(BaseModel):
     program: Optional[str]
     year: int
-    credit_limit: Optional[int]
-    credit_limit_known: bool
     passed_codes: List[str]
     failed_codes: List[str]
     study_plan: List[str]

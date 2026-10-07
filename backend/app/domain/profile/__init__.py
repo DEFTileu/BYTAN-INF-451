@@ -1,8 +1,7 @@
 """Academic progress derived from a student's own transcript.
 
 Separate from ``app.domain.eligibility``: eligibility asks "may I take this course?", this asks
-"what have I already done?". The credit total computed here is what the credit-limit rule and the
-recommendation budget both spend.
+"what have I already done?". Earned credits are informational and do not restrict registration.
 """
 
 from app.domain.profile.progress import (

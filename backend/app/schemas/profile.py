@@ -64,11 +64,14 @@ class StudentProfileRead(BaseModel):
     )
     year: int = Field(description="Year of study, 1-based.")
     credit_limit: Optional[int] = Field(
-        description="Maximum credits the student may register in one semester. "
-        "Null means no known numeric limit; consult credit_limit_known."
+        deprecated=True,
+        description="Legacy source metadata, retained for compatibility. Not enforced by BYTAN. "
+        "Null means no supplied numeric value; consult credit_limit_known.",
     )
     credit_limit_known: bool = Field(
-        default=True, description="False when the data source did not provide the credit policy."
+        default=True,
+        deprecated=True,
+        description="Legacy metadata availability; not a validation requirement.",
     )
     earned_credits: int = Field(
         description=(

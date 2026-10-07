@@ -27,7 +27,7 @@ alternatives, and removing choices are secondary actions. In an alternative's fo
    mutation. Save the choice, then show backend conflicts, missing groups, and unknown checks.
    A known conflict may remain in a draft for comparison, with both sections visibly marked.
 4. **Check draft** checks the current saved version with deterministic services. Show separate
-   results for timetable conflicts, component completeness, eligibility, credit limits, and data
+   results for timetable conflicts, component completeness, eligibility, and data
    availability. A result saying no timetable conflict is not registration approval.
 5. **Build alternatives** uses the selected course codes and visible preferences. Support the
    backend's preferred free days, required free days, earliest start, latest end, and preferred
@@ -82,9 +82,10 @@ confirm the following before frontend implementation:
   checks. Use revision checks or an equivalent mechanism so stale tabs do not silently overwrite
   newer edits. Newly requested section identities must be validated before saving.
 - Structured check availability and explanations, affected section identities, missing data, and
-  known component requirements. In SDU data, prerequisites and authoritative credit limits are
-  currently absent: render **Prerequisites not verified — SDU has not provided the rules** and
-  **Credit limit not verified — authoritative limit unavailable**, not success or failure.
+  known component requirements. When prerequisite or component rules are unknown, show one
+  compact note naming the unverified rules. Do not repeat unknown eligibility for every course
+  or add a generic incomplete-check warning. Keep confirmed blockers and missing meeting/seat
+  data visible. Credit limits do not affect validation and have no warnings.
 - Build/preview results containing normalized sections, returned scoring reasons and search
   completeness. Distinguish no feasible variant from unfinished/limited search. Do not treat
   unknown seat capacity as a confirmed open section.
@@ -157,7 +158,7 @@ selected-section actions, preferences, and note send. Inputs have labels and lin
 On manual pane open, focus its heading; restoring state on load does not steal focus. After
 removal, move focus to the next section's action or empty-state action. Async results use a polite
 live region: “Section CSS410-03N added to draft”, “Draft saved”, “Draft checked: one timetable
-conflict; prerequisites and credit limit not verified”, or “Three alternatives ready”. Errors use
+conflict; prerequisites not verified”, or “Three alternatives ready”. Errors use
 the existing alert pattern. Conflicts use icon + words + semantic colour and border treatment;
 the text names both affected sections. Agenda provides full equivalents for grid data. Respect
 reduced motion and existing visible focus rings; never use raw assistant HTML.
