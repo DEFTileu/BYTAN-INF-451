@@ -1,0 +1,181 @@
+"""Owned durable conversations, retry replay and server-authoritative context."""
+
+import json
+import uuid
+
+from app.api.dependencies.data_source import get_data_repository
+from app.api.dependencies.services import get_assistant_service
+from app.main import app
+from tests.api.test_assistant_drafts import login
+
+BASE = "/api/v1/assistant/conversations"
+
+
+def create_chat(client, email, **values):
+    login(client, email)
+    draft = client.post("/api/v1/assistant/drafts", json={"title": "Private plan", **values}).json()
+    response = client.post(BASE, json={"draft_id": draft["id"]})
+    assert response.status_code == 201, response.text
+    return response.json(), draft
+
+
+def send(client, chat, message, request_id=None, revision=None):
+    response = client.post(
+        f"{BASE}/{chat['id']}/turns/stream",
+        json={
+            "message": message,
+            "request_id": request_id or str(uuid.uuid4()),
+            "revision": revision or chat["revision"],
+        },
+    )
+    if response.status_code != 200:
+        return response, []
+    return response, [
+        json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")
+    ]
+
+
+def test_authenticated_history_reload_and_idempotent_final_result(client):
+    assert client.get(BASE).status_code == 401
+    chat, draft = create_chat(client, "conversation-replay@example.com")
+    request_id = str(uuid.uuid4())
+    response, events = send(client, chat, "Show sections INF271", request_id)
+    assert response.status_code == 200
+    assert events[-1]["result"]["section_details"]
+    saved = client.get(f"{BASE}/{chat['id']}").json()
+    assert saved["draft_id"] == draft["id"]
+    assert saved["revision"] == 2
+    assert saved["turns"][0]["message"] == "Show sections INF271"
+    assert saved["turns"][0]["status"] == "completed"
+    assert saved["turns"][0]["draft_revision"] == draft["revision"]
+
+    class NeverCalled:
+        def chat(self, *args, **kwargs):
+            raise AssertionError("A saved result must be replayed without executing a tool")
+
+    app.dependency_overrides[get_assistant_service] = lambda: NeverCalled()
+    try:
+        _, replay = send(client, chat, "Show sections INF271", request_id)
+    finally:
+        app.dependency_overrides.pop(get_assistant_service)
+    assert replay == [{"event": "result", "result": events[-1]["result"]}]
+    assert len(client.get(f"{BASE}/{chat['id']}").json()["turns"]) == 1
+    assert send(client, chat, "different", request_id)[0].status_code == 409
+    assert send(client, chat, "New message", revision=1)[0].status_code == 409
+    assert client.post(BASE, json={"draft_id": draft["id"]}).json()["id"] == chat["id"]
+
+
+def test_followup_target_override_unknown_and_preferences_are_durable(client):
+    chat, draft = create_chat(client, "conversation-context@example.com", course_codes=["INF271"])
+
+    def turn(message):
+        nonlocal chat
+        _, events = send(client, chat, message)
+        chat = client.get(f"{BASE}/{chat['id']}").json()
+        return events[-1]["result"]
+
+    assert turn("Show sections INF351")["course_codes"] == ["INF351"]
+    assert turn("Show quotas")["course_codes"] == ["INF351"]
+    assert turn("Show sections INF271")["course_codes"] == ["INF271"]
+    assert turn("Show sections XYZ999")["status"] == "insufficient_data"
+    # Unknown explicit codes never reuse the earlier conversational target.
+    assert not chat["turns"][-1]["result"]["course_codes"]
+    first = turn("Build timetable, no classes before 10:00")
+    assert first["preferences"]["earliest_start"] == "10:00:00"
+    second = turn("Build timetable with Friday free")
+    assert second["preferences"]["earliest_start"] == "10:00:00"
+    assert "friday" in second["preferences"]["preferred_free_days"]
+    # Suggestions never silently apply preferences or sections to the saved plan.
+    current = client.get(f"/api/v1/assistant/drafts/{draft['id']}").json()
+    assert current["preferences"]["earliest_start"] is None
+    assert not current["section_ids"]
+    note_saved = client.patch(
+        f"/api/v1/assistant/drafts/{draft['id']}",
+        json={"revision": current["revision"], "note": "A saved note"},
+    ).json()
+    still = turn("Build timetable")
+    assert still["preferences"]["earliest_start"] == "10:00:00"
+    assert "friday" in still["preferences"]["preferred_free_days"]
+    updated = client.patch(
+        f"/api/v1/assistant/drafts/{draft['id']}",
+        json={"revision": note_saved["revision"], "preferences": {"latest_end": "16:00"}},
+    )
+    assert updated.status_code == 200
+    third = turn("Build timetable")
+    assert third["preferences"].get("earliest_start") is None
+    assert third["preferences"]["latest_end"] == "16:00:00"
+
+
+def test_private_history_does_not_need_live_data_and_foreign_account_is_hidden(client):
+    chat, draft = create_chat(client, "conversation-owner@example.com")
+    send(client, chat, "Show sections INF271")
+
+    def unavailable():
+        raise AssertionError("History must not call the upstream data source")
+
+    app.dependency_overrides[get_data_repository] = unavailable
+    try:
+        assert client.get(BASE).status_code == 200
+        assert client.get(f"{BASE}/{chat['id']}").status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_data_repository)
+    client.cookies.clear()
+    login(client, "conversation-intruder@example.com")
+    assert not client.get(BASE).json()["items"]
+    assert client.get(f"{BASE}/{chat['id']}").status_code == 404
+    assert client.delete(f"{BASE}/{chat['id']}").status_code == 404
+    assert client.post(BASE, json={"draft_id": draft["id"]}).status_code == 404
+    assert send(client, chat, "Show sections INF271")[0].status_code == 404
+
+
+def test_failed_turn_keeps_text_can_retry_and_hides_private_exception(client):
+    chat, _ = create_chat(client, "conversation-failure@example.com")
+
+    class FailedAssistant:
+        def chat(self, *args, **kwargs):
+            raise RuntimeError("secret-student-data")
+
+    app.dependency_overrides[get_assistant_service] = lambda: FailedAssistant()
+    request_id = str(uuid.uuid4())
+    try:
+        response, events = send(client, chat, "Show sections INF271", request_id)
+    finally:
+        app.dependency_overrides.pop(get_assistant_service)
+    assert events[-1]["event"] == "error"
+    assert "secret" not in response.text
+    saved = client.get(f"{BASE}/{chat['id']}").json()
+    assert saved["turns"][0]["status"] == "failed"
+    _, events = send(client, saved, "Show sections INF271", request_id)
+    assert events[-1]["event"] == "result"
+    assert len(client.get(f"{BASE}/{chat['id']}").json()["turns"]) == 1
+
+
+def test_history_pagination_and_delete_preserve_the_plan(client):
+    chat, draft = create_chat(client, "conversation-pages@example.com")
+    for _ in range(3):
+        send(client, chat, "List courses")
+        chat = client.get(f"{BASE}/{chat['id']}").json()
+    page = client.get(f"{BASE}/{chat['id']}?limit=2").json()
+    assert [turn["sequence"] for turn in page["turns"]] == [3, 4]
+    older = client.get(f"{BASE}/{chat['id']}?limit=2&before={page['next_before']}").json()
+    assert [turn["sequence"] for turn in older["turns"]] == [2]
+    assert older["next_before"] is None
+    assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
+    assert client.get(f"{BASE}/{chat['id']}").status_code == 404
+    assert client.get(f"/api/v1/assistant/drafts/{draft['id']}").status_code == 200
+
+
+def test_turn_contract_rejects_forged_client_context(client):
+    chat, _ = create_chat(client, "conversation-validation@example.com")
+    path = f"{BASE}/{chat['id']}/turns/stream"
+    payload = {
+        "revision": 1,
+        "request_id": str(uuid.uuid4()),
+        "message": "Show quotas",
+        "course_codes": ["FAKE"],
+    }
+    assert client.post(path, json=payload).status_code == 422
+    payload.pop("course_codes")
+    payload["message"] = " "
+    assert client.post(path, json=payload).status_code == 422
+    assert client.get(f"{BASE}/{chat['id']}?limit=1000").status_code == 422
