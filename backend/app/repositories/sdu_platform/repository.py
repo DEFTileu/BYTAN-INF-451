@@ -8,6 +8,7 @@ keys, teacher as an object, labs nested) and are mapped here.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from app.core.errors import DataUnavailableError, NotFoundError, SduSessionExpiredError
@@ -18,6 +19,7 @@ from app.repositories.sdu.transcript import (
     normalize_course_code,
     parse_courses,
 )
+from app.repositories.sdu_platform.cache import SessionDataCache, session_data_cache
 from app.repositories.sdu_platform.http import SduPlatformHttp, sections_path
 from app.repositories.sdu_platform.profile import map_profile
 
@@ -103,11 +105,42 @@ def _year(rows: List[Dict[str, Any]]) -> int:
 class SduPlatformRepository:
     """Load transcript once; fetch sections only for callers needing a full catalog."""
 
-    def __init__(self, http: SduPlatformHttp, token: str) -> None:
+    def __init__(
+        self,
+        http: SduPlatformHttp,
+        token: str,
+        *,
+        cache_ttl: int = 0,
+        cache: Optional[SessionDataCache] = None,
+    ) -> None:
         self._http = http
         self._token = token
         self._loaded: Optional[_Loaded] = None
         self._catalog: Optional[Catalog] = None
+        self._cache = cache or session_data_cache
+        self._cache_ttl = cache_ttl
+        self._scope = f"{http.base_url}\0{token}"
+
+    def sections_for_course(self, code: str) -> List[Section]:
+        return self.section_snapshot(code)[0]
+
+    def section_snapshot(self, code: str) -> tuple[List[Section], datetime]:
+        loaded = self._load()
+        if code not in loaded.raw_codes:
+            raise NotFoundError("That course is not in the SDU study data.")
+
+        def read() -> tuple[List[Section], datetime]:
+            response = self._http.get_json(
+                sections_path(loaded.raw_codes[code]), self._token, missing_ok=True
+            )
+            if response is None:
+                return [], datetime.now(timezone.utc)
+            try:
+                return merge_sections([map_sections(response)]), datetime.now(timezone.utc)
+            except ValueError:
+                raise DataUnavailableError("SDU Platform returned unreadable sections") from None
+
+        return self._cache.read(self._scope, f"sections:{code}", self._cache_ttl, read)
 
     def catalog(self) -> Catalog:
         if self._catalog is None:
@@ -133,7 +166,13 @@ class SduPlatformRepository:
 
     def _load(self) -> _Loaded:
         if self._loaded is None:
-            self._loaded = self._read()
+            self._loaded = self._cache.read(
+                self._scope,
+                "study-data",
+                self._cache_ttl,
+                self._read,
+                validate_hit=lambda: self._http.get_json("/auth/me", self._token),
+            )
         return self._loaded
 
     def _program(self) -> Optional[str]:
@@ -186,15 +225,7 @@ class SduPlatformRepository:
         for code in loaded.student.study_plan:
             if code not in loaded.catalog.courses:
                 continue
-            response = self._http.get_json(
-                sections_path(loaded.raw_codes[code]), self._token, missing_ok=True
-            )
-            if response is None:
-                continue
-            try:
-                batches.append(map_sections(response))
-            except ValueError as error:
-                raise DataUnavailableError("SDU Platform returned unreadable sections") from error
+            batches.append(self.sections_for_course(code))
         try:
             sections = {
                 section.id: section

@@ -53,6 +53,7 @@ def _settings(**overrides) -> Settings:
         "sdu_platform_base_url": FAKE_BASE_URL,
         "sdu_platform_client_id": FAKE_CLIENT_ID,
         "sdu_platform_redirect_uri": FAKE_REDIRECT_URI,
+        "sdu_data_cache_ttl_seconds": 0,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)

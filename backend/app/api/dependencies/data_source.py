@@ -41,6 +41,8 @@ def get_data_repository(
         token = active_platform_token(session, sdu_account, settings)
         if token is None:
             return None
-        return SduPlatformRepository(platform_http, token)
+        return SduPlatformRepository(
+            platform_http, token, cache_ttl=settings.sdu_data_cache_ttl_seconds
+        )
 
     return select_repository(account, ceiling, platform_repository_for)

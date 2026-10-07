@@ -228,12 +228,29 @@
             "title": "Reply",
             "type": "string"
           },
+          "section_details": {
+            "description": "Normalized section and seat data from the data source.",
+            "items": {
+              "$ref": "#/components/schemas/SectionRead"
+            },
+            "title": "Section Details",
+            "type": "array"
+          },
           "sections": {
             "items": {
               "type": "string"
             },
             "title": "Sections",
             "type": "array"
+          },
+          "sections_fetched_at": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "When BYTAN fetched each course's sections; upstream may also return cached data.",
+            "title": "Sections Fetched At",
+            "type": "object"
           },
           "status": {
             "enum": [
@@ -250,6 +267,68 @@
           "reply"
         ],
         "title": "AssistantChatResponse",
+        "type": "object"
+      },
+      "AssistantStreamEvent": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "enum": [
+              "status",
+              "result",
+              "error"
+            ],
+            "title": "Event",
+            "type": "string"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "maximum": 599.0,
+                "minimum": 100.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantChatResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "title": "AssistantStreamEvent",
         "type": "object"
       },
       "BlockingPairRead": {
@@ -2606,6 +2685,47 @@
           }
         },
         "summary": "Chat With Assistant",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/chat/stream": {
+      "post": {
+        "operationId": "stream_assistant_chat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStreamEvent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream assistant progress and a grounded final result",
         "tags": [
           "assistant"
         ]

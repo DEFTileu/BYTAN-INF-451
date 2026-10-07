@@ -29,6 +29,15 @@ from app.main import app as fastapi_app
 from app.repositories.fixtures import FixtureRepository
 
 
+@pytest.fixture(autouse=True)
+def isolated_sdu_cache(monkeypatch):
+    from app.repositories.sdu_platform.cache import SessionDataCache
+
+    monkeypatch.setattr(
+        "app.repositories.sdu_platform.repository.session_data_cache", SessionDataCache()
+    )
+
+
 @pytest.fixture(scope="session")
 def repository() -> FixtureRepository:
     """The committed synthetic dataset: no database, no network."""

@@ -23,6 +23,29 @@ def call(client, tool_name, **arguments):
     return response.json()
 
 
+@pytest.mark.parametrize(
+    "name,arguments",
+    [
+        ("get_student_context", {}),
+        ("get_available_courses", {}),
+        ("get_course_details", {"course_code": "INF351"}),
+        ("get_prerequisites", {"course_code": "INF451"}),
+        ("check_eligibility", {"course_code": "INF351"}),
+        ("check_selection", {"course_codes": ["INF351", "INF372"]}),
+        ("explain_locked_course", {"course_code": "INF451"}),
+        ("get_recommendation_candidates", {}),
+        ("recommend_courses", {"limit": 3}),
+        ("detect_conflicts", {"section_ids": ["INF351-01N", "INF372-01N"]}),
+        ("build_timetable", {"course_codes": ["INF351", "INF372"]}),
+        ("update_preferences", {"earliest_start": "10:00"}),
+    ],
+)
+def test_every_deterministic_tool_is_usable_through_the_http_api(client, name, arguments):
+    result = call(client, name, **arguments)
+    assert result["status"] == "ok", result
+    assert result["data"] is not None
+
+
 def test_offline_context_and_tools_use_the_same_student(client):
     context = client.get(CONTEXT).json()
     profile = client.get("/api/v1/profile").json()

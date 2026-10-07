@@ -445,13 +445,14 @@ export function RegistrationAssistantPage() {
    * every width, where the student is already looking and typing — not buried in the thread, which
    * scrolls away as soon as the next message arrives.
    */
-  const activeQuestion = isLiveSduAccount || !SHOW_MOCK_QUESTION_TOOL
-    ? undefined
-    : requiredAnswer === undefined
-      ? requiredQuestion
-      : electiveAnswer === undefined
-        ? electiveQuestion
-        : undefined
+  const activeQuestion =
+    isLiveSduAccount || !SHOW_MOCK_QUESTION_TOOL
+      ? undefined
+      : requiredAnswer === undefined
+        ? requiredQuestion
+        : electiveAnswer === undefined
+          ? electiveQuestion
+          : undefined
 
   // While a question is open there is no answer to change, and the X skips it.
   const openQuestionProps: ComponentProps<typeof QuestionCard> | null = activeQuestion
@@ -835,11 +836,13 @@ export function RegistrationAssistantPage() {
                       <p className="text-sm leading-6 text-[var(--color-fg)]">
                         {SHOW_MOCK_QUESTION_TOOL ? (
                           <>
-                            I found <strong>3 required courses</strong> in your study plan. Choose the
-                            sections you want and I’ll build the timetable on the right.
+                            I found <strong>3 required courses</strong> in your study plan. Choose
+                            the sections you want and I’ll build the timetable on the right.
                           </>
                         ) : (
-                          <>Welcome to BYTAN. Open your semester schedule with the calendar button.</>
+                          <>
+                            Welcome to BYTAN. Open your semester schedule with the calendar button.
+                          </>
                         )}
                       </p>
                       {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
@@ -923,6 +926,21 @@ export function RegistrationAssistantPage() {
                         ) : null}
                         {response.sections?.length ? (
                           <p>Sections: {response.sections.join(', ')}</p>
+                        ) : null}
+                        {response.section_details?.length ? (
+                          <ul className="list-inside list-disc text-xs">
+                            {response.section_details.map((section) => (
+                              <li key={section.id}>
+                                {section.id}:{' '}
+                                {section.capacity > 0
+                                  ? `${section.free_seats} of ${section.capacity} seats reported free`
+                                  : 'Seat data unavailable'}
+                                {response.sections_fetched_at?.[section.course_code]
+                                  ? ` · Fetched ${new Date(response.sections_fetched_at[section.course_code] ?? '').toLocaleString()}`
+                                  : ''}
+                              </li>
+                            ))}
+                          </ul>
                         ) : null}
                         {response.reasons?.length ? (
                           <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
@@ -1011,8 +1029,8 @@ export function RegistrationAssistantPage() {
                   role="status"
                   className="mt-2 text-center text-xs text-[var(--color-fg-muted)]"
                 >
-                  BYTAN is checking your registration data. Chat switching is disabled until the
-                  response arrives.
+                  {assistantChat.progress || 'BYTAN is checking your registration data.'} Chat
+                  switching is disabled until the response arrives.
                 </p>
               ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--color-fg-subtle)]">
@@ -1030,11 +1048,15 @@ export function RegistrationAssistantPage() {
           {canvasOpen ? (
             <ScheduleCanvas
               sections={isLiveSduAccount ? [] : activeSections}
-              steps={isLiveSduAccount ? [] : [
-                { label: 'Required sections', done: allRequired },
-                { label: 'One elective', done: electiveSelected },
-                { label: 'Review timetable', done: allRequired && electiveSelected },
-              ]}
+              steps={
+                isLiveSduAccount
+                  ? []
+                  : [
+                      { label: 'Required sections', done: allRequired },
+                      { label: 'One elective', done: electiveSelected },
+                      { label: 'Review timetable', done: allRequired && electiveSelected },
+                    ]
+              }
               expanded={canvasExpanded}
               arriving={arrivingPane === 'schedule'}
               onArrivalEnd={endArrival}
