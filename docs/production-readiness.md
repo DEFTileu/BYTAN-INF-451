@@ -3,6 +3,9 @@
 Audited on 2026-10-07 against `origin/main` at
 `898801cde33f8de2d6dc623a86d4dcb66f7cb96d`, with fixes on
 `bugfix/BYTAN-32-production-readiness`. The existing dirty checkout was preserved.
+Before publication, the branch was rebased onto
+`5c546fad55e1716bea6c2c29bdabc53fe714d018` (the SDU transcript correction).
+The API schema and client were regenerated without drift on that base.
 
 The service is not yet verified end to end on an authenticated production SDU account.
 Do not interpret passing synthetic tests as confirmation of live quotas.
@@ -84,17 +87,24 @@ configuration or the upstream portal's seat freshness. No live registration shou
 
 ## Final checks
 
-- **PASSED**: frontend lint, typecheck, 409 tests and production build. The build reports its
+- **PASSED**: frontend lint, typecheck, 411 tests and production build on the updated base. The build reports its
   existing large-chunk warning; this did not fail the build.
 - **PASSED**: OpenAPI equals the application schema and all component references resolve;
   generated TypeScript client regenerated using the project generator.
-- **PASSED**: backend Ruff, formatting and all 770 tests, including offline AI evals, migrations,
+- **PASSED**: backend Ruff, formatting and all 771 tests on the updated base, including offline AI evals, migrations,
   the complete 12-tool HTTP smoke test, cache isolation/expiry/revocation, and SSE error handling.
 - **PASSED**: independent `bytan-code-reviewer` re-review of the corrected code, verdict
   **approve**. Both initial Blockers and both Required test gaps were resolved. Reviewer personally
   ran 48 focused backend tests, 48 frontend hook/page tests, backend Ruff/format, diff checks and
   schema equality. Reviewed base/HEAD:
   `898801cde33f8de2d6dc623a86d4dcb66f7cb96d`, including working-tree and untracked files.
+  The publication re-review against `5c546fad55e1716bea6c2c29bdabc53fe714d018`
+  found no Blocker or Required code findings and independently re-ran the same 48 backend
+  and 48 frontend checks successfully. The Jira connector was unavailable for a fresh read;
+  prior live issue verification is historical evidence, not a new confirmation of board state.
 
-No changes have been deployed, pushed or merged. The implementation is an uncommitted working
-diff on the named issue branch in `/private/tmp/bytan-production-readiness`.
+The implementation is committed on the named issue branch in
+`/private/tmp/bytan-production-readiness` for a Draft PR. Nothing has been merged or deployed.
+Authenticated production quotas and deployed streaming remain unverified; the existing public
+production site cannot demonstrate the new cache or streaming behavior until these changes are
+merged and deployed. Full conversational orchestration remains incomplete under BYTAN-32.
