@@ -6,6 +6,7 @@ import type {
   SectionRead,
   TimetableRead,
 } from '@/api/generated'
+import { guidedCopy } from '@/features/assistant/guidedCopy'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -29,6 +30,10 @@ export function LiveCanvasBody({
   alternatives,
   chatBusy,
   onChoose,
+  guided,
+  onChangeCourses,
+  onChangePreferences,
+  previewPreferences,
 }: {
   state: ReturnType<typeof useAssistantDraft>
   note: string
@@ -41,10 +46,15 @@ export function LiveCanvasBody({
   alternatives?: BuildTimetableResponse
   chatBusy: boolean
   onChoose: () => void
+  guided?: { language: string; courseCodes: string[] }
+  onChangeCourses?: () => void
+  onChangePreferences?: () => void
+  previewPreferences?: PreferencesRequest
 }) {
   const [showWeek, setShowWeek] = useState(false)
   const busy = state.busy || chatBusy
   const draft = state.draft
+  const copy = guidedCopy(guided?.language)
   const run = (action: Promise<unknown>) => {
     void action.catch(() => undefined)
   }
@@ -90,9 +100,9 @@ export function LiveCanvasBody({
             : draft
               ? `Saved · ${new Date(draft.updated_at).toLocaleString()}`
               : 'No saved draft yet'}
-        . Schedule and preferences are saved; chat messages last while this page is open.
+        . Your plan and chat are saved to your account.
       </p>
-      {draft ? (
+      {draft && (draft.section_ids.length > 0 || !guided) ? (
         <>
           <p className="text-sm">
             {draft.course_codes.length} courses · {draft.section_ids.length} sections ·{' '}
@@ -119,7 +129,25 @@ export function LiveCanvasBody({
           ) : null}
         </>
       ) : null}
-      {!draft?.section_ids.length && !state.loading ? (
+      {guided ? (
+        <div className="space-y-2">
+          <p className="text-sm">
+            {guided.courseCodes.length ? guided.courseCodes.join(', ') : copy.choose}
+          </p>
+          <p className="text-xs text-[var(--color-fg-muted)]">{copy.draftRetained}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy} onClick={onChangeCourses ?? onChoose}>
+              {copy.changeCourses}
+            </Button>
+            {guided.courseCodes.length ? (
+              <Button variant="secondary" disabled={busy} onClick={onChangePreferences}>
+                {copy.changePreferences}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {!guided && !draft?.section_ids.length && !state.loading ? (
         <Alert
           title="No sections selected yet"
           quiet
@@ -202,9 +230,14 @@ export function LiveCanvasBody({
       ) : null}
       {draft?.course_codes.length ? <DraftChecks draft={draft} /> : null}
       {alternatives ? (
-        <TimetableAlternatives result={alternatives} onApply={onApply} busy={busy} />
+        <TimetableAlternatives
+          result={alternatives}
+          onApply={onApply}
+          busy={busy}
+          preferences={previewPreferences}
+        />
       ) : null}
-      {draft ? (
+      {draft && (!guided || draft.section_ids.length > 0) ? (
         <DraftPreferences
           key={`${draft.id}-${JSON.stringify(draft.preferences)}`}
           preferences={draft.preferences}

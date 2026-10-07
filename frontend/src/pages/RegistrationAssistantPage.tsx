@@ -30,6 +30,10 @@ import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
 import { useAssistantConversations } from '@/features/assistant/useAssistantConversations'
 import { AssistantSections } from '@/features/assistant/AssistantSections'
+import { Button } from '@/components/ui/Button'
+import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
+import { useQuestionDrafts } from '@/features/assistant/useQuestionDrafts'
+import { guidedCopy } from '@/features/assistant/guidedCopy'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
@@ -47,6 +51,7 @@ import { DraftPreferences } from '@/features/schedule/DraftPreferences'
 import { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
 import type {
   AssistantChatResponse,
+  AssistantQuestionAnswer,
   PreferencesRequest,
   SectionRead,
   TimetableRead,
@@ -166,6 +171,7 @@ type ChatReply = {
   response: AssistantChatResponse | null
   draftRevision?: number
   status?: string
+  greeting?: boolean
 }
 
 /** A question nobody has touched yet starts from whatever that group already has committed. */
@@ -199,7 +205,22 @@ function RegistrationAssistantWorkspace() {
     response: turn.result ?? null,
     draftRevision: turn.draft_revision,
     status: turn.status,
+    greeting: turn.action === 'start' || turn.result?.is_greeting,
   }))
+  const latestResponse = conversations.turns
+    .filter((turn) => turn.status === 'completed')
+    .at(-1)?.result
+  const currentQuestion = latestResponse?.question ?? undefined
+  const latestTurn = conversations.turns.at(-1)
+  const currentPreview =
+    latestTurn?.status === 'completed' && latestTurn.draft_revision === liveDraft.draft?.revision
+      ? (latestTurn.result?.timetables ?? undefined)
+      : undefined
+  const language = latestResponse?.flow?.language ?? 'ru'
+  const copy = guidedCopy(language)
+  const [questionDrafts, setQuestionDrafts] = useQuestionDrafts(account?.id)
+  const bootstrapAttempt = useRef<string | null>(null)
+  const bootstrapping = useRef(false)
   const [liveNotes, setLiveNotes] = useState<Record<string, string>>({})
   const [deleteChatId, setDeleteChatId] = useState<string | null>(null)
   const liveNote = liveNotes[liveContext] ?? liveDraft.draft?.note ?? ''
@@ -211,6 +232,51 @@ function RegistrationAssistantWorkspace() {
         conversations.loading ||
         conversations.busy ||
         conversations.pendingTurn))
+  async function startGuidedChat() {
+    if (bootstrapping.current) return
+    bootstrapping.current = true
+    try {
+      const draft = liveDraft.draft ?? (await liveDraft.ensureDraft())
+      await conversations.send('', draft, { action: 'start', language: 'ru' })
+    } catch {
+      setLastAnnouncement(copy.failure)
+    } finally {
+      bootstrapping.current = false
+    }
+  }
+  useEffect(() => {
+    if (
+      !usesSavedWorkspace ||
+      bootstrapping.current ||
+      busy ||
+      conversations.error ||
+      assistantChat.isError ||
+      conversations.turns.length
+    )
+      return
+    const key = conversations.activeId ?? `new-${account?.id}`
+    if (bootstrapAttempt.current === key) return
+    bootstrapAttempt.current = key
+    void startGuidedChat()
+  })
+  async function submitQuestion(answer: AssistantQuestionAnswer, summary: string) {
+    if (busy || !liveDraft.draft) return
+    try {
+      await conversations.send(summary.slice(0, 2000), liveDraft.draft, { answer, language })
+      setLastAnnouncement(copy.labels.answered)
+    } catch {
+      setLastAnnouncement('Your answer was not saved. Retry without changing it.')
+    }
+  }
+  async function revisitGuidedStep(action: 'change_courses' | 'change_preferences') {
+    if (busy || !liveDraft.draft) return
+    showPane('chat')
+    try {
+      await conversations.send('', liveDraft.draft, { action, language })
+    } catch {
+      setLastAnnouncement(copy.failure)
+    }
+  }
   const [selected, setSelected] = useState<string[]>([])
   // Which assistant questions have been answered, and with what. A question stays open until the
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
@@ -340,7 +406,7 @@ function RegistrationAssistantWorkspace() {
         .create()
         .then(({ draft }) => conversations.create(draft))
         .catch(() => undefined)
-      setCanvasOpen(true)
+      setCanvasOpen(splitView)
       setComposerText('')
       assistantChat.reset()
       return
@@ -1037,23 +1103,20 @@ function RegistrationAssistantWorkspace() {
                       <strong className="block">Semester schedule</strong>
                       <span className="text-xs text-[var(--color-fg-muted)]">
                         {usesSavedWorkspace
-                          ? `${liveDraft.draft?.section_ids.length ?? 0} sections · Open saved draft`
+                          ? liveDraft.draft?.section_ids.length
+                            ? `${liveDraft.draft.section_ids.length} sections · Open saved draft`
+                            : currentPreview
+                              ? 'Preview · Open canvas'
+                              : latestResponse?.flow?.selected_course_codes?.length
+                                ? `${latestResponse.flow.selected_course_codes.length} courses selected · Open canvas`
+                                : copy.choose
                           : `${activeSections.length} sections · Open canvas`}
                       </span>
                     </span>
                     <Maximize2 size={16} />
                   </button>
                 ) : null}
-                {usesSavedWorkspace ? (
-                  <div
-                    role="status"
-                    className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-4 py-3 text-sm leading-6 text-[var(--color-fg-muted)]"
-                  >
-                    Ask for a course, add sections to your saved BYTAN draft, then check or build
-                    alternatives. Register manually in SDU; seat snapshots and academic checks may
-                    be incomplete.
-                  </div>
-                ) : (
+                {!usesSavedWorkspace ? (
                   <div className="flex items-start gap-2.5">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
                       <BrandMark className="h-2.5" />
@@ -1076,7 +1139,7 @@ function RegistrationAssistantWorkspace() {
                       ) : null}
                     </div>
                   </div>
-                )}
+                ) : null}
 
                 {/* The rest of the exchange only exists once the first question is answered —
                     a thread that already shows the follow-up would be telling the student the
@@ -1158,11 +1221,11 @@ function RegistrationAssistantWorkspace() {
                   </button>
                 ) : null}
                 {(usesSavedWorkspace ? liveReplies : assistantReplies).map(
-                  ({ message, response, draftRevision, status }, index) =>
+                  ({ message, response, draftRevision, status, greeting }, index) =>
                     !response ? (
                       <div key={`${index}-${message}`} className="space-y-2">
                         <p className="ml-auto max-w-[85%] rounded-2xl bg-[var(--color-info-bg)] px-4 py-2.5 text-sm">
-                          {message}
+                          {message || copy.loading}
                         </p>
                         <p role="status" className="text-sm text-[var(--color-fg-muted)]">
                           {status === 'pending'
@@ -1174,7 +1237,17 @@ function RegistrationAssistantWorkspace() {
                             type="button"
                             disabled={busy}
                             className="min-h-11 px-3 underline"
-                            onClick={() => void submitLiveMessage(message)}
+                            onClick={() => {
+                              const turn = conversations.turns[index]
+                              if (turn && liveDraft.draft)
+                                void conversations
+                                  .send(turn.message, liveDraft.draft, {
+                                    action: turn.action,
+                                    answer: turn.answer,
+                                    language,
+                                  })
+                                  .catch(() => undefined)
+                            }}
                           >
                             Retry saved message
                           </button>
@@ -1182,19 +1255,59 @@ function RegistrationAssistantWorkspace() {
                       </div>
                     ) : (
                       <div key={`${index}-${message}`} className="space-y-2">
-                        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
-                          {message}
-                        </div>
+                        {!greeting ? (
+                          <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
+                            {message}
+                          </div>
+                        ) : null}
                         <div className="flex items-start gap-2.5">
                           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
                             <BrandMark className="h-2.5" />
                           </span>
                           <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
                             <p>{response.reply}</p>
-                            {response.status === 'insufficient_data' ? (
+                            {response.student_context && (greeting || !response.flow) ? (
                               <p className="text-xs text-[var(--color-fg-muted)]">
-                                I could not verify this from the available registration data.
+                                {response.student_context.source === 'sdu'
+                                  ? 'SDU'
+                                  : response.student_context.source === 'fixture'
+                                    ? 'Sample data'
+                                    : 'BYTAN'}{' '}
+                                ·{' '}
+                                {response.student_context.program
+                                  ? `${response.student_context.program} · `
+                                  : ''}
+                                {response.student_context.year
+                                  ? `${response.student_context.year}${language === 'ru' ? '-й курс' : language === 'kk' ? '-курс' : ' year'} · `
+                                  : ''}
+                                {response.student_context.course_count}{' '}
+                                {language === 'ru'
+                                  ? 'курсов в каталоге'
+                                  : language === 'kk'
+                                    ? 'пән каталогта'
+                                    : 'courses in catalog'}
                               </p>
+                            ) : null}
+                            {response.question &&
+                            response.question.id !== currentQuestion?.id &&
+                            conversations.turns.some(
+                              (turn) =>
+                                turn.answer?.question_id === response.question?.id &&
+                                turn.status === 'completed',
+                            ) ? (
+                              <AssistantQuestionCard
+                                question={response.question}
+                                language={response.flow?.language}
+                                busy={true}
+                                answer={
+                                  conversations.turns.find(
+                                    (turn) =>
+                                      turn.answer?.question_id === response.question?.id &&
+                                      turn.status === 'completed',
+                                  )?.answer ?? undefined
+                                }
+                                onAnswer={() => undefined}
+                              />
                             ) : null}
                             {response.eligible !== undefined && response.eligible !== null ? (
                               <p className="font-medium">
@@ -1219,7 +1332,11 @@ function RegistrationAssistantWorkspace() {
                             {response.timetables ? (
                               <TimetableAlternatives
                                 result={response.timetables}
-                                busy={busy || draftRevision !== liveDraft.draft?.revision}
+                                busy={
+                                  busy ||
+                                  draftRevision !== liveDraft.draft?.revision ||
+                                  (usesSavedWorkspace && index !== liveReplies.length - 1)
+                                }
                                 preferences={response.preferences ?? undefined}
                                 onApply={(timetable, preferences) =>
                                   void applyLiveVariant(timetable, preferences)
@@ -1232,10 +1349,14 @@ function RegistrationAssistantWorkspace() {
                                 before applying.
                               </p>
                             ) : null}
-                            {response.preferences ? (
+                            {response.preferences && !response.flow ? (
                               <DraftPreferences
                                 preferences={response.preferences}
-                                busy={busy || draftRevision !== liveDraft.draft?.revision}
+                                busy={
+                                  busy ||
+                                  draftRevision !== liveDraft.draft?.revision ||
+                                  (usesSavedWorkspace && index !== liveReplies.length - 1)
+                                }
                                 onSave={(preferences) => {
                                   void liveDraft
                                     .ensureDraft()
@@ -1271,7 +1392,32 @@ function RegistrationAssistantWorkspace() {
                     <button
                       type="button"
                       className="mt-2 min-h-11 rounded-lg px-3 font-medium underline"
-                      onClick={() => void submitLiveMessage(composerText)}
+                      onClick={() => {
+                        const request = assistantChat.variables
+                        if (
+                          request &&
+                          typeof request !== 'string' &&
+                          'conversationId' in request &&
+                          liveDraft.draft
+                        ) {
+                          void conversations
+                            .send(request.turn.message ?? '', liveDraft.draft, {
+                              action: request.turn.action,
+                              answer: request.turn.answer,
+                              language: request.turn.language,
+                            })
+                            .then(() => {
+                              if (
+                                !request.turn.answer &&
+                                (request.turn.action ?? 'message') === 'message'
+                              )
+                                setComposerText((current) =>
+                                  current.trim() === request.turn.message ? '' : current,
+                                )
+                            })
+                            .catch(() => undefined)
+                        } else void submitLiveMessage(composerText)
+                      }}
                     >
                       Retry
                     </button>
@@ -1284,6 +1430,52 @@ function RegistrationAssistantWorkspace() {
               {/* The key is not what keeps one question's answer out of the next one — the drafts
                   above are per question and per chat for that — it is what makes the next question
                   arrive as a new card: collapsed reset, entrance animation replayed. */}
+              {usesSavedWorkspace && currentQuestion ? (
+                <div
+                  className="mb-2 max-h-[60vh] overflow-y-auto"
+                  key={`${conversations.activeId}-${currentQuestion.id}`}
+                >
+                  <AssistantQuestionCard
+                    question={currentQuestion}
+                    language={language}
+                    busy={busy}
+                    draft={
+                      questionDrafts[`${conversations.activeId}:${currentQuestion.id}`] ?? {
+                        selected:
+                          currentQuestion.stage === 'courses'
+                            ? (latestResponse?.flow?.selected_course_codes ?? [])
+                            : [],
+                        other: '',
+                      }
+                    }
+                    onDraftChange={(update) => {
+                      const key = `${conversations.activeId}:${currentQuestion.id}`
+                      setQuestionDrafts((current) => ({
+                        ...current,
+                        [key]: update(
+                          current[key] ?? {
+                            selected:
+                              currentQuestion.stage === 'courses'
+                                ? (latestResponse?.flow?.selected_course_codes ?? [])
+                                : [],
+                            other: '',
+                          },
+                        ),
+                      }))
+                    }}
+                    onAnswer={(answer, summary) => void submitQuestion(answer, summary)}
+                  />
+                  {currentQuestion.stage === 'preferences' ? (
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => void revisitGuidedStep('change_courses')}
+                    >
+                      {copy.back}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {openQuestionProps !== null ? (
                 // Capped and scrollable: a long question must never push the composer off a phone
                 // screen. 60vh leaves the input and one line of thread visible at 360px.
@@ -1338,8 +1530,13 @@ function RegistrationAssistantWorkspace() {
                   role="status"
                   className="mt-2 text-center text-xs text-[var(--color-fg-muted)]"
                 >
-                  {assistantChat.progress || 'BYTAN is checking your registration data.'} Chat
-                  switching is disabled until the response arrives.
+                  {assistantChat.variables &&
+                  typeof assistantChat.variables !== 'string' &&
+                  'conversationId' in assistantChat.variables &&
+                  assistantChat.variables.turn.action === 'start'
+                    ? copy.loading
+                    : assistantChat.progress || 'BYTAN is checking your registration data.'}{' '}
+                  Chat switching is disabled until the response arrives.
                 </p>
               ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--color-fg-subtle)]">
@@ -1387,8 +1584,19 @@ function RegistrationAssistantWorkspace() {
                   onSendNote={() => void sendLiveNote()}
                   onChoose={() => {
                     showPane('chat')
-                    document.getElementById('assistant-input')?.focus()
+                    if (currentQuestion?.stage !== 'courses')
+                      void revisitGuidedStep('change_courses')
                   }}
+                  guided={
+                    latestResponse?.flow
+                      ? { language, courseCodes: latestResponse.flow.selected_course_codes ?? [] }
+                      : undefined
+                  }
+                  onChangeCourses={() => void revisitGuidedStep('change_courses')}
+                  onChangePreferences={() => void revisitGuidedStep('change_preferences')}
+                  previewPreferences={
+                    currentPreview ? (latestTurn?.result?.preferences ?? undefined) : undefined
+                  }
                   onReplace={(section) => {
                     showPane('chat')
                     void submitLiveMessage(`Show sections for ${section.course_code}`)
@@ -1402,10 +1610,12 @@ function RegistrationAssistantWorkspace() {
                     void applyLiveVariant(timetable, preferences)
                   }
                   alternatives={
+                    currentPreview ??
+                    (!currentQuestion &&
                     liveDraft.draft?.id === liveDraft.lastBuilt?.draft.id &&
                     liveDraft.draft?.revision === liveDraft.lastBuilt?.draft.revision
                       ? liveDraft.lastBuilt?.alternatives
-                      : undefined
+                      : undefined)
                   }
                   chatBusy={assistantChat.isPending}
                 />

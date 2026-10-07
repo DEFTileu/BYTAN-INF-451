@@ -5,6 +5,11 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.assistant_questions import (
+    AssistantFlowState,
+    AssistantQuestion,
+    AssistantStudentContext,
+)
 from app.schemas.catalog import SectionRead
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, PreferencesRequest
@@ -44,6 +49,13 @@ class AssistantChatResponse(BaseModel):
             "When BYTAN fetched each course's sections; upstream may also return cached data."
         ),
     )
+    question: Optional[AssistantQuestion] = Field(
+        default=None, description="The active ask_question tool result, if input is needed."
+    )
+    flow: Optional[AssistantFlowState] = Field(default=None, description="Resumable guided state.")
+    student_context: Optional[AssistantStudentContext] = None
+    tools_called: list[str] = Field(default_factory=list, max_length=10)
+    is_greeting: bool = Field(default=False, description="A bootstrap turn has no user bubble.")
 
 
 class AssistantStreamEvent(BaseModel):

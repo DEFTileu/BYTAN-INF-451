@@ -54,6 +54,37 @@ export type QuestionDraftControl =
     }
   | { draft?: undefined; onDraftChange?: undefined }
 
+export type QuestionLabels = {
+  question: string
+  answered: string
+  other: string
+  ownAnswer: string
+  otherPlaceholder: string
+  skip: string
+  change: string
+  collapse: string
+  expand: string
+  hintSingle: string
+  hintMulti: string
+  hintOther: string
+  skipped: string
+}
+const DEFAULT_LABELS: QuestionLabels = {
+  question: 'Question',
+  answered: 'Answered',
+  other: 'Other',
+  ownAnswer: 'Your own answer',
+  otherPlaceholder: 'Other — type your own answer',
+  skip: 'Skip',
+  change: 'Change',
+  collapse: 'Collapse question',
+  expand: 'Expand question',
+  hintSingle: 'Pick one option to continue.',
+  hintMulti: 'Pick at least one to continue.',
+  hintOther: 'Type your answer, or pick an option.',
+  skipped: 'Skipped.',
+}
+
 const OTHER_ID = '__other__'
 /** Only 1–9 get a shortcut; a tenth option would need a two-key sequence nobody would discover. */
 const MAX_SHORTCUT = 9
@@ -100,12 +131,18 @@ export function QuestionCard({
   onSkip,
   onDismiss,
   onReopen,
+  disabled = false,
+  maxOtherLength = 500,
+  labels = DEFAULT_LABELS,
 }: {
   question: string
   options: QuestionOption[]
   mode: 'single' | 'multi'
   allowOther?: boolean
   submitLabel?: string
+  disabled?: boolean
+  maxOtherLength?: number
+  labels?: QuestionLabels
   /** Set once answered: the card becomes a record of the answer and stops accepting input. */
   answer?: QuestionAnswer
   /**
@@ -147,10 +184,10 @@ export function QuestionCard({
   const hint = canSubmit
     ? null
     : otherChosen
-      ? 'Type your answer, or pick an option.'
+      ? labels.hintOther
       : mode === 'single'
-        ? 'Pick one option to continue.'
-        : 'Pick at least one to continue.'
+        ? labels.hintSingle
+        : labels.hintMulti
 
   function toggle(optionId: string) {
     updateDraft((value) => ({
@@ -174,7 +211,7 @@ export function QuestionCard({
   }
 
   function submit() {
-    if (!canSubmit) return
+    if (!canSubmit || disabled) return
     const ordered = options
       .filter((option) => realSelection.includes(option.id))
       .map((option) => option.id)
@@ -184,7 +221,7 @@ export function QuestionCard({
   // 1–9 pick the nth option, Enter submits. Both are ignored while the caret is in the "Other"
   // field, or typing "1" into a free-text answer would silently select a different row.
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (answered || collapsed) return
+    if (answered || collapsed || disabled) return
     if (event.target instanceof HTMLInputElement && event.target.type === 'text') {
       if (event.key === 'Enter') {
         event.preventDefault()
@@ -199,7 +236,7 @@ export function QuestionCard({
     }
     const index = Number(event.key) - 1
     if (!Number.isInteger(index) || index < 0 || index >= MAX_SHORTCUT) return
-    const rows = allowOther ? [...options, { id: OTHER_ID, title: 'Other' }] : options
+    const rows = allowOther ? [...options, { id: OTHER_ID, title: labels.other }] : options
     const target = rows[index]
     if (!target) return
     if ('disabledReason' in target && target.disabledReason) return
@@ -224,7 +261,7 @@ export function QuestionCard({
           card-level controls so they never compete with the question text for space. */}
       <div className="flex h-11 items-center gap-1.5 border-b sm:h-8 border-[var(--color-border)] pr-1 pl-3 text-xs text-[var(--color-fg-muted)]">
         <MessageCircleQuestion className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="mr-auto">{answered ? 'Answered' : 'Question'}</span>
+        <span className="mr-auto">{answered ? labels.answered : labels.question}</span>
 
         {answered ? (
           // No collapse control here: with the options gone there is nothing left to collapse, and
@@ -235,7 +272,7 @@ export function QuestionCard({
               onClick={onReopen}
               className="h-11 rounded-[var(--radius-sm)] px-2 text-xs font-medium sm:h-6 text-[var(--color-primary)] transition-colors duration-150 ease-fluid hover:bg-[var(--color-surface)]"
             >
-              Change
+              {labels.change}
             </button>
           ) : null
         ) : (
@@ -244,7 +281,7 @@ export function QuestionCard({
               type="button"
               onClick={() => setCollapsed((value) => !value)}
               aria-expanded={!collapsed}
-              aria-label={collapsed ? 'Expand question' : 'Collapse question'}
+              aria-label={collapsed ? labels.expand : labels.collapse}
               className={HEADER_ICON_BUTTON}
             >
               <ChevronDown
@@ -281,10 +318,10 @@ export function QuestionCard({
         </p>
 
         {answered ? (
-          <AnsweredSummary options={options} answer={answer} />
+          <AnsweredSummary options={options} answer={answer} skippedLabel={labels.skipped} />
         ) : collapsed ? null : (
           <>
-            <fieldset aria-labelledby={questionId} className="space-y-px">
+            <fieldset disabled={disabled} aria-labelledby={questionId} className="space-y-px">
               {options.map((option, index) => (
                 <OptionRow
                   key={option.id}
@@ -301,7 +338,7 @@ export function QuestionCard({
               {allowOther ? (
                 <OptionRow
                   index={options.length}
-                  option={{ id: OTHER_ID, title: 'Other' }}
+                  option={{ id: OTHER_ID, title: labels.other }}
                   mode={mode}
                   groupName={groupName}
                   shortcut={options.length < MAX_SHORTCUT ? options.length + 1 : undefined}
@@ -312,8 +349,9 @@ export function QuestionCard({
                   <input
                     type="text"
                     value={other}
-                    aria-label="Your own answer"
-                    placeholder="Other — type your own answer"
+                    aria-label={labels.ownAnswer}
+                    placeholder={labels.otherPlaceholder}
+                    maxLength={maxOtherLength}
                     // Typing is the choice — not focusing. Merely tabbing through the field used to
                     // pick this row, which silently changed a `single` answer on the way past.
                     onChange={(event) => {
@@ -346,15 +384,16 @@ export function QuestionCard({
                   size="sm"
                   className="h-11 px-2 sm:h-7"
                   onClick={onSkip}
+                  disabled={disabled}
                 >
-                  Skip
+                  {labels.skip}
                 </Button>
               ) : null}
               <Button
                 type="button"
                 size="sm"
                 className="h-11 px-2.5 sm:h-7"
-                disabled={!canSubmit}
+                disabled={!canSubmit || disabled}
                 onClick={submit}
               >
                 {submitLabel}
@@ -373,9 +412,11 @@ const HEADER_ICON_BUTTON =
 function AnsweredSummary({
   options,
   answer,
+  skippedLabel,
 }: {
   options: QuestionOption[]
   answer: QuestionAnswer
+  skippedLabel: string
 }) {
   const titles = options
     .filter((option) => answer.selected.includes(option.id))
@@ -383,7 +424,7 @@ function AnsweredSummary({
   if (answer.other) titles.push(answer.other)
 
   return titles.length === 0 ? (
-    <p className="animate-option text-sm text-[var(--color-fg-muted)]">Skipped.</p>
+    <p className="animate-option text-sm text-[var(--color-fg-muted)]">{skippedLabel}</p>
   ) : (
     // A list, not a row of chips: these are what was answered, and nothing here is pressable.
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">

@@ -1,0 +1,92 @@
+import type { QuestionLabels } from '@/components/ui/QuestionCard'
+const EN = {
+  question: 'Question',
+  answered: 'Answered',
+  other: 'Other',
+  ownAnswer: 'Your own answer',
+  otherPlaceholder: 'Other — type your own answer',
+  skip: 'Skip',
+  change: 'Change',
+  collapse: 'Collapse question',
+  expand: 'Expand question',
+  hintSingle: 'Pick one option to continue.',
+  hintMulti: 'Pick at least one to continue.',
+  hintOther: 'Type your answer, or pick an option.',
+  skipped: 'Skipped.',
+} satisfies QuestionLabels
+const RU = {
+  question: 'Вопрос',
+  answered: 'Ответ сохранён',
+  other: 'Другое',
+  ownAnswer: 'Свой ответ',
+  otherPlaceholder: 'Другое — напишите свой ответ',
+  skip: 'Пропустить',
+  change: 'Изменить',
+  collapse: 'Свернуть вопрос',
+  expand: 'Развернуть вопрос',
+  hintSingle: 'Выберите один вариант.',
+  hintMulti: 'Выберите хотя бы один вариант.',
+  hintOther: 'Напишите ответ или выберите вариант.',
+  skipped: 'Пропущено.',
+} satisfies QuestionLabels
+const KK = {
+  question: 'Сұрақ',
+  answered: 'Жауап сақталды',
+  other: 'Басқа',
+  ownAnswer: 'Өз жауабыңыз',
+  otherPlaceholder: 'Басқа — өз жауабыңызды жазыңыз',
+  skip: 'Өткізу',
+  change: 'Өзгерту',
+  collapse: 'Сұрақты жию',
+  expand: 'Сұрақты ашу',
+  hintSingle: 'Бір нұсқаны таңдаңыз.',
+  hintMulti: 'Кемінде бір нұсқаны таңдаңыз.',
+  hintOther: 'Жауап жазыңыз немесе нұсқаны таңдаңыз.',
+  skipped: 'Өткізілді.',
+} satisfies QuestionLabels
+export function guidedCopy(language: string = 'en') {
+  return language === 'ru'
+    ? {
+        labels: RU,
+        continue: 'Продолжить',
+        build: 'Собрать расписание',
+        saving: 'Сохраняю ответ…',
+        loading: 'Загружаю учебные данные…',
+        retry: 'Повторить',
+        back: 'Назад',
+        choose: 'Выберите курсы, чтобы собрать расписание',
+        changeCourses: 'Изменить курсы',
+        changePreferences: 'Изменить предпочтения',
+        draftRetained: 'Сохранённый план изменится только после применения варианта.',
+        failure: 'Не удалось загрузить учебные данные. Попробуйте ещё раз.',
+      }
+    : language === 'kk'
+      ? {
+          labels: KK,
+          continue: 'Жалғастыру',
+          build: 'Кесте құру',
+          saving: 'Жауап сақталуда…',
+          loading: 'Оқу деректері жүктелуде…',
+          retry: 'Қайталау',
+          back: 'Артқа',
+          choose: 'Кесте құру үшін пәндерді таңдаңыз',
+          changeCourses: 'Пәндерді өзгерту',
+          changePreferences: 'Қалауларды өзгерту',
+          draftRetained: 'Сақталған жоспар нұсқаны қолданғаннан кейін ғана өзгереді.',
+          failure: 'Оқу деректерін жүктеу мүмкін болмады. Қайталап көріңіз.',
+        }
+      : {
+          labels: EN,
+          continue: 'Continue',
+          build: 'Build schedule',
+          saving: 'Saving your answer…',
+          loading: 'Loading your registration data…',
+          retry: 'Retry',
+          back: 'Back',
+          choose: 'Choose courses to build your schedule',
+          changeCourses: 'Change courses',
+          changePreferences: 'Change preferences',
+          draftRetained: 'Your saved plan changes only when you apply a variant.',
+          failure: 'Could not load registration data. Try again.',
+        }
+}

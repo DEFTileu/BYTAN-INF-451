@@ -165,6 +165,10 @@ export type AssistantChatResponse = {
    */
   eligible?: boolean | null
   /**
+   * Resumable guided state.
+   */
+  flow?: AssistantFlowState | null
+  /**
    * Intent
    */
   intent:
@@ -174,7 +178,17 @@ export type AssistantChatResponse = {
     | 'build_timetable'
     | 'check_draft'
     | 'unsupported'
+  /**
+   * Is Greeting
+   *
+   * A bootstrap turn has no user bubble.
+   */
+  is_greeting?: boolean
   preferences?: PreferencesRequest | null
+  /**
+   * The active ask_question tool result, if input is needed.
+   */
+  question?: AssistantQuestion | null
   /**
    * Reasons
    */
@@ -205,7 +219,12 @@ export type AssistantChatResponse = {
    * Status
    */
   status: 'ok' | 'insufficient_data'
+  student_context?: AssistantStudentContext | null
   timetables?: BuildTimetableResponse | null
+  /**
+   * Tools Called
+   */
+  tools_called?: Array<string>
 }
 
 /**
@@ -527,6 +546,128 @@ export type AssistantDraftValidation = {
 }
 
 /**
+ * AssistantFlowState
+ */
+export type AssistantFlowState = {
+  /**
+   * Draft Course Codes
+   *
+   * Draft courses observed at this turn; detects later manual plan edits.
+   */
+  draft_course_codes?: Array<string>
+  /**
+   * Goal
+   */
+  goal?:
+    | 'build_timetable'
+    | 'list_courses'
+    | 'list_sections'
+    | 'check_draft'
+    | 'check_eligibility'
+    | null
+  /**
+   * Language
+   */
+  language?: 'en' | 'ru' | 'kk'
+  /**
+   * Selected Course Codes
+   */
+  selected_course_codes?: Array<string>
+  /**
+   * Stage
+   */
+  stage: 'goal' | 'courses' | 'preferences' | 'complete'
+}
+
+/**
+ * AssistantQuestion
+ */
+export type AssistantQuestion = {
+  /**
+   * Allow Other
+   *
+   * Accept a bounded free-text answer.
+   */
+  allow_other?: boolean
+  /**
+   * Id
+   *
+   * Id of this open question.
+   */
+  id: string
+  /**
+   * Mode
+   */
+  mode?: 'single' | 'multi'
+  /**
+   * Optional
+   *
+   * Whether an empty answer is valid.
+   */
+  optional?: boolean
+  /**
+   * Options
+   */
+  options?: Array<AssistantQuestionOption>
+  /**
+   * Prompt
+   *
+   * Localized question text.
+   */
+  prompt: string
+  /**
+   * Stage
+   *
+   * The information the assistant needs next.
+   */
+  stage: 'goal' | 'courses' | 'preferences'
+}
+
+/**
+ * AssistantQuestionAnswer
+ */
+export type AssistantQuestionAnswer = {
+  /**
+   * Other
+   */
+  other?: string | null
+  /**
+   * Question Id
+   */
+  question_id: string
+  /**
+   * Selected
+   */
+  selected?: Array<string>
+}
+
+/**
+ * AssistantQuestionOption
+ */
+export type AssistantQuestionOption = {
+  /**
+   * Description
+   */
+  description?: string | null
+  /**
+   * Disabled Reason
+   */
+  disabled_reason?: string | null
+  /**
+   * Id
+   *
+   * Stable server-owned answer value.
+   */
+  id: string
+  /**
+   * Title
+   *
+   * Localized choice label.
+   */
+  title: string
+}
+
+/**
  * AssistantStreamEvent
  */
 export type AssistantStreamEvent = {
@@ -547,9 +688,40 @@ export type AssistantStreamEvent = {
 }
 
 /**
+ * AssistantStudentContext
+ */
+export type AssistantStudentContext = {
+  /**
+   * Course Count
+   *
+   * Courses in the normalized study catalog.
+   */
+  course_count: number
+  /**
+   * Program
+   */
+  program?: string | null
+  /**
+   * Source
+   *
+   * Source of student context.
+   */
+  source: 'sdu' | 'stored' | 'fixture'
+  /**
+   * Year
+   */
+  year?: number | null
+}
+
+/**
  * AssistantTurnRead
  */
 export type AssistantTurnRead = {
+  /**
+   * Action
+   */
+  action?: 'message' | 'start' | 'change_courses' | 'change_preferences'
+  answer?: AssistantQuestionAnswer | null
   /**
    * Created At
    */
@@ -587,9 +759,20 @@ export type AssistantTurnRead = {
  */
 export type AssistantTurnRequest = {
   /**
+   * Action
+   *
+   * Start or revisit a step without applying draft changes.
+   */
+  action?: 'message' | 'start' | 'change_courses' | 'change_preferences'
+  answer?: AssistantQuestionAnswer | null
+  /**
+   * Language
+   */
+  language?: 'en' | 'ru' | 'kk' | null
+  /**
    * Message
    */
-  message: string
+  message?: string
   /**
    * Request Id
    *

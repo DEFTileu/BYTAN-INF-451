@@ -32,11 +32,13 @@ from app.core.errors import BytanError, DataUnavailableError, NotFoundError
 from app.domain.models import Preferences
 from app.domain.recommendations import build_candidate_pool
 from app.models.account import AccountModel
+from app.schemas.assistant_questions import AskQuestionInput, AskQuestionOutput
 from app.schemas.catalog import CourseRead, SectionRead
 from app.schemas.eligibility import EligibilityCheckResponse, EligibilityRead
 from app.schemas.recommendations import RecommendationRead
 from app.schemas.registration import RegistrationContextRead
 from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, ConflictRead
+from app.services.assistant_questions import AssistantQuestionService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
 from app.services.recommendations import RecommendationService
@@ -58,6 +60,13 @@ class ToolSpec:
 
 
 TOOL_SPECS: List[ToolSpec] = [
+    ToolSpec(
+        "ask_question",
+        "Ask the student a structured question before proceeding with missing input. "
+        "Only use course options that came from the current normalized catalog.",
+        AskQuestionInput,
+        AskQuestionOutput,
+    ),
     ToolSpec(
         "get_student_context",
         (
@@ -232,6 +241,10 @@ class ToolRegistry:
             )
         except Exception:
             return ToolResult.failed(name, "The registration check failed. Please try again.")
+
+    def ask_question(self, **arguments: Any) -> ToolResult:
+        output = AssistantQuestionService().ask(AskQuestionInput.model_validate(arguments))
+        return ToolResult.success("ask_question", output.model_dump(mode="json"))
 
     def get_student_context(self) -> ToolResult:
         context = RegistrationContextService(

@@ -29,6 +29,13 @@ Call a tool rather than answering from memory:
 | do these clash? | `detect_conflicts` |
 | build me a schedule | `build_timetable` |
 | remember that I prefer… | `update_preferences` |
+| clarify a goal, course selection or timetable preference | `ask_question` |
+
+When a schedule request omits course selections or preferences, use `ask_question` to collect
+the next missing input. Offer course choices only after reading them from the current tools;
+never turn a vague schedule request into an eligibility check. Keep one question open at a time.
+Timetable results are proposals for the canvas; applying one to the saved plan is the student's
+explicit action.
 
 ## When a tool does not return data
 

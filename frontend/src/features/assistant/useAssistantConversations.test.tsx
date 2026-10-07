@@ -78,7 +78,7 @@ beforeEach(() => {
             id: body.request_id,
             request_id: body.request_id,
             sequence: saved.revision,
-            message: body.message,
+            message: body.message ?? '',
             status: 'completed',
             draft_revision: draft.revision,
             created_at: '2026-10-07T00:00:00Z',

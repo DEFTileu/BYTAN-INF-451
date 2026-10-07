@@ -1,16 +1,17 @@
 """Owned history and compact context, without forwarding private dialogue to a model."""
 
+import json
 from dataclasses import dataclass
 from typing import Iterator, Optional
 
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
-from app.core.errors import BytanError
+from app.core.errors import BytanError, ConflictError, ValidationError
 from app.models.account import AccountModel
 from app.models.assistant_conversation import AssistantTurnModel
 from app.repositories.assistant_conversations import AssistantConversationRepository, expired
 from app.repositories.assistant_drafts import AssistantDraftRepository
-from app.schemas.assistant import AssistantChatRequest, AssistantStreamEvent
+from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStreamEvent
 from app.schemas.assistant_conversations import (
     AssistantConversationCreate,
     AssistantConversationList,
@@ -19,6 +20,7 @@ from app.schemas.assistant_conversations import (
     AssistantTurnRead,
     AssistantTurnRequest,
 )
+from app.schemas.assistant_questions import AssistantQuestionAnswer
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import PreferencesRequest
 from app.services.assistant import AssistantService
@@ -31,6 +33,37 @@ class PreparedTurn:
     request: AssistantChatRequest
     context: dict
     target_codes: list[str]
+    previous: Optional[AssistantChatResponse] = None
+    answer: Optional[AssistantQuestionAnswer] = None
+    start: bool = False
+    navigation: Optional[str] = None
+    language: Optional[str] = None
+
+
+INPUT_PREFIX = "\x1eBYTAN:"
+
+
+def stored_input(payload: AssistantTurnRequest) -> str:
+    if payload.action == "message" and payload.answer is None and payload.language is None:
+        return payload.message
+    return INPUT_PREFIX + json.dumps(
+        payload.model_dump(mode="json", exclude={"request_id", "revision"}),
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+
+
+def visible_input(dto: AssistantTurnRead) -> AssistantTurnRead:
+    if dto.message.startswith(INPUT_PREFIX):
+        stored = json.loads(dto.message[len(INPUT_PREFIX) :])
+        dto.action = stored["action"]
+        dto.answer = (
+            AssistantQuestionAnswer.model_validate(stored["answer"])
+            if stored.get("answer")
+            else None
+        )
+        dto.message = stored["message"]
+    return dto
 
 
 class AssistantConversationService:
@@ -61,7 +94,7 @@ class AssistantConversationService:
         row = self.repository.get(conversation_id)
         rows = self.repository.turns(row.id, before, limit)
         turns = [
-            AssistantTurnRead.model_validate(turn, from_attributes=True)
+            visible_input(AssistantTurnRead.model_validate(turn, from_attributes=True))
             for turn in reversed(rows[:limit])
         ]
         for dto, turn in zip(turns, reversed(rows[:limit])):
@@ -79,7 +112,25 @@ class AssistantConversationService:
     def prepare(self, conversation_id: str, payload: AssistantTurnRequest) -> PreparedTurn:
         conversation = self.repository.get(conversation_id)
         draft = self.drafts.get(conversation.draft_id)
-        turn, claim = self.repository.begin(conversation_id, payload, draft.revision)
+        previous = None
+        encoded = stored_input(payload)
+
+        def validate_current_context():
+            nonlocal previous
+            previous_data = self.repository.latest_result(conversation_id)
+            previous = (
+                AssistantChatResponse.model_validate(previous_data) if previous_data else None
+            )
+            if payload.action == "start" and previous is not None:
+                raise ConflictError("This chat has already started. Reload its history.")
+            self.validate_answer(payload.answer, previous)
+
+        turn, claim = self.repository.begin(
+            conversation_id,
+            payload.model_copy(update={"message": encoded}),
+            draft.revision,
+            validate_current_context,
+        )
         conversation = self.repository.get(conversation_id)
         base = PreferencesRequest.model_validate(
             conversation.preferences
@@ -92,7 +143,9 @@ class AssistantConversationService:
         ).apply(preference_delta(payload.message))
         preferences = PreferencesRequest.model_validate(state.preferences.model_dump())
         request = AssistantChatRequest(
-            message=payload.message,
+            message=payload.message
+            or (payload.answer.other or "" if payload.answer else "")
+            or " ",
             course_codes=draft.course_codes,
             section_ids=draft.section_ids,
             preferences=preferences,
@@ -105,12 +158,43 @@ class AssistantConversationService:
             claim=claim,
             request=request,
             target_codes=conversation.target_codes or draft.course_codes,
+            previous=previous,
+            answer=payload.answer,
+            start=payload.action == "start",
+            navigation=payload.action if payload.action.startswith("change_") else None,
+            language=payload.language,
             context={
                 "preferences": preferences.model_dump(mode="json"),
                 "context_draft_preferences": draft.preferences,
                 "target_codes": explicit_codes or conversation.target_codes,
             },
         )
+
+    @staticmethod
+    def validate_answer(answer, previous):
+        if answer is None:
+            return
+        question = previous.question if previous else None
+        if question is None or answer.question_id != question.id:
+            raise ConflictError(
+                "This question has changed. Reload the chat before answering.",
+                details={"reason": "stale_question"},
+            )
+        options = {option.id: option for option in question.options}
+        if any(value not in options or options[value].disabled_reason for value in answer.selected):
+            raise ValidationError("Choose an enabled option from this question.")
+        if question.mode == "single" and len(answer.selected) > 1:
+            raise ValidationError("This question accepts one option.")
+        if answer.other and not question.allow_other:
+            raise ValidationError("This question does not accept a custom answer.")
+        if not question.optional and not answer.selected and not (answer.other or "").strip():
+            raise ValidationError("Answer this question before continuing.")
+        if (
+            question.stage == "preferences"
+            and "any" in answer.selected
+            and (len(answer.selected) > 1 or (answer.other or "").strip())
+        ):
+            raise ValidationError("Choose no preferences on its own, or select your preferences.")
 
     def stream(
         self, prepared: PreparedTurn, assistant: AssistantService, account: AccountModel
@@ -130,9 +214,21 @@ class AssistantConversationService:
                 )
             )
             try:
-                result = assistant.chat(
-                    prepared.request, account=account, target_codes=prepared.target_codes
-                )
+                if hasattr(assistant, "guided_chat"):
+                    result = assistant.guided_chat(
+                        prepared.request,
+                        account=account,
+                        target_codes=prepared.target_codes,
+                        previous=prepared.previous,
+                        answer=prepared.answer,
+                        start=prepared.start,
+                        navigation=prepared.navigation,
+                        language=prepared.language,
+                    )
+                else:
+                    result = assistant.chat(
+                        prepared.request, account=account, target_codes=prepared.target_codes
+                    )
             except BytanError as error:
                 event = AssistantStreamEvent(
                     event="error",
@@ -150,6 +246,8 @@ class AssistantConversationService:
                 )
             else:
                 context = prepared.context
+                if result.preferences is not None:
+                    context = {**context, "preferences": result.preferences.model_dump(mode="json")}
                 explicit_codes = AssistantService._course_codes(prepared.request.message)
                 if explicit_codes:
                     context = {

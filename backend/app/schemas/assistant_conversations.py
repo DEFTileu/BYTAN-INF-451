@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.assistant import AssistantChatResponse
+from app.schemas.assistant_questions import AssistantLanguage, AssistantQuestionAnswer
 from app.schemas.common import ErrorDetail
 
 
@@ -33,14 +34,22 @@ class AssistantTurnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID = Field(description="Reuse this UUID only when retrying the same message.")
     revision: int = Field(ge=1, description="Conversation revision at submission.")
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(default="", max_length=2000)
+    action: Literal["message", "start", "change_courses", "change_preferences"] = Field(
+        default="message", description="Start or revisit a step without applying draft changes."
+    )
+    language: Optional[AssistantLanguage] = None
+    answer: Optional[AssistantQuestionAnswer] = None
 
-    @field_validator("message")
-    @classmethod
-    def nonblank_message(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("message must not be blank")
-        return value.strip()
+    @model_validator(mode="after")
+    def valid_input(self):
+        self.message = self.message.strip()
+        if self.action != "message":
+            if self.message or self.answer is not None:
+                raise ValueError("a navigation turn must not contain a message or answer")
+        elif not self.message and self.answer is None:
+            raise ValueError("a message turn needs text or a structured answer")
+        return self
 
 
 class AssistantTurnRead(BaseModel):
@@ -48,6 +57,8 @@ class AssistantTurnRead(BaseModel):
     request_id: str
     sequence: int
     message: str
+    action: Literal["message", "start", "change_courses", "change_preferences"] = "message"
+    answer: Optional[AssistantQuestionAnswer] = None
     status: Literal["pending", "completed", "failed", "interrupted"]
     result: Optional[AssistantChatResponse] = None
     error: Optional[ErrorDetail] = None

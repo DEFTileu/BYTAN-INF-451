@@ -13,7 +13,8 @@ from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
 from app.repositories.sdu_platform.repository import SduPlatformRepository
 from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStreamEvent
-from app.schemas.catalog import SectionRead
+from app.schemas.assistant_questions import AssistantStudentContext
+from app.schemas.catalog import CourseRead, SectionRead
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import (
     BuildTimetableResponse,
@@ -33,6 +34,7 @@ class AssistantService:
         extractor: Optional[PlanExtractor] = None,
     ) -> None:
         self._repository = repository
+        self._resolver = resolver
         self._eligibility = EligibilityService(resolver=resolver)
         self._extractor = extractor
 
@@ -76,9 +78,10 @@ class AssistantService:
         *,
         account: Optional[AccountModel],
         target_codes: Optional[list[str]] = None,
+        plan: Optional[AssistantPlan] = None,
     ) -> AssistantChatResponse:
         try:
-            plan = (
+            plan = plan or (
                 self._extractor.extract(request.message)
                 if self._extractor
                 else self._offline_plan(request.message)
@@ -182,6 +185,75 @@ class AssistantService:
             reasons=[reason.message for item in results for reason in item.reasons],
         )
 
+    def interpret(self, message: str) -> AssistantPlan:
+        """Recover guided navigation locally when the optional provider cannot interpret it."""
+        local = self._offline_plan(message)
+        if self._extractor is None:
+            return local
+        try:
+            extracted = self._extractor.extract(message)
+        except RuntimeError:
+            return local
+        return local if extracted.intent == "unsupported" else extracted
+
+    def guided_chat(
+        self,
+        request: AssistantChatRequest,
+        *,
+        account,
+        previous=None,
+        answer=None,
+        start=False,
+        navigation=None,
+        language=None,
+        target_codes=None,
+    ):
+        from app.ai.orchestration.guided_assistant import GuidedAssistant
+
+        if (
+            not start
+            and navigation is None
+            and answer is None
+            and (previous is None or previous.flow is None)
+        ):
+            plan = self.interpret(request.message)
+            if plan.intent not in {"unsupported", "build_timetable"}:
+                return self.chat(request, account=account, target_codes=target_codes, plan=plan)
+        return GuidedAssistant(self, account).run(
+            request,
+            previous=previous,
+            answer=answer,
+            start=start,
+            navigation=navigation,
+            language=language,
+            target_codes=target_codes,
+        )
+
+    def study_context(self, account: Optional[AccountModel]) -> AssistantStudentContext:
+        student = self._resolver.resolve(account=account)
+        catalog = getattr(self._repository, "profile_catalog", self._repository.catalog)()
+        source = (
+            "sdu"
+            if account is not None and account.auth_method == AuthMethod.SDU.value
+            else "stored"
+            if account is not None and account.student_id is not None
+            else "fixture"
+        )
+        return AssistantStudentContext(
+            source=source,
+            program=student.program,
+            year=student.year,
+            course_count=len(catalog.courses),
+        )
+
+    def study_courses(self, *, account=None, scheduling=False) -> list[CourseRead]:
+        catalog = getattr(self._repository, "profile_catalog", self._repository.catalog)()
+        codes = set(catalog.courses)
+        if scheduling:
+            student = self._resolver.resolve(account=account)
+            codes.intersection_update(student.study_plan)
+        return [CourseRead.from_domain(catalog.courses[code]) for code in sorted(codes)]
+
     def _schedule_response(
         self, request: AssistantChatRequest, intent: str, codes: list[str]
     ) -> AssistantChatResponse:
@@ -284,7 +356,12 @@ class AssistantService:
                 if re.search(r"conflict|check.*draft|конфликт|проверь.*черновик", message, re.I)
                 else "build_timetable"
                 if preference_delta(message).model_dump(exclude_defaults=True)
-                or re.search(r"schedule|timetable|build|расписан|кесте", message, re.I)
+                or re.search(
+                    r"schedule|timetable|build|make.*plan|расписан|\bрасп\b|собери|"
+                    r"составь|построй|кесте|құрастыр|құр\b",
+                    message,
+                    re.I,
+                )
                 else "list_sections"
                 if re.search(r"section|quota|seat|групп|секц|квот|мест|орын|бөлім", message, re.I)
                 else "list_courses"
@@ -295,7 +372,12 @@ class AssistantService:
                     re.I,
                 )
                 else "check_eligibility"
-                if re.search(r"eligible|can i take|prerequisite|жарам|аламын", message, re.I)
+                if re.search(
+                    r"eligible|can i take|prerequisite|жарам|аламын|можно.*(?:взять|курс)|"
+                    r"пререквизит|доступен",
+                    message,
+                    re.I,
+                )
                 else "unsupported"
             )
         )
