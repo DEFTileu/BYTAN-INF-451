@@ -167,13 +167,47 @@ export type AssistantChatResponse = {
    */
   reply: string
   /**
+   * Section Details
+   *
+   * Normalized section and seat data from the data source.
+   */
+  section_details?: Array<SectionRead>
+  /**
    * Sections
    */
   sections?: Array<string>
   /**
+   * Sections Fetched At
+   *
+   * When BYTAN fetched each course's sections; upstream may also return cached data.
+   */
+  sections_fetched_at?: {
+    [key: string]: string
+  }
+  /**
    * Status
    */
   status: 'ok' | 'insufficient_data'
+}
+
+/**
+ * AssistantStreamEvent
+ */
+export type AssistantStreamEvent = {
+  error?: ErrorDetail | null
+  /**
+   * Event
+   */
+  event: 'status' | 'result' | 'error'
+  /**
+   * Http Status
+   */
+  http_status?: number | null
+  /**
+   * Message
+   */
+  message?: string | null
+  result?: AssistantChatResponse | null
 }
 
 /**
@@ -1726,6 +1760,32 @@ export type ChatWithAssistantResponses = {
 }
 
 export type ChatWithAssistantResponse = ChatWithAssistantResponses[keyof ChatWithAssistantResponses]
+
+export type StreamAssistantChatData = {
+  body: AssistantChatRequest
+  path?: never
+  query?: never
+  url: '/api/v1/assistant/chat/stream'
+}
+
+export type StreamAssistantChatErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type StreamAssistantChatError = StreamAssistantChatErrors[keyof StreamAssistantChatErrors]
+
+export type StreamAssistantChatResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantStreamEvent
+}
+
+export type StreamAssistantChatResponse =
+  StreamAssistantChatResponses[keyof StreamAssistantChatResponses]
 
 export type LoginData = {
   body: LoginRequest

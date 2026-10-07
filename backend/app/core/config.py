@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Literal
+from typing import Annotated, List, Literal
 
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES_DIR = REPO_ROOT / "fixtures" / "synthetic"
@@ -21,12 +21,13 @@ class Settings(BaseSettings):
         env_file=(REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     bytan_env: str = "development"
     database_url: str = "postgresql+psycopg://bytan:bytan@localhost:5432/bytan"
     secret_key: str = "CHANGEME"
-    cors_origins: List[str] = ["http://localhost:5173"]
+    cors_origins: Annotated[List[str], NoDecode] = ["http://localhost:5173"]
 
     #: How long a session cookie (app.core.session) stays valid. Two weeks is long enough that a
     #: student is not dropped mid-registration-window, short enough that a stolen cookie expires.
@@ -58,9 +59,10 @@ class Settings(BaseSettings):
     bytan_admin_student_ids: str = ""
 
     #: "fake" is the scripted model used by evals and local development.
-    bytan_llm_provider: str = "fake"
+    bytan_llm_provider: Literal["fake", "openrouter"] = "fake"
     bytan_llm_model: str = "deepseek/deepseek-v4.1-flash"
-    bytan_llm_api_key: str = ""
+    bytan_llm_api_key: str = Field(default="", repr=False)
+    sdu_data_cache_ttl_seconds: int = Field(default=10800, ge=0, le=10800)
 
     fixtures_dir: Path = FIXTURES_DIR
 
@@ -68,8 +70,18 @@ class Settings(BaseSettings):
     @classmethod
     def _split_origins(cls, value: object) -> object:
         if isinstance(value, str):
+            if value.lstrip().startswith("["):
+                import json
+
+                return json.loads(value)
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _require_model_key(self) -> Settings:
+        if self.bytan_llm_provider == "openrouter" and not self.bytan_llm_api_key.strip():
+            raise ValueError("BYTAN_LLM_API_KEY is required for BYTAN_LLM_PROVIDER=openrouter")
+        return self
 
     @property
     def admin_student_ids(self) -> frozenset[str]:

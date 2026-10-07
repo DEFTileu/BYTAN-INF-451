@@ -1,13 +1,16 @@
 """Assistant use case: extract a request, then let deterministic services decide."""
 
 import re
-from typing import Optional
+from typing import Iterator, Optional
 
 from app.ai.orchestration.openrouter import PlanExtractor
 from app.ai.schemas.assistant_plan import AssistantPlan
+from app.core.errors import BytanError, DataUnavailableError
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
-from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse
+from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStreamEvent
+from app.schemas.catalog import SectionRead
+from app.schemas.common import ErrorDetail
 from app.services.eligibility import EligibilityService
 from app.services.students import StudentResolver
 
@@ -23,6 +26,40 @@ class AssistantService:
         self._eligibility = EligibilityService(resolver=resolver)
         self._extractor = extractor
 
+    def stream(
+        self, request: AssistantChatRequest, *, account: Optional[AccountModel]
+    ) -> Iterator[str]:
+        def encode(event: AssistantStreamEvent) -> str:
+            return f"event: {event.event}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
+
+        yield encode(
+            AssistantStreamEvent(event="status", message="Checking your registration data.")
+        )
+        try:
+            result = self.chat(request, account=account)
+        except BytanError as error:
+            yield encode(
+                AssistantStreamEvent(
+                    event="error",
+                    error=ErrorDetail(code=error.code, message=error.message),
+                    http_status=error.status_code,
+                )
+            )
+            return
+        except Exception:
+            yield encode(
+                AssistantStreamEvent(
+                    event="error",
+                    http_status=500,
+                    error=ErrorDetail(
+                        code="internal_error",
+                        message="The assistant could not complete this request.",
+                    ),
+                )
+            )
+            return
+        yield encode(AssistantStreamEvent(event="result", result=result))
+
     def chat(
         self, request: AssistantChatRequest, *, account: Optional[AccountModel]
     ) -> AssistantChatResponse:
@@ -33,8 +70,11 @@ class AssistantService:
                 else self._offline_plan(request.message)
             )
         except RuntimeError:
-            return self._missing("unsupported", "I could not safely interpret that request.")
-        catalog = self._repository.catalog()
+            raise DataUnavailableError(
+                "The assistant model is unavailable. Please retry."
+            ) from None
+        profile_catalog = getattr(self._repository, "profile_catalog", self._repository.catalog)
+        catalog = profile_catalog()
         normalized = {code.upper().replace(" ", ""): code for code in catalog.courses}
         local_codes = self._course_codes(request.message)
         if any(code not in normalized for code in local_codes):
@@ -59,22 +99,32 @@ class AssistantService:
         if plan.intent == "list_sections":
             if not canonical:
                 return self._missing("list_sections", "Name a course code to see its sections.")
-            section_ids = sorted(
-                section.id for code in canonical for section in catalog.sections_for(code)
-            )
+            sections = []
+            fetched_at = {}
+            snapshot = getattr(self._repository, "section_snapshot", None)
+            for code in canonical:
+                if snapshot is not None:
+                    rows, observed_at = snapshot(code)
+                    fetched_at[code] = observed_at
+                    sections.extend(rows)
+                else:
+                    sections.extend(catalog.sections_for(code))
+            section_ids = sorted(section.id for section in sections)
             if not section_ids:
                 return self._missing("list_sections", "I do not have section data for that course.")
             return AssistantChatResponse(
                 intent="list_sections",
                 status="ok",
                 reply=(
-                    "These section records came from SDU. Current registration availability "
-                    "and remaining seats are not verified."
+                    "These sections and reported seat counts came from SDU Platform. "
+                    "The source may return cached data; seats can change before registration."
                     if account is not None and account.auth_method == AuthMethod.SDU.value
                     else "Section IDs below are from the demo catalog for this session."
                 ),
                 course_codes=canonical,
                 sections=section_ids,
+                section_details=[SectionRead.from_domain(row) for row in sections],
+                sections_fetched_at=fetched_at,
             )
         if plan.intent != "check_eligibility" or not canonical:
             return self._missing("unsupported", "Name a course code to check eligibility.")
@@ -105,7 +155,7 @@ class AssistantService:
         return AssistantPlan(
             intent=(
                 "list_sections"
-                if re.search(r"section|sections|группа|секц|бөлім", message, re.I)
+                if re.search(r"section|quota|seat|групп|секц|квот|мест|орын|бөлім", message, re.I)
                 else "list_courses"
                 if re.search(
                     r"list courses|available courses|what courses|"

@@ -11,6 +11,21 @@ from app.ai.schemas.assistant_plan import AssistantPlan
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+_INTENT_WORDS = {
+    "бос": "free",
+    "орын": "seats",
+    "квота": "quota",
+    "квоты": "quotas",
+    "места": "seats",
+    "мест": "seats",
+    "свободные": "free",
+    "покажи": "show",
+    "қандай": "what",
+    "какие": "what",
+    "курстар": "courses",
+    "курсы": "courses",
+    "секции": "sections",
+}
 
 
 class PlanExtractor(Protocol):
@@ -51,12 +66,33 @@ def safe_request_text(message: str) -> str:
             "timetable",
             "section",
             "sections",
+            "quota",
+            "quotas",
+            "seats",
+            "free",
+            "remaining",
+            "what",
+            "courses",
+            "show",
             "list",
             "available",
             "offered",
             "да",
             "можно",
             "мне",
+            "какие",
+            "курсы",
+            "покажи",
+            "секции",
+            "квоты",
+            "места",
+            "мест",
+            "свободные",
+            "қандай",
+            "курстар",
+            "орын",
+            "квота",
+            "бос",
             "курс",
             "проверить",
             "жарамды",
@@ -65,7 +101,7 @@ def safe_request_text(message: str) -> str:
             "ала",
             "аламын",
         }:
-            safe.append(token.casefold())
+            safe.append(_INTENT_WORDS.get(token.casefold(), token.casefold()))
     return " ".join(safe)
 
 
@@ -84,21 +120,32 @@ class OpenRouterPlanExtractor:
                     "role": "system",
                     "content": (
                         "Classify intent as list_courses, list_sections, check_eligibility, or "
-                        "unsupported. Never extract identifiers, determine eligibility, or "
+                        "unsupported. Requests for quotas or remaining seats mean list_sections. "
+                        "Never extract identifiers, determine eligibility, or "
                         "report catalog facts. Return JSON: {intent}."
                     ),
                 },
                 {"role": "user", "content": json.dumps({"request": safe_request_text(message)})},
             ],
-            "max_tokens": 128,
-            "response_format": {"type": "json_object"},
+            "max_tokens": 512,
+            "reasoning": {"enabled": False},
+            "provider": {"require_parameters": True},
+            "temperature": 0,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "bytan_assistant_intent",
+                    "strict": True,
+                    "schema": AssistantPlan.model_json_schema(),
+                },
+            },
         }
         try:
             response = httpx.post(
                 OPENROUTER_URL,
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 json=body,
-                timeout=8.0,
+                timeout=15.0,
             )
             response.raise_for_status()
             value = response.json()["choices"][0]["message"]["content"]

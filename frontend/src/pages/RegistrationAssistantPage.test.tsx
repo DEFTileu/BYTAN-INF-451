@@ -20,6 +20,13 @@ vi.mock('@/api/generated', () => ({
   getStudentProfile,
   logout,
   chatWithAssistant,
+  streamAssistantChat: async (options: { body: { message: string } }) => ({
+    stream: (async function* () {
+      yield { event: 'status', message: 'Checking your registration data.' }
+      const { data } = await chatWithAssistant({ body: options.body })
+      yield { event: 'result', result: data }
+    })(),
+  }),
 }))
 
 /**
@@ -231,6 +238,32 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.getByText('What electives are left?')).toBeInTheDocument()
   })
 
+  it('shows reported seats, fetch time and unknown capacity from the streamed result', async () => {
+    const user = userEvent.setup()
+    const timestamp = '2026-10-07T04:00:00Z'
+    chatWithAssistant.mockResolvedValue({
+      data: {
+        intent: 'list_sections',
+        status: 'ok',
+        reply: 'Seats are a cached source snapshot.',
+        course_codes: ['INF302'],
+        sections: ['INF302-01N', 'INF302-02N'],
+        section_details: [
+          { id: 'INF302-01N', course_code: 'INF302', capacity: 30, enrolled: 10, free_seats: 20 },
+          { id: 'INF302-02N', course_code: 'INF302', capacity: 0, enrolled: 0, free_seats: 0 },
+        ],
+        sections_fetched_at: { INF302: timestamp },
+      },
+    })
+    await renderPage('sdu_platform')
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show quotas INF302')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(await screen.findByText(/INF302-01N: 20 of 30 seats reported free/)).toHaveTextContent(
+      `Fetched ${new Date(timestamp).toLocaleString()}`,
+    )
+    expect(screen.getByText(/INF302-02N: Seat data unavailable/)).toBeInTheDocument()
+  })
+
   it('sends SDU messages to the assistant and renders only the returned structured facts', async () => {
     const user = userEvent.setup()
     chatWithAssistant.mockResolvedValue({
@@ -353,7 +386,9 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
 
-    expect(screen.getByText(/BYTAN draft · 0 selected sections · Not your saved SDU schedule/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/BYTAN draft · 0 selected sections · Not your saved SDU schedule/),
+    ).toBeInTheDocument()
     expect(screen.getByText(/Live section selection is not connected yet/)).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
@@ -374,7 +409,9 @@ describe('RegistrationAssistantPage', () => {
     // The compact canvas reflects the draft, without claiming registration is verified.
     const schedule = screen.getByRole('region', { name: 'Semester schedule' })
     expect(within(schedule).getByText(/Draft selections are complete/)).toBeInTheDocument()
-    expect(within(schedule).getByText(/registration availability have not been verified/)).toBeInTheDocument()
+    expect(
+      within(schedule).getByText(/registration availability have not been verified/),
+    ).toBeInTheDocument()
   })
 
   it('does not complete the semester with only a partial required answer', async () => {
