@@ -27,6 +27,7 @@ import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
 import { useAssistantChat } from '@/features/assistant/useAssistantChat'
+import { AssistantSections } from '@/features/assistant/AssistantSections'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
@@ -38,7 +39,16 @@ import {
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
-import type { AssistantChatResponse } from '@/api/generated'
+import { LiveCanvasBody } from '@/features/schedule/LiveCanvasBody'
+import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
+import { DraftPreferences } from '@/features/schedule/DraftPreferences'
+import { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
+import type {
+  AssistantChatResponse,
+  PreferencesRequest,
+  SectionRead,
+  TimetableRead,
+} from '@/api/generated'
 import { timeRange, type ScheduleSection } from '@/features/schedule/types'
 import '@/styles/workspace.css'
 import './RegistrationAssistantPage.css'
@@ -149,6 +159,7 @@ const RAIL_BUDGET_PX = 12 + 340 + 360 + 2
 type QuestionKey = 'required' | 'elective'
 /** Answers in progress, per question. Chat-scoped, like the answers and the messages. */
 type QuestionDrafts = Partial<Record<QuestionKey, QuestionDraft>>
+type ChatReply = { message: string; response: AssistantChatResponse; draftRevision?: number }
 
 /** A question nobody has touched yet starts from whatever that group already has committed. */
 function seededDraft(committed: string[]): QuestionDraft {
@@ -156,6 +167,11 @@ function seededDraft(committed: string[]): QuestionDraft {
 }
 
 export function RegistrationAssistantPage() {
+  const { account } = useAuth()
+  return <RegistrationAssistantWorkspace key={account?.id ?? 'anonymous'} />
+}
+
+function RegistrationAssistantWorkspace() {
   // Keep the prototype question tool for later agent integration. Its scripted UI is hidden by
   // default while the normal sidebar, thread and composer stay mounted.
   const SHOW_MOCK_QUESTION_TOOL = import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL === 'true'
@@ -165,6 +181,15 @@ export function RegistrationAssistantPage() {
   const navigate = useNavigate()
   const logoutMutation = useLogout()
   const assistantChat = useAssistantChat()
+  const liveDraft = useAssistantDraft(account?.id, isLiveSduAccount)
+  const liveContext = `${account?.id ?? ''}:${liveDraft.activeId ?? 'new'}`
+  const activeContext = useRef(liveContext)
+  activeContext.current = liveContext
+  const [liveHistory, setLiveHistory] = useState<Record<string, ChatReply[]>>({})
+  const liveReplies = liveHistory[liveContext] ?? []
+  const [liveNotes, setLiveNotes] = useState<Record<string, string>>({})
+  const liveNote = liveNotes[liveContext] ?? liveDraft.draft?.note ?? ''
+  const busy = assistantChat.isPending || liveDraft.busy || (isLiveSduAccount && liveDraft.loading)
   const [selected, setSelected] = useState<string[]>([])
   // Which assistant questions have been answered, and with what. A question stays open until the
   // student submits it, so the timetable only ever reflects a decision they actually confirmed.
@@ -174,9 +199,7 @@ export function RegistrationAssistantPage() {
   // assistant response. Both histories are chat-scoped, like section and question state.
   const [composerMessages, setComposerMessages] = useState<string[]>([])
   const [composerText, setComposerText] = useState('')
-  const [assistantReplies, setAssistantReplies] = useState<
-    Array<{ message: string; response: AssistantChatResponse }>
-  >([])
+  const [assistantReplies, setAssistantReplies] = useState<ChatReply[]>([])
   const [scheduleNote, setScheduleNote] = useState('')
   /**
    * What the student has ticked and typed into the open question but not yet submitted.
@@ -290,7 +313,14 @@ export function RegistrationAssistantPage() {
   }
 
   function newChat() {
-    if (assistantChat.isPending) return
+    if (busy) return
+    if (isLiveSduAccount) {
+      void liveDraft.create().catch(() => undefined)
+      setCanvasOpen(true)
+      setComposerText('')
+      assistantChat.reset()
+      return
+    }
     const id = Math.max(...chats.map((item) => item.id)) + 1
     setChats((items) => [
       ...snapshotActiveChat(items),
@@ -468,15 +498,128 @@ export function RegistrationAssistantPage() {
 
   async function submitLiveMessage(message: string) {
     const trimmed = message.trim()
-    if (!trimmed || assistantChat.isPending) return
+    if (!trimmed || busy) return false
+    const context = liveContext
+    const currentDraft = liveDraft.draft
     try {
-      const response = await assistantChat.mutateAsync(trimmed)
-      setAssistantReplies((current) => [...current, { message: trimmed, response }])
+      const response = await assistantChat.mutateAsync(
+        currentDraft
+          ? {
+              message: trimmed,
+              course_codes: currentDraft.course_codes,
+              section_ids: currentDraft.section_ids,
+              preferences: currentDraft.preferences,
+            }
+          : trimmed,
+      )
+      if (activeContext.current !== context) return false
+      setLiveHistory((current) => ({
+        ...current,
+        [context]: [
+          ...(current[context] ?? []),
+          { message: trimmed, response, draftRevision: currentDraft?.revision },
+        ],
+      }))
       setComposerText('')
       setLastAnnouncement('Assistant response received.')
+      return true
     } catch {
       setLastAnnouncement('Message could not be sent. The text is still available to retry.')
+      return false
     }
+  }
+
+  async function selectLiveSection(section: SectionRead) {
+    if (busy) return
+    try {
+      const draft = await liveDraft.ensureDraft()
+      if (!liveDraft.activeId) {
+        const destination = `${account?.id ?? ''}:${draft.id}`
+        setLiveHistory((current) => ({ ...current, [destination]: current[liveContext] ?? [] }))
+        setLiveNotes((current) => ({
+          ...current,
+          [destination]: current[liveContext] ?? draft.note,
+        }))
+      }
+      const replaced = draft.sections
+        .filter((item) => item.course_code === section.course_code && item.kind === section.kind)
+        .map((item) => item.id)
+      await liveDraft.save(draft, {
+        course_codes: [...new Set([...draft.course_codes, section.course_code])],
+        section_ids: [
+          ...draft.section_ids.filter((id) => !replaced.includes(id) && id !== section.id),
+          section.id,
+        ],
+      })
+      setCanvasOpen(true)
+      setLastAnnouncement(`Section ${section.id} saved to draft.`)
+    } catch {
+      setLastAnnouncement('Your selection was not saved. Retry the draft operation.')
+    }
+  }
+
+  async function applyLiveVariant(timetable: TimetableRead, preferences?: PreferencesRequest) {
+    if (busy) return
+    try {
+      const draft = await liveDraft.ensureDraft()
+      if (!liveDraft.activeId) {
+        const destination = `${account?.id ?? ''}:${draft.id}`
+        setLiveHistory((current) => ({ ...current, [destination]: current[liveContext] ?? [] }))
+        setLiveNotes((current) => ({
+          ...current,
+          [destination]: current[liveContext] ?? draft.note,
+        }))
+      }
+      await liveDraft.save(draft, {
+        section_ids: timetable.sections.map((section) => section.id),
+        course_codes: [...new Set(timetable.sections.map((section) => section.course_code))],
+        ...(preferences ? { preferences } : {}),
+      })
+      showPane('schedule')
+      setLastAnnouncement('Variant applied and saved. Register manually in SDU.')
+    } catch {
+      setLastAnnouncement('Variant was not applied. Your saved choices remain.')
+    }
+  }
+
+  function removeLiveSection(section: SectionRead, entireCourse: boolean) {
+    const draft = liveDraft.draft
+    if (!draft || busy) return
+    const context = liveContext
+    const removed = entireCourse
+      ? draft.sections
+          .filter((item) => item.course_code === section.course_code)
+          .map((item) => item.id)
+      : [section.id]
+    const sectionIds = draft.section_ids.filter((id) => !removed.includes(id))
+    void liveDraft
+      .save(draft, {
+        section_ids: sectionIds,
+        ...(entireCourse
+          ? { course_codes: draft.course_codes.filter((code) => code !== section.course_code) }
+          : {}),
+      })
+      .then(({ draft: saved }) => {
+        if (activeContext.current !== context) return
+        setLastAnnouncement('Draft selection removed and saved.')
+        requestAnimationFrame(() => {
+          if (activeContext.current !== context) return
+          const canvas = document.getElementById('schedule-canvas')
+          const next = saved.sections[0]
+          const label = next ? `Remove ${next.id}` : 'Choose sections'
+          const action = Array.from(
+            canvas?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+          ).find((button) => button.textContent === label)
+          action?.focus()
+        })
+      })
+      .catch(() => undefined)
+  }
+
+  async function sendLiveNote() {
+    const note = liveNote.trim()
+    const context = liveContext
+    if (await submitLiveMessage(note)) setLiveNotes((current) => ({ ...current, [context]: '' }))
   }
 
   function submitComposerMessage() {
@@ -581,7 +724,7 @@ export function RegistrationAssistantPage() {
           <button
             type="button"
             onClick={newChat}
-            disabled={assistantChat.isPending}
+            disabled={busy}
             aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
             className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--color-surface)]/75 px-2 text-sm"
             aria-label="New chat"
@@ -600,21 +743,33 @@ export function RegistrationAssistantPage() {
             {sidebarOpen && (
               <p className="mb-3 px-2 text-xs text-[var(--color-fg-muted)]">Your chats</p>
             )}
-            {chats.map((chat) => (
+            {(isLiveSduAccount ? liveDraft.summaries : chats).map((chat) => (
               <button
                 type="button"
                 key={chat.id}
                 title={chat.title}
-                aria-current={activeChat === chat.id ? 'page' : undefined}
-                onClick={() => switchChat(chat.id)}
-                disabled={assistantChat.isPending}
+                aria-current={
+                  (isLiveSduAccount ? liveDraft.activeId === chat.id : activeChat === chat.id)
+                    ? 'page'
+                    : undefined
+                }
+                onClick={() => {
+                  if (busy) return
+                  if (isLiveSduAccount) {
+                    liveDraft.switchDraft(String(chat.id))
+                    setComposerText('')
+                    assistantChat.reset()
+                  } else switchChat(Number(chat.id))
+                }}
+                disabled={busy}
                 aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
                 className={cn(
                   'mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm',
                   // Collapsed to the rail the icon is the whole button, so it sits in the middle
                   // like the toggle and New chat above it.
                   !sidebarOpen && 'justify-center px-0',
-                  activeChat === chat.id && 'bg-[var(--color-primary)]/10',
+                  (isLiveSduAccount ? liveDraft.activeId === chat.id : activeChat === chat.id) &&
+                    'bg-[var(--color-primary)]/10',
                 )}
               >
                 <MessageSquare size={16} className="shrink-0" />
@@ -784,7 +939,7 @@ export function RegistrationAssistantPage() {
               <button
                 type="button"
                 onClick={newChat}
-                disabled={assistantChat.isPending}
+                disabled={busy}
                 aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
                 aria-label="New chat"
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
@@ -812,7 +967,7 @@ export function RegistrationAssistantPage() {
                       <strong className="block">Semester schedule</strong>
                       <span className="text-xs text-[var(--color-fg-muted)]">
                         {isLiveSduAccount
-                          ? 'Live schedule unavailable · Open status'
+                          ? `${liveDraft.draft?.section_ids.length ?? 0} sections · Open saved draft`
                           : `${activeSections.length} sections · Open canvas`}
                       </span>
                     </span>
@@ -824,8 +979,9 @@ export function RegistrationAssistantPage() {
                     role="status"
                     className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-4 py-3 text-sm leading-6 text-[var(--color-fg-muted)]"
                   >
-                    Live chat can show courses in your SDU study data and their section records.
-                    Registration availability, schedule building and eligibility checks are limited.
+                    Ask for a course, add sections to your saved BYTAN draft, then check or build
+                    alternatives. Register manually in SDU; seat snapshots and academic checks may
+                    be incomplete.
                   </div>
                 ) : (
                   <div className="flex items-start gap-2.5">
@@ -900,59 +1056,89 @@ export function RegistrationAssistantPage() {
                     {message}
                   </div>
                 ))}
-                {assistantReplies.map(({ message, response }, index) => (
-                  <div key={`${index}-${message}`} className="space-y-2">
-                    <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
-                      {message}
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
-                        <BrandMark className="h-2.5" />
-                      </span>
-                      <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
-                        <p>{response.reply}</p>
-                        {response.status === 'insufficient_data' ? (
-                          <p className="text-xs text-[var(--color-fg-muted)]">
-                            I could not verify this from the available registration data.
-                          </p>
-                        ) : null}
-                        {response.eligible !== undefined && response.eligible !== null ? (
-                          <p className="font-medium">
-                            Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
-                          </p>
-                        ) : null}
-                        {response.course_codes?.length ? (
-                          <p>Courses: {response.course_codes.join(', ')}</p>
-                        ) : null}
-                        {response.sections?.length ? (
-                          <p>Sections: {response.sections.join(', ')}</p>
-                        ) : null}
-                        {response.section_details?.length ? (
-                          <ul className="list-inside list-disc text-xs">
-                            {response.section_details.map((section) => (
-                              <li key={section.id}>
-                                {section.id}:{' '}
-                                {section.capacity > 0
-                                  ? `${section.free_seats} of ${section.capacity} seats reported free`
-                                  : 'Seat data unavailable'}
-                                {response.sections_fetched_at?.[section.course_code]
-                                  ? ` · Fetched ${new Date(response.sections_fetched_at[section.course_code] ?? '').toLocaleString()}`
-                                  : ''}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                        {response.reasons?.length ? (
-                          <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
-                            {response.reasons.map((reason, reasonIndex) => (
-                              <li key={`${reasonIndex}-${reason}`}>{reason}</li>
-                            ))}
-                          </ul>
-                        ) : null}
+                {(isLiveSduAccount ? liveReplies : assistantReplies).map(
+                  ({ message, response, draftRevision }, index) => (
+                    <div key={`${index}-${message}`} className="space-y-2">
+                      <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
+                        {message}
+                      </div>
+                      <div className="flex items-start gap-2.5">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/12">
+                          <BrandMark className="h-2.5" />
+                        </span>
+                        <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
+                          <p>{response.reply}</p>
+                          {response.status === 'insufficient_data' ? (
+                            <p className="text-xs text-[var(--color-fg-muted)]">
+                              I could not verify this from the available registration data.
+                            </p>
+                          ) : null}
+                          {response.eligible !== undefined && response.eligible !== null ? (
+                            <p className="font-medium">
+                              Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
+                            </p>
+                          ) : null}
+                          {response.course_codes?.length ? (
+                            <p>Courses: {response.course_codes.join(', ')}</p>
+                          ) : null}
+                          {response.sections?.length || response.section_details?.length ? (
+                            <AssistantSections
+                              response={response}
+                              selected={liveDraft.draft?.sections}
+                              busy={busy}
+                              onSelect={
+                                isLiveSduAccount
+                                  ? (section) => void selectLiveSection(section)
+                                  : undefined
+                              }
+                            />
+                          ) : null}
+                          {response.timetables ? (
+                            <TimetableAlternatives
+                              result={response.timetables}
+                              busy={busy || draftRevision !== liveDraft.draft?.revision}
+                              preferences={response.preferences ?? undefined}
+                              onApply={(timetable, preferences) =>
+                                void applyLiveVariant(timetable, preferences)
+                              }
+                            />
+                          ) : null}
+                          {response.timetables && draftRevision !== liveDraft.draft?.revision ? (
+                            <p className="text-xs">
+                              The saved draft changed after this preview. Build alternatives again
+                              before applying.
+                            </p>
+                          ) : null}
+                          {response.preferences ? (
+                            <DraftPreferences
+                              preferences={response.preferences}
+                              busy={busy || draftRevision !== liveDraft.draft?.revision}
+                              onSave={(preferences) => {
+                                void liveDraft
+                                  .ensureDraft()
+                                  .then((draft) => liveDraft.save(draft, { preferences }))
+                                  .catch(() => undefined)
+                              }}
+                            />
+                          ) : null}
+                          {response.conflicts?.conflicts?.map((conflict, index) => (
+                            <p key={index} className="text-sm text-[var(--color-danger)]">
+                              {conflict.first_section_id} / {conflict.second_section_id}:{' '}
+                              {conflict.description}
+                            </p>
+                          ))}
+                          {response.reasons?.length ? (
+                            <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
+                              {response.reasons.map((reason, reasonIndex) => (
+                                <li key={`${reasonIndex}-${reason}`}>{reason}</li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ),
+                )}
                 {assistantChat.isError ? (
                   <div
                     role="alert"
@@ -1017,7 +1203,7 @@ export function RegistrationAssistantPage() {
                 <button
                   type="submit"
                   aria-label="Send message"
-                  disabled={assistantChat.isPending || !composerText.trim()}
+                  disabled={busy || !composerText.trim()}
                   className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)] transition-transform active:scale-95"
                 >
                   <Send className="size-4" aria-hidden="true" />
@@ -1039,7 +1225,7 @@ export function RegistrationAssistantPage() {
               <p className="sr-only" aria-live="polite">
                 {lastAnnouncement ||
                   (isLiveSduAccount
-                    ? 'Live chat can show SDU study data and section records. Registration availability, schedule building and eligibility checks are limited.'
+                    ? 'Ask for course sections, save selections and check your BYTAN draft. Register manually in SDU.'
                     : '')}
               </p>
             </div>
@@ -1066,7 +1252,42 @@ export function RegistrationAssistantPage() {
               note={scheduleNote}
               onNoteChange={setScheduleNote}
               source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
-            />
+              liveSectionCount={liveDraft.draft?.section_ids.length}
+            >
+              {isLiveSduAccount ? (
+                <LiveCanvasBody
+                  state={liveDraft}
+                  note={liveNote}
+                  onNoteChange={(value) =>
+                    setLiveNotes((current) => ({ ...current, [liveContext]: value }))
+                  }
+                  onSendNote={() => void sendLiveNote()}
+                  onChoose={() => {
+                    showPane('chat')
+                    document.getElementById('assistant-input')?.focus()
+                  }}
+                  onReplace={(section) => {
+                    showPane('chat')
+                    void submitLiveMessage(`Show sections for ${section.course_code}`)
+                  }}
+                  onRemove={removeLiveSection}
+                  onPreferences={(preferences) => {
+                    if (liveDraft.draft)
+                      void liveDraft.save(liveDraft.draft, { preferences }).catch(() => undefined)
+                  }}
+                  onApply={(timetable, preferences) =>
+                    void applyLiveVariant(timetable, preferences)
+                  }
+                  alternatives={
+                    liveDraft.draft?.id === liveDraft.lastBuilt?.draft.id &&
+                    liveDraft.draft?.revision === liveDraft.lastBuilt?.draft.revision
+                      ? liveDraft.lastBuilt?.alternatives
+                      : undefined
+                  }
+                  chatBusy={assistantChat.isPending}
+                />
+              ) : null}
+            </ScheduleCanvas>
           ) : null}
         </div>
       </div>

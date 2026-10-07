@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,14 +8,37 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 
-const { getCurrentAccount, getStudentProfile, logout, chatWithAssistant } = vi.hoisted(() => ({
+const {
+  getCurrentAccount,
+  getStudentProfile,
+  logout,
+  chatWithAssistant,
+  listAssistantDrafts,
+  createAssistantDraft,
+  getAssistantDraft,
+  updateAssistantDraft,
+  checkAssistantDraft,
+  buildAssistantDraft,
+} = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   getStudentProfile: vi.fn(),
   logout: vi.fn(),
   chatWithAssistant: vi.fn(),
+  listAssistantDrafts: vi.fn(),
+  createAssistantDraft: vi.fn(),
+  getAssistantDraft: vi.fn(),
+  updateAssistantDraft: vi.fn(),
+  checkAssistantDraft: vi.fn(),
+  buildAssistantDraft: vi.fn(),
 }))
 
 vi.mock('@/api/generated', () => ({
+  listAssistantDrafts,
+  createAssistantDraft,
+  getAssistantDraft,
+  updateAssistantDraft,
+  checkAssistantDraft,
+  buildAssistantDraft,
   getCurrentAccount,
   getStudentProfile,
   logout,
@@ -63,12 +86,21 @@ async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan') {
   )
   // `ProtectedRoute` renders the page only once the session check resolves.
   await screen.findByRole('button', { name: /Your account/ })
-  return view
+  return { ...view, queryClient }
 }
 
 beforeEach(() => {
   // Preserve the prototype interaction tests while production hides this scripted tool.
   vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'true')
+  listAssistantDrafts.mockResolvedValue({
+    data: { items: [] },
+    response: { ok: true, status: 200 },
+  })
+  createAssistantDraft.mockReset()
+  getAssistantDraft.mockReset()
+  updateAssistantDraft.mockReset()
+  checkAssistantDraft.mockReset()
+  buildAssistantDraft.mockReset()
   getCurrentAccount.mockReset()
   chatWithAssistant.mockReset()
   logout.mockReset()
@@ -249,8 +281,27 @@ describe('RegistrationAssistantPage', () => {
         course_codes: ['INF302'],
         sections: ['INF302-01N', 'INF302-02N'],
         section_details: [
-          { id: 'INF302-01N', course_code: 'INF302', capacity: 30, enrolled: 10, free_seats: 20 },
-          { id: 'INF302-02N', course_code: 'INF302', capacity: 0, enrolled: 0, free_seats: 0 },
+          {
+            id: 'INF302-01N',
+            course_code: 'INF302',
+            kind: 'N',
+            number: '01',
+            instructor: 'Test Instructor',
+            slots: [],
+            capacity: 30,
+            enrolled: 10,
+            free_seats: 20,
+          },
+          {
+            id: 'INF302-02N',
+            course_code: 'INF302',
+            kind: 'N',
+            number: '02',
+            slots: [],
+            capacity: 0,
+            enrolled: 0,
+            free_seats: 0,
+          },
         ],
         sections_fetched_at: { INF302: timestamp },
       },
@@ -258,10 +309,14 @@ describe('RegistrationAssistantPage', () => {
     await renderPage('sdu_platform')
     await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show quotas INF302')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
-    expect(await screen.findByText(/INF302-01N: 20 of 30 seats reported free/)).toHaveTextContent(
-      `Fetched ${new Date(timestamp).toLocaleString()}`,
+    const sections = await screen.findByRole('region', { name: 'INF302 sections' })
+    expect(within(sections).getByText('Instructor: Test Instructor')).toBeInTheDocument()
+    expect(within(sections).getByText('20 of 30 reported free')).toBeInTheDocument()
+    expect(within(sections).getByText(/Received/)).toHaveTextContent(
+      new Date(timestamp).toLocaleString(),
     )
-    expect(screen.getByText(/INF302-02N: Seat data unavailable/)).toBeInTheDocument()
+    expect(within(sections).getByText('Seat data unavailable')).toBeInTheDocument()
+    expect(screen.queryByText(/^Sections:/)).not.toBeInTheDocument()
   })
 
   it('sends SDU messages to the assistant and renders only the returned structured facts', async () => {
@@ -290,7 +345,10 @@ describe('RegistrationAssistantPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Eligibility: Eligible')).toBeInTheDocument()
     expect(screen.getByText('Courses: INF302')).toBeInTheDocument()
-    expect(screen.getByText('Sections: INF302-01')).toBeInTheDocument()
+    expect(screen.getByText('INF302-01')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Instructor, timetable and seat details were not returned/),
+    ).toBeInTheDocument()
     expect(screen.getByText('Prerequisite INF201 is completed.')).toBeInTheDocument()
     expect(input).toHaveValue('')
   })
@@ -354,9 +412,8 @@ describe('RegistrationAssistantPage', () => {
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('aria-describedby', 'chat-switching-note')
     }
-    const chatRow = screen.getByRole('button', { name: 'Fall semester plan' })
+    const chatRow = within(sidebar).getByRole('button', { name: 'New chat' })
     expect(chatRow).toBeDisabled()
-    expect(chatRow).toHaveAttribute('aria-describedby', 'chat-switching-note')
 
     resolveChat?.({
       data: { intent: 'list_courses', status: 'ok', reply: 'Here are your available courses.' },
@@ -370,12 +427,8 @@ describe('RegistrationAssistantPage', () => {
     await renderPage('sdu_platform')
 
     expect(
-      screen.getByText(
-        'Live chat can show courses in your SDU study data and their section records. Registration availability, schedule building and eligibility checks are limited.',
-      ),
-    ).toHaveTextContent(
-      'Registration availability, schedule building and eligibility checks are limited.',
-    )
+      screen.getByText(/Ask for a course, add sections to your saved BYTAN draft/),
+    ).toBeInTheDocument()
     expect(
       screen.queryByText(/Database Systems|Software Engineering|Project Management/),
     ).not.toBeInTheDocument()
@@ -387,9 +440,11 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
 
     expect(
-      screen.getByText(/BYTAN draft · 0 selected sections · Not your saved SDU schedule/),
+      screen.getByText(/BYTAN draft · 0 selected sections · Register manually in SDU/),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Live section selection is not connected yet/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Ask for a course and add a section to start your draft/),
+    ).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
@@ -505,23 +560,6 @@ describe('RegistrationAssistantPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Semester plan 2' }))
     expect(note()).toHaveValue('Try morning sections')
-  })
-
-  it('keeps a live SDU draft comment in its chat and drops it on reload', async () => {
-    const user = userEvent.setup()
-    const view = await renderPage('sdu_platform')
-    const note = () => screen.getByRole('textbox', { name: 'Your comment on this draft' })
-
-    await user.type(note(), 'Prefer a free Friday')
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
-    expect(note()).toHaveValue('')
-    await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
-    expect(note()).toHaveValue('Prefer a free Friday')
-
-    view.unmount()
-    await renderPage('sdu_platform')
-    expect(note()).toHaveValue('')
   })
 
   it('keeps a draft in the chat it was started in', async () => {
@@ -1114,4 +1152,387 @@ describe('RegistrationAssistantPage as a boot intro landing', () => {
       '4',
     )
   })
+})
+
+const LIVE_SECTION = {
+  id: 'CSS410-03N',
+  course_code: 'CSS410',
+  kind: 'N',
+  number: '03',
+  instructor: 'Live Test Teacher',
+  slots: [
+    { weekday: 'monday', start: '09:15:00', end: '10:35:00', room: 'C-201' },
+    { weekday: 'sunday', start: '13:20:00', end: '14:10:00', room: 'D-402' },
+  ],
+  capacity: 30,
+  enrolled: 10,
+  free_seats: 20,
+}
+const LIVE_OTHER = { ...LIVE_SECTION, id: 'CSS410-04N', number: '04', instructor: 'Other Teacher' }
+function setupSavedDraft() {
+  let saved = {
+    id: 'draft-a',
+    title: 'Saved SDU plan',
+    revision: 1,
+    updated_at: '2026-10-07T04:00:00Z',
+    data_source: 'live',
+    course_codes: [] as string[],
+    section_ids: [] as string[],
+    sections: [] as (typeof LIVE_SECTION)[],
+    preferences: {},
+    note: '',
+    sections_fetched_at: { CSS410: '2026-10-07T04:00:00Z' },
+    missing_section_ids: [],
+    validation: {
+      valid: false,
+      complete: false,
+      conflicts: [],
+      missing_schedule_section_ids: [],
+      missing_kinds: [],
+      duplicate_kinds: [],
+      full_section_ids: [],
+      unknown_capacity_section_ids: [],
+      required_free_day_section_ids: [],
+      unavailable_courses: [],
+      eligibility: [],
+      prerequisites_known: false,
+      credit_limit_known: false,
+      section_combination_known: false,
+    },
+  }
+  const ok = (data: unknown) => ({ data, response: { ok: true, status: 200 } })
+  listAssistantDrafts.mockImplementation(async () =>
+    ok({
+      items: [
+        {
+          id: saved.id,
+          title: saved.title,
+          revision: saved.revision,
+          data_source: 'live',
+          updated_at: saved.updated_at,
+        },
+      ],
+    }),
+  )
+  getAssistantDraft.mockImplementation(async () => ok(saved))
+  updateAssistantDraft.mockImplementation(
+    async ({
+      body,
+    }: {
+      body: { section_ids?: string[]; preferences?: object; note?: string; course_codes?: string[] }
+    }) => {
+      saved = {
+        ...saved,
+        ...body,
+        revision: saved.revision + 1,
+        sections: (body.section_ids ?? saved.section_ids).flatMap((id) =>
+          [LIVE_SECTION, LIVE_OTHER].filter((section) => section.id === id),
+        ),
+      }
+      return ok(saved)
+    },
+  )
+  checkAssistantDraft.mockImplementation(async () => ok(saved))
+  buildAssistantDraft.mockImplementation(async () =>
+    ok({
+      draft: saved,
+      alternatives: {
+        found: true,
+        combinations_examined: 2,
+        search_complete: true,
+        timetables: [
+          {
+            sections: [LIVE_OTHER],
+            score: 1,
+            scores: [
+              {
+                signal: 'free_days',
+                contribution: 1,
+                weight: 1,
+                satisfied: true,
+                detail: 'Friday is free',
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  )
+  chatWithAssistant.mockResolvedValue(
+    ok({
+      intent: 'list_sections',
+      status: 'ok',
+      reply: 'Choose a section.',
+      course_codes: ['CSS410'],
+      section_details: [LIVE_SECTION, LIVE_OTHER],
+      sections_fetched_at: saved.sections_fetched_at,
+    }),
+  )
+  return { read: () => saved }
+}
+async function askForLiveSections(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show sections for CSS410')
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await screen.findByRole('region', { name: 'CSS410 sections' })
+}
+describe('live saved registration canvas', () => {
+  it('selects real meetings, checks, previews and explicitly applies a variant, then removes it', async () => {
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    await renderPage('sdu_platform')
+    await screen.findByRole('button', { name: 'Saved SDU plan' })
+    await askForLiveSections(user)
+    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(
+      await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' }),
+    ).toBeInTheDocument()
+    expect(within(canvas).getByRole('region', { name: 'Sunday' })).toHaveTextContent(
+      '13:20–14:10 · D-402',
+    )
+    expect(within(canvas).getByRole('region', { name: 'Monday' })).toHaveTextContent(
+      '09:15–10:35 · C-201',
+    )
+    expect(
+      within(canvas).getByText('Prerequisites and credit limit not verified'),
+    ).toBeInTheDocument()
+    await user.click(within(canvas).getByRole('button', { name: 'Check draft' }))
+    expect(checkAssistantDraft).toHaveBeenCalledWith({ path: { draft_id: 'draft-a' } })
+    await user.click(within(canvas).getByRole('button', { name: 'Build alternatives' }))
+    const apply = await within(canvas).findByRole('button', { name: 'Apply variant 1' })
+    expect(store.read().section_ids).toEqual(['CSS410-03N'])
+    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
+    expect(within(canvas).getByText('Friday is free')).toBeInTheDocument()
+    await user.click(apply)
+    expect(
+      await within(canvas).findByRole('button', { name: 'Remove CSS410-04N' }),
+    ).toBeInTheDocument()
+    expect(store.read().section_ids).toEqual(['CSS410-04N'])
+    await user.click(within(canvas).getByRole('button', { name: 'Remove CSS410-04N' }))
+    expect(await within(canvas).findByText('No sections selected yet')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(canvas).getByRole('button', { name: 'Choose sections' })).toHaveFocus(),
+    )
+  })
+  it('replaces a course kind explicitly and preserves choices across reload', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    const view = await renderPage('sdu_platform')
+    await screen.findByRole('button', { name: 'Saved SDU plan' })
+    await askForLiveSections(user)
+    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+    await user.click(
+      await within(screen.getByRole('region', { name: 'CSS410 sections' })).findByRole('button', {
+        name: 'Replace CSS410-03N',
+      }),
+    )
+    expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
+    expect(updateAssistantDraft.mock.calls[1]?.[0].body.section_ids).toEqual(['CSS410-04N'])
+    view.unmount()
+    await renderPage('sdu_platform')
+    expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
+  })
+  it('sends a canvas note through contextual chat and never auto-applies the response', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    await renderPage('sdu_platform')
+    await screen.findByRole('button', { name: 'Saved SDU plan' })
+    await askForLiveSections(user)
+    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+    await screen.findByRole('button', { name: 'Remove CSS410-03N' })
+    chatWithAssistant.mockResolvedValueOnce({
+      data: {
+        intent: 'build_timetable',
+        status: 'ok',
+        reply: 'Here is an option.',
+        preferences: { required_free_days: ['friday'] },
+        timetables: {
+          found: true,
+          combinations_examined: 1,
+          timetables: [{ sections: [LIVE_OTHER], score: 1 }],
+        },
+      },
+    })
+    const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
+    await user.type(note, 'Keep Friday free')
+    await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
+    expect(await screen.findByText('Here is an option.')).toBeInTheDocument()
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0]).toEqual({
+      body: {
+        message: 'Keep Friday free',
+        course_codes: ['CSS410'],
+        section_ids: ['CSS410-03N'],
+        preferences: {},
+      },
+    })
+    expect(note).toHaveValue('')
+    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Apply variant 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+  })
+  it('keeps saved choices on stale revision rejection and reloads without overwriting', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    await renderPage('sdu_platform')
+    await screen.findByRole('button', { name: 'Saved SDU plan' })
+    await askForLiveSections(user)
+    updateAssistantDraft.mockResolvedValueOnce({
+      error: { error: { code: 'draft_revision_conflict', message: 'Draft changed' } },
+      response: { ok: false, status: 409 },
+    })
+    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+    const reload = await screen.findByRole('button', { name: 'Reload saved draft' })
+    expect(screen.getByText('No sections selected yet')).toBeInTheDocument()
+    await user.click(reload)
+    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
+    expect(getAssistantDraft).toHaveBeenCalledTimes(2)
+  })
+})
+
+it('isolates saved canvas and chat messages when the account changes', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  const view = await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
+  listAssistantDrafts.mockResolvedValue({
+    data: { items: [] },
+    response: { ok: true, status: 200 },
+  })
+  act(() =>
+    view.queryClient.setQueryData(['auth', 'account'], {
+      id: 'another-student',
+      email: 'another@sdu.edu.kz',
+      profile_source: 'sdu_platform',
+    }),
+  )
+  await screen.findByText('No sections selected yet')
+  expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+})
+
+it('keeps a rejected variant and the original draft available for retry', async () => {
+  const user = userEvent.setup()
+  const store = setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
+  await user.click(screen.getByRole('button', { name: 'Build alternatives' }))
+  await screen.findByRole('button', { name: 'Apply variant 1' })
+  updateAssistantDraft.mockResolvedValueOnce({
+    error: { error: { code: 'temporarily_unavailable', message: 'Could not save this variant' } },
+    response: { ok: false, status: 503 },
+  })
+  await user.click(screen.getByRole('button', { name: 'Apply variant 1' }))
+  await screen.findByText('Could not save this variant')
+  expect(store.read().section_ids).toEqual(['CSS410-03N'])
+  expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Retry draft operation' }))
+  expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
+})
+
+it('retains an unsent canvas note when the assistant fails', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  chatWithAssistant.mockRejectedValueOnce(new Error('Provider unavailable'))
+  const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
+  await user.type(note, 'Keep Friday free')
+  await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
+  expect(await screen.findByText('Provider unavailable')).toBeInTheDocument()
+  expect(note).toHaveValue('Keep Friday free')
+  expect(updateAssistantDraft).not.toHaveBeenCalled()
+})
+
+it('retains the originating answer when the first selection creates a durable draft', async () => {
+  const user = userEvent.setup()
+  const store = setupSavedDraft()
+  listAssistantDrafts.mockResolvedValueOnce({
+    data: { items: [] },
+    response: { ok: true, status: 200 },
+  })
+  createAssistantDraft.mockImplementation(async () => ({
+    data: store.read(),
+    response: { ok: true, status: 200 },
+  }))
+  await renderPage('sdu_platform')
+  await screen.findByText(/No saved draft yet/)
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+  expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
+  expect(createAssistantDraft).toHaveBeenCalledTimes(1)
+})
+
+it('restores the saved comment and selections when switching live chats', async () => {
+  const user = userEvent.setup()
+  const store = setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
+  await user.type(
+    screen.getByRole('textbox', { name: 'Your comment on this draft' }),
+    'Prefer morning',
+  )
+  await user.click(screen.getByRole('button', { name: 'Save comment' }))
+  const next = {
+    ...store.read(),
+    id: 'draft-b',
+    title: 'Another live plan',
+    note: '',
+    section_ids: [],
+    sections: [],
+    course_codes: [],
+  }
+  createAssistantDraft.mockResolvedValue({ data: next, response: { ok: true, status: 200 } })
+  listAssistantDrafts.mockImplementation(async () => ({
+    data: { items: [store.read(), next] },
+    response: { ok: true, status: 200 },
+  }))
+  getAssistantDraft.mockImplementation(async ({ path }: { path: { draft_id: string } }) => ({
+    data: path.draft_id === 'draft-b' ? next : store.read(),
+    response: { ok: true, status: 200 },
+  }))
+  await user.click(
+    within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
+      name: 'New chat',
+    }),
+  )
+  await screen.findByRole('button', { name: 'Another live plan' })
+  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
+  expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue(
+    'Prefer morning',
+  )
+})
+
+it('invalidates a built preview after preferences change', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await askForLiveSections(user)
+  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
+  await user.click(screen.getByRole('button', { name: 'Build alternatives' }))
+  await screen.findByRole('button', { name: 'Apply variant 1' })
+  const fieldset = screen.getByText('Require free days (hard)').closest('fieldset')
+  assert(fieldset)
+  await user.click(within(fieldset).getByRole('checkbox', { name: 'Friday' }))
+  await user.click(screen.getByRole('button', { name: 'Save preferences' }))
+  await screen.findByText(/Saved ·/)
+  expect(screen.queryByRole('button', { name: 'Apply variant 1' })).not.toBeInTheDocument()
+  expect(updateAssistantDraft.mock.calls.at(-1)?.[0].body.preferences.required_free_days).toEqual([
+    'friday',
+  ])
 })

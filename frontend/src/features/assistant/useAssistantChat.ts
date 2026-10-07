@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { ApiError } from '@/api/client'
-import { streamAssistantChat, type AssistantChatResponse } from '@/api/generated'
+import {
+  streamAssistantChat,
+  type AssistantChatRequest,
+  type AssistantChatResponse,
+} from '@/api/generated'
 import { endSessionIfRejected, handleSduSessionExpired } from '@/features/auth/session'
 
 export function useAssistantChat() {
@@ -13,15 +17,15 @@ export function useAssistantChat() {
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
 
-  const mutation = useMutation<AssistantChatResponse, ApiError, string>({
-    mutationFn: async (message) => {
+  const mutation = useMutation<AssistantChatResponse, ApiError, string | AssistantChatRequest>({
+    mutationFn: async (request) => {
       setProgress('Connecting to BYTAN.')
       const abort = new AbortController()
       controller.current = abort
       let transportError: unknown
       try {
         const { stream } = await streamAssistantChat({
-          body: { message },
+          body: typeof request === 'string' ? { message: request } : request,
           signal: abort.signal,
           sseMaxRetryAttempts: 1,
           fetch: async (input, init) => {
