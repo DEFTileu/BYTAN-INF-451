@@ -88,6 +88,25 @@ Do not auto-apply a preview. The canvas labels it **Preview** until Apply varian
 shows the saved state. Keep the existing draft and latest context visible while asking about a
 change. Do not show sample schedule sections inside a live SDU conversation.
 
+### Weekly table in the canvas
+
+The weekly table is the primary canvas view, visible without expanding an optional overview.
+Before Apply, show one selected timetable alternative in the table, with variant buttons above
+it. Switching variants changes only the preview. Apply saves that exact variant and its supplied
+preferences; after Apply, the table shows the saved sections. Keep preview and saved-state labels
+distinct. Existing chat replies keep their compact agenda presentation.
+
+Show Monday through Saturday, including empty days, and Sunday when returned meetings use it.
+Place meetings at their actual minute offsets; each block includes the course/section, meeting
+time, teacher and room. Missing teachers/rooms are labelled as unavailable. Sections without
+meeting times remain listed below the table. Reported conflicts use the readable agenda with
+both sections and conflict labels visible rather than hiding an overlapping block.
+
+At 360px the same table remains available in a keyboard-focusable horizontal scroll region;
+the page itself must not overflow. Sticky day/time headings preserve orientation. A Table/List
+switch provides the stacked agenda at every size. Loading, source/save errors, retry and stale
+preview handling retain the existing canvas behaviour. No timetable rules are computed in UI.
+
 ## 4. States
 
 | State | Presentation and next action |
@@ -116,8 +135,8 @@ horizontal scrolling. Switching to the canvas preserves an unsubmitted answer an
 to the canvas heading. Returning restores the same stage and typed custom answer.
 
 Use the existing schedule shortcut to open the canvas, labelled with progress (“3 courses selected”
-before construction, “6 sections saved” after apply). In the canvas, timetable meetings are stacked
-using `LiveMeetings`; the weekly grid is supplementary at sufficiently wide container sizes.
+before construction, “6 sections saved” after apply). In the canvas, timetable meetings are shown
+using the weekly table with an optional `LiveMeetings` list at every width, as specified below.
 Do not open the canvas over an active question automatically on a phone. Announce preview
 availability and update the schedule shortcut so the student can open it.
 

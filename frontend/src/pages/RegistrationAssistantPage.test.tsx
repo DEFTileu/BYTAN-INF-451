@@ -1478,12 +1478,19 @@ describe('live saved registration canvas', () => {
     expect(
       await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' }),
     ).toBeInTheDocument()
-    expect(within(canvas).getByRole('region', { name: 'Sunday' })).toHaveTextContent(
-      '13:20–14:10 · D-402',
-    )
-    expect(within(canvas).getByRole('region', { name: 'Monday' })).toHaveTextContent(
-      '09:15–10:35 · C-201',
-    )
+    const weeklyTable = within(canvas).getByRole('region', { name: 'Weekly meeting grid' })
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
+    ).toHaveTextContent('13:20–14:10')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
+    ).toHaveTextContent('D-402')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
+    ).toHaveTextContent('09:15–10:35')
+    expect(
+      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
+    ).toHaveTextContent('C-201')
     expect(
       within(canvas).getByText('Not verified: prerequisites, required section combinations.'),
     ).toBeInTheDocument()
@@ -1881,12 +1888,22 @@ describe('guided assistant flow', () => {
     await user.click(screen.getByRole('button', { name: 'Собрать расписание' }))
     const canvas = screen.getByRole('region', { name: 'Semester schedule' })
     expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
+    expect(within(canvas).getByRole('button', { name: 'Таблица' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     expect(store.read().section_ids).toEqual([])
     expect(updateAssistantDraft).not.toHaveBeenCalled()
     await user.click(within(canvas).getByRole('button', { name: 'Apply variant 1' }))
     await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' })
     expect(store.read().section_ids).toEqual(['CSS410-03N'])
     expect(store.read().preferences).toEqual({ earliest_start: '10:00:00' })
+    const savedSchedule = within(canvas).getByRole('region', { name: 'Сохранённое расписание' })
+    expect(
+      within(savedSchedule).getByRole('region', { name: 'Weekly meeting grid' }),
+    ).toBeInTheDocument()
+    expect(within(canvas).queryByRole('button', { name: 'Variant 1' })).not.toBeInTheDocument()
     view.unmount()
   })
   it('retries navigation with its saved action instead of sending an empty freeform message', async () => {
