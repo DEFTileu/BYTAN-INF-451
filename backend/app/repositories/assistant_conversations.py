@@ -1,5 +1,7 @@
 """Scoped chat persistence with atomic turn admission and completed-result replay."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import timedelta, timezone
 from typing import Optional
