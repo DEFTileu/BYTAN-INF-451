@@ -13,4 +13,4 @@ class TranscriptService:
         self._token = token
 
     def read(self) -> TranscriptRecord:
-        return map_transcript(self._http.get_json("/api/analytics/transcript", self._token))
+        return map_transcript(self._http.get_json("/api/integrations/v1/transcript", self._token))

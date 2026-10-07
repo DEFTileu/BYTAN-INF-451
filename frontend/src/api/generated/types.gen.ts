@@ -1241,15 +1241,15 @@ export type StudentTranscriptRead = {
   /**
    * Cumulative Gpa
    *
-   * Calculated by SDU Platform, not verified as official registrar GPA.
+   * Unknown because the live transcript endpoint does not provide GPA.
    */
-  cumulative_gpa: number | null
+  cumulative_gpa?: number | null
   /**
    * Passed Credits
    *
-   * SDU Platform's calculated passed units; may mix ECTS and internal credits.
+   * Unknown when SDU Platform does not provide a passed credit aggregate.
    */
-  passed_credits: number
+  passed_credits?: number | null
   /**
    * Semesters
    */
@@ -1257,9 +1257,9 @@ export type StudentTranscriptRead = {
   /**
    * Total Credits
    *
-   * SDU Platform's calculated units; may mix ECTS and internal credits.
+   * Unknown when SDU Platform does not provide a transcript credit aggregate.
    */
-  total_credits: number
+  total_credits?: number | null
 }
 
 /**
@@ -1388,6 +1388,8 @@ export type TranscriptSemesterRead = {
   courses: Array<TranscriptCourseRead>
   /**
    * Gpa
+   *
+   * Unknown because the live transcript endpoint does not provide semester GPA.
    */
   gpa?: number | null
   /**
@@ -1397,15 +1399,15 @@ export type TranscriptSemesterRead = {
   /**
    * Passed Credits
    *
-   * SDU Platform's calculated passed units; may mix ECTS and internal credits.
+   * Unknown when SDU Platform does not provide a passed credit aggregate.
    */
-  passed_credits: number
+  passed_credits?: number | null
   /**
    * Total Credits
    *
-   * SDU Platform's calculated units; may mix ECTS and internal credits.
+   * Unknown when SDU Platform does not provide a semester credit aggregate.
    */
-  total_credits: number
+  total_credits?: number | null
 }
 
 /**

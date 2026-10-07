@@ -22,12 +22,17 @@ class TranscriptCourseRead(BaseModel):
 
 class TranscriptSemesterRead(BaseModel):
     number: int
-    gpa: Optional[float] = None
-    total_credits: int = Field(
-        description="SDU Platform's calculated units; may mix ECTS and internal credits."
+    gpa: Optional[float] = Field(
+        default=None,
+        description="Unknown because the live transcript endpoint does not provide semester GPA.",
     )
-    passed_credits: int = Field(
-        description="SDU Platform's calculated passed units; may mix ECTS and internal credits."
+    total_credits: Optional[int] = Field(
+        default=None,
+        description="Unknown when SDU Platform does not provide a semester credit aggregate.",
+    )
+    passed_credits: Optional[int] = Field(
+        default=None,
+        description="Unknown when SDU Platform does not provide a passed credit aggregate.",
     )
     courses: List[TranscriptCourseRead]
 
@@ -35,13 +40,16 @@ class TranscriptSemesterRead(BaseModel):
 class StudentTranscriptRead(BaseModel):
     semesters: List[TranscriptSemesterRead]
     cumulative_gpa: Optional[float] = Field(
-        description="Calculated by SDU Platform, not verified as official registrar GPA."
+        default=None,
+        description="Unknown because the live transcript endpoint does not provide GPA.",
     )
-    total_credits: int = Field(
-        description="SDU Platform's calculated units; may mix ECTS and internal credits."
+    total_credits: Optional[int] = Field(
+        default=None,
+        description="Unknown when SDU Platform does not provide a transcript credit aggregate.",
     )
-    passed_credits: int = Field(
-        description="SDU Platform's calculated passed units; may mix ECTS and internal credits."
+    passed_credits: Optional[int] = Field(
+        default=None,
+        description="Unknown when SDU Platform does not provide a passed credit aggregate.",
     )
 
     @classmethod

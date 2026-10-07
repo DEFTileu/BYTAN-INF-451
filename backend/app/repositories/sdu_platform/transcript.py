@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any, Optional
 
 from app.core.errors import DataUnavailableError
@@ -25,14 +24,6 @@ def _integer(value: Any, *, optional: bool = False) -> Optional[int]:
     return value
 
 
-def _gpa(value: Any) -> Optional[float]:
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise _invalid()
-    return float(value)
-
-
 def _text(value: Any, *, optional: bool = False) -> Optional[str]:
     if value is None and optional:
         return None
@@ -45,43 +36,40 @@ def _text(value: Any, *, optional: bool = False) -> Optional[str]:
 
 
 def map_transcript(payload: Any) -> TranscriptRecord:
-    if not isinstance(payload, dict) or not isinstance(payload.get("semesters"), list):
+    if not isinstance(payload, dict) or not isinstance(payload.get("courses"), list):
         raise _invalid()
-    semesters = []
-    for raw_semester in payload["semesters"]:
-        if not isinstance(raw_semester, dict) or not isinstance(raw_semester.get("courses"), list):
+    grouped = {}
+    for row in payload["courses"]:
+        if not isinstance(row, dict) or not isinstance(row.get("passed"), bool):
             raise _invalid()
-        courses = []
-        for row in raw_semester["courses"]:
-            if not isinstance(row, dict) or not isinstance(row.get("passed"), bool):
-                raise _invalid()
-            courses.append(
-                TranscriptCourse(
-                    code=_text(row.get("course_code")),
-                    title=_text(row.get("course_name")),
-                    credits=_integer(row.get("credits"), optional=True),
-                    ects=_integer(row.get("ects"), optional=True),
-                    grade_percent=_integer(row.get("grade_percent"), optional=True),
-                    letter_grade=_text(row.get("letter_grade"), optional=True),
-                    grade_point=_text(row.get("grade_point"), optional=True),
-                    passed=row["passed"],
-                )
-            )
-        number = _integer(raw_semester.get("semester"))
+        number = _integer(row.get("semester"))
         if number < 1:
             raise _invalid()
-        semesters.append(
-            TranscriptSemester(
-                number=number,
-                gpa=_gpa(raw_semester.get("gpa")),
-                total_credits=_integer(raw_semester.get("total_credits")),
-                passed_credits=_integer(raw_semester.get("passed_credits")),
-                courses=tuple(courses),
+        grouped.setdefault(number, []).append(
+            TranscriptCourse(
+                code=_text(row.get("course_code")),
+                title=_text(row.get("course_name")),
+                credits=_integer(row.get("credits"), optional=True),
+                ects=_integer(row.get("ects"), optional=True),
+                grade_percent=_integer(row.get("grade_percent"), optional=True),
+                letter_grade=_text(row.get("letter_grade"), optional=True),
+                grade_point=_text(row.get("grade_point"), optional=True),
+                passed=row["passed"],
             )
         )
+    semesters = tuple(
+        TranscriptSemester(
+            number=number,
+            gpa=None,
+            total_credits=None,
+            passed_credits=None,
+            courses=tuple(grouped[number]),
+        )
+        for number in sorted(grouped)
+    )
     return TranscriptRecord(
-        semesters=tuple(semesters),
-        cumulative_gpa=_gpa(payload.get("cumulative_gpa")),
-        total_credits=_integer(payload.get("total_credits")),
-        passed_credits=_integer(payload.get("passed_credits")),
+        semesters=semesters,
+        cumulative_gpa=None,
+        total_credits=None,
+        passed_credits=None,
     )
