@@ -373,6 +373,38 @@ def test_build_timetable_returns_ranked_options_with_their_scores(client):
     assert body["timetables"][0]["scores"], "a timetable must explain its own score"
 
 
+def test_invalid_free_day_is_validation_error_not_server_error(client):
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={"course_codes": ["INF271"], "preferences": {"preferred_free_days": ["freeday"]}},
+    )
+    assert response.status_code == 422
+
+
+def test_build_timetable_rejects_an_empty_preference_window(client):
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={
+            "course_codes": ["INF351"],
+            "preferences": {"earliest_start": "09:00", "latest_end": "09:00"},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_build_timetable_rejects_a_reversed_preference_window(client):
+    response = client.post(
+        "/api/v1/timetable/build",
+        json={
+            "course_codes": ["INF351"],
+            "preferences": {"earliest_start": "10:00", "latest_end": "09:00"},
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_infeasible_timetable_is_a_200_naming_the_blocking_pair(client):
     response = client.post("/api/v1/timetable/build", json={"course_codes": ["INF271", "INF451"]})
 

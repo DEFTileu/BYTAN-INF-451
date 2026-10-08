@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import time
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.models import Preferences, Weekday
 from app.domain.timetable import BlockingPair, Conflict, ScoredTimetable, TimetableSearchResult
@@ -61,6 +61,16 @@ class PreferencesRequest(BaseModel):
         "never offered, even if that makes a course unavailable.",
     )
     preferred_instructors: List[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_time_window(self) -> PreferencesRequest:
+        if (
+            self.earliest_start is not None
+            and self.latest_end is not None
+            and self.earliest_start >= self.latest_end
+        ):
+            raise ValueError("earliest_start must be before latest_end")
+        return self
 
     def to_domain(self) -> Preferences:
         return Preferences(
