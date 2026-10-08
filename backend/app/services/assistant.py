@@ -210,6 +210,7 @@ class AssistantService:
     ):
         from app.ai.orchestration.guided_assistant import GuidedAssistant
 
+        plan = None
         if (
             not start
             and navigation is None
@@ -227,6 +228,7 @@ class AssistantService:
             navigation=navigation,
             language=language,
             target_codes=target_codes,
+            plan=plan,
         )
 
     def study_context(self, account: Optional[AccountModel]) -> AssistantStudentContext:

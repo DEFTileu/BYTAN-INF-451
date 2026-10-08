@@ -172,6 +172,7 @@ type ChatReply = {
   draftRevision?: number
   status?: string
   greeting?: boolean
+  saved?: boolean
 }
 
 /** A question nobody has touched yet starts from whatever that group already has committed. */
@@ -206,7 +207,37 @@ function RegistrationAssistantWorkspace() {
     draftRevision: turn.draft_revision,
     status: turn.status,
     greeting: turn.action === 'start' || turn.result?.is_greeting,
+    saved: true,
   }))
+  const submission = assistantChat.variables
+  const activeSubmission =
+    submission &&
+    typeof submission !== 'string' &&
+    'conversationId' in submission &&
+    submission.conversationId === conversations.activeId
+      ? submission
+      : undefined
+  if (activeSubmission && !assistantChat.isIdle) {
+    const savedIndex = conversations.turns.findIndex(
+      (turn) => turn.request_id === activeSubmission.turn.request_id,
+    )
+    if (savedIndex < 0 || conversations.turns[savedIndex]?.status !== 'completed') {
+      const reply: ChatReply = {
+        message: activeSubmission.turn.message ?? '',
+        response: assistantChat.data ?? null,
+        draftRevision: conversations.turns[savedIndex]?.draft_revision ?? liveDraft.draft?.revision,
+        status: assistantChat.isPending
+          ? 'sending'
+          : assistantChat.isError
+            ? 'failed'
+            : 'completed',
+        greeting: activeSubmission.turn.action === 'start' || assistantChat.data?.is_greeting,
+        saved: savedIndex >= 0,
+      }
+      if (savedIndex < 0) liveReplies.push(reply)
+      else liveReplies[savedIndex] = reply
+    }
+  }
   const latestResponse = conversations.turns
     .filter((turn) => turn.status === 'completed')
     .at(-1)?.result
@@ -321,6 +352,7 @@ function RegistrationAssistantWorkspace() {
   const chatHeadingRef = useRef<HTMLHeadingElement>(null)
   const scheduleHeadingRef = useRef<HTMLHeadingElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
+  const followThread = useRef(true)
   /**
    * ≥1024px is the only layout where the conversation and the schedule are on screen together —
    * the same breakpoint the grid uses in RegistrationAssistantPage.css. One thing depends on it
@@ -711,19 +743,26 @@ function RegistrationAssistantWorkspace() {
     setComposerText('')
   }
 
-  /**
-   * A question arriving in the dock takes its height out of the thread above it, and the thread
-   * does not follow on its own: the turn that asks the question, and the student's message before
-   * it, are then laid out below the shortened viewport and read as clipped by the dock. Bring the
-   * newest turn back to the bottom edge instead.
-   */
+  useEffect(() => {
+    followThread.current = true
+  }, [conversations.activeId, activeSubmission?.turn.request_id])
+
+  const newestReply = liveReplies.at(-1)
   useEffect(() => {
     const thread = threadRef.current
-    if (!thread) return
+    if (!thread || !followThread.current) return
     // The container's own scroll, not `scrollIntoView`: that would scroll every ancestor with it,
     // and its smooth form ignores `prefers-reduced-motion`.
     thread.scrollTop = thread.scrollHeight
-  }, [activeQuestion?.question, liveReplies.length])
+  }, [
+    activeQuestion?.question,
+    currentQuestion?.id,
+    conversations.activeId,
+    liveReplies.length,
+    newestReply?.response,
+    newestReply?.status,
+    assistantChat.progress,
+  ])
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[var(--color-bg)] p-2 sm:p-3">
@@ -1086,7 +1125,15 @@ function RegistrationAssistantWorkspace() {
               </button>
             </header>
 
-            <div ref={threadRef} className="chat-thread min-h-0 flex-1 overflow-y-auto px-4 py-5">
+            <div
+              ref={threadRef}
+              onScroll={(event) => {
+                const thread = event.currentTarget
+                followThread.current =
+                  thread.scrollHeight - thread.scrollTop - thread.clientHeight <= 48
+              }}
+              className="chat-thread min-h-0 flex-1 overflow-y-auto px-4 py-5"
+            >
               <div className="mx-auto w-full max-w-2xl space-y-5" data-bi-layer="3" data-bi-dy="8">
                 {/* Not rendered while the canvas is open beside the conversation: the schedule is
                     already on screen in full, and a second card claiming to be the schedule is the
@@ -1221,18 +1268,33 @@ function RegistrationAssistantWorkspace() {
                   </button>
                 ) : null}
                 {(usesSavedWorkspace ? liveReplies : assistantReplies).map(
-                  ({ message, response, draftRevision, status, greeting }, index) =>
+                  ({ message, response, draftRevision, status, greeting, saved }, index) =>
                     !response ? (
                       <div key={`${index}-${message}`} className="space-y-2">
-                        <p className="ml-auto max-w-[85%] rounded-2xl bg-[var(--color-info-bg)] px-4 py-2.5 text-sm">
-                          {message || copy.loading}
-                        </p>
+                        {!greeting ? (
+                          <p className="ml-auto max-w-[85%] rounded-2xl bg-[var(--color-info-bg)] px-4 py-2.5 text-sm">
+                            {message}
+                          </p>
+                        ) : null}
                         <p role="status" className="text-sm text-[var(--color-fg-muted)]">
-                          {status === 'pending'
-                            ? 'This message is still processing. History updates automatically.'
-                            : 'The response did not finish. Your message is saved.'}
+                          {status === 'sending'
+                            ? assistantChat.progress || copy.loading
+                            : status === 'pending'
+                              ? 'This message is still processing. History updates automatically.'
+                              : saved
+                                ? 'The response did not finish. Your message is saved.'
+                                : 'The response did not finish. Retry your message.'}
                         </p>
-                        {status !== 'pending' && index === liveReplies.length - 1 ? (
+                        {status === 'sending' ? (
+                          <div aria-hidden="true" className="space-y-2">
+                            <Skeleton className="h-4 w-3/4" />
+                            <Skeleton className="h-4 w-1/2" />
+                          </div>
+                        ) : null}
+                        {saved &&
+                        status !== 'pending' &&
+                        status !== 'sending' &&
+                        index === liveReplies.length - 1 ? (
                           <button
                             type="button"
                             disabled={busy}
@@ -1391,6 +1453,7 @@ function RegistrationAssistantWorkspace() {
                     <p>{assistantChat.error.message || 'Message could not be sent. Try again.'}</p>
                     <button
                       type="button"
+                      disabled={busy}
                       className="mt-2 min-h-11 rounded-lg px-3 font-medium underline"
                       onClick={() => {
                         const request = assistantChat.variables
@@ -1524,19 +1587,15 @@ function RegistrationAssistantWorkspace() {
                   <Send className="size-4" aria-hidden="true" />
                 </button>
               </form>
-              {assistantChat.isPending ? (
+              {assistantChat.isPending || conversations.busy ? (
                 <p
                   id="chat-switching-note"
                   role="status"
                   className="mt-2 text-center text-xs text-[var(--color-fg-muted)]"
                 >
-                  {assistantChat.variables &&
-                  typeof assistantChat.variables !== 'string' &&
-                  'conversationId' in assistantChat.variables &&
-                  assistantChat.variables.turn.action === 'start'
-                    ? copy.loading
-                    : assistantChat.progress || 'BYTAN is checking your registration data.'}{' '}
-                  Chat switching is disabled until the response arrives.
+                  {assistantChat.isPending
+                    ? 'Chat switching is disabled until the response arrives.'
+                    : 'Updating saved chat. Controls will be available shortly.'}
                 </p>
               ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--color-fg-subtle)]">

@@ -4,7 +4,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { ApiError, unwrap } from '@/api/client'
@@ -28,6 +28,7 @@ export function useAssistantConversations(accountId: string | undefined, enabled
   const chat = useAssistantChat(accountId)
   const mounted = useRef(true)
   const retryRequest = useRef<PersistentChatRequest | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -189,17 +190,24 @@ export function useAssistantConversations(accountId: string | undefined, enabled
       retryRequest.current = { ...previous, turn: { ...previous.turn, revision } }
     }
     const submission = retryRequest.current
+    setRefreshing(true)
     try {
       const result = await chat.mutateAsync(submission)
       retryRequest.current = null
       return result
     } finally {
       if (mounted.current) {
-        await queryClient.invalidateQueries({
-          queryKey: ['assistant-conversation', accountId, item.id],
-        })
-        await queryClient.invalidateQueries({ queryKey: listKey })
-        await queryClient.invalidateQueries({ queryKey: ['assistant-draft', accountId, draft.id] })
+        try {
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: ['assistant-conversation', accountId, item.id],
+            }),
+            queryClient.invalidateQueries({ queryKey: listKey }),
+            queryClient.invalidateQueries({ queryKey: ['assistant-draft', accountId, draft.id] }),
+          ])
+        } finally {
+          if (mounted.current) setRefreshing(false)
+        }
       }
     }
   }
@@ -211,7 +219,7 @@ export function useAssistantConversations(accountId: string | undefined, enabled
     turns,
     error,
     loading: list.isLoading || history.isLoading,
-    busy: create.isPending || remove.isPending,
+    busy: create.isPending || remove.isPending || refreshing,
     pendingTurn: turns.some((turn) => turn.status === 'pending'),
     select,
     create: create.mutateAsync,

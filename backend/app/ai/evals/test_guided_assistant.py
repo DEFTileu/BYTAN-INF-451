@@ -6,6 +6,7 @@ import pytest
 
 from app.ai.orchestration.guided_assistant import GuidedAssistant
 from app.ai.orchestration.openrouter import safe_request_text
+from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.tools import ToolStatus
 from app.ai.tools.guided import GuidedTools
 from app.ai.tools.registry import ToolRegistry
@@ -46,6 +47,71 @@ def test_provider_failure_still_asks_for_missing_schedule_input():
     assert result.eligible is None
     assert "private" not in result.model_dump_json()
     assert "ask_question" in result.tools_called
+
+
+@pytest.mark.parametrize("intent", ["build_timetable", "unsupported"])
+def test_guided_turn_reuses_already_classified_intent(intent):
+    class UnexpectedProvider:
+        def extract(self, message):
+            raise AssertionError("A classified turn must not ask the provider again")
+
+    result = GuidedAssistant(service(extractor=UnexpectedProvider()), None).run(
+        AssistantChatRequest(message="Help me plan"), plan=AssistantPlan(intent=intent)
+    )
+    assert result.question.stage == ("courses" if intent == "build_timetable" else "goal")
+    assert result.eligible is None
+    assert result.timetables is None
+
+
+def test_unsupported_guided_message_uses_one_classification_and_stays_unsupported():
+    class CountingProvider:
+        calls = 0
+
+        def extract(self, message):
+            self.calls += 1
+            return AssistantPlan(intent="unsupported" if self.calls == 1 else "list_courses")
+
+    extractor = CountingProvider()
+    assistant = service(extractor=extractor)
+    previous = assistant.guided_chat(AssistantChatRequest(message=" "), account=None, start=True)
+    result = GuidedAssistant(assistant, None).run(
+        AssistantChatRequest(message="Tell me a joke"), previous=previous
+    )
+    assert extractor.calls == 1
+    assert result.intent == "unsupported"
+    assert result.question.stage == "goal"
+    assert result.course_codes == []
+    assert result.eligible is None
+
+
+def test_guided_choice_does_not_classify_but_custom_goal_classifies_once():
+    class CountingProvider:
+        calls = 0
+
+        def extract(self, message):
+            self.calls += 1
+            return AssistantPlan(intent="build_timetable")
+
+    extractor = CountingProvider()
+    assistant = service(extractor=extractor)
+    request = AssistantChatRequest(message=" ")
+    first = assistant.guided_chat(request, account=None, start=True)
+    selected = assistant.guided_chat(
+        request,
+        account=None,
+        previous=first,
+        answer=AssistantQuestionAnswer(question_id=first.question.id, selected=["build_timetable"]),
+    )
+    assert selected.question.stage == "courses"
+    assert extractor.calls == 0
+    custom = assistant.guided_chat(
+        request,
+        account=None,
+        previous=first,
+        answer=AssistantQuestionAnswer(question_id=first.question.id, other="Help me plan"),
+    )
+    assert custom.question.stage == "courses"
+    assert extractor.calls == 1
 
 
 def test_initial_live_summary_is_small_private_and_does_not_fetch_section_data():

@@ -1,9 +1,12 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.ai.orchestration.openrouter import OpenRouterPlanExtractor
 from app.ai.schemas.assistant_plan import AssistantPlan
 from app.domain.models import Catalog, Course, Section, SectionKind, Student
 from app.models.account import AuthMethod
+from app.repositories.fixtures import FixtureRepository
 from app.schemas.assistant import AssistantChatRequest
 from app.services.assistant import AssistantService
 from app.services.catalog import CatalogService
@@ -173,3 +176,28 @@ def test_named_course_code_is_parsed_locally_without_transcript_codes():
     assert AssistantService._course_codes(
         "Can I take INF451? Transcript: INF300 grade A, INF301 grade B"
     ) == ["INF451"]
+
+
+@pytest.mark.parametrize(
+    ("intent", "stage"),
+    [("build_timetable", "courses"), ("unsupported", "goal"), ("list_courses", None)],
+)
+def test_first_guided_turn_classifies_once_and_preserves_the_selected_intent(intent, stage):
+    class CountingExtractor:
+        calls = 0
+
+        def extract(self, message):
+            self.calls += 1
+            return AssistantPlan(intent=intent)
+
+    repository = FixtureRepository()
+    extractor = CountingExtractor()
+    service = AssistantService(repository, StudentResolver(CatalogService(repository)), extractor)
+
+    result = service.guided_chat(AssistantChatRequest(message="Please help me"), account=None)
+
+    assert extractor.calls == 1
+    assert result.intent == intent
+    assert (result.question.stage if result.question else None) == stage
+    if intent == "list_courses":
+        assert result.course_codes == sorted(repository.catalog().courses)[:50]

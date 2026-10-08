@@ -248,6 +248,7 @@ class GuidedAssistant:
         navigation: Optional[str] = None,
         language: Optional[str] = None,
         target_codes: Optional[list[str]] = None,
+        plan: Optional[AssistantPlan] = None,
     ) -> AssistantChatResponse:
         prior = previous.flow if previous is not None else None
         text = (answer.other or "") if answer is not None else request.message
@@ -284,7 +285,7 @@ class GuidedAssistant:
         if answer is not None and pending is not None:
             stage = pending.stage
         else:
-            plan = self.assistant.interpret(request.message)
+            plan = plan or self.assistant.interpret(request.message)
             if plan.intent != "unsupported":
                 self.state.goal = plan.intent
                 if plan.intent == "list_courses":
@@ -335,7 +336,7 @@ class GuidedAssistant:
             goal = (
                 answer.selected[0]
                 if answer and answer.selected
-                else self.assistant.interpret(text).intent
+                else (plan or self.assistant.interpret(text)).intent
             )
             if goal == "unsupported":
                 return self._question("goal")

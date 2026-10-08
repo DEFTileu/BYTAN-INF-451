@@ -22,6 +22,9 @@ the appropriate data-source session. The chat API never accepts a client-supplie
    `chat` and `draft` references so reloads restore the workspace.
 2. Send a message from the composer or canvas comment. The backend commits the user message
    before executing the request, streams progress, and commits the result before delivering it.
+   The client shows the submitted message and progress immediately, then displays the received
+   result while history, chat list and plan refresh in parallel. Controls stay disabled until
+   that refresh finishes so the next submission uses the refreshed conversation revision.
 3. Course reference follow-ups reuse the last explicit, validated course target. Schedule
    follow-ups retain structured preferences. Saving a changed preference form replaces that
    conversational preference base; saving a comment or changing sections does not erase it.
@@ -63,6 +66,12 @@ remount the workspace; late errors from an old workspace cannot sign out the new
 
 The old stateless `/assistant/chat` and `/assistant/chat/stream` contracts remain available.
 They do not create saved history. Normal workspaces use the authenticated turn endpoint.
+
+Both streaming endpoints use SSE: `status` reports work in progress, followed by a terminal
+`result` or `error`. The current provider classifies intent; it does not generate the reply text.
+Replies and structured results come from deterministic services and guided templates, so this is
+not a token stream. An already classified intent is reused throughout the turn. The nginx
+streaming location covers both endpoints with buffering disabled and a 300-second read timeout.
 
 Apply Alembic revision `a7d9f1b3c5e8` before starting the API version that uses these tables
 (`alembic upgrade head`). Railway's pre-deploy migration command must remain enabled. The
