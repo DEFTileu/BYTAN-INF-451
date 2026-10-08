@@ -91,6 +91,14 @@ No Redux. No vector database unless a real retrieval need is demonstrated
 
 Setup and commands: [README.md](README.md).
 
+## 5.1 Frontend verification
+
+Manual frontend checks use the deployed production API at `https://api-bytan.javazhan.tech`.
+Vite proxies `/api` there by default; signed-in actions may write production data. Use
+`BYTAN_API_PROXY_TARGET` in `frontend/.env` or the shell override `BYTAN_API_PROXY` only when
+intentionally checking a local backend. Automated tests may use mocked API responses.
+There is no shared demo account or password; use your own authorized account for live checks.
+
 ## 6. How a task starts
 
 A developer hands over a task; the agent runs it end to end and leaves Jira current.

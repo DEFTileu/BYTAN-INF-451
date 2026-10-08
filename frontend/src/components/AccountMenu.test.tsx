@@ -24,7 +24,12 @@ function PanelProbe() {
  * `Profile` and `Settings` are real `<Link>`s — search-only ones that open the profile dialog over
  * the current screen — so the menu needs a router in scope.
  */
-function renderMenu({ isLoggingOut = false, onLogout = vi.fn(), isAdmin = false } = {}) {
+function renderMenu({
+  isLoggingOut = false,
+  onLogout = vi.fn(),
+  isAdmin = false,
+  displayName,
+}: { isLoggingOut?: boolean; onLogout?: () => void; isAdmin?: boolean; displayName?: string } = {}) {
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
@@ -35,6 +40,7 @@ function renderMenu({ isLoggingOut = false, onLogout = vi.fn(), isAdmin = false 
               <AccountMenu
                 trigger="navbar"
                 email={EMAIL}
+                displayName={displayName}
                 createdAt={CREATED_AT}
                 onLogout={onLogout}
                 isLoggingOut={isLoggingOut}
@@ -165,6 +171,14 @@ describe('AccountMenu', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText(EMAIL)).toBeInTheDocument()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('shows the student name above the email when one is available', async () => {
+    await openMenu({ displayName: 'Aigerim Student' })
+
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByText('Aigerim Student')).toBeInTheDocument()
+    expect(within(menu).getByText(EMAIL)).toBeInTheDocument()
   })
 
   it('open: shows the account header and the four items, Profile first', async () => {

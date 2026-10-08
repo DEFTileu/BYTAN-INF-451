@@ -49,6 +49,7 @@ const THEME_CHOICES: ReadonlyArray<{
  */
 export function AccountMenu({
   email,
+  displayName,
   createdAt,
   onLogout,
   isLoggingOut = false,
@@ -57,7 +58,9 @@ export function AccountMenu({
   isAdmin = false,
 }: {
   email: string
-  /** `AccountRead.created_at`. The only other real identity field BYTAN holds. */
+  /** Optional name returned by AccountRead; email remains the login identity. */
+  displayName?: string
+  /** `AccountRead.created_at`. The account creation timestamp. */
   createdAt: string
   onLogout: () => void
   isLoggingOut?: boolean
@@ -70,6 +73,7 @@ export function AccountMenu({
   // The screen's own query survives opening the profile dialog over it.
   const { search } = useLocation()
   const created = formatAccountDate(createdAt)
+  const name = displayName?.trim() || undefined
 
   return (
     <Menu
@@ -120,7 +124,7 @@ export function AccountMenu({
             {collapsed ? null : (
               <>
                 <span className="min-w-0 flex-1 text-sm">
-                  <strong className="block font-medium">Your account</strong>
+                  <strong className="block font-medium">{name ?? 'Your account'}</strong>
                   {/* Was "Program, credits, transcript", which described the profile page rather
                       than this control. The identity belongs on the trigger now. */}
                   <span className="block truncate text-xs text-[var(--color-fg-muted)]">
@@ -140,8 +144,9 @@ export function AccountMenu({
       <MenuLabel>
         <Avatar className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          {/* The email is the whole reason this menu gets opened: confirming the session is yours
-              before trusting a verdict. There is no display name in `AccountRead` to put above it. */}
+          {name ? (
+            <span className="block truncate text-sm font-medium text-[var(--color-fg)]">{name}</span>
+          ) : null}
           <span className="block truncate text-sm font-medium text-[var(--color-fg)]">{email}</span>
           {created ? (
             <span className="block text-xs text-[var(--color-fg-muted)]">

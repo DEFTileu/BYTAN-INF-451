@@ -13,14 +13,15 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     port: 5173,
+    strictPort: true,
     // One origin in dev, so CORS and cookies behave as they would behind a reverse proxy.
     proxy: {
       '/api': {
-        // No VITE_ prefix: the target stays out of the client bundle. Set it in frontend/.env
-        // to run the local UI against the deployed API (see .env.example).
+        // No VITE_ prefix: proxy overrides stay out of the client bundle.
         target:
+          process.env.BYTAN_API_PROXY ||
           loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '').BYTAN_API_PROXY_TARGET ||
-          'http://localhost:8000',
+          'https://api-bytan.javazhan.tech',
         changeOrigin: true,
       },
     },

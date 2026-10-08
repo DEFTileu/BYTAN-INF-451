@@ -457,3 +457,10 @@ Its test coverage moves to the new component; `AppLayout.test.tsx` needs updatin
 2. **`Account created <date>`** in the header — kept because it is real and it serves trust, but it
    is the least load-bearing line in this spec. If the team finds it noise, the header drops to the
    email alone and nothing else changes.
+
+## Account name
+
+When `/auth/me` returns a first or last name, the workspace trigger and menu header show that
+name. The email remains visible for identifying the signed-in session. Missing or blank names
+keep the existing “Your account” trigger and email-only header. Identity never enters assistant
+prompts or transcript data.

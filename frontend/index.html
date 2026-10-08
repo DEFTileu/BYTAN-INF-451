@@ -3,17 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- The square logo carries its own dark plate, so the tab icon holds up against both a light
-         and a dark browser chrome without a second file. iOS ignores an SVG `apple-touch-icon`, so
-         the home-screen icon is a 180px raster of the same artwork.
-
-         The raster is declared as `rel="icon"` first and the SVG second on purpose: a browser that
-         cannot render an SVG favicon would otherwise fall back to requesting `/favicon.ico`, which
-         this app does not ship, and show nothing. Declaring the supported format first and letting
-         a capable browser override it with the later SVG is the documented ordering. It costs no
-         extra request — it is the same file the `apple-touch-icon` below already points at. -->
+    <!-- The PNG is declared first so a browser without SVG favicons (Safari) still has an icon
+         instead of requesting a `/favicon.ico` this app does not ship; capable browsers take the
+         later SVG. iOS ignores an SVG `apple-touch-icon`, hence the raster. -->
     <link rel="icon" type="image/png" sizes="180x180" href="/brand/apple-touch-icon.png" />
-    <link rel="icon" type="image/svg+xml" href="/brand/bytan-logo.svg" />
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
     <title>BYTAN — course registration assistant</title>
     <!-- Headings face. Preloaded because it is above the fold on every auth screen; `crossorigin`

@@ -946,6 +946,7 @@ function RegistrationAssistantWorkspace() {
                 trigger="workspace"
                 collapsed={!sidebarOpen}
                 email={account.email}
+                displayName={[account.first_name, account.last_name].filter(Boolean).join(' ')}
                 createdAt={account.created_at}
                 isAdmin={account.is_admin}
                 onLogout={handleLogout}

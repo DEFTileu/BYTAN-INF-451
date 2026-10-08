@@ -448,7 +448,7 @@ docstring), and deliberately **not** on `StudentModel`, which stays pseudonymous
 | Where a name may appear | Where it may never appear |
 |---|---|
 | This screen's own fields | `StudentModel` or any of its tables |
-| The authenticated Profile pane, read separately from `/auth/me`; the account menu header, if later promoted above the email | The `GET /profile` response |
+| The authenticated Profile pane, read separately from `/auth/me`; the account menu header above the email when a name is available | The `GET /profile` response |
 | A greeting the assistant renders **from the session**, if a later story asks for one | Any prompt, tool payload, context window or trace under `backend/app/ai/` — verified: nothing there reads account data today, and nothing should start (CLAUDE.md §11) |
 | | Any log line, at any level |
 | | `fixtures/synthetic/` — a fixture must stay runnable with no real identity in it |
