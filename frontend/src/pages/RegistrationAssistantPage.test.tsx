@@ -90,7 +90,8 @@ vi.mock('@/api/generated', () => ({
       const chat = savedConversations.get(options.path.conversation_id)
       if (!chat) throw new Error('Chat not found')
       const draftResult = await getAssistantDraft.mock.results.at(-1)?.value
-      const turn = {
+      const existingTurn = chat.turns.find((item) => item.request_id === options.body.request_id)
+      const turn = existingTurn ?? {
         id: options.body.request_id,
         sequence: chat.revision + 1,
         message: options.body.message ?? '',
@@ -101,8 +102,11 @@ vi.mock('@/api/generated', () => ({
         draft_revision: draftResult.data.revision,
         created_at: '2026-10-07T00:00:00Z',
       }
-      chat.turns.push(turn)
-      chat.revision += 1
+      turn.status = 'pending'
+      if (!existingTurn) {
+        chat.turns.push(turn)
+        chat.revision += 1
+      }
       yield { event: 'status', message: 'Checking your registration data.' }
       try {
         const { data } =
@@ -614,7 +618,92 @@ describe('RegistrationAssistantPage', () => {
       response: { ok: true, status: 200 },
     })
     expect(await screen.findByText('Here are your available courses.')).toBeInTheDocument()
-    expect(chatRow).not.toBeDisabled()
+    await waitFor(() => expect(chatRow).not.toBeDisabled())
+  })
+
+  it('shows the submitted message and progress immediately, then the result before history refresh finishes', async () => {
+    const user = userEvent.setup()
+    let resolveChat: ((value: unknown) => void) | undefined
+    chatWithAssistant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve
+        }),
+    )
+    await renderPage('sdu_platform')
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show courses now')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(screen.getByText('Show courses now')).toBeInTheDocument()
+    expect(screen.getByText('Checking your registration data.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+
+    const originalHistory = getAssistantConversation.getMockImplementation()
+    assert(originalHistory)
+    let finishHistory: (() => void) | undefined
+    getAssistantConversation.mockImplementation(async (...args: unknown[]) => {
+      await new Promise<void>((resolve) => {
+        finishHistory = resolve
+      })
+      return originalHistory(...args)
+    })
+    await act(async () =>
+      resolveChat?.({
+        data: { intent: 'list_courses', status: 'ok', reply: 'Your courses are ready.' },
+        response: { ok: true, status: 200 },
+      }),
+    )
+    expect(await screen.findByText('Your courses are ready.')).toBeInTheDocument()
+    expect(screen.getAllByText('Show courses now')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    await waitFor(() => expect(finishHistory).toBeDefined())
+    await act(async () => finishHistory?.())
+    await waitFor(() => expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeEnabled())
+    expect(screen.getAllByText('Your courses are ready.')).toHaveLength(1)
+    expect(screen.getAllByText('Show courses now')).toHaveLength(1)
+    getAssistantConversation.mockImplementation(originalHistory)
+    const revision = [...savedConversations.values()][0]?.revision
+    chatWithAssistant.mockResolvedValue({
+      data: { intent: 'list_courses', status: 'ok', reply: 'Your follow-up is ready.' },
+      response: { ok: true, status: 200 },
+    })
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show another course')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(await screen.findByText('Your follow-up is ready.')).toBeInTheDocument()
+    expect(chatWithAssistant).toHaveBeenLastCalledWith({
+      body: expect.objectContaining({ revision }),
+    })
+    expect(screen.getAllByText('Your courses are ready.')).toHaveLength(1)
+  })
+
+  it('keeps the reading position when a response arrives after scrolling up', async () => {
+    const user = userEvent.setup()
+    let resolveChat: ((value: unknown) => void) | undefined
+    chatWithAssistant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve
+        }),
+    )
+    const { container } = await renderPage('sdu_platform')
+    const thread = container.querySelector('.chat-thread')
+    assert(thread instanceof HTMLElement)
+    Object.defineProperties(thread, {
+      scrollHeight: { configurable: true, value: 1200 },
+      clientHeight: { configurable: true, value: 400 },
+    })
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show my courses')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(thread.scrollTop).toBe(1200)
+    thread.scrollTop = 100
+    fireEvent.scroll(thread)
+    await act(async () =>
+      resolveChat?.({
+        data: { intent: 'list_courses', status: 'ok', reply: 'Courses received.' },
+        response: { ok: true, status: 200 },
+      }),
+    )
+    expect(await screen.findByText('Courses received.')).toBeInTheDocument()
+    expect(thread.scrollTop).toBe(100)
   })
 
   it('does not present fixture courses or timetable claims for an SDU Platform account', async () => {
