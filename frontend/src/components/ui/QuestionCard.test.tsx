@@ -41,6 +41,17 @@ function renderCard(props: CardProps = {}) {
 }
 
 describe('QuestionCard', () => {
+  it('puts localized Back before Submit in the card footer and disables it while busy', async () => {
+    const user = userEvent.setup()
+    const back = vi.fn()
+    renderCard({ onBack: back, backLabel: 'Назад' })
+    const button = screen.getByRole('button', { name: 'Назад' })
+    expect(button.closest('[role="group"]')).toContainElement(
+      screen.getByRole('button', { name: 'Submit' }),
+    )
+    await user.click(button)
+    expect(back).toHaveBeenCalledOnce()
+  })
   it('default: every option is offered with its grounding line, nothing preselected', () => {
     renderCard()
 

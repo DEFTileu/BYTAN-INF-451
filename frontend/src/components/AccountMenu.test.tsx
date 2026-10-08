@@ -136,6 +136,26 @@ function stubMatchMedia({ desktop = false, dark = false } = {}) {
 }
 
 describe('AccountMenu', () => {
+  it.each(['Synthetic Student', null, ' '])(
+    'uses the real workspace name with email fallback (%s)',
+    (fullName) => {
+      render(
+        <MemoryRouter>
+          <AccountMenu
+            trigger="workspace"
+            email={EMAIL}
+            fullName={fullName}
+            createdAt={CREATED_AT}
+            onLogout={vi.fn()}
+          />
+        </MemoryRouter>,
+      )
+      const trigger = screen.getByRole('button', { name: /Your account/ })
+      expect(trigger).toHaveTextContent(fullName?.trim() || EMAIL)
+      expect(trigger).toHaveTextContent(EMAIL)
+      expect(trigger).not.toHaveTextContent('Your account')
+    },
+  )
   beforeEach(() => {
     // The theme store reads `localStorage` and writes `<html data-theme>`, and both outlive a
     // single test in the same file. Reset them, or one test's choice becomes the next one's

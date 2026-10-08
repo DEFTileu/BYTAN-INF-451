@@ -6,7 +6,7 @@ import uuid
 from datetime import timedelta, timezone
 from typing import Callable, Optional
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -37,16 +37,19 @@ class AssistantConversationRepository:
         self.account_id = account_id
         self.data_source = data_source
 
-    def _scope(self):
-        return (
+    def _scope(self, *, include_deleted: bool = False):
+        scope = (
             Conversation.account_id == self.account_id,
             Conversation.data_source == self.data_source,
         )
+        return scope if include_deleted else (*scope, Conversation.deleted_at.is_(None))
 
-    def get(self, conversation_id: str) -> Conversation:
+    def get(self, conversation_id: str, *, include_deleted: bool = False) -> Conversation:
         row = self.session.scalar(
             select(Conversation)
-            .where(*self._scope(), Conversation.id == conversation_id)
+            .where(
+                *self._scope(include_deleted=include_deleted), Conversation.id == conversation_id
+            )
             .execution_options(populate_existing=True)
         )
         if row is None:
@@ -64,11 +67,25 @@ class AssistantConversationRepository:
             )
         )
 
+    def list_deleted(self, offset: int, limit: int) -> list[Conversation]:
+        return list(
+            self.session.scalars(
+                select(Conversation)
+                .where(*self._scope(include_deleted=True), Conversation.deleted_at.is_not(None))
+                .order_by(Conversation.deleted_at.desc(), Conversation.id)
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        )
+
     def create(self, draft_id: str, title: str) -> Conversation:
         existing = self.session.scalar(
-            select(Conversation).where(*self._scope(), Conversation.draft_id == draft_id)
+            select(Conversation)
+            .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+            .execution_options(populate_existing=True)
         )
         if existing is not None:
+            self._require_active(existing)
             return existing
         row = Conversation(
             id=uuid.uuid4().hex,
@@ -83,12 +100,23 @@ class AssistantConversationRepository:
         except IntegrityError:
             self.session.rollback()
             existing = self.session.scalar(
-                select(Conversation).where(*self._scope(), Conversation.draft_id == draft_id)
+                select(Conversation)
+                .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+                .execution_options(populate_existing=True)
             )
             if existing is None:
                 raise
+            self._require_active(existing)
             return existing
         return self.get(row.id)
+
+    @staticmethod
+    def _require_active(conversation: Conversation) -> None:
+        if conversation.deleted_at is not None:
+            raise ConflictError(
+                "This plan's chat was deleted. Restore it or start a chat with a new plan.",
+                details={"reason": "chat_deleted"},
+            )
 
     def turns(self, conversation_id: str, before: Optional[int], limit: int) -> list[Turn]:
         self.get(conversation_id)
@@ -245,16 +273,38 @@ class AssistantConversationRepository:
         return True
 
     def delete(self, conversation_id: str) -> None:
-        conversation = self.get(conversation_id)
-        self.session.execute(
-            select(Conversation)
+        self.get(conversation_id, include_deleted=True)
+        # Clearing the claim fences late workers even if Undo restores the chat immediately.
+        deleted = self.session.execute(
+            update(Conversation)
             .where(*self._scope(), Conversation.id == conversation_id)
-            .with_for_update()
+            .values(
+                deleted_at=utcnow(),
+                active_turn_id=None,
+                revision=Conversation.revision + 1,
+            )
+            .execution_options(synchronize_session=False)
         )
-        # Lock admission by removing the owned aggregate atomically. Late worker results cannot
-        # recreate it; the saved plan remains available separately.
-        self.session.execute(delete(Turn).where(Turn.conversation_id == conversation.id))
+        if deleted.rowcount:
+            self.session.execute(
+                update(Turn)
+                .where(Turn.conversation_id == conversation_id, Turn.status == "pending")
+                .values(status="interrupted")
+                .execution_options(synchronize_session=False)
+            )
+        self.session.commit()
+
+    def restore(self, conversation_id: str) -> Conversation:
+        self.get(conversation_id, include_deleted=True)
         self.session.execute(
-            delete(Conversation).where(*self._scope(), Conversation.id == conversation.id)
+            update(Conversation)
+            .where(
+                *self._scope(include_deleted=True),
+                Conversation.id == conversation_id,
+                Conversation.deleted_at.is_not(None),
+            )
+            .values(deleted_at=None, revision=Conversation.revision + 1)
+            .execution_options(synchronize_session=False)
         )
         self.session.commit()
+        return self.get(conversation_id)

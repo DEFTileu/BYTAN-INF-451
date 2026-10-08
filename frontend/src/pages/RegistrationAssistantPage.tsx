@@ -29,8 +29,8 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLogout } from '@/features/auth/useLogout'
 import { useAssistantConversations } from '@/features/assistant/useAssistantConversations'
+import { useNewAssistantChat } from '@/features/assistant/useNewAssistantChat'
 import { AssistantSections } from '@/features/assistant/AssistantSections'
-import { Button } from '@/components/ui/Button'
 import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
 import { useQuestionDrafts } from '@/features/assistant/useQuestionDrafts'
 import { guidedCopy } from '@/features/assistant/guidedCopy'
@@ -255,7 +255,7 @@ function RegistrationAssistantWorkspace() {
   const [liveNotes, setLiveNotes] = useState<Record<string, string>>({})
   const [deleteChatId, setDeleteChatId] = useState<string | null>(null)
   const liveNote = liveNotes[liveContext] ?? liveDraft.draft?.note ?? ''
-  const busy =
+  const workspaceBusy =
     assistantChat.isPending ||
     liveDraft.busy ||
     (usesSavedWorkspace &&
@@ -263,6 +263,16 @@ function RegistrationAssistantWorkspace() {
         conversations.loading ||
         conversations.busy ||
         conversations.pendingTurn))
+  const creatingChat = useNewAssistantChat({
+    createDraft: () => liveDraft.create(false),
+    createConversation: conversations.create,
+    onCreated: () => {
+      setCanvasOpen(splitView)
+      setComposerText('')
+      setLastAnnouncement('New chat created. Your previous chats and plans are saved.')
+    },
+  })
+  const busy = workspaceBusy || creatingChat.isPending
   async function startGuidedChat() {
     if (bootstrapping.current) return
     bootstrapping.current = true
@@ -278,6 +288,7 @@ function RegistrationAssistantWorkspace() {
   useEffect(() => {
     if (
       !usesSavedWorkspace ||
+      conversations.emptyWorkspace ||
       bootstrapping.current ||
       busy ||
       conversations.error ||
@@ -434,13 +445,7 @@ function RegistrationAssistantWorkspace() {
   function newChat() {
     if (busy) return
     if (usesSavedWorkspace) {
-      void liveDraft
-        .create()
-        .then(({ draft }) => conversations.create(draft))
-        .catch(() => undefined)
-      setCanvasOpen(splitView)
-      setComposerText('')
-      assistantChat.reset()
+      creatingChat.start()
       return
     }
     const id = Math.max(...chats.map((item) => item.id)) + 1
@@ -620,7 +625,7 @@ function RegistrationAssistantWorkspace() {
 
   async function submitLiveMessage(message: string) {
     const trimmed = message.trim()
-    if (!trimmed || busy || conversations.error) return false
+    if (!trimmed || busy || conversations.error || conversations.emptyWorkspace) return false
     const context = liveContext
     const currentDraft = liveDraft.draft
     try {
@@ -850,6 +855,27 @@ function RegistrationAssistantWorkspace() {
             <Plus size={18} />
             {sidebarOpen && <span>New chat</span>}
           </button>
+          {creatingChat.isPending ? (
+            <p role="status" className="px-3 py-2 text-xs text-[var(--color-fg-muted)]">
+              {sidebarOpen ? 'Creating new chat…' : 'Creating…'}
+            </p>
+          ) : null}
+          {creatingChat.isError ? (
+            <div role="alert" className="px-3 py-2 text-sm">
+              {sidebarOpen ? (
+                <p>Could not create a new chat. Your current chat is unchanged.</p>
+              ) : null}
+              <button
+                type="button"
+                disabled={busy}
+                className="min-h-11 underline"
+                onClick={creatingChat.start}
+                aria-label="Retry new chat"
+              >
+                {sidebarOpen ? 'Retry new chat' : 'Retry'}
+              </button>
+            </div>
+          ) : null}
           <nav
             aria-label="Conversations"
             className="min-h-0 flex-1 overflow-y-auto px-3 py-6"
@@ -863,6 +889,7 @@ function RegistrationAssistantWorkspace() {
               <button
                 type="button"
                 key={chat.id}
+                aria-label={chat.title}
                 title={chat.title}
                 aria-current={
                   (usesSavedWorkspace ? conversations.activeId === chat.id : activeChat === chat.id)
@@ -881,17 +908,23 @@ function RegistrationAssistantWorkspace() {
                 disabled={busy}
                 aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
                 className={cn(
-                  'mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm',
+                  'mb-1 flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-md)] border border-transparent px-2 text-left text-sm hover:bg-[var(--color-surface-muted)]',
                   // Collapsed to the rail the icon is the whole button, so it sits in the middle
                   // like the toggle and New chat above it.
                   !sidebarOpen && 'justify-center px-0',
                   (usesSavedWorkspace
                     ? conversations.activeId === chat.id
-                    : activeChat === chat.id) && 'bg-[var(--color-primary)]/10',
+                    : activeChat === chat.id) &&
+                    'border-[var(--color-primary)]/40 bg-[var(--color-primary)]/10 font-medium',
                 )}
               >
                 <MessageSquare size={16} className="shrink-0" />
                 {sidebarOpen && <span className="truncate">{chat.title}</span>}
+                {(
+                  usesSavedWorkspace ? conversations.activeId === chat.id : activeChat === chat.id
+                ) ? (
+                  <span className="sr-only">Current chat</span>
+                ) : null}
               </button>
             ))}
             {usesSavedWorkspace && conversations.hasMore ? (
@@ -925,10 +958,7 @@ function RegistrationAssistantWorkspace() {
                 aria-label="Confirm chat history deletion"
                 className="space-y-2 p-2 text-sm"
               >
-                <p>
-                  Delete this chat and all its messages? This cannot be undone. Your saved plan
-                  stays.
-                </p>
+                <p>Remove this chat from history? You can undo this. Your saved plan stays.</p>
                 <button
                   type="button"
                   disabled={busy}
@@ -940,7 +970,7 @@ function RegistrationAssistantWorkspace() {
                       .catch(() => undefined)
                   }}
                 >
-                  Delete permanently
+                  Delete chat
                 </button>
                 <button
                   type="button"
@@ -950,6 +980,85 @@ function RegistrationAssistantWorkspace() {
                   Cancel deletion
                 </button>
               </div>
+            ) : null}
+            {conversations.deletedId ? (
+              <div className="px-2 py-3 text-sm">
+                <p role="status" className={cn(!sidebarOpen && 'sr-only')}>
+                  Chat removed. Your saved plan stays.
+                </p>
+                {conversations.restoreError &&
+                conversations.restoreErrorId === conversations.deletedId ? (
+                  <p role="alert">Could not restore the chat. Try Undo again.</p>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="min-h-11 px-2 underline"
+                  onClick={() => void conversations.restore().catch(() => undefined)}
+                >
+                  Undo
+                </button>
+              </div>
+            ) : null}
+            {usesSavedWorkspace && sidebarOpen ? (
+              <section
+                aria-label="Deleted chats"
+                className="mt-4 border-t border-[var(--color-border)]/40 px-2 pt-3 text-sm"
+              >
+                <h2 className="mb-2 text-xs text-[var(--color-fg-muted)]">Deleted chats</h2>
+                {conversations.deletedLoading ? (
+                  <p role="status" className="py-2 text-[var(--color-fg-muted)]">
+                    Loading deleted chats…
+                  </p>
+                ) : null}
+                {conversations.deletedError ? (
+                  <div role="alert">
+                    <p>Could not load deleted chats.</p>
+                    <button
+                      type="button"
+                      className="min-h-11 underline"
+                      onClick={conversations.retryDeleted}
+                    >
+                      Retry deleted chats
+                    </button>
+                  </div>
+                ) : null}
+                {!conversations.deletedLoading &&
+                !conversations.deletedError &&
+                conversations.deletedSummaries.length === 0 ? (
+                  <p className="py-2 text-[var(--color-fg-muted)]">No deleted chats.</p>
+                ) : null}
+                {conversations.deletedSummaries.map((item) => (
+                  <div key={item.id} className="flex items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1 truncate" title={item.title}>
+                      {item.title}
+                    </span>
+                    <button
+                      type="button"
+                      className="min-h-11 shrink-0 px-2 underline"
+                      aria-label={`Restore ${item.title}`}
+                      disabled={busy}
+                      onClick={() => void conversations.restoreById(item.id).catch(() => undefined)}
+                    >
+                      Restore
+                    </button>
+                    {conversations.restoreError && conversations.restoreErrorId === item.id ? (
+                      <p role="alert" className="sr-only">
+                        Could not restore {item.title}. Try again.
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+                {conversations.hasMoreDeleted ? (
+                  <button
+                    type="button"
+                    className="min-h-11 underline"
+                    onClick={() => void conversations.loadMoreDeleted()}
+                  >
+                    More deleted chats
+                  </button>
+                ) : null}
+              </section>
             ) : null}
           </nav>
           <div
@@ -985,6 +1094,7 @@ function RegistrationAssistantWorkspace() {
                 trigger="workspace"
                 collapsed={!sidebarOpen}
                 email={account.email}
+                fullName={[account.first_name, account.last_name].filter(Boolean).join(' ')}
                 createdAt={account.created_at}
                 isAdmin={account.is_admin}
                 onLogout={handleLogout}
@@ -1239,6 +1349,12 @@ function RegistrationAssistantWorkspace() {
                     {message}
                   </div>
                 ))}
+                {usesSavedWorkspace && conversations.emptyWorkspace ? (
+                  <p role="status">
+                    No chat selected. Choose a chat, undo deletion, or start a new chat. Your saved
+                    plan is still available.
+                  </p>
+                ) : null}
                 {usesSavedWorkspace && conversations.loading ? (
                   <div role="status" aria-label="Loading saved chat" className="space-y-3">
                     <Skeleton className="ml-auto h-12 w-2/3" />
@@ -1527,16 +1643,12 @@ function RegistrationAssistantWorkspace() {
                       }))
                     }}
                     onAnswer={(answer, summary) => void submitQuestion(answer, summary)}
+                    onBack={
+                      currentQuestion.stage === 'preferences'
+                        ? () => void revisitGuidedStep('change_courses')
+                        : undefined
+                    }
                   />
-                  {currentQuestion.stage === 'preferences' ? (
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void revisitGuidedStep('change_courses')}
-                    >
-                      {copy.back}
-                    </Button>
-                  ) : null}
                 </div>
               ) : null}
               {openQuestionProps !== null ? (
@@ -1575,13 +1687,13 @@ function RegistrationAssistantWorkspace() {
                   placeholder="Ask BYTAN…"
                   value={composerText}
                   onChange={(event) => setComposerText(event.currentTarget.value)}
-                  disabled={assistantChat.isPending}
+                  disabled={assistantChat.isPending || conversations.emptyWorkspace}
                   className="h-10 min-w-0 flex-1 bg-transparent px-1 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
                 />
                 <button
                   type="submit"
                   aria-label="Send message"
-                  disabled={busy || !composerText.trim()}
+                  disabled={busy || conversations.emptyWorkspace || !composerText.trim()}
                   className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)] transition-transform active:scale-95"
                 >
                   <Send className="size-4" aria-hidden="true" />
