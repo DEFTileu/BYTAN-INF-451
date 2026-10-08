@@ -84,6 +84,13 @@ class AssistantConversationService:
             next_offset=offset + limit if len(rows) > limit else None,
         )
 
+    def list_deleted(self, offset: int, limit: int) -> AssistantConversationList:
+        rows = self.repository.list_deleted(offset, limit)
+        return AssistantConversationList(
+            items=[self.summary(row) for row in rows[:limit]],
+            next_offset=offset + limit if len(rows) > limit else None,
+        )
+
     def create(self, payload: AssistantConversationCreate) -> AssistantConversationSummary:
         draft = self.drafts.get(payload.draft_id)
         return self.summary(self.repository.create(draft.id, draft.title))
@@ -108,6 +115,9 @@ class AssistantConversationService:
 
     def delete(self, conversation_id: str) -> None:
         self.repository.delete(conversation_id)
+
+    def restore(self, conversation_id: str) -> AssistantConversationSummary:
+        return self.summary(self.repository.restore(conversation_id))
 
     def prepare(self, conversation_id: str, payload: AssistantTurnRequest) -> PreparedTurn:
         conversation = self.repository.get(conversation_id)

@@ -86,6 +86,9 @@ import type {
   ListCourseSectionsResponses,
   ListCoursesErrors,
   ListCoursesResponses,
+  ListDeletedAssistantConversationsData,
+  ListDeletedAssistantConversationsErrors,
+  ListDeletedAssistantConversationsResponses,
   ListRegistrationToolsData,
   ListRegistrationToolsResponses,
   ListUnlockedCoursesData,
@@ -102,6 +105,9 @@ import type {
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
+  RestoreAssistantConversationData,
+  RestoreAssistantConversationErrors,
+  RestoreAssistantConversationResponses,
   SduPlatformCallbackData,
   SduPlatformCallbackErrors,
   SduPlatformStartData,
@@ -368,7 +374,23 @@ export const createAssistantConversation = <ThrowOnError extends boolean = false
   })
 
 /**
- * Delete Assistant Conversation
+ * List owned deleted chats available for restoration
+ */
+export const listDeletedAssistantConversations = <ThrowOnError extends boolean = false>(
+  options?: Options<ListDeletedAssistantConversationsData, ThrowOnError>,
+): RequestResult<
+  ListDeletedAssistantConversationsResponses,
+  ListDeletedAssistantConversationsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListDeletedAssistantConversationsResponses,
+    ListDeletedAssistantConversationsErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/conversations/deleted', ...options })
+
+/**
+ * Soft delete an owned chat while preserving its history and plan
  */
 export const deleteAssistantConversation = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAssistantConversationData, ThrowOnError>,
@@ -394,6 +416,22 @@ export const getAssistantConversation = <ThrowOnError extends boolean = false>(
     GetAssistantConversationErrors,
     ThrowOnError
   >({ url: '/api/v1/assistant/conversations/{conversation_id}', ...options })
+
+/**
+ * Restore an owned deleted chat with its preserved history
+ */
+export const restoreAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<RestoreAssistantConversationData, ThrowOnError>,
+): RequestResult<
+  RestoreAssistantConversationResponses,
+  RestoreAssistantConversationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RestoreAssistantConversationResponses,
+    RestoreAssistantConversationErrors,
+    ThrowOnError
+  >({ url: '/api/v1/assistant/conversations/{conversation_id}/restore', ...options })
 
 /**
  * Stream Assistant Turn

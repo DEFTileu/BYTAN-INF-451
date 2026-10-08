@@ -131,6 +131,8 @@ export function QuestionCard({
   onSkip,
   onDismiss,
   onReopen,
+  onBack,
+  backLabel = 'Back',
   disabled = false,
   maxOtherLength = 500,
   labels = DEFAULT_LABELS,
@@ -156,6 +158,8 @@ export function QuestionCard({
   onDismiss?: () => void
   /** Given only where an answer can still be changed; without it the record has no controls. */
   onReopen?: () => void
+  onBack?: () => void
+  backLabel?: string
 } & QuestionDraftControl) {
   const groupName = useId()
   const questionId = `${groupName}-question`
@@ -366,13 +370,32 @@ export function QuestionCard({
               ) : null}
             </fieldset>
 
-            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+            <div
+              className="flex flex-wrap items-center justify-end gap-2 pt-0.5"
+              role="group"
+              aria-label="Question actions"
+            >
+              {onBack ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mr-auto min-h-11 px-2"
+                  onClick={onBack}
+                  disabled={disabled}
+                >
+                  {backLabel}
+                </Button>
+              ) : null}
               {/* The reason Submit is inert is in text, never only in the button's dimmed state. */}
               {hint ? (
                 // Keyed by its text, so a changed reason arrives visibly instead of swapping in place.
                 <p
                   key={hint}
-                  className="mr-auto animate-option text-xs text-[var(--color-fg-muted)]"
+                  className={cn(
+                    'animate-option text-xs text-[var(--color-fg-muted)]',
+                    onBack ? 'order-first w-full' : 'mr-auto',
+                  )}
                 >
                   {hint}
                 </p>
@@ -382,7 +405,7 @@ export function QuestionCard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-11 px-2 sm:h-7"
+                  className="h-11 px-2"
                   onClick={onSkip}
                   disabled={disabled}
                 >
@@ -392,7 +415,7 @@ export function QuestionCard({
               <Button
                 type="button"
                 size="sm"
-                className="h-11 px-2.5 sm:h-7"
+                className="h-11 px-2.5"
                 disabled={!canSubmit || disabled}
                 onClick={submit}
               >

@@ -15,6 +15,7 @@ export function AssistantQuestionCard({
   onDraftChange,
   onAnswer,
   answer,
+  onBack,
 }: {
   question: AssistantQuestion
   language?: string
@@ -23,6 +24,7 @@ export function AssistantQuestionCard({
   onDraftChange?: (update: (current: QuestionDraft) => QuestionDraft) => void
   onAnswer: (answer: AssistantQuestionAnswer, summary: string) => void
   answer?: AssistantQuestionAnswer
+  onBack?: () => void
 }) {
   const copy = guidedCopy(language)
   const control: QuestionDraftControl =
@@ -83,6 +85,8 @@ export function AssistantQuestionCard({
             }
           : {})}
         onSubmit={submit}
+        onBack={onBack}
+        backLabel={copy.back}
         onSkip={question.optional && !answer ? () => submit({ selected: [] }) : undefined}
       />
     </div>

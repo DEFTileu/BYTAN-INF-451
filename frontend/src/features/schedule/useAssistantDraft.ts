@@ -17,7 +17,7 @@ import {
 import { endSessionIfRejected, handleSduSessionExpired } from '@/features/auth/session'
 
 type Operation =
-  | { kind: 'create' }
+  | { kind: 'create'; activate?: boolean }
   | { kind: 'save'; draft: AssistantDraftRead; update: Omit<AssistantDraftUpdate, 'revision'> }
   | { kind: 'check'; draft: AssistantDraftRead }
   | { kind: 'build'; draft: AssistantDraftRead }
@@ -106,7 +106,7 @@ export function useAssistantDraft(
       if (!mounted.current) return
       queryClient.setQueryData(['assistant-draft', accountId, draft.id], draft)
       void queryClient.invalidateQueries({ queryKey: listKey })
-      if (operation.kind === 'create') switchDraft(draft.id)
+      if (operation.kind === 'create' && operation.activate !== false) switchDraft(draft.id)
       if (alternatives) setLastBuilt({ draft, alternatives })
     },
     onError: (error) => {
@@ -139,7 +139,7 @@ export function useAssistantDraft(
       mutation.reset()
       switchDraft(id)
     },
-    create: () => mutation.mutateAsync({ kind: 'create' }),
+    create: (activate = true) => mutation.mutateAsync({ kind: 'create', activate }),
     ensureDraft,
     save: (draft: AssistantDraftRead, update: Omit<AssistantDraftUpdate, 'revision'>) =>
       mutation.mutateAsync({ kind: 'save', draft, update }),

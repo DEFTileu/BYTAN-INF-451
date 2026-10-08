@@ -31,6 +31,7 @@ class AssistantConversationModel(Base):
     preferences: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     context_draft_preferences: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class AssistantTurnModel(Base):

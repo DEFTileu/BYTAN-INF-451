@@ -162,7 +162,72 @@ def test_scope_and_deleted_chat_reject_late_worker_result(conversation_db):
         turn, claim = repo.begin(conversation_id, payload(), 1)
         repo.delete(conversation_id)
         assert not repo.finish(turn, claim, result={"reply": "Late"})
-        assert not list(session.scalars(select(AssistantTurnModel)))
+        restored = repo.restore(conversation_id)
+        assert restored.active_turn_id is None
+        assert not repo.finish(turn, claim, result={"reply": "Late after Undo"})
+        turns = repo.turns(conversation_id, None, 50)
+        assert len(turns) == 1
+        assert turns[0].message == turn.message
+        assert turns[0].status == "interrupted"
+        assert turns[0].result is None
+        recovered, fresh_claim = repo.begin(
+            conversation_id, payload(restored.revision, turn.request_id), 1
+        )
+        assert recovered.id == turn.id
+        assert fresh_claim != claim
+        assert repo.finish(recovered, fresh_claim, result={"reply": "Recovered after Undo"})
+        assert len(repo.turns(conversation_id, None, 50)) == 1
+
+
+def test_deleted_chats_are_scoped_and_cannot_be_recreated_implicitly(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        original = repo.get(conversation_id)
+        draft_id, title = original.draft_id, original.title
+        repo.delete(conversation_id)
+        assert not repo.list(0, 50)
+        for foreign in (
+            AssistantConversationRepository(session, "another-owner", "fixture"),
+            AssistantConversationRepository(session, "synthetic-owner", "live"),
+        ):
+            with pytest.raises(NotFoundError):
+                foreign.restore(conversation_id)
+            with pytest.raises(NotFoundError):
+                foreign.delete(conversation_id)
+        with pytest.raises(NotFoundError):
+            repo.begin(conversation_id, payload(), 1)
+        with pytest.raises(ConflictError) as error:
+            repo.create(draft_id, title)
+        assert error.value.details["reason"] == "chat_deleted"
+        assert repo.latest_result(conversation_id) is None
+        restored = repo.restore(conversation_id)
+        assert repo.create(draft_id, title).id == restored.id
+
+
+def test_deleted_listing_is_data_source_scoped_and_paginated(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        draft_repo = AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        conversations = [conversation_id]
+        for _ in range(2):
+            draft = draft_repo.create({"title": "Another plan"})
+            conversations.append(repo.create(draft.id, draft.title).id)
+        for chat_id in conversations:
+            repo.delete(chat_id)
+        first_page = repo.list_deleted(0, 2)
+        second_page = repo.list_deleted(2, 2)
+        assert len(first_page) == 3
+        assert len(second_page) == 1
+        assert {row.id for row in first_page[:2] + second_page} == set(conversations)
+        for foreign in (
+            AssistantConversationRepository(session, "another-owner", "fixture"),
+            AssistantConversationRepository(session, "synthetic-owner", "live"),
+        ):
+            assert foreign.list_deleted(0, 50) == []
+        repo.restore(conversations[0])
+        assert {row.id for row in repo.list_deleted(0, 50)} == set(conversations[1:])
 
 
 def test_completion_between_prepare_and_admission_uses_fresh_compact_context(conversation_db):

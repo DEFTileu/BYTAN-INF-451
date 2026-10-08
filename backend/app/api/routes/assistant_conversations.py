@@ -34,6 +34,20 @@ def list_assistant_conversations(
     return service.list(offset, limit)
 
 
+@router.get(
+    "/deleted",
+    response_model=AssistantConversationList,
+    operation_id="list_deleted_assistant_conversations",
+    summary="List owned deleted chats available for restoration",
+)
+def list_deleted_assistant_conversations(
+    offset: int = Query(default=0, ge=0, le=100000),
+    limit: int = Query(default=50, ge=1, le=100),
+    service: AssistantConversationService = Depends(get_assistant_conversation_service),
+) -> AssistantConversationList:
+    return service.list_deleted(offset, limit)
+
+
 @router.post(
     "",
     response_model=AssistantConversationSummary,
@@ -61,13 +75,31 @@ def get_assistant_conversation(
     return service.read(conversation_id, before, limit)
 
 
-@router.delete("/{conversation_id}", status_code=204, operation_id="delete_assistant_conversation")
+@router.delete(
+    "/{conversation_id}",
+    status_code=204,
+    operation_id="delete_assistant_conversation",
+    summary="Soft delete an owned chat while preserving its history and plan",
+)
 def delete_assistant_conversation(
     conversation_id: str,
     service: AssistantConversationService = Depends(get_assistant_conversation_service),
 ) -> Response:
     service.delete(conversation_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/{conversation_id}/restore",
+    response_model=AssistantConversationSummary,
+    operation_id="restore_assistant_conversation",
+    summary="Restore an owned deleted chat with its preserved history",
+)
+def restore_assistant_conversation(
+    conversation_id: str,
+    service: AssistantConversationService = Depends(get_assistant_conversation_service),
+) -> AssistantConversationSummary:
+    return service.restore(conversation_id)
 
 
 @router.post(

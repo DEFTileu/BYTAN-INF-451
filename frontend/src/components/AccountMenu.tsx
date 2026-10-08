@@ -49,6 +49,7 @@ const THEME_CHOICES: ReadonlyArray<{
  */
 export function AccountMenu({
   email,
+  fullName,
   createdAt,
   onLogout,
   isLoggingOut = false,
@@ -57,7 +58,7 @@ export function AccountMenu({
   isAdmin = false,
 }: {
   email: string
-  /** `AccountRead.created_at`. The only other real identity field BYTAN holds. */
+  fullName?: string | null
   createdAt: string
   onLogout: () => void
   isLoggingOut?: boolean
@@ -70,6 +71,8 @@ export function AccountMenu({
   // The screen's own query survives opening the profile dialog over it.
   const { search } = useLocation()
   const created = formatAccountDate(createdAt)
+  const name = fullName?.trim() || email
+  const accountLabel = `Your account, ${name}${name !== email ? `, ${email}` : ''}`
 
   return (
     <Menu
@@ -93,7 +96,7 @@ export function AccountMenu({
             data-account-trigger=""
             // The email is in the name as well as on screen, so the 360px avatar-only trigger is
             // not a nameless icon and the name still contains its visible label (WCAG 2.5.3).
-            aria-label={`Your account, ${email}`}
+            aria-label={accountLabel}
             className="group flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] px-1 text-sm hover:bg-[var(--color-surface-muted)] sm:min-h-0 sm:py-1"
           >
             <Avatar />
@@ -113,19 +116,19 @@ export function AccountMenu({
             type="button"
             // Where the profile dialog returns focus when it closes (ProfileDialog).
             data-account-trigger=""
-            aria-label={`Your account, ${email}`}
+            aria-label={accountLabel}
             className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-[var(--color-surface)]/70"
           >
             <Avatar />
             {collapsed ? null : (
               <>
                 <span className="min-w-0 flex-1 text-sm">
-                  <strong className="block font-medium">Your account</strong>
-                  {/* Was "Program, credits, transcript", which described the profile page rather
-                      than this control. The identity belongs on the trigger now. */}
-                  <span className="block truncate text-xs text-[var(--color-fg-muted)]">
-                    {email}
-                  </span>
+                  <strong className="block truncate font-medium">{name}</strong>
+                  {name !== email ? (
+                    <span className="block truncate text-xs text-[var(--color-fg-muted)]">
+                      {email}
+                    </span>
+                  ) : null}
                 </span>
                 <ChevronDown
                   className={cn(CHEVRON, 'shrink-0 text-[var(--color-fg-subtle)]')}
@@ -140,9 +143,10 @@ export function AccountMenu({
       <MenuLabel>
         <Avatar className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          {/* The email is the whole reason this menu gets opened: confirming the session is yours
-              before trusting a verdict. There is no display name in `AccountRead` to put above it. */}
-          <span className="block truncate text-sm font-medium text-[var(--color-fg)]">{email}</span>
+          <span className="block truncate text-sm font-medium text-[var(--color-fg)]">{name}</span>
+          {name !== email ? (
+            <span className="block truncate text-xs text-[var(--color-fg-muted)]">{email}</span>
+          ) : null}
           {created ? (
             <span className="block text-xs text-[var(--color-fg-muted)]">
               Account created {created}
