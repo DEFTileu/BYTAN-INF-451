@@ -41,10 +41,24 @@ freeform conversation. The current provider still classifies sanitized intent vo
 messages, saved dialogue, identifiers and transcripts are not forwarded to it. Academic verdicts
 and schedules continue to come from deterministic services.
 
+### Run tools from the composer
+
+Open **Tools** beside the message field to browse courses, find sections and seats, check
+prerequisites, build a timetable, or check the saved plan. These actions dispatch a typed command
+directly to the backend without asking the model to interpret button text. Missing course choices
+are collected through the existing guided question card. Results reuse the section selector and
+timetable comparison controls; applying a variant remains an explicit student action.
+
+Tool turns appear in saved history and can be retried. The response lists the tools reported by
+the backend under **Tools used**. This is a record of calls, not a claim that every call succeeded:
+the answer still explains missing data and any limits of the result. When an optional model call
+fails, supported freeform requests can fall back to local intent recognition and the same
+deterministic services. Unsupported wording may require clarification or a tool selection.
+
 ## Retries and interruptions
 
-Each submission has a UUID bound to the message and chat. The client reuses it for retries, while
-the database enforces uniqueness. A completed retry replays the saved result, even if the submitted
+Each submission has a UUID bound to its message or tool action and chat. The client reuses it for
+retries, while the database enforces uniqueness. A completed retry replays the saved result, even if the submitted
 revision is old, without repeating tool/model execution. Different concurrent submissions use an
 atomic conversation revision check; one is admitted and the other receives HTTP 409.
 
@@ -79,6 +93,14 @@ update; after success it updates the cached summary and active history before th
 - `DELETE /api/v1/assistant/conversations/{id}` (hides chat; retains history and plan)
 - `POST /api/v1/assistant/conversations/{id}/turns/stream` with `request_id`, `revision`, `message`
 
+For a direct tool turn, send `action: "run_tool"` and one `tool` value:
+`list_courses`, `list_sections`, `check_eligibility`, `build_timetable`, or `check_draft`.
+Omit `message` and `answer`; an optional `language` selects the guided copy. The server obtains
+the plan and course context from the owned conversation. `tool` is rejected on other actions,
+and unsupported tool names are rejected during request validation. History returns the action
+and tool name so the client can label and retry the command after a reload. The existing encoded
+turn input stores this metadata; no database migration is needed for tool actions.
+
 The old stateless `/assistant/chat` and `/assistant/chat/stream` contracts remain available.
 They do not create saved history. Normal workspaces use the authenticated turn endpoint.
 
@@ -101,3 +123,5 @@ chat history and preserves plans/accounts.
 No additional provider round trips are introduced: at most one existing intent-classification
 call per new processed turn when OpenRouter is configured, and none for completed-result replay.
 The existing call has a 512-token output cap; actual provider usage/cost depends on the model.
+Direct tool turns make zero provider calls and incur no model token cost. The configured model
+is unchanged; live provider latency and token usage have not been benchmarked for this change.

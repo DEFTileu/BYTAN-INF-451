@@ -18,10 +18,12 @@ import {
   Send,
   PanelLeftClose,
   PanelLeftOpen,
+  Wrench,
 } from 'lucide-react'
 
 import { AccountMenu } from '@/components/AccountMenu'
 import { BrandMark } from '@/components/ui/BrandMark'
+import { Button } from '@/components/ui/Button'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useAuth } from '@/features/auth/useAuth'
@@ -30,6 +32,9 @@ import { useAssistantConversations } from '@/features/assistant/useAssistantConv
 import { ChatHistoryRow } from '@/features/assistant/ChatHistoryRow'
 import { useNewAssistantChat } from '@/features/assistant/useNewAssistantChat'
 import { AssistantSections } from '@/features/assistant/AssistantSections'
+import { AssistantToolActions } from '@/features/assistant/AssistantToolActions'
+import { AssistantToolActivity } from '@/features/assistant/AssistantToolActivity'
+import { assistantToolsCopy, type AssistantTool } from '@/features/assistant/assistantToolsCopy'
 import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
 import { useQuestionDrafts } from '@/features/assistant/useQuestionDrafts'
 import { guidedCopy } from '@/features/assistant/guidedCopy'
@@ -167,6 +172,7 @@ type QuestionKey = 'required' | 'elective'
 type QuestionDrafts = Partial<Record<QuestionKey, QuestionDraft>>
 type ChatReply = {
   message: string
+  tool?: AssistantTool | null
   response: AssistantChatResponse | null
   draftRevision?: number
   status?: string
@@ -202,6 +208,7 @@ function RegistrationAssistantWorkspace() {
   activeContext.current = liveContext
   const liveReplies: ChatReply[] = conversations.turns.map((turn) => ({
     message: turn.message,
+    tool: turn.tool,
     response: turn.result ?? null,
     draftRevision: turn.draft_revision,
     status: turn.status,
@@ -223,6 +230,7 @@ function RegistrationAssistantWorkspace() {
     if (savedIndex < 0 || conversations.turns[savedIndex]?.status !== 'completed') {
       const reply: ChatReply = {
         message: activeSubmission.turn.message ?? '',
+        tool: activeSubmission.turn.tool,
         response: assistantChat.data ?? null,
         draftRevision: conversations.turns[savedIndex]?.draft_revision ?? liveDraft.draft?.revision,
         status: assistantChat.isPending
@@ -248,6 +256,9 @@ function RegistrationAssistantWorkspace() {
       : undefined
   const language = latestResponse?.flow?.language ?? 'ru'
   const copy = guidedCopy(language)
+  const toolCopy = assistantToolsCopy(language)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const toolsButtonRef = useRef<HTMLButtonElement>(null)
   const [questionDrafts, setQuestionDrafts] = useQuestionDrafts(account?.id)
   const bootstrapAttempt = useRef<string | null>(null)
   const bootstrapping = useRef(false)
@@ -274,6 +285,30 @@ function RegistrationAssistantWorkspace() {
     },
   })
   const busy = workspaceBusy || creatingChat.isPending
+  const toolsDisabledReason =
+    conversations.emptyWorkspace || conversations.error
+      ? toolCopy.unavailable
+      : busy || !liveDraft.draft
+        ? toolCopy.busy
+        : undefined
+  function closeTools() {
+    flushSync(() => setToolsOpen(false))
+    toolsButtonRef.current?.focus({ preventScroll: true })
+  }
+  async function runTool(tool: AssistantTool) {
+    if (toolsDisabledReason || !liveDraft.draft) return
+    closeTools()
+    try {
+      const result = await conversations.send('', liveDraft.draft, {
+        action: 'run_tool',
+        tool,
+        language,
+      })
+      setLastAnnouncement(result.reply)
+    } catch {
+      setLastAnnouncement(toolCopy.failure)
+    }
+  }
   useEffect(() => {
     if (!focusNewChat || busy) return
     newChatButtonRef.current?.focus()
@@ -786,7 +821,7 @@ function RegistrationAssistantWorkspace() {
   ])
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-[var(--color-bg)] p-2 sm:p-3">
+    <main className="relative min-h-dvh overflow-clip bg-[var(--color-bg)] p-2 sm:p-3">
       <div
         className="pointer-events-none absolute -left-24 -top-32 size-[30rem] rounded-full bg-[var(--color-primary)]/16 blur-3xl"
         aria-hidden="true"
@@ -1066,7 +1101,7 @@ function RegistrationAssistantWorkspace() {
             id="chat-pane"
             aria-labelledby="chat-heading"
             className={cn(
-              'chat-pane relative flex min-w-0 flex-col overflow-hidden',
+              'chat-pane relative flex min-w-0 flex-col overflow-clip',
               arrivingPane === 'chat' && 'pane-arriving',
             )}
             onAnimationEnd={endArrival}
@@ -1323,12 +1358,12 @@ function RegistrationAssistantWorkspace() {
                   </button>
                 ) : null}
                 {(usesSavedWorkspace ? liveReplies : assistantReplies).map(
-                  ({ message, response, draftRevision, status, greeting, saved }, index) =>
+                  ({ message, tool, response, draftRevision, status, greeting, saved }, index) =>
                     !response ? (
                       <div key={`${index}-${message}`} className="space-y-2">
                         {!greeting ? (
                           <p className="ml-auto max-w-[85%] rounded-2xl bg-[var(--color-info-bg)] px-4 py-2.5 text-sm">
-                            {message}
+                            {tool ? toolCopy.actions[tool].label : message}
                           </p>
                         ) : null}
                         <p role="status" className="text-sm text-[var(--color-fg-muted)]">
@@ -1360,6 +1395,7 @@ function RegistrationAssistantWorkspace() {
                                 void conversations
                                   .send(turn.message, liveDraft.draft, {
                                     action: turn.action,
+                                    tool: turn.tool,
                                     answer: turn.answer,
                                     language,
                                   })
@@ -1374,7 +1410,11 @@ function RegistrationAssistantWorkspace() {
                       <div key={`${index}-${message}`} className="space-y-2">
                         {!greeting ? (
                           <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
-                            {message}
+                            {tool
+                              ? assistantToolsCopy(response.flow?.language ?? language).actions[
+                                  tool
+                                ].label
+                              : message}
                           </div>
                         ) : null}
                         <div className="flex items-start gap-2.5">
@@ -1495,6 +1535,10 @@ function RegistrationAssistantWorkspace() {
                                 ))}
                               </ul>
                             ) : null}
+                            <AssistantToolActivity
+                              tools={response.tools_called}
+                              language={response.flow?.language ?? language}
+                            />
                           </div>
                         </div>
                       </div>
@@ -1521,6 +1565,7 @@ function RegistrationAssistantWorkspace() {
                           void conversations
                             .send(request.turn.message ?? '', liveDraft.draft, {
                               action: request.turn.action,
+                              tool: request.turn.tool,
                               answer: request.turn.answer,
                               language: request.turn.language,
                             })
@@ -1545,61 +1590,73 @@ function RegistrationAssistantWorkspace() {
             </div>
 
             <div className="shrink-0 p-3 pt-0">
-              {/* The key is not what keeps one question's answer out of the next one — the drafts
+              {/* Questions and tools share a scroll limit so the composer stays reachable on phones. */}
+              <div className="max-h-[60vh] overflow-y-auto">
+                {/* The key is not what keeps one question's answer out of the next one — the drafts
                   above are per question and per chat for that — it is what makes the next question
                   arrive as a new card: collapsed reset, entrance animation replayed. */}
-              {usesSavedWorkspace && currentQuestion ? (
-                <div
-                  className="mb-2 max-h-[60vh] overflow-y-auto"
-                  key={`${conversations.activeId}-${currentQuestion.id}`}
-                >
-                  <AssistantQuestionCard
-                    question={currentQuestion}
-                    language={language}
-                    busy={busy}
-                    draft={
-                      questionDrafts[`${conversations.activeId}:${currentQuestion.id}`] ?? {
-                        selected:
-                          currentQuestion.stage === 'courses'
-                            ? (latestResponse?.flow?.selected_course_codes ?? [])
-                            : [],
-                        other: '',
+                {usesSavedWorkspace && currentQuestion ? (
+                  <div
+                    className="mb-2 max-h-[60vh] overflow-y-auto"
+                    key={`${conversations.activeId}-${currentQuestion.id}`}
+                  >
+                    <AssistantQuestionCard
+                      question={currentQuestion}
+                      language={language}
+                      busy={busy}
+                      draft={
+                        questionDrafts[`${conversations.activeId}:${currentQuestion.id}`] ?? {
+                          selected:
+                            currentQuestion.stage === 'courses'
+                              ? (latestResponse?.flow?.selected_course_codes ?? [])
+                              : [],
+                          other: '',
+                        }
                       }
-                    }
-                    onDraftChange={(update) => {
-                      const key = `${conversations.activeId}:${currentQuestion.id}`
-                      setQuestionDrafts((current) => ({
-                        ...current,
-                        [key]: update(
-                          current[key] ?? {
-                            selected:
-                              currentQuestion.stage === 'courses'
-                                ? (latestResponse?.flow?.selected_course_codes ?? [])
-                                : [],
-                            other: '',
-                          },
-                        ),
-                      }))
-                    }}
-                    onAnswer={(answer, summary) => void submitQuestion(answer, summary)}
-                    onBack={
-                      currentQuestion.stage === 'preferences'
-                        ? () => void revisitGuidedStep('change_courses')
-                        : undefined
-                    }
+                      onDraftChange={(update) => {
+                        const key = `${conversations.activeId}:${currentQuestion.id}`
+                        setQuestionDrafts((current) => ({
+                          ...current,
+                          [key]: update(
+                            current[key] ?? {
+                              selected:
+                                currentQuestion.stage === 'courses'
+                                  ? (latestResponse?.flow?.selected_course_codes ?? [])
+                                  : [],
+                              other: '',
+                            },
+                          ),
+                        }))
+                      }}
+                      onAnswer={(answer, summary) => void submitQuestion(answer, summary)}
+                      onBack={
+                        currentQuestion.stage === 'preferences'
+                          ? () => void revisitGuidedStep('change_courses')
+                          : undefined
+                      }
+                    />
+                  </div>
+                ) : null}
+                {openQuestionProps !== null ? (
+                  // Capped and scrollable: a long question must never push the composer off a phone
+                  // screen. 60vh leaves the input and one line of thread visible at 360px.
+                  <div
+                    key={openQuestionProps.question}
+                    className="mb-2 max-h-[60vh] animate-ask overflow-y-auto"
+                  >
+                    <QuestionCard {...openQuestionProps} />
+                  </div>
+                ) : null}
+                {usesSavedWorkspace && toolsOpen ? (
+                  <AssistantToolActions
+                    id="assistant-tools"
+                    language={language}
+                    disabledReason={toolsDisabledReason}
+                    onRun={(tool) => void runTool(tool)}
+                    onClose={closeTools}
                   />
-                </div>
-              ) : null}
-              {openQuestionProps !== null ? (
-                // Capped and scrollable: a long question must never push the composer off a phone
-                // screen. 60vh leaves the input and one line of thread visible at 360px.
-                <div
-                  key={openQuestionProps.question}
-                  className="mb-2 max-h-[60vh] animate-ask overflow-y-auto"
-                >
-                  <QuestionCard {...openQuestionProps} />
-                </div>
-              ) : null}
+                ) : null}
+              </div>
               <form
                 ref={composerFormRef}
                 onSubmit={(event) => {
@@ -1610,13 +1667,19 @@ function RegistrationAssistantWorkspace() {
                 data-bi-layer="4"
                 data-bi-dy="10"
               >
-                <button
-                  type="button"
-                  aria-label="Add attachment"
-                  className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
-                >
-                  <Plus className="size-5" aria-hidden="true" />
-                </button>
+                {usesSavedWorkspace ? (
+                  <Button
+                    ref={toolsButtonRef}
+                    variant="ghost"
+                    aria-expanded={toolsOpen}
+                    aria-controls="assistant-tools"
+                    onClick={() => setToolsOpen((current) => !current)}
+                    className="shrink-0 gap-1 px-2 text-xs"
+                  >
+                    <Wrench className="size-4" aria-hidden="true" />
+                    {toolCopy.toggle}
+                  </Button>
+                ) : null}
                 <label htmlFor="assistant-input" className="sr-only">
                   Ask BYTAN
                 </label>

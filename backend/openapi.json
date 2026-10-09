@@ -1284,7 +1284,8 @@
               "message",
               "start",
               "change_courses",
-              "change_preferences"
+              "change_preferences",
+              "run_tool"
             ],
             "title": "Action",
             "type": "string"
@@ -1353,6 +1354,25 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "build_timetable",
+                  "list_courses",
+                  "list_sections",
+                  "check_draft",
+                  "check_eligibility"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The requested backend tool, if this was a run_tool turn.",
+            "title": "Tool"
           }
         },
         "required": [
@@ -1372,12 +1392,13 @@
         "properties": {
           "action": {
             "default": "message",
-            "description": "Start or revisit a step without applying draft changes.",
+            "description": "Send text, navigate, or run a tool without applying draft changes.",
             "enum": [
               "message",
               "start",
               "change_courses",
-              "change_preferences"
+              "change_preferences",
+              "run_tool"
             ],
             "title": "Action",
             "type": "string"
@@ -1425,6 +1446,25 @@
             "minimum": 1.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "build_timetable",
+                  "list_courses",
+                  "list_sections",
+                  "check_draft",
+                  "check_eligibility"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Allowlisted backend tool for run_tool; uses the owned plan and saved preferences.",
+            "title": "Tool"
           }
         },
         "required": [

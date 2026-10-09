@@ -11,7 +11,7 @@ from app.ai.schemas.conversation import ConversationState, PreferencesDelta, Sto
 from app.ai.tools.guided import GuidedTools
 from app.core.errors import DataUnavailableError
 from app.models.account import AccountModel
-from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse
+from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantToolName
 from app.schemas.assistant_questions import (
     AssistantFlowState,
     AssistantQuestion,
@@ -249,6 +249,7 @@ class GuidedAssistant:
         language: Optional[str] = None,
         target_codes: Optional[list[str]] = None,
         plan: Optional[AssistantPlan] = None,
+        tool: Optional[AssistantToolName] = None,
     ) -> AssistantChatResponse:
         prior = previous.flow if previous is not None else None
         text = (answer.other or "") if answer is not None else request.message
@@ -261,9 +262,15 @@ class GuidedAssistant:
             else AssistantFlowState(stage="goal", language=lang)
         )
         self.state.language = lang
-        if prior and prior.draft_course_codes != request.course_codes:
+        draft_changed = prior is not None and prior.draft_course_codes != request.course_codes
+        if draft_changed:
             self.state.selected_course_codes = list(request.course_codes)
         self.state.draft_course_codes = list(request.course_codes)
+        reference_codes = (
+            request.course_codes
+            if draft_changed
+            else self.state.selected_course_codes or target_codes or request.course_codes
+        )
         self.context = AssistantStudentContext.model_validate(self.tools.get_student_context().data)
         self.called = ["get_student_context"]
         if navigation == "change_courses":
@@ -281,6 +288,41 @@ class GuidedAssistant:
             greeting = f"{self.words['greeting']} {self.words[self.context.source]}"
             return self._question("goal", reply=greeting, greeting=True)
 
+        if tool is not None:
+            self.state.goal = tool
+            if tool == "list_courses":
+                result = self.assistant.chat(
+                    request, account=self.account, plan=AssistantPlan(intent=tool)
+                )
+                return self._question("goal", result=result)
+            if tool == "check_draft":
+                if not request.section_ids:
+                    self.state.goal = "build_timetable"
+                    return self._question("courses", reply=self.words["no_draft"])
+                return self._complete(
+                    self.assistant.chat(
+                        request, account=self.account, plan=AssistantPlan(intent=tool)
+                    )
+                )
+            codes = (
+                self.state.selected_course_codes or request.course_codes
+                if tool == "build_timetable"
+                else reference_codes
+            )
+            self.state.selected_course_codes = list(codes)
+            if not codes:
+                return self._question("courses")
+            if tool == "build_timetable":
+                return self._build()
+            return self._complete(
+                self.assistant.chat(
+                    request,
+                    account=self.account,
+                    plan=AssistantPlan(intent=tool),
+                    target_codes=codes,
+                )
+            )
+
         pending = previous.question if previous else None
         if answer is not None and pending is not None:
             stage = pending.stage
@@ -293,7 +335,7 @@ class GuidedAssistant:
                         request, account=self.account, plan=plan, target_codes=target_codes
                     )
                     self.state.stage = "goal"
-                    return self._question("goal", result=result, reply=self.words["new_goal"])
+                    return self._question("goal", result=result)
                 if plan.intent == "check_draft":
                     if not request.section_ids:
                         self.state.goal = "build_timetable"
@@ -307,9 +349,9 @@ class GuidedAssistant:
                     and not explicit
                     and prior is not None
                     and prior.stage == "complete"
-                    and (target_codes or self.state.selected_course_codes)
+                    and reference_codes
                 ):
-                    codes = target_codes or self.state.selected_course_codes
+                    codes = reference_codes
                     return self._complete(
                         self.assistant.chat(
                             request.model_copy(update={"message": " ".join(codes)}),
@@ -345,7 +387,7 @@ class GuidedAssistant:
                 result = self.assistant.chat(
                     request, account=self.account, plan=AssistantPlan(intent="list_courses")
                 )
-                return self._question("goal", result=result, reply=self.words["new_goal"])
+                return self._question("goal", result=result)
             if goal == "check_draft":
                 if request.section_ids:
                     return self._complete(
@@ -427,6 +469,8 @@ class GuidedAssistant:
 
     def _question(self, stage, *, reply=None, result=None, greeting=False):
         self.state.stage = stage
+        if result is not None:
+            self.called.extend(result.tools_called)
         if stage == "goal":
             options = [
                 AssistantQuestionOption(
@@ -552,6 +596,6 @@ class GuidedAssistant:
             update={
                 "flow": self.state,
                 "student_context": self.context,
-                "tools_called": list(dict.fromkeys([*self.called, result.intent])),
+                "tools_called": list(dict.fromkeys([*self.called, *result.tools_called])),
             }
         )

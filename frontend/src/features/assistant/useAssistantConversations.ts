@@ -232,6 +232,7 @@ export function useAssistantConversations(accountId: string | undefined, enabled
       latest?.message === message &&
       latest.status !== 'completed' &&
       (latest.action ?? 'message') === (payload.action ?? 'message') &&
+      (latest.tool ?? null) === (payload.tool ?? null) &&
       JSON.stringify(latest.answer ?? null) === JSON.stringify(payload.answer ?? null)
         ? latest
         : undefined
@@ -239,15 +240,16 @@ export function useAssistantConversations(accountId: string | undefined, enabled
     if (
       !previous ||
       previous.conversationId !== item.id ||
-      previous.turn.message !== message ||
+      (previous.turn.message ?? '') !== message ||
       (previous.turn.action ?? 'message') !== (payload.action ?? 'message') ||
+      (previous.turn.tool ?? null) !== (payload.tool ?? null) ||
       JSON.stringify(previous.turn.answer ?? null) !== JSON.stringify(payload.answer ?? null)
     ) {
       retryRequest.current = {
         conversationId: item.id,
         turn: {
           ...payload,
-          message,
+          ...(payload.action !== 'run_tool' ? { message } : {}),
           revision,
           request_id: existing?.request_id ?? crypto.randomUUID(),
         },

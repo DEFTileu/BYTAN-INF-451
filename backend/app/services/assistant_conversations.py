@@ -11,7 +11,12 @@ from app.models.account import AccountModel
 from app.models.assistant_conversation import AssistantTurnModel
 from app.repositories.assistant_conversations import AssistantConversationRepository, expired
 from app.repositories.assistant_drafts import AssistantDraftRepository
-from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStreamEvent
+from app.schemas.assistant import (
+    AssistantChatRequest,
+    AssistantChatResponse,
+    AssistantStreamEvent,
+    AssistantToolName,
+)
 from app.schemas.assistant_conversations import (
     AssistantConversationCreate,
     AssistantConversationList,
@@ -39,6 +44,7 @@ class PreparedTurn:
     start: bool = False
     navigation: Optional[str] = None
     language: Optional[str] = None
+    tool: Optional[AssistantToolName] = None
 
 
 INPUT_PREFIX = "\x1eBYTAN:"
@@ -47,8 +53,12 @@ INPUT_PREFIX = "\x1eBYTAN:"
 def stored_input(payload: AssistantTurnRequest) -> str:
     if payload.action == "message" and payload.answer is None and payload.language is None:
         return payload.message
+    # Older saved turns omitted tool; keep their retry identity byte-for-byte compatible.
     return INPUT_PREFIX + json.dumps(
-        payload.model_dump(mode="json", exclude={"request_id", "revision"}),
+        payload.model_dump(
+            mode="json",
+            exclude={"request_id", "revision"} | ({"tool"} if payload.tool is None else set()),
+        ),
         sort_keys=True,
         ensure_ascii=False,
     )
@@ -58,6 +68,7 @@ def visible_input(dto: AssistantTurnRead) -> AssistantTurnRead:
     if dto.message.startswith(INPUT_PREFIX):
         stored = json.loads(dto.message[len(INPUT_PREFIX) :])
         dto.action = stored["action"]
+        dto.tool = stored.get("tool")
         dto.answer = (
             AssistantQuestionAnswer.model_validate(stored["answer"])
             if stored.get("answer")
@@ -171,6 +182,7 @@ class AssistantConversationService:
             start=payload.action == "start",
             navigation=payload.action if payload.action.startswith("change_") else None,
             language=payload.language,
+            tool=payload.tool,
             context={
                 "preferences": preferences.model_dump(mode="json"),
                 "context_draft_preferences": draft.preferences,
@@ -232,6 +244,7 @@ class AssistantConversationService:
                         start=prepared.start,
                         navigation=prepared.navigation,
                         language=prepared.language,
+                        tool=prepared.tool,
                     )
                 else:
                     result = assistant.chat(
@@ -266,6 +279,15 @@ class AssistantConversationService:
                             if code.upper().replace(" ", "") in explicit_codes
                         ],
                     }
+                elif (
+                    prepared.answer is not None
+                    and prepared.previous is not None
+                    and prepared.previous.question is not None
+                    and prepared.previous.question.stage == "courses"
+                    and result.flow is not None
+                    and result.flow.stage != "courses"
+                ):
+                    context = {**context, "target_codes": result.flow.selected_course_codes}
                 accepted = self.repository.finish(
                     turn, claim, result=result.model_dump(mode="json"), context=context
                 )
