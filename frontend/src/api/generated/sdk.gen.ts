@@ -135,6 +135,9 @@ import type {
   UpdateAdminSettingsData,
   UpdateAdminSettingsErrors,
   UpdateAdminSettingsResponses,
+  UpdateAssistantConversationData,
+  UpdateAssistantConversationErrors,
+  UpdateAssistantConversationResponses,
   UpdateAssistantDraftData,
   UpdateAssistantDraftErrors,
   UpdateAssistantDraftResponses,
@@ -390,7 +393,7 @@ export const listDeletedAssistantConversations = <ThrowOnError extends boolean =
   >({ url: '/api/v1/assistant/conversations/deleted', ...options })
 
 /**
- * Soft delete an owned chat while preserving its history and plan
+ * Permanently delete an owned chat and its turns, preserving its plan
  */
 export const deleteAssistantConversation = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAssistantConversationData, ThrowOnError>,
@@ -416,6 +419,29 @@ export const getAssistantConversation = <ThrowOnError extends boolean = false>(
     GetAssistantConversationErrors,
     ThrowOnError
   >({ url: '/api/v1/assistant/conversations/{conversation_id}', ...options })
+
+/**
+ * Rename an owned chat
+ */
+export const updateAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAssistantConversationData, ThrowOnError>,
+): RequestResult<
+  UpdateAssistantConversationResponses,
+  UpdateAssistantConversationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    UpdateAssistantConversationResponses,
+    UpdateAssistantConversationErrors,
+    ThrowOnError
+  >({
+    url: '/api/v1/assistant/conversations/{conversation_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * Restore an owned deleted chat with its preserved history

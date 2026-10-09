@@ -25,8 +25,8 @@ const {
   listDeletedAssistantConversations,
   getAssistantConversation,
   createAssistantConversation,
+  updateAssistantConversation,
   deleteAssistantConversation,
-  restoreAssistantConversation,
 } = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   getStudentProfile: vi.fn(),
@@ -42,8 +42,8 @@ const {
   listDeletedAssistantConversations: vi.fn(),
   getAssistantConversation: vi.fn(),
   createAssistantConversation: vi.fn(),
+  updateAssistantConversation: vi.fn(),
   deleteAssistantConversation: vi.fn(),
-  restoreAssistantConversation: vi.fn(),
 }))
 
 let savedConversations = new Map<
@@ -76,8 +76,8 @@ vi.mock('@/api/generated', () => ({
   listDeletedAssistantConversations,
   getAssistantConversation,
   createAssistantConversation,
+  updateAssistantConversation,
   deleteAssistantConversation,
-  restoreAssistantConversation,
 
   listAssistantDrafts,
   createAssistantDraft,
@@ -164,7 +164,11 @@ vi.mock('@/api/generated', () => ({
  * needs a query client, the auth provider and a router in scope. In the app all three are above it,
  * and it mounts behind `ProtectedRoute` — which is also what opens the profile dialog over it.
  */
-async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan', fullName?: string) {
+async function renderPage(
+  profileSource: 'bytan' | 'sdu_platform' = 'bytan',
+  fullName?: string,
+  initialEntry = '/',
+) {
   getCurrentAccount.mockResolvedValue({
     data: {
       id: '1',
@@ -182,7 +186,7 @@ async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan', ful
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <MemoryRouter initialEntries={['/']}>
+          <MemoryRouter initialEntries={[initialEntry]}>
             <Routes>
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<RegistrationAssistantPage />} />
@@ -200,14 +204,16 @@ async function renderPage(profileSource: 'bytan' | 'sdu_platform' = 'bytan', ful
     profileSource === 'sdu_platform' ||
     import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL !== 'true'
   ) {
-    await waitFor(() => expect(savedConversations.size).toBeGreaterThan(0))
-    await waitFor(() =>
-      expect(
-        [...savedConversations.values()].some((chat) =>
-          chat.turns.some((turn) => turn.status === 'completed'),
-        ),
-      ).toBe(true),
-    )
+    if (initialEntry === '/') {
+      await waitFor(() => expect(savedConversations.size).toBeGreaterThan(0))
+      await waitFor(() =>
+        expect(
+          [...savedConversations.values()].some((chat) =>
+            chat.turns.some((turn) => turn.status === 'completed'),
+          ),
+        ).toBe(true),
+      )
+    }
   }
   return { ...view, queryClient }
 }
@@ -228,7 +234,7 @@ beforeEach(() => {
   listDeletedAssistantConversations.mockImplementation(async () =>
     ok({
       items: Array.from(savedConversations.values())
-        .filter((chat) => deletedConversations.has(chat.id))
+        .filter(() => false)
         .map((chat) => ({ ...chat, turns: undefined })),
       next_offset: null,
     }),
@@ -239,13 +245,11 @@ beforeEach(() => {
     const drafts = result ? (await result).data.items : []
     for (const draft of drafts) {
       const id = `chat-${draft.id}`
-      if (!savedConversations.has(id))
+      if (!savedConversations.has(id) && !deletedConversations.has(id))
         savedConversations.set(id, { ...draft, id, draft_id: draft.id, revision: 1, turns: [] })
     }
     return ok({
-      items: Array.from(savedConversations.values())
-        .filter((chat) => !deletedConversations.has(chat.id))
-        .map((chat) => ({ ...chat, turns: undefined })),
+      items: Array.from(savedConversations.values()).map((chat) => ({ ...chat, turns: undefined })),
     })
   })
   getAssistantConversation.mockReset()
@@ -267,21 +271,36 @@ beforeEach(() => {
         turns: [],
       }
       savedConversations.set(item.id, item)
+      deletedConversations.delete(item.id)
       return ok(item)
     },
   )
   deleteAssistantConversation.mockReset()
-  restoreAssistantConversation.mockReset()
-  deleteAssistantConversation.mockImplementation(
-    async ({ path }: { path: { conversation_id: string } }) => {
-      deletedConversations.add(path.conversation_id)
-      return { response: { ok: true, status: 204 } }
+  updateAssistantConversation.mockReset()
+  updateAssistantConversation.mockImplementation(
+    async ({
+      path,
+      body,
+    }: {
+      path: { conversation_id: string }
+      body: { title: string; revision: number }
+    }) => {
+      const chat = savedConversations.get(path.conversation_id)
+      if (!chat || chat.revision !== body.revision)
+        return {
+          error: { error: { code: 'conversation_revision_conflict', message: 'Chat changed' } },
+          response: { ok: false, status: 409 },
+        }
+      chat.title = body.title
+      chat.revision += 1
+      return ok({ ...chat, turns: undefined })
     },
   )
-  restoreAssistantConversation.mockImplementation(
+  deleteAssistantConversation.mockImplementation(
     async ({ path }: { path: { conversation_id: string } }) => {
-      deletedConversations.delete(path.conversation_id)
-      return ok(savedConversations.get(path.conversation_id))
+      savedConversations.delete(path.conversation_id)
+      deletedConversations.add(path.conversation_id)
+      return { response: { ok: true, status: 204 } }
     },
   )
   createAssistantDraft.mockReset()
@@ -1737,21 +1756,30 @@ it('preserves a new comment while an earlier assistant request finishes', async 
   ).toBeInTheDocument()
 })
 
-it('asks explicitly before deleting chat history and keeps its saved plan', async () => {
+it('offers Rename and Delete for each saved chat and keeps the plan after deletion', async () => {
   const user = userEvent.setup()
   setupSavedDraft()
   await renderPage('sdu_platform')
   await screen.findByRole('button', { name: 'Saved SDU plan' })
   await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Delete chat history' }))
-  expect(screen.getByRole('group', { name: 'Confirm chat history deletion' })).toHaveTextContent(
-    'Your saved plan stays.',
-  )
-  expect(deleteAssistantConversation).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: 'Cancel deletion' }))
-  expect(deleteAssistantConversation).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: 'Delete chat history' }))
-  await user.click(screen.getByRole('button', { name: 'Delete chat' }))
+  expect(screen.queryByRole('button', { name: 'Delete chat history' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
+  expect(listDeletedAssistantConversations).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
+  const name = screen.getByRole('textbox', { name: 'Rename Saved SDU plan' })
+  await user.clear(name)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Use 1 to 100 characters')
+  await user.type(name, 'My plan')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'My plan' })).toBeInTheDocument())
+  expect(updateAssistantConversation).toHaveBeenCalledWith({
+    path: { conversation_id: 'chat-draft-a' },
+    body: { title: 'My plan', revision: 3 },
+  })
+  await user.click(screen.getByRole('button', { name: 'More options for My plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
   await waitFor(() =>
     expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument(),
   )
@@ -1760,75 +1788,149 @@ it('asks explicitly before deleting chat history and keeps its saved plan', asyn
   })
   expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
   expect(screen.getByText(/No chat selected/)).toBeInTheDocument()
-  expect(createAssistantConversation).not.toHaveBeenCalled()
-  restoreAssistantConversation.mockResolvedValueOnce({
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  expect(savedConversations.has('chat-draft-a')).toBe(false)
+  createAssistantConversation.mockResolvedValueOnce({
     error: { error: { code: 'unavailable', message: 'Try again' } },
     response: { ok: false, status: 503 },
   })
-  await user.click(screen.getByRole('button', { name: 'Undo' }))
-  expect(await screen.findByText('Could not restore the chat. Try Undo again.')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Undo' }))
-  expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
-})
-
-it('can restore a deleted chat after the workspace is reopened', async () => {
-  const user = userEvent.setup()
-  setupSavedDraft()
-  const page = await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  await user.click(screen.getByRole('button', { name: 'Delete chat history' }))
-  await user.click(screen.getByRole('button', { name: 'Delete chat' }))
-  await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'Saved SDU plan' })).not.toBeInTheDocument(),
-  )
-  page.unmount()
-  await renderPage('sdu_platform')
-  const deleted = await screen.findByRole('region', { name: 'Deleted chats' })
-  expect(
-    within(deleted).getByRole('button', { name: 'Restore Saved SDU plan' }),
-  ).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
-  await user.click(within(deleted).getByRole('button', { name: 'Restore Saved SDU plan' }))
+  await user.click(screen.getByRole('button', { name: 'Start chat for this plan' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not start a chat for this plan')
+  await user.click(screen.getByRole('button', { name: 'Start chat for this plan' }))
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Saved SDU plan' })).toHaveAttribute(
       'aria-current',
       'page',
     ),
   )
-  expect(
-    within(deleted).queryByRole('button', { name: 'Restore Saved SDU plan' }),
-  ).not.toBeInTheDocument()
+  expect(createAssistantDraft).not.toHaveBeenCalled()
+  expect(createAssistantConversation).toHaveBeenCalledWith({ body: { draft_id: 'draft-a' } })
 })
 
-it('retries a deleted-chat list failure without blocking the active conversation', async () => {
+it('does not show deleted chats after reopening the workspace', async () => {
   const user = userEvent.setup()
   setupSavedDraft()
-  let unavailable = true
-  listDeletedAssistantConversations.mockImplementation(async () =>
-    unavailable
-      ? {
-          error: { error: { code: 'unavailable', message: 'Try again' } },
-          response: { ok: false, status: 503 },
-        }
-      : { data: { items: [], next_offset: null }, response: { ok: true, status: 200 } },
+  const page = await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Saved SDU plan' })).not.toBeInTheDocument(),
   )
-  await renderPage('sdu_platform')
-  const deleted = screen.getByRole('region', { name: 'Deleted chats' })
-  expect(await within(deleted).findByRole('alert')).toHaveTextContent(
-    'Could not load deleted chats.',
-  )
-  const composer = screen.getByPlaceholderText('Ask BYTAN…')
-  await user.type(composer, 'Hello from this chat')
-  chatWithAssistant.mockResolvedValueOnce({
-    data: { intent: 'unsupported', status: 'ok', reply: 'Still here.' },
-    response: { ok: true, status: 200 },
+  page.unmount()
+  await renderPage('sdu_platform', undefined, '/?chat=new&draft=draft-a')
+  expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  expect(listDeletedAssistantConversations).not.toHaveBeenCalled()
+  expect(
+    await screen.findByRole('button', { name: 'Start chat for this plan' }),
+  ).toBeInTheDocument()
+})
+
+it('deletes an inactive saved chat without switching the active chat', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  savedConversations.set('chat-other', {
+    id: 'chat-other',
+    draft_id: 'draft-a',
+    title: 'Other plan',
+    revision: 1,
+    data_source: 'live',
+    updated_at: '2026-10-07T04:00:00Z',
+    turns: [],
   })
+  await renderPage('sdu_platform')
+  await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
+  await user.click(screen.getByRole('button', { name: 'More options for Other plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Other plan' })).not.toBeInTheDocument(),
+  )
+  expect(screen.getByRole('button', { name: 'Saved SDU plan' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  expect(deleteAssistantConversation).toHaveBeenCalledWith({
+    path: { conversation_id: 'chat-other' },
+  })
+  await waitFor(() =>
+    expect(
+      within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
+        name: 'New chat',
+      }),
+    ).toHaveFocus(),
+  )
+})
+
+it('refreshes a changed chat after rename conflict and saves on retry', async () => {
+  const user = userEvent.setup()
+  setupSavedDraft()
+  await renderPage('sdu_platform')
+  await screen.findByRole('button', { name: 'Saved SDU plan' })
+  updateAssistantConversation.mockImplementationOnce(async () => {
+    const chat = savedConversations.get('chat-draft-a')
+    if (chat) chat.revision += 1
+    return {
+      error: { error: { code: 'conversation_revision_conflict', message: 'Chat changed' } },
+      response: { ok: false, status: 409 },
+    }
+  })
+  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
+  const name = screen.getByRole('textbox', { name: 'Rename Saved SDU plan' })
+  await user.clear(name)
+  await user.type(name, 'New title')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('latest version is loaded')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'New title' })).toBeInTheDocument())
+  expect(updateAssistantConversation).toHaveBeenCalledTimes(2)
+  const firstRevision = updateAssistantConversation.mock.calls[0]?.[0].body.revision
+  const secondRevision = updateAssistantConversation.mock.calls[1]?.[0].body.revision
+  expect(secondRevision).toBe(firstRevision + 1)
+})
+
+it('renames and deletes a mock chat through its own menu', async () => {
+  const user = userEvent.setup()
+  await renderPage()
+  await user.click(
+    within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
+      name: 'New chat',
+    }),
+  )
+  const first = screen.getByRole('button', { name: 'Fall semester plan' })
+  await user.click(screen.getByRole('button', { name: 'More options for Fall semester plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
+  await user.clear(screen.getByRole('textbox', { name: 'Rename Fall semester plan' }))
+  await user.type(
+    screen.getByRole('textbox', { name: 'Rename Fall semester plan' }),
+    'Earlier plan',
+  )
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('button', { name: 'Earlier plan' })).toBeInTheDocument()
+  expect(first).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'More options for Earlier plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  expect(screen.queryByRole('button', { name: 'Earlier plan' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Semester plan 2' })).toBeInTheDocument()
+})
+
+it('replaces the last mock chat with a clean active chat', async () => {
+  const user = userEvent.setup()
+  await renderPage()
+  await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Old message')
   await user.click(screen.getByRole('button', { name: 'Send message' }))
-  expect(await screen.findByText('Still here.')).toBeInTheDocument()
-  unavailable = false
-  await user.click(within(deleted).getByRole('button', { name: 'Retry deleted chats' }))
-  expect(await within(deleted).findByText('No deleted chats.')).toBeInTheDocument()
+  expect(screen.getByText('Old message')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'More options for Fall semester plan' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Semester plan 2' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    ),
+  )
+  expect(screen.queryByText('Old message')).not.toBeInTheDocument()
+  expect(screen.getByPlaceholderText('Ask BYTAN…')).toHaveValue('')
 })
 
 it('isolates saved canvas and chat messages when the account changes', async () => {

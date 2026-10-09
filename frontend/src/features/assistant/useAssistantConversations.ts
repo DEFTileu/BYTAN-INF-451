@@ -13,8 +13,7 @@ import {
   deleteAssistantConversation,
   getAssistantConversation,
   listAssistantConversations,
-  listDeletedAssistantConversations,
-  restoreAssistantConversation,
+  updateAssistantConversation,
   type AssistantConversationSummary,
   type AssistantConversationList,
   type AssistantDraftRead,
@@ -31,7 +30,6 @@ export function useAssistantConversations(accountId: string | undefined, enabled
   const mounted = useRef(true)
   const retryRequest = useRef<PersistentChatRequest | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [deletedId, setDeletedId] = useState<string | null>(null)
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -50,18 +48,6 @@ export function useAssistantConversations(accountId: string | undefined, enabled
     retry: false,
   })
   const summaries = list.data?.pages.flatMap((page) => page.items) ?? []
-  const deletedKey = ['assistant-deleted-conversations', accountId] as const
-  const deletedList = useInfiniteQuery({
-    queryKey: deletedKey,
-    enabled: enabled && Boolean(accountId),
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      unwrap(listDeletedAssistantConversations({ query: { offset: pageParam }, signal })),
-    getNextPageParam: (page) => page.next_offset ?? undefined,
-    staleTime: 0,
-    retry: false,
-  })
-  const deletedSummaries = deletedList.data?.pages.flatMap((page) => page.items) ?? []
   const emptyWorkspace = search.get('chat') === 'new'
   const activeId = emptyWorkspace
     ? undefined
@@ -137,7 +123,51 @@ export function useAssistantConversations(accountId: string | undefined, enabled
       )
       select(item)
       void queryClient.invalidateQueries({ queryKey: listKey })
-      void queryClient.invalidateQueries({ queryKey: deletedKey })
+    },
+  })
+  const rename = useMutation({
+    mutationFn: ({ id, title, revision }: { id: string; title: string; revision: number }) =>
+      unwrap(
+        updateAssistantConversation({ path: { conversation_id: id }, body: { title, revision } }),
+      ),
+    onSuccess: (item) => {
+      if (!mounted.current) return
+      queryClient.setQueryData<InfiniteData<AssistantConversationList>>(listKey, (current) =>
+        current
+          ? {
+              ...current,
+              pages: current.pages.map((page) => ({
+                ...page,
+                items: page.items.map((entry) => (entry.id === item.id ? item : entry)),
+              })),
+            }
+          : current,
+      )
+      queryClient.setQueryData<InfiniteData<NonNullable<typeof conversation>>>(
+        ['assistant-conversation', accountId, item.id],
+        (current) =>
+          current
+            ? {
+                ...current,
+                pages: current.pages.map((page) => ({
+                  ...page,
+                  title: item.title,
+                  revision: item.revision,
+                  updated_at: item.updated_at,
+                })),
+              }
+            : current,
+      )
+    },
+    onError: async (error, { id }) => {
+      if (!(error instanceof ApiError) || error.status !== 409) return
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: listKey, type: 'active' }),
+        queryClient.refetchQueries({
+          queryKey: ['assistant-conversation', accountId, id],
+          type: 'active',
+        }),
+      ])
     },
   })
   const remove = useMutation({
@@ -147,7 +177,6 @@ export function useAssistantConversations(accountId: string | undefined, enabled
     },
     onSuccess: (_, id) => {
       if (!mounted.current) return
-      setDeletedId(id)
       queryClient.removeQueries({ queryKey: ['assistant-conversation', accountId, id] })
       queryClient.setQueryData<InfiniteData<AssistantConversationList>>(listKey, (current) =>
         current
@@ -166,33 +195,20 @@ export function useAssistantConversations(accountId: string | undefined, enabled
         setSearch(
           (current) => {
             const next = new URLSearchParams(current)
-            const nextChat = summaries.find((item) => item.id !== id)
-            next.set('chat', nextChat?.id ?? 'new')
-            if (nextChat) next.set('draft', nextChat.draft_id)
+            next.set('chat', 'new')
+            if (!next.has('draft') && summary?.draft_id) next.set('draft', summary.draft_id)
             return next
           },
           { replace: true },
         )
       }
       void queryClient.invalidateQueries({ queryKey: listKey })
-      void queryClient.invalidateQueries({ queryKey: deletedKey })
-    },
-  })
-  const restore = useMutation({
-    mutationFn: (id: string) =>
-      unwrap(restoreAssistantConversation({ path: { conversation_id: id } })),
-    onSuccess: (item) => {
-      if (!mounted.current) return
-      setDeletedId(null)
-      select(item)
-      void queryClient.invalidateQueries({ queryKey: listKey })
-      void queryClient.invalidateQueries({ queryKey: deletedKey })
     },
   })
   // A failed New chat request belongs to its retry control. It must not make the existing
   // conversation read-only while the student decides whether to retry.
   const error = history.error ?? list.error
-  const sessionError = create.error ?? remove.error ?? restore.error ?? deletedList.error ?? error
+  const sessionError = create.error ?? rename.error ?? remove.error ?? error
   useEffect(() => {
     if (sessionError instanceof ApiError) {
       endSessionIfRejected(queryClient, sessionError)
@@ -266,29 +282,20 @@ export function useAssistantConversations(accountId: string | undefined, enabled
   return {
     chat,
     summaries,
-    deletedSummaries,
-    deletedLoading: deletedList.isLoading,
-    deletedError: deletedList.error,
-    hasMoreDeleted: deletedList.hasNextPage,
-    loadMoreDeleted: () => deletedList.fetchNextPage(),
-    retryDeleted: () => void deletedList.refetch(),
     activeId,
     emptyWorkspace,
-    deletedId,
-    restoreError: restore.error,
-    restoreErrorId: restore.variables,
-    restore: () => (deletedId ? restore.mutateAsync(deletedId) : Promise.resolve()),
-    restoreById: (id: string) => restore.mutateAsync(id),
     draftId: summary?.draft_id,
     turns,
     error,
     loading: list.isLoading || history.isLoading,
-    busy: create.isPending || remove.isPending || restore.isPending || refreshing,
+    busy: create.isPending || rename.isPending || remove.isPending || refreshing,
     pendingTurn: turns.some((turn) => turn.status === 'pending'),
     select,
     create: create.mutateAsync,
     send,
-    remove: () => (activeId ? remove.mutateAsync(activeId) : Promise.resolve()),
+    rename: (item: AssistantConversationSummary, title: string) =>
+      rename.mutateAsync({ id: item.id, revision: item.revision, title }),
+    remove: (id: string) => remove.mutateAsync(id),
     loadOlder: () => history.fetchNextPage(),
     hasOlder: history.hasNextPage,
     loadMore: () => list.fetchNextPage(),

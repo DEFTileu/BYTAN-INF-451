@@ -6,7 +6,7 @@ import uuid
 from datetime import timedelta, timezone
 from typing import Callable, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -85,8 +85,9 @@ class AssistantConversationRepository:
             .execution_options(populate_existing=True)
         )
         if existing is not None:
-            self._require_active(existing)
-            return existing
+            if existing.deleted_at is None:
+                return existing
+            self.delete(existing.id)
         row = Conversation(
             id=uuid.uuid4().hex,
             account_id=self.account_id,
@@ -106,17 +107,11 @@ class AssistantConversationRepository:
             )
             if existing is None:
                 raise
-            self._require_active(existing)
+            if existing.deleted_at is not None:
+                self.delete(existing.id)
+                return self.create(draft_id, title)
             return existing
         return self.get(row.id)
-
-    @staticmethod
-    def _require_active(conversation: Conversation) -> None:
-        if conversation.deleted_at is not None:
-            raise ConflictError(
-                "This plan's chat was deleted. Restore it or start a chat with a new plan.",
-                details={"reason": "chat_deleted"},
-            )
 
     def turns(self, conversation_id: str, before: Optional[int], limit: int) -> list[Turn]:
         self.get(conversation_id)
@@ -274,25 +269,41 @@ class AssistantConversationRepository:
 
     def delete(self, conversation_id: str) -> None:
         self.get(conversation_id, include_deleted=True)
-        # Clearing the claim fences late workers even if Undo restores the chat immediately.
-        deleted = self.session.execute(
-            update(Conversation)
-            .where(*self._scope(), Conversation.id == conversation_id)
-            .values(
-                deleted_at=utcnow(),
-                active_turn_id=None,
-                revision=Conversation.revision + 1,
-            )
+        self.session.execute(
+            delete(Turn)
+            .where(Turn.conversation_id == conversation_id)
             .execution_options(synchronize_session=False)
         )
-        if deleted.rowcount:
-            self.session.execute(
-                update(Turn)
-                .where(Turn.conversation_id == conversation_id, Turn.status == "pending")
-                .values(status="interrupted")
-                .execution_options(synchronize_session=False)
+        deleted = self.session.execute(
+            delete(Conversation)
+            .where(*self._scope(include_deleted=True), Conversation.id == conversation_id)
+            .execution_options(synchronize_session=False)
+        )
+        if deleted.rowcount != 1:
+            self.session.rollback()
+            raise NotFoundError("No chat with this id.")
+        self.session.commit()
+
+    def update(self, conversation_id: str, revision: int, title: str) -> Conversation:
+        self.get(conversation_id)
+        updated = self.session.execute(
+            update(Conversation)
+            .where(
+                *self._scope(),
+                Conversation.id == conversation_id,
+                Conversation.revision == revision,
+            )
+            .values(title=title, revision=revision + 1, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        if updated.rowcount != 1:
+            self.session.rollback()
+            raise ConflictError(
+                "This chat changed. Reload its history before renaming.",
+                details={"reason": "stale_revision"},
             )
         self.session.commit()
+        return self.get(conversation_id)
 
     def restore(self, conversation_id: str) -> Conversation:
         self.get(conversation_id, include_deleted=True)

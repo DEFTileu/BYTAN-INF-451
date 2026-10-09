@@ -46,6 +46,7 @@ export {
   updateAccountPreferences,
   updateAccountStudies,
   updateAdminSettings,
+  updateAssistantConversation,
   updateAssistantDraft,
 } from './sdk.gen'
 export type {
@@ -60,6 +61,7 @@ export type {
   AssistantConversationList,
   AssistantConversationRead,
   AssistantConversationSummary,
+  AssistantConversationUpdate,
   AssistantDraftBuildRequest,
   AssistantDraftBuildResponse,
   AssistantDraftCreate,
@@ -328,6 +330,11 @@ export type {
   UpdateAdminSettingsErrors,
   UpdateAdminSettingsResponse,
   UpdateAdminSettingsResponses,
+  UpdateAssistantConversationData,
+  UpdateAssistantConversationError,
+  UpdateAssistantConversationErrors,
+  UpdateAssistantConversationResponse,
+  UpdateAssistantConversationResponses,
   UpdateAssistantDraftData,
   UpdateAssistantDraftError,
   UpdateAssistantDraftErrors,

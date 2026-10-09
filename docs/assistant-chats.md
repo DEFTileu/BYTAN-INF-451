@@ -31,9 +31,9 @@ the appropriate data-source session. The chat API never accepts a client-supplie
 4. Review suggestions and explicitly apply a timetable or preferences. Chat suggestions never
    silently alter the saved plan. Reopened previews retain their original plan revision and are
    disabled after that plan changes. Historical seat snapshots are not refreshed seat guarantees.
-5. Load earlier messages or more chats when necessary. Delete a chat to hide it from the sidebar
-   and normal history access. The deleted-chat list remains available after reloads, and Restore
-   brings a chat back with its messages, compact context and saved plan intact. BYTAN never submits
+5. Load earlier messages or more chats when necessary. Each chat's three-dot menu can rename it or
+   permanently delete its messages and history. The saved plan remains available and can start a
+   fresh chat. There is no deleted-chat archive or Undo in the sidebar. BYTAN never submits
    registration to SDU.
 
 The assistant retains compact course targets and preferences, rather than arbitrary facts from
@@ -58,27 +58,29 @@ automatic chat-retention policy in this change.
 The chat list and message history are paginated. Account changes clear private query caches and
 remount the workspace; late errors from an old workspace cannot sign out the new account.
 
-New chat creates a fresh empty plan and then its chat. Repeating chat creation for that same
-plan returns the same active chat; each fresh plan gets independent history. Creating a chat for
-a soft-deleted plan's existing chat returns HTTP 409 (`chat_deleted`), so retries cannot silently
-restore removed history. Restore is explicit, owner- and data-mode-scoped, and idempotent.
+New chat creates a fresh empty plan and then its chat. Repeating chat creation for the same plan
+returns the same active chat; each fresh plan gets independent history. After permanent deletion,
+creating a chat for that plan starts with empty history. A deleted conversation's identifier no
+longer resolves, so a late worker cannot save results into it. The plan is a separate record and
+is not deleted.
 
-Soft deletion timestamps the conversation and interrupts any pending turn without removing saved
-messages or the plan. Clearing the active worker claim prevents late results from overwriting the
-chat, including after Undo. Deletion and restoration advance the conversation revision; repeated
-delete or restore requests do not advance it again. Deleted chats are excluded from normal lists,
-reads and new turns. The separate deleted-chat list contains only the account's chats in its
-current data mode, ordered by deletion time, and supports pagination. No automatic purge or
-retention period is introduced.
+The existing deleted-chat list and restore endpoints remain for records soft-deleted by earlier
+versions. They are not called by the current sidebar. Creating a fresh chat for one of those plans
+discards its old deleted conversation rather than reviving its messages.
+
+Renaming an active, owned chat trims and validates its title and advances its conversation revision.
+The client supplies the current revision so a stale rename cannot overwrite a newer conversation
+update; after success it updates the cached summary and active history before the next message.
 
 ## API and deployment
 
 - `GET /api/v1/assistant/conversations?offset=0&limit=50`
-- `GET /api/v1/assistant/conversations/deleted?offset=0&limit=50` (restorable chat summaries)
+- `GET /api/v1/assistant/conversations/deleted?offset=0&limit=50` (legacy soft-deleted chats)
 - `POST /api/v1/assistant/conversations` with an owned `draft_id` (idempotent per plan)
 - `GET /api/v1/assistant/conversations/{id}?before=<sequence>&limit=50`
-- `DELETE /api/v1/assistant/conversations/{id}` (soft delete; preserves history and plan)
-- `POST /api/v1/assistant/conversations/{id}/restore` (returns the restored chat summary)
+- `PATCH /api/v1/assistant/conversations/{id}` with `title` and `revision` (rename)
+- `DELETE /api/v1/assistant/conversations/{id}` (permanently deletes chat and turns; preserves plan)
+- `POST /api/v1/assistant/conversations/{id}/restore` (legacy soft-deleted chat restoration)
 - `POST /api/v1/assistant/conversations/{id}/turns/stream` with `request_id`, `revision`, `message`
 
 The old stateless `/assistant/chat` and `/assistant/chat/stream` contracts remain available.

@@ -15,6 +15,7 @@ from app.schemas.assistant_conversations import (
     AssistantConversationList,
     AssistantConversationRead,
     AssistantConversationSummary,
+    AssistantConversationUpdate,
     AssistantTurnRequest,
 )
 from app.services.assistant import AssistantService
@@ -75,11 +76,25 @@ def get_assistant_conversation(
     return service.read(conversation_id, before, limit)
 
 
+@router.patch(
+    "/{conversation_id}",
+    response_model=AssistantConversationSummary,
+    operation_id="update_assistant_conversation",
+    summary="Rename an owned chat",
+)
+def update_assistant_conversation(
+    conversation_id: str,
+    payload: AssistantConversationUpdate,
+    service: AssistantConversationService = Depends(get_assistant_conversation_service),
+) -> AssistantConversationSummary:
+    return service.update(conversation_id, payload)
+
+
 @router.delete(
     "/{conversation_id}",
     status_code=204,
     operation_id="delete_assistant_conversation",
-    summary="Soft delete an owned chat while preserving its history and plan",
+    summary="Permanently delete an owned chat and its turns, preserving its plan",
 )
 def delete_assistant_conversation(
     conversation_id: str,

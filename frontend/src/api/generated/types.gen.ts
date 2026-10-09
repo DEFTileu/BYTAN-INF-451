@@ -324,6 +324,24 @@ export type AssistantConversationSummary = {
 }
 
 /**
+ * AssistantConversationUpdate
+ */
+export type AssistantConversationUpdate = {
+  /**
+   * Revision
+   *
+   * Current conversation revision.
+   */
+  revision: number
+  /**
+   * Title
+   *
+   * New chat name.
+   */
+  title: string
+}
+
+/**
  * AssistantDraftBuildRequest
  */
 export type AssistantDraftBuildRequest = {
@@ -2559,6 +2577,38 @@ export type GetAssistantConversationResponses = {
 
 export type GetAssistantConversationResponse =
   GetAssistantConversationResponses[keyof GetAssistantConversationResponses]
+
+export type UpdateAssistantConversationData = {
+  body: AssistantConversationUpdate
+  path: {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string
+  }
+  query?: never
+  url: '/api/v1/assistant/conversations/{conversation_id}'
+}
+
+export type UpdateAssistantConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type UpdateAssistantConversationError =
+  UpdateAssistantConversationErrors[keyof UpdateAssistantConversationErrors]
+
+export type UpdateAssistantConversationResponses = {
+  /**
+   * Successful Response
+   */
+  200: AssistantConversationSummary
+}
+
+export type UpdateAssistantConversationResponse =
+  UpdateAssistantConversationResponses[keyof UpdateAssistantConversationResponses]
 
 export type RestoreAssistantConversationData = {
   body?: never

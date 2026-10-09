@@ -13,10 +13,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConflictError, NotFoundError
 from app.db.base import Base
 from app.models.account import AccountModel
-from app.models.assistant_conversation import AssistantTurnModel, utcnow
+from app.models.assistant_conversation import (
+    AssistantConversationModel,
+    AssistantTurnModel,
+    utcnow,
+)
 from app.models.assistant_draft import AssistantDraftModel
 from app.repositories.assistant_conversations import TURN_LEASE, AssistantConversationRepository
 from app.repositories.assistant_drafts import AssistantDraftRepository
+from app.schemas.assistant import AssistantChatResponse
 from app.schemas.assistant_conversations import AssistantTurnRequest
 from app.services.assistant_conversations import AssistantConversationService
 
@@ -67,6 +72,25 @@ def payload(revision=1, request_id=None):
     return AssistantTurnRequest(
         revision=revision, request_id=request_id or uuid.uuid4(), message="Show sections INF271"
     )
+
+
+def test_rename_is_data_source_scoped_and_revisions_are_atomic(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine) as session:
+        fixture = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        live = AssistantConversationRepository(session, "synthetic-owner", "live")
+        with pytest.raises(NotFoundError):
+            live.update(conversation_id, 1, "Wrong mode")
+        renamed = fixture.update(conversation_id, 1, "My chat")
+        assert renamed.title == "My chat"
+        assert renamed.revision == 2
+        with pytest.raises(ConflictError) as stale:
+            fixture.update(conversation_id, 1, "Lost update")
+        assert stale.value.details["reason"] == "stale_revision"
+        assert fixture.get(conversation_id).title == "My chat"
+        fixture.delete(conversation_id)
+        with pytest.raises(NotFoundError):
+            fixture.update(conversation_id, 3, "Deleted")
 
 
 def test_concurrent_distinct_turns_have_one_atomic_winner(conversation_db):
@@ -160,33 +184,72 @@ def test_scope_and_deleted_chat_reject_late_worker_result(conversation_db):
         with pytest.raises(NotFoundError):
             AssistantConversationRepository(session, "synthetic-owner", "live").get(conversation_id)
         turn, claim = repo.begin(conversation_id, payload(), 1)
+        turn_id = turn.id
+        draft_id = repo.get(conversation_id).draft_id
         repo.delete(conversation_id)
         assert not repo.finish(turn, claim, result={"reply": "Late"})
-        restored = repo.restore(conversation_id)
-        assert restored.active_turn_id is None
-        assert not repo.finish(turn, claim, result={"reply": "Late after Undo"})
-        turns = repo.turns(conversation_id, None, 50)
-        assert len(turns) == 1
-        assert turns[0].message == turn.message
-        assert turns[0].status == "interrupted"
-        assert turns[0].result is None
-        recovered, fresh_claim = repo.begin(
-            conversation_id, payload(restored.revision, turn.request_id), 1
+        assert (
+            session.scalar(select(AssistantTurnModel).where(AssistantTurnModel.id == turn_id))
+            is None
         )
-        assert recovered.id == turn.id
-        assert fresh_claim != claim
-        assert repo.finish(recovered, fresh_claim, result={"reply": "Recovered after Undo"})
-        assert len(repo.turns(conversation_id, None, 50)) == 1
+        assert (
+            session.scalar(
+                select(AssistantConversationModel).where(
+                    AssistantConversationModel.id == conversation_id
+                )
+            )
+            is None
+        )
+        fresh = repo.create(draft_id, "Fresh chat")
+        assert fresh.id != conversation_id
+        assert fresh.revision == 1
+        assert repo.turns(fresh.id, None, 50) == []
+        assert repo.get(fresh.id).active_turn_id is None
 
 
-def test_deleted_chats_are_scoped_and_cannot_be_recreated_implicitly(conversation_db):
+def test_stream_does_not_retry_fenced_finish_after_chat_is_deleted(conversation_db):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        prepared = service.prepare(conversation_id, payload())
+
+        class DeletingAssistant:
+            def chat(self, *_args, **_kwargs):
+                repo.delete(conversation_id)
+                return AssistantChatResponse(
+                    intent="unsupported", status="insufficient_data", reply="Late answer"
+                )
+
+        events = list(service.stream(prepared, DeletingAssistant(), None))
+        assert len(events) == 2
+        assert '"event":"error"' in events[-1]
+        assert '"http_status":409' in events[-1]
+        assert (
+            session.scalar(
+                select(AssistantTurnModel.id).where(
+                    AssistantTurnModel.conversation_id == conversation_id
+                )
+            )
+            is None
+        )
+
+
+def test_deleted_chats_are_scoped_and_can_be_recreated_from_same_plan(conversation_db):
     engine, conversation_id = conversation_db
     with Session(engine, expire_on_commit=False) as session:
         repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
         original = repo.get(conversation_id)
         draft_id, title = original.draft_id, original.title
+        with pytest.raises(NotFoundError):
+            AssistantConversationRepository(session, "synthetic-owner", "live").delete(
+                conversation_id
+            )
         repo.delete(conversation_id)
         assert not repo.list(0, 50)
+        assert not repo.list_deleted(0, 50)
         for foreign in (
             AssistantConversationRepository(session, "another-owner", "fixture"),
             AssistantConversationRepository(session, "synthetic-owner", "live"),
@@ -197,15 +260,19 @@ def test_deleted_chats_are_scoped_and_cannot_be_recreated_implicitly(conversatio
                 foreign.delete(conversation_id)
         with pytest.raises(NotFoundError):
             repo.begin(conversation_id, payload(), 1)
-        with pytest.raises(ConflictError) as error:
-            repo.create(draft_id, title)
-        assert error.value.details["reason"] == "chat_deleted"
         assert repo.latest_result(conversation_id) is None
-        restored = repo.restore(conversation_id)
-        assert repo.create(draft_id, title).id == restored.id
+        with pytest.raises(NotFoundError):
+            repo.restore(conversation_id)
+        assert (
+            AssistantDraftRepository(session, "synthetic-owner", "fixture").get(draft_id).title
+            == title
+        )
+        recreated = repo.create(draft_id, title)
+        assert recreated.id != conversation_id
+        assert repo.create(draft_id, title).id == recreated.id
 
 
-def test_deleted_listing_is_data_source_scoped_and_paginated(conversation_db):
+def test_legacy_soft_deleted_listing_is_scoped_and_recreation_purges_it(conversation_db):
     engine, conversation_id = conversation_db
     with Session(engine, expire_on_commit=False) as session:
         repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
@@ -214,8 +281,15 @@ def test_deleted_listing_is_data_source_scoped_and_paginated(conversation_db):
         for _ in range(2):
             draft = draft_repo.create({"title": "Another plan"})
             conversations.append(repo.create(draft.id, draft.title).id)
+        legacy_turn, legacy_claim = repo.begin(conversations[0], payload(), 1)
+        assert repo.finish(legacy_turn, legacy_claim, result={"reply": "Old history"})
         for chat_id in conversations:
-            repo.delete(chat_id)
+            session.execute(
+                update(AssistantConversationModel)
+                .where(AssistantConversationModel.id == chat_id)
+                .values(deleted_at=utcnow())
+            )
+        session.commit()
         first_page = repo.list_deleted(0, 2)
         second_page = repo.list_deleted(2, 2)
         assert len(first_page) == 3
@@ -226,7 +300,16 @@ def test_deleted_listing_is_data_source_scoped_and_paginated(conversation_db):
             AssistantConversationRepository(session, "synthetic-owner", "live"),
         ):
             assert foreign.list_deleted(0, 50) == []
-        repo.restore(conversations[0])
+        first = repo.get(conversations[0], include_deleted=True)
+        replacement = repo.create(first.draft_id, first.title)
+        assert replacement.id != conversations[0]
+        assert repo.turns(replacement.id, None, 50) == []
+        assert (
+            session.scalar(
+                select(AssistantTurnModel).where(AssistantTurnModel.id == legacy_turn.id)
+            )
+            is None
+        )
         assert {row.id for row in repo.list_deleted(0, 50)} == set(conversations[1:])
 
 

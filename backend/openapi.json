@@ -523,6 +523,30 @@
         "title": "AssistantConversationSummary",
         "type": "object"
       },
+      "AssistantConversationUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "description": "Current conversation revision.",
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "description": "New chat name.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "title"
+        ],
+        "title": "AssistantConversationUpdate",
+        "type": "object"
+      },
       "AssistantDraftBuildRequest": {
         "properties": {
           "limit": {
@@ -4014,7 +4038,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Soft delete an owned chat while preserving its history and plan",
+        "summary": "Permanently delete an owned chat and its turns, preserving its plan",
         "tags": [
           "assistant"
         ]
@@ -4084,6 +4108,56 @@
           }
         },
         "summary": "Get Assistant Conversation",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "patch": {
+        "operationId": "update_assistant_conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename an owned chat",
         "tags": [
           "assistant"
         ]

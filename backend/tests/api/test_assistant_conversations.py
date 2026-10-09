@@ -128,6 +128,57 @@ def test_private_history_does_not_need_live_data_and_foreign_account_is_hidden(c
     assert send(client, chat, "Show sections INF271")[0].status_code == 404
 
 
+def test_rename_chat_is_private_revisioned_and_does_not_rename_plan(client):
+    chat, draft = create_chat(client, "rename-owner@example.com")
+    path = f"{BASE}/{chat['id']}"
+    response = client.patch(path, json={"revision": chat["revision"], "title": "  New chat name  "})
+    assert response.status_code == 200
+    renamed = response.json()
+    assert renamed["title"] == "New chat name"
+    assert renamed["revision"] == chat["revision"] + 1
+    assert client.get(path).json()["title"] == renamed["title"]
+    assert client.get(BASE).json()["items"][0]["title"] == renamed["title"]
+    assert client.get(f"/api/v1/assistant/drafts/{draft['id']}").json()["title"] == draft["title"]
+    stale = client.patch(path, json={"revision": chat["revision"], "title": "Stale name"})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["details"]["reason"] == "stale_revision"
+    assert client.get(path).json()["title"] == renamed["title"]
+    assert send(client, renamed, "Show sections INF271")[0].status_code == 200
+
+    client.cookies.clear()
+    login(client, "rename-intruder@example.com")
+    assert (
+        client.patch(path, json={"revision": renamed["revision"], "title": "Mine"}).status_code
+        == 404
+    )
+    client.cookies.clear()
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "rename-owner@example.com", "password": "correct-horse"},
+        ).status_code
+        == 200
+    )
+    assert client.delete(path).status_code == 204
+    assert client.patch(path, json={"revision": 4, "title": "Gone"}).status_code == 404
+
+
+def test_rename_chat_rejects_invalid_titles(client):
+    chat, _ = create_chat(client, "rename-validation@example.com")
+    path = f"{BASE}/{chat['id']}"
+    for title in ("", "   ", "x" * 101):
+        response = client.patch(path, json={"revision": 1, "title": title})
+        assert response.status_code == 422
+        assert response.json()["detail"]
+    assert (
+        client.patch(
+            path, json={"revision": 1, "title": "Name", "draft_id": chat["draft_id"]}
+        ).status_code
+        == 422
+    )
+    assert client.get(path).json()["revision"] == 1
+
+
 def test_failed_turn_keeps_text_can_retry_and_hides_private_exception(client):
     chat, _ = create_chat(client, "conversation-failure@example.com")
 
@@ -178,40 +229,29 @@ def test_fresh_plans_create_independent_chats_and_creation_retries_reuse_each_ch
         assert client.post(BASE, json={"draft_id": chat["draft_id"]}).json()["id"] == chat["id"]
 
 
-def test_soft_delete_hides_chat_until_owned_idempotent_restore_and_preserves_history(client):
-    chat, draft = create_chat(client, "soft-delete-owner@example.com")
+def test_delete_permanently_removes_chat_and_turns_but_preserves_plan(client):
+    chat, draft = create_chat(client, "hard-delete-owner@example.com")
     send(client, chat, "Show sections INF271")
-    original = client.get(f"{BASE}/{chat['id']}").json()
+    assert len(client.get(f"{BASE}/{chat['id']}").json()["turns"]) == 1
     assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
-    assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
+    assert client.delete(f"{BASE}/{chat['id']}").status_code == 404
     assert client.get(f"{BASE}/{chat['id']}").status_code == 404
     assert all(row["id"] != chat["id"] for row in client.get(BASE).json()["items"])
+    assert all(row["id"] != chat["id"] for row in client.get(f"{BASE}/deleted").json()["items"])
     assert send(client, chat, "Show sections INF351")[0].status_code == 404
+    assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
     recreate = client.post(BASE, json={"draft_id": draft["id"]})
-    assert recreate.status_code == 409
-    assert recreate.json()["error"]["details"]["reason"] == "chat_deleted"
+    assert recreate.status_code == 201
+    replacement = recreate.json()
+    assert replacement["id"] != chat["id"]
+    assert replacement["revision"] == 1
+    assert client.get(f"{BASE}/{replacement['id']}").json()["turns"] == []
     assert client.get(f"/api/v1/assistant/drafts/{draft['id']}").json() == draft
 
     client.cookies.clear()
-    login(client, "soft-delete-intruder@example.com")
+    login(client, "hard-delete-intruder@example.com")
     assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
-    assert client.delete(f"{BASE}/{chat['id']}").status_code == 404
-    client.cookies.clear()
-    assert (
-        client.post(
-            "/api/v1/auth/login",
-            json={"email": "soft-delete-owner@example.com", "password": "correct-horse"},
-        ).status_code
-        == 200
-    )
-    response = client.post(f"{BASE}/{chat['id']}/restore")
-    assert response.status_code == 200
-    restored = response.json()
-    assert restored["id"] == chat["id"]
-    assert restored["revision"] == original["revision"] + 2
-    assert client.post(f"{BASE}/{chat['id']}/restore").json() == restored
-    assert client.get(f"{BASE}/{chat['id']}").json()["turns"] == original["turns"]
-    assert any(row["id"] == chat["id"] for row in client.get(BASE).json()["items"])
+    assert client.delete(f"{BASE}/{replacement['id']}").status_code == 404
 
 
 def test_restore_requires_login_and_unknown_chat_is_not_found(client):
@@ -220,45 +260,13 @@ def test_restore_requires_login_and_unknown_chat_is_not_found(client):
     assert client.post(f"{BASE}/{'a' * 32}/restore").status_code == 404
 
 
-def test_deleted_chats_remain_discoverable_after_reload_with_owned_pagination(client):
+def test_permanently_deleted_chats_are_not_listed_or_restorable(client):
     assert client.get(f"{BASE}/deleted").status_code == 401
-    first_chat, _ = create_chat(client, "deleted-list-owner@example.com")
-    chats = [first_chat]
-    for _ in range(2):
-        draft = client.post("/api/v1/assistant/drafts", json={"title": "Another plan"}).json()
-        chats.append(client.post(BASE, json={"draft_id": draft["id"]}).json())
-    for chat in chats:
-        assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
-
-    first = client.get(f"{BASE}/deleted?limit=2")
-    assert first.status_code == 200
-    first_page = first.json()
-    assert len(first_page["items"]) == 2
-    assert first_page["next_offset"] == 2
-    second = client.get(f"{BASE}/deleted?offset=2&limit=2").json()
-    assert len(second["items"]) == 1
-    assert second["next_offset"] is None
-    assert {row["id"] for row in first_page["items"] + second["items"]} == {
-        chat["id"] for chat in chats
-    }
+    chat, _ = create_chat(client, "deleted-list-owner@example.com")
+    assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
+    assert client.get(f"{BASE}/deleted").json() == {"items": [], "next_offset": None}
+    assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
     assert client.get(f"{BASE}/deleted?limit=0").status_code == 422
-
-    client.cookies.clear()
-    login(client, "deleted-list-intruder@example.com")
-    assert client.get(f"{BASE}/deleted").json()["items"] == []
-    client.cookies.clear()
-    assert (
-        client.post(
-            "/api/v1/auth/login",
-            json={"email": "deleted-list-owner@example.com", "password": "correct-horse"},
-        ).status_code
-        == 200
-    )
-    restored = client.post(f"{BASE}/{chats[0]['id']}/restore")
-    assert restored.status_code == 200
-    assert {row["id"] for row in client.get(f"{BASE}/deleted").json()["items"]} == {
-        chat["id"] for chat in chats[1:]
-    }
 
 
 def test_turn_contract_rejects_forged_client_context(client):
