@@ -22,7 +22,6 @@ const {
   checkAssistantDraft,
   buildAssistantDraft,
   listAssistantConversations,
-  listDeletedAssistantConversations,
   getAssistantConversation,
   createAssistantConversation,
   updateAssistantConversation,
@@ -39,7 +38,6 @@ const {
   checkAssistantDraft: vi.fn(),
   buildAssistantDraft: vi.fn(),
   listAssistantConversations: vi.fn(),
-  listDeletedAssistantConversations: vi.fn(),
   getAssistantConversation: vi.fn(),
   createAssistantConversation: vi.fn(),
   updateAssistantConversation: vi.fn(),
@@ -70,10 +68,14 @@ let savedConversations = new Map<
   }
 >()
 let deletedConversations = new Set<string>()
+let archivedConversations = new Map<
+  string,
+  NonNullable<ReturnType<typeof savedConversations.get>>
+>()
+let replacementChatSequence = 0
 
 vi.mock('@/api/generated', () => ({
   listAssistantConversations,
-  listDeletedAssistantConversations,
   getAssistantConversation,
   createAssistantConversation,
   updateAssistantConversation,
@@ -228,17 +230,10 @@ beforeEach(() => {
   })
   savedConversations = new Map()
   deletedConversations = new Set()
+  archivedConversations = new Map()
+  replacementChatSequence = 0
   const ok = (data: unknown) => ({ data, response: { ok: true, status: 200 } })
   listAssistantConversations.mockReset()
-  listDeletedAssistantConversations.mockReset()
-  listDeletedAssistantConversations.mockImplementation(async () =>
-    ok({
-      items: Array.from(savedConversations.values())
-        .filter(() => false)
-        .map((chat) => ({ ...chat, turns: undefined })),
-      next_offset: null,
-    }),
-  )
   listAssistantConversations.mockImplementation(async () => {
     await Promise.resolve()
     const result = listAssistantDrafts.mock.results.at(-1)?.value
@@ -261,8 +256,11 @@ beforeEach(() => {
   createAssistantConversation.mockImplementation(
     async ({ body }: { body: { draft_id: string } }) => {
       const { data: draft } = await getAssistantDraft({ path: { draft_id: body.draft_id } })
+      const defaultId = `chat-${draft.id}`
       const item = {
-        id: `chat-${draft.id}`,
+        id: deletedConversations.has(defaultId)
+          ? `${defaultId}-new-${++replacementChatSequence}`
+          : defaultId,
         draft_id: draft.id,
         title: draft.title,
         revision: 1,
@@ -271,7 +269,6 @@ beforeEach(() => {
         turns: [],
       }
       savedConversations.set(item.id, item)
-      deletedConversations.delete(item.id)
       return ok(item)
     },
   )
@@ -298,6 +295,8 @@ beforeEach(() => {
   )
   deleteAssistantConversation.mockImplementation(
     async ({ path }: { path: { conversation_id: string } }) => {
+      const archived = savedConversations.get(path.conversation_id)
+      if (archived) archivedConversations.set(path.conversation_id, structuredClone(archived))
       savedConversations.delete(path.conversation_id)
       deletedConversations.add(path.conversation_id)
       return { response: { ok: true, status: 204 } }
@@ -1764,7 +1763,6 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
   await askForLiveSections(user)
   expect(screen.queryByRole('button', { name: 'Delete chat history' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
-  expect(listDeletedAssistantConversations).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
   await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
   const name = screen.getByRole('textbox', { name: 'Rename Saved SDU plan' })
@@ -1790,6 +1788,7 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
   expect(screen.getByText(/No chat selected/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   expect(savedConversations.has('chat-draft-a')).toBe(false)
+  expect(archivedConversations.get('chat-draft-a')?.turns.length).toBeGreaterThan(0)
   createAssistantConversation.mockResolvedValueOnce({
     error: { error: { code: 'unavailable', message: 'Try again' } },
     response: { ok: false, status: 503 },
@@ -1821,7 +1820,6 @@ it('does not show deleted chats after reopening the workspace', async () => {
   await renderPage('sdu_platform', undefined, '/?chat=new&draft=draft-a')
   expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
-  expect(listDeletedAssistantConversations).not.toHaveBeenCalled()
   expect(
     await screen.findByRole('button', { name: 'Start chat for this plan' }),
   ).toBeInTheDocument()

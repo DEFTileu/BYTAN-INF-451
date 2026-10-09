@@ -3952,63 +3952,6 @@
         ]
       }
     },
-    "/api/v1/assistant/conversations/deleted": {
-      "get": {
-        "operationId": "list_deleted_assistant_conversations",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "maximum": 100000,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantConversationList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List owned deleted chats available for restoration",
-        "tags": [
-          "assistant"
-        ]
-      }
-    },
     "/api/v1/assistant/conversations/{conversation_id}": {
       "delete": {
         "operationId": "delete_assistant_conversation",
@@ -4038,7 +3981,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Permanently delete an owned chat and its turns, preserving its plan",
+        "summary": "Delete an owned chat",
         "tags": [
           "assistant"
         ]
@@ -4158,48 +4101,6 @@
           }
         },
         "summary": "Rename an owned chat",
-        "tags": [
-          "assistant"
-        ]
-      }
-    },
-    "/api/v1/assistant/conversations/{conversation_id}/restore": {
-      "post": {
-        "operationId": "restore_assistant_conversation",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantConversationSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore an owned deleted chat with its preserved history",
         "tags": [
           "assistant"
         ]

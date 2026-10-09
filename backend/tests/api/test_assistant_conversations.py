@@ -3,9 +3,13 @@
 import json
 import uuid
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.api.dependencies.data_source import get_data_repository
 from app.api.dependencies.services import get_assistant_service
 from app.main import app
+from app.models.assistant_conversation import AssistantConversationModel, AssistantTurnModel
 from tests.api.test_assistant_drafts import login
 
 BASE = "/api/v1/assistant/conversations"
@@ -229,17 +233,29 @@ def test_fresh_plans_create_independent_chats_and_creation_retries_reuse_each_ch
         assert client.post(BASE, json={"draft_id": chat["draft_id"]}).json()["id"] == chat["id"]
 
 
-def test_delete_permanently_removes_chat_and_turns_but_preserves_plan(client):
-    chat, draft = create_chat(client, "hard-delete-owner@example.com")
+def test_delete_hides_chat_but_retains_history_and_plan(client, test_db_engine):
+    chat, draft = create_chat(client, "soft-delete-owner@example.com")
     send(client, chat, "Show sections INF271")
     assert len(client.get(f"{BASE}/{chat['id']}").json()["turns"]) == 1
     assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
     assert client.delete(f"{BASE}/{chat['id']}").status_code == 404
     assert client.get(f"{BASE}/{chat['id']}").status_code == 404
     assert all(row["id"] != chat["id"] for row in client.get(BASE).json()["items"])
-    assert all(row["id"] != chat["id"] for row in client.get(f"{BASE}/deleted").json()["items"])
+    assert client.get(f"{BASE}/deleted").status_code == 404
     assert send(client, chat, "Show sections INF351")[0].status_code == 404
     assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
+    with Session(test_db_engine) as session:
+        archived = session.scalar(
+            select(AssistantConversationModel).where(AssistantConversationModel.id == chat["id"])
+        )
+        assert archived is not None
+        assert archived.deleted_at is not None
+        assert (
+            session.scalar(
+                select(AssistantTurnModel).where(AssistantTurnModel.conversation_id == chat["id"])
+            )
+            is not None
+        )
     recreate = client.post(BASE, json={"draft_id": draft["id"]})
     assert recreate.status_code == 201
     replacement = recreate.json()
@@ -247,26 +263,28 @@ def test_delete_permanently_removes_chat_and_turns_but_preserves_plan(client):
     assert replacement["revision"] == 1
     assert client.get(f"{BASE}/{replacement['id']}").json()["turns"] == []
     assert client.get(f"/api/v1/assistant/drafts/{draft['id']}").json() == draft
+    with Session(test_db_engine) as session:
+        archived = session.scalar(
+            select(AssistantConversationModel).where(AssistantConversationModel.id == chat["id"])
+        )
+        assert archived is not None
+        assert archived.deleted_at is not None
 
     client.cookies.clear()
-    login(client, "hard-delete-intruder@example.com")
+    login(client, "soft-delete-intruder@example.com")
     assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
     assert client.delete(f"{BASE}/{replacement['id']}").status_code == 404
 
 
-def test_restore_requires_login_and_unknown_chat_is_not_found(client):
-    assert client.post(f"{BASE}/{'a' * 32}/restore").status_code == 401
-    login(client, "restore-missing@example.com")
-    assert client.post(f"{BASE}/{'a' * 32}/restore").status_code == 404
-
-
-def test_permanently_deleted_chats_are_not_listed_or_restorable(client):
+def test_deleted_chats_have_no_list_or_restore_api(client):
     assert client.get(f"{BASE}/deleted").status_code == 401
     chat, _ = create_chat(client, "deleted-list-owner@example.com")
     assert client.delete(f"{BASE}/{chat['id']}").status_code == 204
-    assert client.get(f"{BASE}/deleted").json() == {"items": [], "next_offset": None}
+    assert client.get(f"{BASE}/deleted").status_code == 404
     assert client.post(f"{BASE}/{chat['id']}/restore").status_code == 404
-    assert client.get(f"{BASE}/deleted?limit=0").status_code == 422
+    paths = app.openapi()["paths"]
+    assert f"{BASE}/deleted" not in paths
+    assert f"{BASE}/{{conversation_id}}/restore" not in paths
 
 
 def test_turn_contract_rejects_forged_client_context(client):

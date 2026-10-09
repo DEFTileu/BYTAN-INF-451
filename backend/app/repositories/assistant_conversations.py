@@ -6,7 +6,7 @@ import uuid
 from datetime import timedelta, timezone
 from typing import Callable, Optional
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -81,13 +81,11 @@ class AssistantConversationRepository:
     def create(self, draft_id: str, title: str) -> Conversation:
         existing = self.session.scalar(
             select(Conversation)
-            .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+            .where(*self._scope(), Conversation.draft_id == draft_id)
             .execution_options(populate_existing=True)
         )
         if existing is not None:
-            if existing.deleted_at is None:
-                return existing
-            self.delete(existing.id)
+            return existing
         row = Conversation(
             id=uuid.uuid4().hex,
             account_id=self.account_id,
@@ -102,14 +100,11 @@ class AssistantConversationRepository:
             self.session.rollback()
             existing = self.session.scalar(
                 select(Conversation)
-                .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+                .where(*self._scope(), Conversation.draft_id == draft_id)
                 .execution_options(populate_existing=True)
             )
             if existing is None:
                 raise
-            if existing.deleted_at is not None:
-                self.delete(existing.id)
-                return self.create(draft_id, title)
             return existing
         return self.get(row.id)
 
@@ -268,20 +263,26 @@ class AssistantConversationRepository:
         return True
 
     def delete(self, conversation_id: str) -> None:
-        self.get(conversation_id, include_deleted=True)
-        self.session.execute(
-            delete(Turn)
-            .where(Turn.conversation_id == conversation_id)
-            .execution_options(synchronize_session=False)
-        )
+        self.get(conversation_id)
         deleted = self.session.execute(
-            delete(Conversation)
-            .where(*self._scope(include_deleted=True), Conversation.id == conversation_id)
+            update(Conversation)
+            .where(*self._scope(), Conversation.id == conversation_id)
+            .values(
+                deleted_at=utcnow(),
+                active_turn_id=None,
+                revision=Conversation.revision + 1,
+            )
             .execution_options(synchronize_session=False)
         )
         if deleted.rowcount != 1:
             self.session.rollback()
             raise NotFoundError("No chat with this id.")
+        self.session.execute(
+            update(Turn)
+            .where(Turn.conversation_id == conversation_id, Turn.status == "pending")
+            .values(status="interrupted")
+            .execution_options(synchronize_session=False)
+        )
         self.session.commit()
 
     def update(self, conversation_id: str, revision: int, title: str) -> Conversation:
@@ -302,20 +303,5 @@ class AssistantConversationRepository:
                 "This chat changed. Reload its history before renaming.",
                 details={"reason": "stale_revision"},
             )
-        self.session.commit()
-        return self.get(conversation_id)
-
-    def restore(self, conversation_id: str) -> Conversation:
-        self.get(conversation_id, include_deleted=True)
-        self.session.execute(
-            update(Conversation)
-            .where(
-                *self._scope(include_deleted=True),
-                Conversation.id == conversation_id,
-                Conversation.deleted_at.is_not(None),
-            )
-            .values(deleted_at=None, revision=Conversation.revision + 1)
-            .execution_options(synchronize_session=False)
-        )
         self.session.commit()
         return self.get(conversation_id)

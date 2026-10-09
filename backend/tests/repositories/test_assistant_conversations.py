@@ -188,18 +188,20 @@ def test_scope_and_deleted_chat_reject_late_worker_result(conversation_db):
         draft_id = repo.get(conversation_id).draft_id
         repo.delete(conversation_id)
         assert not repo.finish(turn, claim, result={"reply": "Late"})
-        assert (
-            session.scalar(select(AssistantTurnModel).where(AssistantTurnModel.id == turn_id))
-            is None
+        saved_turn = session.scalar(
+            select(AssistantTurnModel).where(AssistantTurnModel.id == turn_id)
         )
-        assert (
-            session.scalar(
-                select(AssistantConversationModel).where(
-                    AssistantConversationModel.id == conversation_id
-                )
+        assert saved_turn is not None
+        assert saved_turn.status == "interrupted"
+        assert saved_turn.result is None
+        saved_chat = session.scalar(
+            select(AssistantConversationModel).where(
+                AssistantConversationModel.id == conversation_id
             )
-            is None
         )
+        assert saved_chat is not None
+        assert saved_chat.deleted_at is not None
+        assert saved_chat.active_turn_id is None
         fresh = repo.create(draft_id, "Fresh chat")
         assert fresh.id != conversation_id
         assert fresh.revision == 1
@@ -227,14 +229,12 @@ def test_stream_does_not_retry_fenced_finish_after_chat_is_deleted(conversation_
         assert len(events) == 2
         assert '"event":"error"' in events[-1]
         assert '"http_status":409' in events[-1]
-        assert (
-            session.scalar(
-                select(AssistantTurnModel.id).where(
-                    AssistantTurnModel.conversation_id == conversation_id
-                )
-            )
-            is None
+        saved = session.scalar(
+            select(AssistantTurnModel).where(AssistantTurnModel.conversation_id == conversation_id)
         )
+        assert saved is not None
+        assert saved.status == "interrupted"
+        assert saved.result is None
 
 
 def test_deleted_chats_are_scoped_and_can_be_recreated_from_same_plan(conversation_db):
@@ -249,20 +249,18 @@ def test_deleted_chats_are_scoped_and_can_be_recreated_from_same_plan(conversati
             )
         repo.delete(conversation_id)
         assert not repo.list(0, 50)
-        assert not repo.list_deleted(0, 50)
+        assert [chat.id for chat in repo.list_deleted(0, 50)] == [conversation_id]
         for foreign in (
             AssistantConversationRepository(session, "another-owner", "fixture"),
             AssistantConversationRepository(session, "synthetic-owner", "live"),
         ):
-            with pytest.raises(NotFoundError):
-                foreign.restore(conversation_id)
             with pytest.raises(NotFoundError):
                 foreign.delete(conversation_id)
         with pytest.raises(NotFoundError):
             repo.begin(conversation_id, payload(), 1)
         assert repo.latest_result(conversation_id) is None
         with pytest.raises(NotFoundError):
-            repo.restore(conversation_id)
+            repo.delete(conversation_id)
         assert (
             AssistantDraftRepository(session, "synthetic-owner", "fixture").get(draft_id).title
             == title
@@ -270,9 +268,11 @@ def test_deleted_chats_are_scoped_and_can_be_recreated_from_same_plan(conversati
         recreated = repo.create(draft_id, title)
         assert recreated.id != conversation_id
         assert repo.create(draft_id, title).id == recreated.id
+        assert [chat.id for chat in repo.list_deleted(0, 50)] == [conversation_id]
+        assert repo.get(conversation_id, include_deleted=True).draft_id == draft_id
 
 
-def test_legacy_soft_deleted_listing_is_scoped_and_recreation_purges_it(conversation_db):
+def test_deleted_listing_is_scoped_and_recreation_preserves_history(conversation_db):
     engine, conversation_id = conversation_db
     with Session(engine, expire_on_commit=False) as session:
         repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
@@ -306,11 +306,13 @@ def test_legacy_soft_deleted_listing_is_scoped_and_recreation_purges_it(conversa
         assert repo.turns(replacement.id, None, 50) == []
         assert (
             session.scalar(
-                select(AssistantTurnModel).where(AssistantTurnModel.id == legacy_turn.id)
-            )
-            is None
+                select(AssistantTurnModel)
+                .where(AssistantTurnModel.id == legacy_turn.id)
+                .execution_options(populate_existing=True)
+            ).result["reply"]
+            == "Old history"
         )
-        assert {row.id for row in repo.list_deleted(0, 50)} == set(conversations[1:])
+        assert {row.id for row in repo.list_deleted(0, 50)} == set(conversations)
 
 
 def test_completion_between_prepare_and_admission_uses_fresh_compact_context(conversation_db):

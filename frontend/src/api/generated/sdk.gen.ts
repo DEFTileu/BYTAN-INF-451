@@ -86,9 +86,6 @@ import type {
   ListCourseSectionsResponses,
   ListCoursesErrors,
   ListCoursesResponses,
-  ListDeletedAssistantConversationsData,
-  ListDeletedAssistantConversationsErrors,
-  ListDeletedAssistantConversationsResponses,
   ListRegistrationToolsData,
   ListRegistrationToolsResponses,
   ListUnlockedCoursesData,
@@ -105,9 +102,6 @@ import type {
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
-  RestoreAssistantConversationData,
-  RestoreAssistantConversationErrors,
-  RestoreAssistantConversationResponses,
   SduPlatformCallbackData,
   SduPlatformCallbackErrors,
   SduPlatformStartData,
@@ -377,23 +371,7 @@ export const createAssistantConversation = <ThrowOnError extends boolean = false
   })
 
 /**
- * List owned deleted chats available for restoration
- */
-export const listDeletedAssistantConversations = <ThrowOnError extends boolean = false>(
-  options?: Options<ListDeletedAssistantConversationsData, ThrowOnError>,
-): RequestResult<
-  ListDeletedAssistantConversationsResponses,
-  ListDeletedAssistantConversationsErrors,
-  ThrowOnError
-> =>
-  (options?.client ?? client).get<
-    ListDeletedAssistantConversationsResponses,
-    ListDeletedAssistantConversationsErrors,
-    ThrowOnError
-  >({ url: '/api/v1/assistant/conversations/deleted', ...options })
-
-/**
- * Permanently delete an owned chat and its turns, preserving its plan
+ * Delete an owned chat
  */
 export const deleteAssistantConversation = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAssistantConversationData, ThrowOnError>,
@@ -442,22 +420,6 @@ export const updateAssistantConversation = <ThrowOnError extends boolean = false
       ...options.headers,
     },
   })
-
-/**
- * Restore an owned deleted chat with its preserved history
- */
-export const restoreAssistantConversation = <ThrowOnError extends boolean = false>(
-  options: Options<RestoreAssistantConversationData, ThrowOnError>,
-): RequestResult<
-  RestoreAssistantConversationResponses,
-  RestoreAssistantConversationErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).post<
-    RestoreAssistantConversationResponses,
-    RestoreAssistantConversationErrors,
-    ThrowOnError
-  >({ url: '/api/v1/assistant/conversations/{conversation_id}/restore', ...options })
 
 /**
  * Stream Assistant Turn
