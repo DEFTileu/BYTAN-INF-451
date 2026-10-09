@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 
 import {
   buttonClassName,
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/buttonVariants'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>
   variant?: ButtonVariant
   size?: ButtonSize
   /**

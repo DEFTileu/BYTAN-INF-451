@@ -90,6 +90,9 @@ beforeEach(() => {
             request_id: body.request_id,
             sequence: saved.revision,
             message: body.message ?? '',
+            action: body.action,
+            tool: body.tool,
+            answer: body.answer,
             status: 'completed',
             draft_revision: draft.revision,
             created_at: '2026-10-07T00:00:00Z',
@@ -220,4 +223,58 @@ it('reuses the request UUID after losing the final event, then gives a new turn 
   expect(executions).toBe(2)
   expect(submissions[0]).not.toHaveProperty('course_codes')
   expect(submissions[0]).not.toHaveProperty('section_ids')
+})
+
+it('retries a tool with the same identity after interruption and persists its action after reload', async () => {
+  interruptDelivery = true
+  const view = mount()
+  await waitFor(() => expect(view.result.current.loading).toBe(false))
+  const payload = { action: 'run_tool', tool: 'check_draft', language: 'ru' } as const
+  await act(async () => {
+    await expect(view.result.current.send('', draft, payload)).rejects.toMatchObject({
+      code: 'stream_interrupted',
+    })
+  })
+  await act(async () => {
+    await view.result.current.send('', draft, payload)
+  })
+  expect(submissions[0]?.request_id).toBe(submissions[1]?.request_id)
+  expect(submissions[1]).toMatchObject({ ...payload, revision: 2 })
+  expect(submissions[1]).not.toHaveProperty('message')
+  expect(submissions[1]).not.toHaveProperty('answer')
+  expect(submissions[1]).not.toHaveProperty('section_ids')
+  expect(executions).toBe(1)
+  view.unmount()
+  const reloaded = mount()
+  await waitFor(() => expect(reloaded.result.current.turns).toHaveLength(1))
+  expect(reloaded.result.current.turns[0]).toMatchObject({
+    action: 'run_tool',
+    tool: 'check_draft',
+  })
+})
+
+it('gives a different tool a new identity after a failed request and after reloading a failed turn', async () => {
+  interruptDelivery = true
+  const view = mount()
+  await waitFor(() => expect(view.result.current.loading).toBe(false))
+  await act(async () => {
+    await expect(
+      view.result.current.send('', draft, { action: 'run_tool', tool: 'check_draft' }),
+    ).rejects.toMatchObject({ code: 'stream_interrupted' })
+  })
+  await act(async () => {
+    await view.result.current.send('', draft, { action: 'run_tool', tool: 'list_courses' })
+  })
+  expect(submissions[0]?.request_id).not.toBe(submissions[1]?.request_id)
+  const lastTurn = saved.turns.at(-1)
+  if (!lastTurn) throw new Error('Expected a saved tool turn')
+  lastTurn.status = 'failed'
+  view.unmount()
+  const reloaded = mount()
+  await waitFor(() => expect(reloaded.result.current.turns).toHaveLength(2))
+  await act(async () => {
+    await reloaded.result.current.send('', draft, { action: 'run_tool', tool: 'check_eligibility' })
+  })
+  expect(submissions[2]?.request_id).not.toBe(submissions[1]?.request_id)
+  expect(executions).toBe(3)
 })

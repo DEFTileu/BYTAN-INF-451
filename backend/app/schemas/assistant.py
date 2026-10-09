@@ -14,6 +14,10 @@ from app.schemas.catalog import SectionRead
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, PreferencesRequest
 
+AssistantToolName = Literal[
+    "list_courses", "list_sections", "check_eligibility", "build_timetable", "check_draft"
+]
+
 
 class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)

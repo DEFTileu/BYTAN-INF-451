@@ -58,6 +58,7 @@ let savedConversations = new Map<
       sequence: number
       message: string
       action?: AssistantTurnRequest['action']
+      tool?: AssistantTurnRequest['tool']
       answer?: AssistantTurnRequest['answer']
       status: string
       request_id: string
@@ -105,6 +106,7 @@ vi.mock('@/api/generated', () => ({
         sequence: chat.revision + 1,
         message: options.body.message ?? '',
         action: options.body.action,
+        tool: options.body.tool,
         answer: options.body.answer,
         request_id: options.body.request_id,
         status: 'pending',
@@ -2307,4 +2309,143 @@ describe('guided assistant flow', () => {
     expect(request.answer.selected).toEqual(['CSS410'])
     expect(request.answer.other).toBe('Custom '.repeat(260).trim())
   })
+})
+
+describe('registration tools', () => {
+  const toolResult = {
+    intent: 'check_draft',
+    status: 'insufficient_data',
+    reply: 'Choose courses before checking your plan.',
+    tools_called: ['get_student_context', 'check_draft'],
+    flow: { stage: 'complete', language: 'ru', selected_course_codes: [], draft_course_codes: [] },
+  }
+
+  it('preserves typed text and question choices when opening and closing tools with the keyboard', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    await renderPage('sdu_platform')
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Keep Friday free')
+    await user.click(screen.getByRole('radio', { name: /Собрать расписание/ }))
+    const toggle = screen.getByRole('button', { name: 'Инструменты' })
+    const restoreFocus = vi.spyOn(toggle, 'focus')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const tools = screen.getByRole('group', { name: 'Инструменты регистрации' })
+    expect(within(tools).getAllByRole('button')).toHaveLength(5)
+    await user.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(within(tools).getByRole('button', { name: 'Проверить сохранённый план' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(toggle).toHaveFocus()
+    expect(restoreFocus).toHaveBeenLastCalledWith({ preventScroll: true })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('group', { name: 'Инструменты регистрации' })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Собрать расписание/ })).toBeChecked()
+    expect(screen.getByPlaceholderText('Ask BYTAN…')).toHaveValue('Keep Friday free')
+    expect(chatWithAssistant).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Каталог курсов', 'list_courses'],
+    ['Найти секции', 'list_sections'],
+    ['Проверить пререквизиты', 'check_eligibility'],
+    ['Собрать расписание', 'build_timetable'],
+    ['Проверить сохранённый план', 'check_draft'],
+  ] as const)(
+    'runs %s as its typed action and restores it in saved history',
+    async (label, tool) => {
+      const user = userEvent.setup()
+      setupSavedDraft()
+      chatWithAssistant.mockResolvedValue({ data: toolResult })
+      let view = await renderPage('sdu_platform')
+      const composer = screen.getByPlaceholderText('Ask BYTAN…')
+      await user.type(composer, 'My unsent question')
+      const toggle = screen.getByRole('button', { name: 'Инструменты' })
+      const restoreFocus = vi.spyOn(toggle, 'focus')
+      await user.click(toggle)
+      await user.click(
+        within(screen.getByRole('group', { name: 'Инструменты регистрации' })).getByRole('button', {
+          name: label,
+        }),
+      )
+      await screen.findAllByText(toolResult.reply)
+      const body = chatWithAssistant.mock.calls.at(-1)?.[0].body
+      expect(body).toMatchObject({ action: 'run_tool', tool, language: 'ru' })
+      expect(body).not.toHaveProperty('message')
+      expect(body).not.toHaveProperty('answer')
+      expect(body).not.toHaveProperty('course_codes')
+      expect(body).not.toHaveProperty('section_ids')
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(toggle).toHaveFocus()
+      expect(restoreFocus).toHaveBeenLastCalledWith({ preventScroll: true })
+      expect(composer).toHaveValue('My unsent question')
+      const activity = screen.getByRole('list', { name: 'Использованные инструменты' })
+      expect(within(activity).getByText('Проверка сохранённого плана')).toBeInTheDocument()
+      expect(updateAssistantDraft).not.toHaveBeenCalled()
+      view.unmount()
+      view = await renderPage('sdu_platform')
+      expect(screen.getByText(label, { exact: true })).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'Использованные инструменты' })).toBeInTheDocument()
+      view.unmount()
+    },
+  )
+
+  it('keeps tools inspectable but prevents duplicate actions while a result is pending', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    let finish: ((value: { data: typeof toolResult }) => void) | undefined
+    chatWithAssistant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await renderPage('sdu_platform')
+    const toggle = screen.getByRole('button', { name: 'Инструменты' })
+    await user.click(toggle)
+    await user.click(screen.getByRole('button', { name: 'Проверить сохранённый план' }))
+    await waitFor(() => expect(chatWithAssistant).toHaveBeenCalledTimes(1))
+    await user.click(toggle)
+    const tools = screen.getByRole('group', { name: 'Инструменты регистрации' })
+    for (const button of within(tools).getAllByRole('button')) expect(button).toBeDisabled()
+    expect(
+      screen.getByText('Дождитесь завершения текущей операции, чтобы запустить инструмент.'),
+    ).toBeInTheDocument()
+    await user.click(within(tools).getByRole('button', { name: 'Каталог курсов' }))
+    expect(chatWithAssistant).toHaveBeenCalledTimes(1)
+    await act(async () => finish?.({ data: toolResult }))
+    await screen.findAllByText(toolResult.reply)
+    await waitFor(() =>
+      expect(within(tools).getByRole('button', { name: 'Каталог курсов' })).toBeEnabled(),
+    )
+  })
+
+  it.each(['Retry', 'Retry saved message'])(
+    'preserves the exact tool and request identity using %s',
+    async (retryLabel) => {
+      const user = userEvent.setup()
+      setupSavedDraft()
+      chatWithAssistant
+        .mockRejectedValueOnce(new Error('Temporary tool failure'))
+        .mockResolvedValue({ data: toolResult })
+      const view = await renderPage('sdu_platform')
+      await user.click(screen.getByRole('button', { name: 'Инструменты' }))
+      await user.click(screen.getByRole('button', { name: 'Проверить сохранённый план' }))
+      await screen.findByText('Temporary tool failure')
+      const failed = chatWithAssistant.mock.calls.at(-1)?.[0].body
+      if (retryLabel === 'Retry saved message') {
+        view.unmount()
+        await renderPage('sdu_platform')
+        expect(screen.getByText('Проверить сохранённый план', { exact: true })).toBeInTheDocument()
+      }
+      await user.click(screen.getByRole('button', { name: retryLabel }))
+      await screen.findAllByText(toolResult.reply)
+      expect(chatWithAssistant.mock.calls.at(-1)?.[0].body).toMatchObject({
+        action: 'run_tool',
+        tool: 'check_draft',
+        request_id: failed.request_id,
+      })
+      expect(chatWithAssistant.mock.calls.at(-1)?.[0].body).not.toHaveProperty('message')
+      expect(updateAssistantDraft).not.toHaveBeenCalled()
+    },
+  )
 })

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.assistant import AssistantChatResponse
+from app.schemas.assistant import AssistantChatResponse, AssistantToolName
 from app.schemas.assistant_questions import AssistantLanguage, AssistantQuestionAnswer
 from app.schemas.common import ErrorDetail
 
@@ -48,8 +48,15 @@ class AssistantTurnRequest(BaseModel):
     request_id: UUID = Field(description="Reuse this UUID only when retrying the same message.")
     revision: int = Field(ge=1, description="Conversation revision at submission.")
     message: str = Field(default="", max_length=2000)
-    action: Literal["message", "start", "change_courses", "change_preferences"] = Field(
-        default="message", description="Start or revisit a step without applying draft changes."
+    action: Literal["message", "start", "change_courses", "change_preferences", "run_tool"] = Field(
+        default="message",
+        description="Send text, navigate, or run a tool without applying draft changes.",
+    )
+    tool: Optional[AssistantToolName] = Field(
+        default=None,
+        description=(
+            "Allowlisted backend tool for run_tool; uses the owned plan and saved preferences."
+        ),
     )
     language: Optional[AssistantLanguage] = None
     answer: Optional[AssistantQuestionAnswer] = None
@@ -57,6 +64,8 @@ class AssistantTurnRequest(BaseModel):
     @model_validator(mode="after")
     def valid_input(self):
         self.message = self.message.strip()
+        if (self.action == "run_tool") != (self.tool is not None):
+            raise ValueError("run_tool requires a tool; other actions must not include one")
         if self.action != "message":
             if self.message or self.answer is not None:
                 raise ValueError("a navigation turn must not contain a message or answer")
@@ -70,7 +79,12 @@ class AssistantTurnRead(BaseModel):
     request_id: str
     sequence: int
     message: str
-    action: Literal["message", "start", "change_courses", "change_preferences"] = "message"
+    action: Literal["message", "start", "change_courses", "change_preferences", "run_tool"] = (
+        "message"
+    )
+    tool: Optional[AssistantToolName] = Field(
+        default=None, description="The requested backend tool, if this was a run_tool turn."
+    )
     answer: Optional[AssistantQuestionAnswer] = None
     status: Literal["pending", "completed", "failed", "interrupted"]
     result: Optional[AssistantChatResponse] = None

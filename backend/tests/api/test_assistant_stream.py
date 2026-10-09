@@ -1,7 +1,7 @@
 import json
 
 from app.api.dependencies.services import get_assistant_service
-from app.core.errors import DataUnavailableError, SduSessionExpiredError
+from app.core.errors import SduSessionExpiredError
 from app.main import app
 from app.repositories.fixtures import FixtureRepository
 from app.services.assistant import AssistantService
@@ -60,7 +60,7 @@ def test_upstream_failure_after_stream_starts_is_a_safe_error_event(client):
     assert received[-1]["error"]["code"] == "sdu_session_expired"
 
 
-def test_model_failure_is_503_on_json_endpoint(client):
+def test_model_failure_falls_back_to_grounded_section_data_on_json_endpoint(client):
     repository = FixtureRepository()
 
     class FailedExtractor:
@@ -75,5 +75,10 @@ def test_model_failure_is_503_on_json_endpoint(client):
         response = client.post("/api/v1/assistant/chat", json={"message": "Show quotas INF351"})
     finally:
         app.dependency_overrides.pop(get_assistant_service)
-    assert response.status_code == DataUnavailableError.status_code
+    assert response.status_code == 200
+    result = response.json()
+    assert result["intent"] == "list_sections"
+    assert result["tools_called"] == ["list_sections"]
+    assert result["section_details"]
+    assert {section["course_code"] for section in result["section_details"]} == {"INF351"}
     assert "private" not in response.text

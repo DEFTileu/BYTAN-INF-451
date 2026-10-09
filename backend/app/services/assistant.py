@@ -7,7 +7,7 @@ from app.ai.orchestration.openrouter import PlanExtractor
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
-from app.core.errors import BytanError, DataUnavailableError
+from app.core.errors import BytanError
 from app.domain.timetable import build_timetables, find_conflicts
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
@@ -80,16 +80,20 @@ class AssistantService:
         target_codes: Optional[list[str]] = None,
         plan: Optional[AssistantPlan] = None,
     ) -> AssistantChatResponse:
-        try:
-            plan = plan or (
-                self._extractor.extract(request.message)
-                if self._extractor
-                else self._offline_plan(request.message)
-            )
-        except RuntimeError:
-            raise DataUnavailableError(
-                "The assistant model is unavailable. Please retry."
-            ) from None
+        plan = plan or self.interpret(request.message)
+        result = self._execute_plan(request, account=account, target_codes=target_codes, plan=plan)
+        return result.model_copy(
+            update={"tools_called": [plan.intent] if plan.intent != "unsupported" else []}
+        )
+
+    def _execute_plan(
+        self,
+        request: AssistantChatRequest,
+        *,
+        account: Optional[AccountModel],
+        target_codes: Optional[list[str]],
+        plan: AssistantPlan,
+    ) -> AssistantChatResponse:
         profile_catalog = getattr(self._repository, "profile_catalog", self._repository.catalog)
         catalog = profile_catalog()
         normalized = {code.upper().replace(" ", ""): code for code in catalog.courses}
@@ -207,6 +211,7 @@ class AssistantService:
         navigation=None,
         language=None,
         target_codes=None,
+        tool=None,
     ):
         from app.ai.orchestration.guided_assistant import GuidedAssistant
 
@@ -215,6 +220,7 @@ class AssistantService:
             not start
             and navigation is None
             and answer is None
+            and tool is None
             and (previous is None or previous.flow is None)
         ):
             plan = self.interpret(request.message)
@@ -229,6 +235,7 @@ class AssistantService:
             language=language,
             target_codes=target_codes,
             plan=plan,
+            tool=tool,
         )
 
     def study_context(self, account: Optional[AccountModel]) -> AssistantStudentContext:

@@ -27,6 +27,8 @@ Live-model behaviour is a separate, opt-in suite. It is useful, it is not a gate
 | 6 | no eligibility claim without a tool result | `test_grounding.py` |
 | 7 | no invented timetable | `test_grounding.py` |
 | 8 | multi-turn follow-up reuses saved preferences | `test_preferences.py` |
+| 9 | explicit browser tool actions skip model classification, reuse preferences, and retain missing-data results | `test_interactive_tools.py` |
+| 10 | provider outages fall back to deterministic tool results without exposing private errors | `test_interactive_tools.py` |
 
 ## Writing a case
 

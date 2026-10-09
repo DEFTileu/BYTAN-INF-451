@@ -738,7 +738,7 @@ export type AssistantTurnRead = {
   /**
    * Action
    */
-  action?: 'message' | 'start' | 'change_courses' | 'change_preferences'
+  action?: 'message' | 'start' | 'change_courses' | 'change_preferences' | 'run_tool'
   answer?: AssistantQuestionAnswer | null
   /**
    * Created At
@@ -770,6 +770,18 @@ export type AssistantTurnRead = {
    * Status
    */
   status: 'pending' | 'completed' | 'failed' | 'interrupted'
+  /**
+   * Tool
+   *
+   * The requested backend tool, if this was a run_tool turn.
+   */
+  tool?:
+    | 'build_timetable'
+    | 'list_courses'
+    | 'list_sections'
+    | 'check_draft'
+    | 'check_eligibility'
+    | null
 }
 
 /**
@@ -779,9 +791,9 @@ export type AssistantTurnRequest = {
   /**
    * Action
    *
-   * Start or revisit a step without applying draft changes.
+   * Send text, navigate, or run a tool without applying draft changes.
    */
-  action?: 'message' | 'start' | 'change_courses' | 'change_preferences'
+  action?: 'message' | 'start' | 'change_courses' | 'change_preferences' | 'run_tool'
   answer?: AssistantQuestionAnswer | null
   /**
    * Language
@@ -803,6 +815,18 @@ export type AssistantTurnRequest = {
    * Conversation revision at submission.
    */
   revision: number
+  /**
+   * Tool
+   *
+   * Allowlisted backend tool for run_tool; uses the owned plan and saved preferences.
+   */
+  tool?:
+    | 'build_timetable'
+    | 'list_courses'
+    | 'list_sections'
+    | 'check_draft'
+    | 'check_eligibility'
+    | null
 }
 
 /**
