@@ -1,12 +1,14 @@
 ---
-description: Take a BYTAN task from Jira to a reviewable PR, keeping Jira current
+description: Take a BYTAN task to a reviewable PR, keeping Jira current when linked
 argument-hint: BYTAN-21 | "what the developer asked for"
 ---
 
 Run the BYTAN delivery pipeline for: **$ARGUMENTS**
 
-You are the orchestrator. You resolve the issue, keep Jira honest, route the implementation to the
-right subagent, verify, and open the PR. **You stop before the merge** — a human merges.
+You are the orchestrator. You route the implementation to the right subagent, verify, and open the
+PR. For Jira-backed work, resolve the issue and keep Jira current. A direct request without an
+issue key follows the no-Jira path in `CLAUDE.md`; missing Atlassian MCP does not block it.
+**You stop before the merge** — a human merges.
 
 Work through the steps in order. Do not skip a step because the task looks small; the steps exist
 because each one has been skipped before and cost a sprint. Report at the end using the template
@@ -16,8 +18,9 @@ at the bottom.
 
 ## 0 — Preflight
 
-Check the Atlassian MCP tools are available in this session. If they are not: say so, tell the
-developer to connect the Atlassian connector, and **stop**. Never guess issue state.
+For Jira-backed work, check the Atlassian MCP tools are available. If they are not: say so, tell
+the developer to connect the Atlassian connector, and stop the Jira action. Never guess issue
+state. For a direct no-Jira request, skip this check.
 
 Then confirm the working tree is clean and `main` is up to date:
 
@@ -33,7 +36,10 @@ Uncommitted changes that are not yours: stop and ask.
 **If `$ARGUMENTS` is a Jira key** (`BYTAN-21`): read it live — summary, description, status,
 assignee, labels, parent, comments.
 
-**If `$ARGUMENTS` is free text**: search Jira first (`project = BYTAN AND text ~ "..."`). Then:
+**If `$ARGUMENTS` is free text without a Jira key**: use the user's request as the task and
+acceptance criteria. Do not search Jira, invent an issue key or claim board state. If the user
+specifically asks to link the work to Jira, search Jira first (`project = BYTAN AND text ~ "..."`).
+Then, for Jira-linked work:
 
 - One clear match → use it, and say which one you picked and why.
 - Several plausible matches → list them and ask which. Do not guess.
@@ -51,18 +57,19 @@ Load `qa-gate` and walk its Definition of Ready, including the acceptance-criter
 ladder. Two outcomes only:
 
 - **Criteria exist or can be derived** → write the criteria you will build against into your plan.
-  If you derived them, post them as a Jira comment marked as derived, name the source, and
-  continue.
-- **A product decision would have to be invented** → comment on the issue naming the exact choice
-  and who should make it, tell the developer, and **stop**. A guessed product decision that
+  For Jira-backed work, if you derived them, post them as a Jira comment marked as derived and name
+  the source.
+- **A product decision would have to be invented** → ask the user and stop dependent work. For
+  Jira-backed work, also comment on the issue. A guessed product decision that
   survives to the demo is worse than a day of delay.
 
-Also check the issue is not already `В работе` under someone else's name. If it is, ask before
-taking it.
+For Jira-backed work, also check the issue is not already `В работе` under someone else's name.
+If it is, ask before taking it.
 
 ## 3 — Start work
 
-Transition `К выполнению → В работе` (read the live transitions; do not hard-code ids).
+For Jira-backed work, transition `К выполнению → В работе` (read the live transitions; do not
+hard-code ids). Direct no-Jira work has no transition.
 
 Branch from an up-to-date `main`:
 
@@ -71,19 +78,21 @@ git checkout main && git pull --ff-only
 git checkout -b <type>/BYTAN-<n>-<short-kebab-title>
 ```
 
-`<type>` is `story`, `bugfix` or `chore`. The guard hook rejects a branch with no Jira key.
+`<type>` is `story`, `bugfix` or `chore`. For direct no-Jira work, use a `codex/<short-title>`
+branch from updated `main` instead. Do not invent a key.
 
-Post one short Jira comment: work started, branch name. That is the last Jira write until the PR
-is open — do not narrate every commit.
+For Jira-backed work, post one short Jira comment: work started, branch name. That is the last
+Jira write until the PR is open — do not narrate every commit.
 
 ## 4 — Route to the right agent
 
-Decide from the paths the issue will touch, and run them **in this order**. Each agent reads the
-live issue itself; hand it the key, not a summary.
+Decide from the paths the task will touch, and run them **in this order**. For Jira-backed work,
+each agent reads the live issue itself; hand it the key. For direct no-Jira work, pass the user's
+request and acceptance criteria.
 
 | Condition | Agent | Produces |
 |---|---|---|
-| A substantial new screen or flow | `bytan-product-designer` | the spec, written into the Jira issue |
+| A substantial new screen or flow | `bytan-product-designer` | the spec in the Jira issue, or `docs/design/<short-title>.md` for direct no-Jira work |
 | Anything under `backend/` except `app/ai/` | `bytan-backend-engineer` | schemas, routes, services, domain, migration, `make api` |
 | Anything under `backend/app/ai/` | `bytan-ai-ml-engineer` | tools, prompts, orchestration, evals |
 | Anything under `frontend/` | `bytan-frontend-engineer` | UI against the generated client |
@@ -94,9 +103,10 @@ Rules that make the order matter:
 - **Backend before frontend on any contract change.** The frontend needs the generated client to
   exist. If the backend implementation is not ready, land the Pydantic schema plus a route that
   returns fixture data first — the frontend needs the *schema*, not the logic.
-- **One issue, one branch, one PR**, even across three agents. Split by layer in the commits, not
-  in the branches.
-- A second concern discovered mid-work becomes its own Jira issue. Do not widen the branch.
+- **One task, one branch, one PR**, even across three agents. Jira-backed tasks also map to one
+  issue. Split by layer in the commits, not in the branches.
+- A second concern discovered mid-work becomes a separate task and PR; Jira-backed work also gets a
+  separate issue. Do not widen the branch.
 
 ## 5 — Verify
 
@@ -104,8 +114,8 @@ Run what CI runs. Do not report a check you did not run.
 
 ```bash
 make check          # backend ruff + pytest, frontend lint/format/typecheck/test/build
-make api            # only if the contract changed — then commit the regenerated client
-git diff --exit-code
+make api            # only if the contract changed — inspect and commit the generated client
+git diff --check
 ```
 
 Anything red: fix it before going further. `make evals` as well for any change under
@@ -125,7 +135,8 @@ state, reviewer, verdict and check results for the PR body.
 
 ## 7 — Open the PR
 
-Follow `git-pr-workflow`. Commit as `BYTAN-<n> <type>: <what changed>`, push, then:
+Follow `git-pr-workflow`. For Jira-backed work, commit as `BYTAN-<n> <type>: <what changed>`;
+for direct no-Jira work use `<type>: <what changed>`. Push, then open a PR. Jira-backed example:
 
 ```bash
 gh pr create --draft --base main \
@@ -136,6 +147,9 @@ gh pr create --draft --base main \
 
 Fill `.github/pull_request_template.md` honestly — an unchecked box is information, a box checked
 for a check you skipped is a lie that costs the team a broken `main`.
+For direct no-Jira work, use a descriptive PR title without a key and put `N/A — worked without
+Jira` in the Jira / request section. If the PR author is `DEFTileu`, GitHub cannot assign that
+same account as reviewer; leave the reviewer unset and report the team's reviewer gap.
 
 If changes after the pre-review invalidate its evidence, repeat the affected independent review
 and resolve Blocker and Required findings before creation or handover.
@@ -146,36 +160,35 @@ and resolve Blocker and Required findings before creation or handover.
 gh pr ready
 ```
 
-Then, in Jira: transition `→ В процессе проверки` and post one comment carrying
+For Jira-backed work, then transition `→ В процессе проверки` and post one comment carrying
 
 - the PR URL,
 - what was built, in three lines,
 - the check results, using `PASSED` / `FAILED` / `NOT RUN`,
 - anything that needs a human.
 
-**Stop here.** Tileuzhan Sairanbek (`@DEFTileu`) reviews. A human merges. Only after the merge does
-anyone move the issue to `Готово` — and that is a separate, deliberate step, not part of this
-command.
+**Stop here.** A human reviews and merges. For Jira-backed work, only after the merge does anyone
+move the issue to `Готово` — a separate, deliberate step, not part of this command.
 
 ## Review round trips
 
-If the reviewer requests changes: transition back to `В работе`, fix on the same branch as new
-commits (never force-push a reviewer's context away), reply to each thread, then `→ В процессе
-проверки` again.
+If the reviewer requests changes: fix on the same branch as new commits (never force-push a
+reviewer's context away) and reply to each thread. For Jira-backed work, transition back to
+`В работе` first, then `→ В процессе проверки` after fixes.
 
 ---
 
 ## Report back in this shape
 
 ```text
-Issue      BYTAN-<n> — <summary>   (status: <live status>)
+Issue      BYTAN-<n> — <summary> (status: <live status>) | N/A — no Jira
 Criteria   <given / derived-and-posted>
 Branch     <name>
 Agents     <which ran, in order>
 Changed    <the files that matter, not all of them>
 Checks     backend <PASSED|FAILED|NOT RUN> · frontend <...> · evals <...> · contract <...>
 Review     <blockers found and fixed by bytan-code-reviewer>
-PR         <url> — ready for review, assigned to @DEFTileu
+PR         <url> — ready for review; reviewer assignment if possible
 Needs you  <decisions, blockers, or "nothing">
 ```
 

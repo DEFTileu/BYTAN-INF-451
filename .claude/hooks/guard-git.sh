@@ -36,8 +36,8 @@ deny() {
 # --- pushing to main -------------------------------------------------------
 if printf '%s' "$command_text" | grep -Eq 'git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](main|master|origin[[:space:]]+main|HEAD:main)([[:space:]]|$)'; then
   deny "pushing to main." \
-"BYTAN has no direct changes to main. Push your issue branch and open a pull request:
-  git push -u origin <type>/BYTAN-<n>-<short-title>
+"BYTAN has no direct changes to main. Push your branch and open a pull request:
+  git push -u origin <branch>
   gh pr create --draft --base main"
 fi
 
@@ -53,9 +53,9 @@ if printf '%s' "$command_text" | grep -Eq 'git[[:space:]]+commit([[:space:]]|$)'
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
   if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
     deny "committing on $branch." \
-"Create the issue branch first:
+"Create a branch first:
   git checkout -b <type>/BYTAN-<n>-<short-title>
-Then commit as: BYTAN-<n> <feat|fix|test|refactor|docs|chore>: <what changed>"
+For a direct no-Jira request, use codex/<short-title>."
   fi
 fi
 
@@ -64,17 +64,16 @@ if printf '%s' "$command_text" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+merge'; t
   deny "merging a pull request." "A human merges BYTAN pull requests. Mark the PR ready for review instead: gh pr ready"
 fi
 
-# --- engineering branch without a Jira key ---------------------------------
+# --- branch must be issue-linked or a direct no-Jira task --------------------
 if printf '%s' "$command_text" | grep -Eq 'git[[:space:]]+(checkout[[:space:]]+-b|switch[[:space:]]+-c)[[:space:]]'; then
   new_branch="$(printf '%s' "$command_text" | sed -nE 's/.*git[[:space:]]+(checkout[[:space:]]+-b|switch[[:space:]]+-c)[[:space:]]+([^[:space:];&|]+).*/\2/p')"
   case "$new_branch" in
-    story/BYTAN-[0-9]*|bugfix/BYTAN-[0-9]*|chore/BYTAN-[0-9]*) ;;
+    story/BYTAN-[0-9]*|bugfix/BYTAN-[0-9]*|chore/BYTAN-[0-9]*|codex/*) ;;
     "") ;;
     *)
-      deny "branch name '$new_branch' has no Jira key." \
-"Use <type>/BYTAN-<number>-<short-kebab-title>, e.g.
-  story/BYTAN-16-sdu-data-adapter
-Types: story, bugfix, chore."
+      deny "branch name '$new_branch' is not supported." \
+"Use <type>/BYTAN-<number>-<short-kebab-title> for Jira work, or codex/<short-title>
+for a direct request without a Jira key."
       ;;
   esac
 fi

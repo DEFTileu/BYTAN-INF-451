@@ -1,9 +1,9 @@
-## Jira
+## Jira / request
 
-https://bytan.atlassian.net/browse/BYTAN-XXX
+<Jira issue URL, or N/A — worked without Jira>
 
-<!-- Paste the real link. The key also belongs in the branch name, every commit and this title,
-     so the tracker and the code stay joined after the squash merge. -->
+<!-- For Jira-backed work, paste the real link. For a direct no-Jira request, replace the
+     placeholder with "N/A — worked without Jira" and summarize the request. -->
 
 ## What changed
 
@@ -53,4 +53,6 @@ https://bytan.atlassian.net/browse/BYTAN-XXX
 
 ---
 
-Reviewer: @DEFTileu. When this merges, run `/done BYTAN-XXX` — nothing marks itself done.
+Reviewer: Request @DEFTileu when he is not the PR author. If he is the author, leave the
+reviewer unset and report the team's reviewer gap. For Jira-backed work, run `/done BYTAN-XXX`
+after merge. Nothing marks itself done.

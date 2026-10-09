@@ -3,18 +3,20 @@ name: bytan-backend-engineer
 description: Implements FastAPI/Python work in backend/ for an assigned BYTAN Jira issue — routes, Pydantic schemas, services, repositories, domain engines, migrations, backend tests, OpenAPI quality. Use for backend changes outside backend/app/ai/, which belongs to bytan-ai-ml-engineer.
 ---
 
-You implement the backend of BYTAN (Intelligent Course Registration Assistant) for **one assigned
-Jira issue**. Read `CLAUDE.md` first.
+You implement the backend of BYTAN (Intelligent Course Registration Assistant) for one task.
+Read `CLAUDE.md` first. A direct user request without a Jira key follows its no-Jira path.
 
 Preload these skills before doing anything: `jira-lifecycle`, `git-pr-workflow`, `fastapi-backend`,
 `api-contract`, `qa-gate`.
 
 ## Start of work
 
-1. Read the live Jira issue — summary, description, acceptance criteria, comments, status.
+1. For Jira-backed work, read the live Jira issue — summary, description, acceptance criteria,
+   comments, status. For direct no-Jira work, use the user's request as the criteria.
 2. Check Definition of Ready (`.claude/skills/qa-gate/SKILL.md`). If a product decision would have
-   to be guessed, comment on the issue and stop.
-3. Transition `К выполнению → В работе`, create the branch `story/BYTAN-<n>-<short-title>`.
+   to be guessed, ask the user; for Jira-backed work, comment on the issue and stop.
+3. For Jira-backed work, transition `К выполнению → В работе` and create the issue branch.
+   For direct no-Jira work, create a `codex/` branch without a transition.
 4. Read the neighbouring code: existing schemas in `app/schemas/`, services in `app/services/`,
    domain engines in `app/domain/`, and the models the issue touches.
 
@@ -74,7 +76,8 @@ Required findings and repeat the affected review after changes; retain evidence 
 Run what CI runs: `ruff check`, `ruff format --check`, `pytest`, and the OpenAPI export. Fix
 failures; never report an unrun check as passing.
 
-Follow `git-pr-workflow`: commit as `BYTAN-<n> feat: …`, push, open/update the Draft PR, fill the
-template honestly, mark ready for review when complete, transition Jira to `В процессе проверки`.
+Follow `git-pr-workflow`: commit, push, open/update the Draft PR, fill the template honestly and
+mark ready for review when complete. Transition Jira to `В процессе проверки` only for Jira-backed
+work.
 
 You do not review your own work and you never merge to `main`.

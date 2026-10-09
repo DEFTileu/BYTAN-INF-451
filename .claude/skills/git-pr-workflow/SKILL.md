@@ -28,10 +28,11 @@ are defence in depth, not the rule itself.
 
 ```text
 1 Jira issue  →  1 branch  →  1 PR
+direct no-Jira request  →  1 codex/ branch  →  1 PR
 ```
 
-If a second concern appears mid-work, it becomes its own Jira issue and its own PR. Do not widen
-the branch.
+If a second concern appears mid-work, separate it into its own task and PR. Jira-backed work
+also needs its own Jira issue. Do not widen the branch.
 
 ## Branch names
 
@@ -41,8 +42,8 @@ bugfix/BYTAN-52-login-validation
 chore/BYTAN-61-ci-pipeline
 ```
 
-`<type>/BYTAN-<number>-<short-kebab-title>`. Types: `story`, `bugfix`, `chore`. An engineering
-branch without a Jira key will be rejected by the hook.
+`<type>/BYTAN-<number>-<short-kebab-title>`. Types: `story`, `bugfix`, `chore`. The hook also
+accepts `codex/<short-title>` for a direct request without a Jira key.
 
 Always branch from an up-to-date `main`:
 
@@ -50,6 +51,9 @@ Always branch from an up-to-date `main`:
 git checkout main && git pull --ff-only
 git checkout -b story/BYTAN-16-sdu-data-adapter
 ```
+
+For a direct no-Jira request, use `codex/<short-kebab-title>` from updated `main`. Do not invent an
+issue key. The PR cites the user request, and its Jira section says `N/A — worked without Jira`.
 
 ## Commits
 
@@ -61,6 +65,7 @@ BYTAN-16 docs: describe the fixture format
 ```
 
 `BYTAN-<n> <type>: <what changed>`. Types: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`.
+For a direct no-Jira request, omit the key and use `<type>: <what changed>`.
 
 Imperative mood, lower case after the colon, no trailing period. Say what changed, not that
 something changed. Commit in logical steps — a schema change and its regenerated client belong
@@ -75,6 +80,7 @@ pushing.
 ## Pull requests
 
 Title: `[BYTAN-16] Add SDU data adapter`.
+For a direct no-Jira request, use a descriptive title without an invented key.
 
 Before creating **any PR, including Draft**, obtain an independent `bytan-code-reviewer` pass
 using [code-review](../code-review/SKILL.md). It must include committed, uncommitted and new files.
@@ -112,7 +118,7 @@ The tracker and the code are joined by the key, in four places: the branch, ever
 title, and a comment on the issue. The first three are mechanical; the last one is the step people
 skip, and then nobody browsing Jira can find the code.
 
-Right after `gh pr ready`, post one comment on the issue and transition it to
+For Jira-backed work, right after `gh pr ready`, post one comment on the issue and transition it to
 `В процессе проверки` (`jira-lifecycle`):
 
 ```text
