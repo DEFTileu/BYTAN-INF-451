@@ -29,10 +29,10 @@ and Nurdaulet's Jira account (tracked as BYTAN-38). Do not guess either — ask 
 |---|---|---|
 | **Jira** (`bytan.atlassian.net`) | execution tracker — status, assignee, blockers | site invite from the repo owner |
 | **GitHub** (`DEFTileu/BYTAN-INF-451`) | code, PRs, CI | collaborator invite |
-| **Atlassian MCP** | lets your agent read and write BYTAN issues — `/task` does not work without it | Atlassian connector in your Claude client |
+| **Atlassian MCP** | lets your agent read and write BYTAN issues — needed for Jira-backed `/task` work | Atlassian connector in your Claude client |
 
-Verify the Atlassian MCP by asking the agent to read `BYTAN-1`. Without it every agent is required
-to stop rather than guess board state, so this is not optional.
+Verify the Atlassian MCP by asking the agent to read `BYTAN-1` before Jira-backed work. Without it,
+agents must not guess board state. Direct no-Jira requests follow [CLAUDE.md](CLAUDE.md).
 
 Trello is gone (team decision, 2026-09-18). One board: Jira.
 
@@ -112,7 +112,8 @@ Most real stories touch more than one. `/task` runs them in this order, and the 
 arbitrary:
 
 ```text
-bytan-product-designer      a substantial new screen → the spec goes into the Jira issue
+bytan-product-designer      a substantial new screen → the spec goes into the Jira issue,
+                            or docs/design/<short-title>.md for direct no-Jira work
         ↓                   (a screen built without a spec gets rebuilt)
 bytan-backend-engineer      schemas, routes, domain, migration, `make api`
         ↓                   (the frontend needs the generated client to exist)
@@ -128,7 +129,8 @@ human merge  →  /done BYTAN-<n>  →  Готово
 `bytan-ai-ml-engineer` slots in where `backend/app/ai/` is touched — after the services it calls
 exist, never before.
 
-Still **one issue, one branch, one PR** across all of them. Split by layer in the commits, not in
+For Jira-backed work, still **one issue, one branch, one PR** across all of them. Direct no-Jira
+requests use one branch and one PR. Split by layer in the commits, not in
 the branches: a schema change and the client regenerated from it belong in the same PR, or `main`
 holds a contract nobody can satisfy.
 
@@ -184,5 +186,7 @@ sheet before writing any date. Marks anything unverified as `TODO(team)` rather 
 - No fabricated deadlines, grades, instructor statements, board state or Jira state.
 - No direct change to `main` — branch, PR, human merge. See
   [`.claude/skills/git-pr-workflow/SKILL.md`](.claude/skills/git-pr-workflow/SKILL.md).
+- Direct user requests can proceed without Jira. Follow the no-Jira path in [CLAUDE.md](CLAUDE.md)
+  when no issue key is supplied or the user asks to skip Jira; never guess or report board state.
 - Nothing is sent outward (email, a Google form, a Jira transition on someone else's issue)
   without a human saying go.

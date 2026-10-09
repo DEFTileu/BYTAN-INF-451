@@ -11,8 +11,9 @@ Every PR, including Draft and documentation-only PRs, requires this skill **befo
 The orchestrator delegates the pass to `bytan-code-reviewer`; an implementer never reviews or
 approves their own work. The pass does not replace human review or authorize a merge.
 
-Read `CLAUDE.md`, the live Jira issue (including criteria and comments), and `qa-gate`. Load
-`api-contract` and the relevant implementation skills only for layers touched by the diff.
+Read `CLAUDE.md`, the live Jira issue (including criteria and comments), and `qa-gate`. For a
+direct no-Jira task, use the human's request as the acceptance criteria and make no Jira calls.
+Load `api-contract` and the relevant implementation skills only for layers touched by the diff.
 
 Review the entire proposed change against the intended PR base:
 

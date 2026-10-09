@@ -81,11 +81,10 @@ class AssistantConversationRepository:
     def create(self, draft_id: str, title: str) -> Conversation:
         existing = self.session.scalar(
             select(Conversation)
-            .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+            .where(*self._scope(), Conversation.draft_id == draft_id)
             .execution_options(populate_existing=True)
         )
         if existing is not None:
-            self._require_active(existing)
             return existing
         row = Conversation(
             id=uuid.uuid4().hex,
@@ -101,22 +100,13 @@ class AssistantConversationRepository:
             self.session.rollback()
             existing = self.session.scalar(
                 select(Conversation)
-                .where(*self._scope(include_deleted=True), Conversation.draft_id == draft_id)
+                .where(*self._scope(), Conversation.draft_id == draft_id)
                 .execution_options(populate_existing=True)
             )
             if existing is None:
                 raise
-            self._require_active(existing)
             return existing
         return self.get(row.id)
-
-    @staticmethod
-    def _require_active(conversation: Conversation) -> None:
-        if conversation.deleted_at is not None:
-            raise ConflictError(
-                "This plan's chat was deleted. Restore it or start a chat with a new plan.",
-                details={"reason": "chat_deleted"},
-            )
 
     def turns(self, conversation_id: str, before: Optional[int], limit: int) -> list[Turn]:
         self.get(conversation_id)
@@ -273,8 +263,7 @@ class AssistantConversationRepository:
         return True
 
     def delete(self, conversation_id: str) -> None:
-        self.get(conversation_id, include_deleted=True)
-        # Clearing the claim fences late workers even if Undo restores the chat immediately.
+        self.get(conversation_id)
         deleted = self.session.execute(
             update(Conversation)
             .where(*self._scope(), Conversation.id == conversation_id)
@@ -285,26 +274,34 @@ class AssistantConversationRepository:
             )
             .execution_options(synchronize_session=False)
         )
-        if deleted.rowcount:
-            self.session.execute(
-                update(Turn)
-                .where(Turn.conversation_id == conversation_id, Turn.status == "pending")
-                .values(status="interrupted")
-                .execution_options(synchronize_session=False)
-            )
-        self.session.commit()
-
-    def restore(self, conversation_id: str) -> Conversation:
-        self.get(conversation_id, include_deleted=True)
+        if deleted.rowcount != 1:
+            self.session.rollback()
+            raise NotFoundError("No chat with this id.")
         self.session.execute(
-            update(Conversation)
-            .where(
-                *self._scope(include_deleted=True),
-                Conversation.id == conversation_id,
-                Conversation.deleted_at.is_not(None),
-            )
-            .values(deleted_at=None, revision=Conversation.revision + 1)
+            update(Turn)
+            .where(Turn.conversation_id == conversation_id, Turn.status == "pending")
+            .values(status="interrupted")
             .execution_options(synchronize_session=False)
         )
+        self.session.commit()
+
+    def update(self, conversation_id: str, revision: int, title: str) -> Conversation:
+        self.get(conversation_id)
+        updated = self.session.execute(
+            update(Conversation)
+            .where(
+                *self._scope(),
+                Conversation.id == conversation_id,
+                Conversation.revision == revision,
+            )
+            .values(title=title, revision=revision + 1, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        if updated.rowcount != 1:
+            self.session.rollback()
+            raise ConflictError(
+                "This chat changed. Reload its history before renaming.",
+                details={"reason": "stale_revision"},
+            )
         self.session.commit()
         return self.get(conversation_id)

@@ -86,9 +86,6 @@ import type {
   ListCourseSectionsResponses,
   ListCoursesErrors,
   ListCoursesResponses,
-  ListDeletedAssistantConversationsData,
-  ListDeletedAssistantConversationsErrors,
-  ListDeletedAssistantConversationsResponses,
   ListRegistrationToolsData,
   ListRegistrationToolsResponses,
   ListUnlockedCoursesData,
@@ -105,9 +102,6 @@ import type {
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
-  RestoreAssistantConversationData,
-  RestoreAssistantConversationErrors,
-  RestoreAssistantConversationResponses,
   SduPlatformCallbackData,
   SduPlatformCallbackErrors,
   SduPlatformStartData,
@@ -135,6 +129,9 @@ import type {
   UpdateAdminSettingsData,
   UpdateAdminSettingsErrors,
   UpdateAdminSettingsResponses,
+  UpdateAssistantConversationData,
+  UpdateAssistantConversationErrors,
+  UpdateAssistantConversationResponses,
   UpdateAssistantDraftData,
   UpdateAssistantDraftErrors,
   UpdateAssistantDraftResponses,
@@ -374,23 +371,7 @@ export const createAssistantConversation = <ThrowOnError extends boolean = false
   })
 
 /**
- * List owned deleted chats available for restoration
- */
-export const listDeletedAssistantConversations = <ThrowOnError extends boolean = false>(
-  options?: Options<ListDeletedAssistantConversationsData, ThrowOnError>,
-): RequestResult<
-  ListDeletedAssistantConversationsResponses,
-  ListDeletedAssistantConversationsErrors,
-  ThrowOnError
-> =>
-  (options?.client ?? client).get<
-    ListDeletedAssistantConversationsResponses,
-    ListDeletedAssistantConversationsErrors,
-    ThrowOnError
-  >({ url: '/api/v1/assistant/conversations/deleted', ...options })
-
-/**
- * Soft delete an owned chat while preserving its history and plan
+ * Delete an owned chat
  */
 export const deleteAssistantConversation = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAssistantConversationData, ThrowOnError>,
@@ -418,20 +399,27 @@ export const getAssistantConversation = <ThrowOnError extends boolean = false>(
   >({ url: '/api/v1/assistant/conversations/{conversation_id}', ...options })
 
 /**
- * Restore an owned deleted chat with its preserved history
+ * Rename an owned chat
  */
-export const restoreAssistantConversation = <ThrowOnError extends boolean = false>(
-  options: Options<RestoreAssistantConversationData, ThrowOnError>,
+export const updateAssistantConversation = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAssistantConversationData, ThrowOnError>,
 ): RequestResult<
-  RestoreAssistantConversationResponses,
-  RestoreAssistantConversationErrors,
+  UpdateAssistantConversationResponses,
+  UpdateAssistantConversationErrors,
   ThrowOnError
 > =>
-  (options.client ?? client).post<
-    RestoreAssistantConversationResponses,
-    RestoreAssistantConversationErrors,
+  (options.client ?? client).patch<
+    UpdateAssistantConversationResponses,
+    UpdateAssistantConversationErrors,
     ThrowOnError
-  >({ url: '/api/v1/assistant/conversations/{conversation_id}/restore', ...options })
+  >({
+    url: '/api/v1/assistant/conversations/{conversation_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * Stream Assistant Turn

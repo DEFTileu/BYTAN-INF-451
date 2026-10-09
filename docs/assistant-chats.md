@@ -31,10 +31,10 @@ the appropriate data-source session. The chat API never accepts a client-supplie
 4. Review suggestions and explicitly apply a timetable or preferences. Chat suggestions never
    silently alter the saved plan. Reopened previews retain their original plan revision and are
    disabled after that plan changes. Historical seat snapshots are not refreshed seat guarantees.
-5. Load earlier messages or more chats when necessary. Delete a chat to hide it from the sidebar
-   and normal history access. The deleted-chat list remains available after reloads, and Restore
-   brings a chat back with its messages, compact context and saved plan intact. BYTAN never submits
-   registration to SDU.
+5. Load earlier messages or more chats when necessary. Each chat's three-dot menu can rename or
+   delete it. Deleted chats disappear from the workspace; their data stays in the database. The
+   saved plan remains available and can start a fresh chat. The interface has no deleted-chat
+   archive or Undo. BYTAN never submits registration to SDU.
 
 The assistant retains compact course targets and preferences, rather than arbitrary facts from
 freeform conversation. The current provider still classifies sanitized intent vocabulary; private
@@ -58,27 +58,25 @@ automatic chat-retention policy in this change.
 The chat list and message history are paginated. Account changes clear private query caches and
 remount the workspace; late errors from an old workspace cannot sign out the new account.
 
-New chat creates a fresh empty plan and then its chat. Repeating chat creation for that same
-plan returns the same active chat; each fresh plan gets independent history. Creating a chat for
-a soft-deleted plan's existing chat returns HTTP 409 (`chat_deleted`), so retries cannot silently
-restore removed history. Restore is explicit, owner- and data-mode-scoped, and idempotent.
+New chat creates a fresh empty plan and then its chat. Repeating chat creation for the same plan
+returns the same active chat; each fresh plan gets independent history. Deleting a chat marks it
+deleted, interrupts pending work and hides it from normal reads and lists. Its messages and compact
+context remain stored. Creating another chat for the same plan starts with empty history while the
+deleted record remains separate in the database. A deleted conversation's identifier no longer
+resolves through the public API, so a late worker cannot save results into it. The plan is a
+separate record and is not deleted. No deleted-chat list or restore route is exposed to clients.
 
-Soft deletion timestamps the conversation and interrupts any pending turn without removing saved
-messages or the plan. Clearing the active worker claim prevents late results from overwriting the
-chat, including after Undo. Deletion and restoration advance the conversation revision; repeated
-delete or restore requests do not advance it again. Deleted chats are excluded from normal lists,
-reads and new turns. The separate deleted-chat list contains only the account's chats in its
-current data mode, ordered by deletion time, and supports pagination. No automatic purge or
-retention period is introduced.
+Renaming an active, owned chat trims and validates its title and advances its conversation revision.
+The client supplies the current revision so a stale rename cannot overwrite a newer conversation
+update; after success it updates the cached summary and active history before the next message.
 
 ## API and deployment
 
 - `GET /api/v1/assistant/conversations?offset=0&limit=50`
-- `GET /api/v1/assistant/conversations/deleted?offset=0&limit=50` (restorable chat summaries)
 - `POST /api/v1/assistant/conversations` with an owned `draft_id` (idempotent per plan)
 - `GET /api/v1/assistant/conversations/{id}?before=<sequence>&limit=50`
-- `DELETE /api/v1/assistant/conversations/{id}` (soft delete; preserves history and plan)
-- `POST /api/v1/assistant/conversations/{id}/restore` (returns the restored chat summary)
+- `PATCH /api/v1/assistant/conversations/{id}` with `title` and `revision` (rename)
+- `DELETE /api/v1/assistant/conversations/{id}` (hides chat; retains history and plan)
 - `POST /api/v1/assistant/conversations/{id}/turns/stream` with `request_id`, `revision`, `message`
 
 The old stateless `/assistant/chat` and `/assistant/chat/stream` contracts remain available.
@@ -90,13 +88,15 @@ Replies and structured results come from deterministic services and guided templ
 not a token stream. An already classified intent is reused throughout the turn. The nginx
 streaming location covers both endpoints with buffering disabled and a 300-second read timeout.
 
-Apply Alembic revision `c8f125d8907f` before starting the API version that uses these tables
+Apply Alembic revision `3c8d9e2f6a10` before starting the API version that uses these tables
 (`alembic upgrade head`). Railway's pre-deploy migration command must remain enabled. The
 earlier `a7d9f1b3c5e8` migration creates empty chat entries for existing saved plans; past React-only
-dialogue cannot be recovered. The new migration adds nullable `deleted_at`, preserving existing
-chats and turns. Downgrading only this migration preserves all records but loses the deletion
-markers, making those chats visible to the previous application version. Downgrading the earlier
-conversation-table migration removes chat history and preserves plans/accounts.
+dialogue cannot be recovered. Revision `c8f125d8907f` adds nullable `deleted_at`. The latest
+migration replaces the one-chat-per-plan constraint with a unique index on active chats only.
+Downgrading the latest migration gives duplicate archived chats copies of their plans so no chat
+history is lost. Downgrading `c8f125d8907f` removes deletion markers, making archived chats visible
+to the previous application version. Downgrading the earlier conversation-table migration removes
+chat history and preserves plans/accounts.
 
 No additional provider round trips are introduced: at most one existing intent-classification
 call per new processed turn when OpenRouter is configured, and none for completed-result replay.

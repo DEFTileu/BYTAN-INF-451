@@ -11,12 +11,16 @@ still the Google user-story sheet; Jira does not replace it.
 
 ## If the Atlassian MCP is not connected
 
-Say so and **stop**. Do not infer issue state from the repository, from a branch name, from an
-earlier message, or from what "should" be there. A wrong board state is worse than no board state:
-the team schedules against it.
+For Jira-backed work, stop the Jira-specific action and say the connector is missing. Do not infer
+issue state from the repository, a branch name or an earlier message. A wrong board state is worse
+than no board state: the team schedules against it.
 
-Tell the developer to add the Atlassian connector in their Claude client, and verify it by reading
-`BYTAN-1`.
+Direct user requests without an issue key, or requests to work without Jira, use the no-Jira path
+in `CLAUDE.md`. Implement from the request, make no Jira calls or state claims, and keep the PR and
+independent review gates. Missing Atlassian MCP alone must not block that implementation.
+
+For Jira-backed work, tell the developer to add the Atlassian connector in their Claude client,
+and verify it by reading `BYTAN-1`.
 
 - Site: `https://bytan.atlassian.net` — cloud id `4cbfa635-0f07-4de9-aa89-6d8df8f60120`
 - Project: `BYTAN`, key `BYTAN`

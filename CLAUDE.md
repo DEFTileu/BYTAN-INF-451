@@ -54,15 +54,23 @@ it, and do not mirror issues anywhere. The Google user-story sheet stays — it 
 artifact with the lecturer's 14-column template, and Jira does not replace it. Keep the two in
 sync: a story on the board exists in the sheet, and vice versa.
 
-There is no `jira-status.md` mirror in this repo — live Jira is authoritative. If the Atlassian
-MCP is not connected in your session, say so and stop rather than guessing board state.
+There is no `jira-status.md` mirror in this repo — live Jira is authoritative. If Jira state is
+needed and Atlassian MCP is unavailable, report that limitation rather than guessing board state.
+
+**Direct user requests may proceed without Jira.** Do not block implementation solely because the
+Atlassian MCP is absent. If the user gives no Jira key or asks to work without Jira, implement and
+review from the request and codebase. Do not create, transition or comment on Jira or claim board
+state. Use a `codex/<short-title>` branch, plain imperative commits and a PR that names the user
+request as its acceptance criteria. Independent code review, checks, the PR and human merge still
+apply. Jira-linked tasks and requests to manage the board follow the Jira workflow.
 
 ## 4. Hard invariants
 
 1. **No direct change to `main`.** Every change — code, config, docs, CI, fixtures — goes through
    a branch and a pull request. Never push to `main`, never force-push `main`, never self-merge.
    A human merges.
-2. **One Jira issue → one branch → one PR.**
+2. **One Jira issue → one branch → one PR** for Jira-backed work. A direct no-Jira task still uses
+   one branch and one PR.
    Before creating any PR, including Draft, run an independent `bytan-code-reviewer` pass using
    `.claude/skills/code-review/SKILL.md` and resolve its Blocker and Required findings.
 3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites,
@@ -93,15 +101,17 @@ Setup and commands: [README.md](README.md).
 
 ## 6. How a task starts
 
-A developer hands over a task; the agent runs it end to end and leaves Jira current.
+A developer hands over a task; the agent runs it end to end. Jira-linked tasks leave Jira current;
+direct no-Jira requests follow the path above.
 
 ```text
 /task BYTAN-21              …or…  /task "why does the timetable ignore my free Friday?"
 ```
 
-`/task` is the orchestrator (`.claude/commands/task.md`): it resolves the issue, checks Definition
-of Ready, transitions it, branches, routes to the right subagent, verifies, opens the PR with
-`@DEFTileu` as reviewer, and **stops before the merge**.
+`/task` is the orchestrator (`.claude/commands/task.md`): it checks Definition of Ready, branches,
+routes to the right subagent, verifies, opens the PR, and **stops before the merge**. For Jira-linked
+tasks it also resolves and transitions the issue. It requests `@DEFTileu` as reviewer when he is
+not the PR author.
 
 `/done BYTAN-21` is the other half — it verifies the PR is actually merged and the Definition of
 Done is met, then moves the issue to `Готово`. Nothing marks itself done.

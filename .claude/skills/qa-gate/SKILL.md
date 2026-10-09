@@ -18,6 +18,10 @@ Before implementing a normal story, all of these must hold:
 - [ ] dependencies and blockers are known;
 - [ ] required design and API assumptions are known.
 
+For a direct no-Jira task, use the request and codebase for scope and acceptance criteria. The Jira
+issue, ownership, transitions, and Jira-specific evidence do not apply; do not infer them. All
+implementation, verification, review, PR and human-merge gates still apply.
+
 ### The acceptance-criteria ladder
 
 Most BYTAN issues from sprint 3 onward carry `QA test: TODO(team) — create the "User Story N" /
@@ -60,7 +64,7 @@ agent chose it" is not an answer anyone on the team can give.
 A story is Done only when every applicable item is true:
 
 - [ ] implementation complete;
-- [ ] code is on the issue branch;
+- [ ] code is on the issue branch, or a `codex/` branch for direct no-Jira work;
 - [ ] independent `bytan-code-reviewer` used `code-review` before PR creation (including Draft),
       covered the final diff, and Blocker and Required findings were resolved;
 - [ ] PR exists and its template is filled honestly;

@@ -3,7 +3,17 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -15,6 +25,15 @@ def utcnow() -> datetime:
 
 class AssistantConversationModel(Base):
     __tablename__ = "assistant_conversations"
+    __table_args__ = (
+        Index(
+            "uq_assistant_conversations_active_draft",
+            "draft_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     account_id: Mapped[str] = mapped_column(
@@ -22,7 +41,7 @@ class AssistantConversationModel(Base):
     )
     data_source: Mapped[str] = mapped_column(String(16), nullable=False)
     draft_id: Mapped[str] = mapped_column(
-        ForeignKey("assistant_drafts.id", ondelete="CASCADE"), nullable=False, unique=True
+        ForeignKey("assistant_drafts.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

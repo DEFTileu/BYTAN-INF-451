@@ -324,6 +324,24 @@ export type AssistantConversationSummary = {
 }
 
 /**
+ * AssistantConversationUpdate
+ */
+export type AssistantConversationUpdate = {
+  /**
+   * Revision
+   *
+   * Current conversation revision.
+   */
+  revision: number
+  /**
+   * Title
+   *
+   * New chat name.
+   */
+  title: string
+}
+
+/**
  * AssistantDraftBuildRequest
  */
 export type AssistantDraftBuildRequest = {
@@ -2451,42 +2469,6 @@ export type CreateAssistantConversationResponses = {
 export type CreateAssistantConversationResponse =
   CreateAssistantConversationResponses[keyof CreateAssistantConversationResponses]
 
-export type ListDeletedAssistantConversationsData = {
-  body?: never
-  path?: never
-  query?: {
-    /**
-     * Offset
-     */
-    offset?: number
-    /**
-     * Limit
-     */
-    limit?: number
-  }
-  url: '/api/v1/assistant/conversations/deleted'
-}
-
-export type ListDeletedAssistantConversationsErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError
-}
-
-export type ListDeletedAssistantConversationsError =
-  ListDeletedAssistantConversationsErrors[keyof ListDeletedAssistantConversationsErrors]
-
-export type ListDeletedAssistantConversationsResponses = {
-  /**
-   * Successful Response
-   */
-  200: AssistantConversationList
-}
-
-export type ListDeletedAssistantConversationsResponse =
-  ListDeletedAssistantConversationsResponses[keyof ListDeletedAssistantConversationsResponses]
-
 export type DeleteAssistantConversationData = {
   body?: never
   path: {
@@ -2560,8 +2542,8 @@ export type GetAssistantConversationResponses = {
 export type GetAssistantConversationResponse =
   GetAssistantConversationResponses[keyof GetAssistantConversationResponses]
 
-export type RestoreAssistantConversationData = {
-  body?: never
+export type UpdateAssistantConversationData = {
+  body: AssistantConversationUpdate
   path: {
     /**
      * Conversation Id
@@ -2569,28 +2551,28 @@ export type RestoreAssistantConversationData = {
     conversation_id: string
   }
   query?: never
-  url: '/api/v1/assistant/conversations/{conversation_id}/restore'
+  url: '/api/v1/assistant/conversations/{conversation_id}'
 }
 
-export type RestoreAssistantConversationErrors = {
+export type UpdateAssistantConversationErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError
 }
 
-export type RestoreAssistantConversationError =
-  RestoreAssistantConversationErrors[keyof RestoreAssistantConversationErrors]
+export type UpdateAssistantConversationError =
+  UpdateAssistantConversationErrors[keyof UpdateAssistantConversationErrors]
 
-export type RestoreAssistantConversationResponses = {
+export type UpdateAssistantConversationResponses = {
   /**
    * Successful Response
    */
   200: AssistantConversationSummary
 }
 
-export type RestoreAssistantConversationResponse =
-  RestoreAssistantConversationResponses[keyof RestoreAssistantConversationResponses]
+export type UpdateAssistantConversationResponse =
+  UpdateAssistantConversationResponses[keyof UpdateAssistantConversationResponses]
 
 export type StreamAssistantTurnData = {
   body: AssistantTurnRequest

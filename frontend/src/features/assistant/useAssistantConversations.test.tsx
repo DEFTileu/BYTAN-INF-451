@@ -67,6 +67,17 @@ beforeEach(() => {
     vi.fn(async (input: Request) => {
       const request = input
       const path = new URL(request.url).pathname
+      if (request.method === 'PATCH' && path.endsWith(saved.id)) {
+        const body = (await request.json()) as { revision: number; title: string }
+        if (body.revision !== saved.revision)
+          return Response.json(
+            { error: { code: 'conversation_revision_conflict' } },
+            { status: 409 },
+          )
+        saved.title = body.title
+        saved.revision += 1
+        return Response.json({ ...saved, turns: undefined })
+      }
       if (request.method === 'POST' && path.endsWith('/turns/stream')) {
         const body = (await request.json()) as AssistantTurnRequest
         submissions.push(body)
@@ -134,17 +145,18 @@ it('removes a deleted chat from cache before a slow list refresh can restore its
   await waitFor(() => expect(result.current.location?.search).toContain(deletedId))
   let deletion: Promise<unknown> | undefined
   act(() => {
-    deletion = result.current.remove()
+    deletion = result.current.remove(deletedId)
   })
   await waitFor(() => expect(finishList).toBeDefined())
-  await waitFor(() => expect(result.current.location?.search).toContain(survivor.id))
+  await waitFor(() => expect(result.current.location?.search).toContain('chat=new'))
+  expect(result.current.location?.search).toContain(draft.id)
   expect(result.current.location?.search).not.toContain(deletedId)
   act(() => finishList?.())
   await act(async () => {
     await deletion
   })
   await waitFor(() => expect(result.current.summaries).toHaveLength(1))
-  expect(result.current.activeId).toBe(survivor.id)
+  expect(result.current.activeId).toBeUndefined()
   expect(result.current.location?.search).not.toContain(deletedId)
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -161,6 +173,26 @@ it('restores server history with a new query cache after unmount', async () => {
   await waitFor(() => expect(reloaded.result.current.turns).toHaveLength(1))
   expect(reloaded.result.current.turns[0]?.result?.reply).toBe('Reported seats.')
   expect(reloaded.result.current.draftId).toBe(draft.id)
+  expect(executions).toBe(1)
+})
+
+it('uses the new revision when sending after renaming a chat', async () => {
+  const { result } = mount()
+  await waitFor(() => expect(result.current.activeId).toBe(saved.id))
+  await waitFor(() => expect(result.current.turns).toHaveLength(0))
+  const item = result.current.summaries[0]
+  expect(item).toBeDefined()
+  if (!item) return
+  await act(async () => {
+    await result.current.rename(item, 'Registration questions')
+  })
+  expect(saved.title).toBe('Registration questions')
+  await waitFor(() => expect(result.current.summaries[0]?.title).toBe('Registration questions'))
+  expect(result.current.summaries[0]?.revision).toBe(2)
+  await act(async () => {
+    await result.current.send('Show quotas INF271', draft)
+  })
+  expect(submissions[0]?.revision).toBe(2)
   expect(executions).toBe(1)
 })
 

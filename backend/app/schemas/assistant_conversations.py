@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.assistant import AssistantChatResponse
 from app.schemas.assistant_questions import AssistantLanguage, AssistantQuestionAnswer
@@ -14,6 +14,19 @@ from app.schemas.common import ErrorDetail
 class AssistantConversationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     draft_id: str = Field(min_length=32, max_length=32, description="An owned saved plan.")
+
+
+class AssistantConversationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1, description="Current conversation revision.")
+    title: str = Field(min_length=1, max_length=100, description="New chat name.")
+
+    @field_validator("title")
+    @classmethod
+    def nonblank_title(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value.strip()
 
 
 class AssistantConversationSummary(BaseModel):
