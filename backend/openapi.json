@@ -272,6 +272,23 @@
             "title": "Is Greeting",
             "type": "boolean"
           },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "ru",
+                  "kk"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Server-selected language for native replies and controls.",
+            "title": "Language"
+          },
           "preferences": {
             "anyOf": [
               {
@@ -1060,6 +1077,16 @@
             "maxLength": 500,
             "minLength": 1,
             "title": "Prompt",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "guided",
+            "description": "Guided navigation or an agent clarification; older saved cards are guided.",
+            "enum": [
+              "guided",
+              "clarification"
+            ],
+            "title": "Purpose",
             "type": "string"
           },
           "stage": {

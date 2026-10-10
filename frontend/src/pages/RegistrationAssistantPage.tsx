@@ -254,7 +254,17 @@ function RegistrationAssistantWorkspace() {
     latestTurn?.status === 'completed' && latestTurn.draft_revision === liveDraft.draft?.revision
       ? (latestTurn.result?.timetables ?? undefined)
       : undefined
-  const language = latestResponse?.flow?.language ?? 'ru'
+  const builtPreview =
+    !currentQuestion &&
+    liveDraft.draft?.id === liveDraft.lastBuilt?.draft.id &&
+    liveDraft.draft?.revision === liveDraft.lastBuilt?.draft.revision
+      ? liveDraft.lastBuilt
+      : undefined
+  const canvasPreview = currentPreview ?? builtPreview?.alternatives
+  const canvasPreviewRevision = currentPreview
+    ? latestTurn?.draft_revision
+    : builtPreview?.draft.revision
+  const language = latestResponse?.language ?? latestResponse?.flow?.language ?? 'ru'
   const copy = guidedCopy(language)
   const toolCopy = assistantToolsCopy(language)
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -720,8 +730,16 @@ function RegistrationAssistantWorkspace() {
     }
   }
 
-  async function applyLiveVariant(timetable: TimetableRead, preferences?: PreferencesRequest) {
+  async function applyLiveVariant(
+    timetable: TimetableRead,
+    previewRevision: number | undefined,
+    preferences?: PreferencesRequest,
+  ) {
     if (busy) return
+    if (previewRevision === undefined) {
+      setLastAnnouncement('Build alternatives again before applying this variant.')
+      return
+    }
     try {
       const draft = await liveDraft.ensureDraft()
       if (!liveDraft.activeId) {
@@ -731,11 +749,14 @@ function RegistrationAssistantWorkspace() {
           [destination]: current[liveContext] ?? draft.note,
         }))
       }
-      await liveDraft.save(draft, {
-        section_ids: timetable.sections.map((section) => section.id),
-        course_codes: [...new Set(timetable.sections.map((section) => section.course_code))],
-        ...(preferences ? { preferences } : {}),
-      })
+      await liveDraft.save(
+        { ...draft, revision: previewRevision },
+        {
+          section_ids: timetable.sections.map((section) => section.id),
+          course_codes: [...new Set(timetable.sections.map((section) => section.course_code))],
+          ...(preferences ? { preferences } : {}),
+        },
+      )
       showPane('schedule')
       setLastAnnouncement('Variant applied and saved. Register manually in SDU.')
     } catch {
@@ -1454,7 +1475,7 @@ function RegistrationAssistantWorkspace() {
                             ) ? (
                               <AssistantQuestionCard
                                 question={response.question}
-                                language={response.flow?.language}
+                                language={response.language ?? response.flow?.language ?? language}
                                 busy={true}
                                 answer={
                                   conversations.turns.find(
@@ -1496,7 +1517,7 @@ function RegistrationAssistantWorkspace() {
                                 }
                                 preferences={response.preferences ?? undefined}
                                 onApply={(timetable, preferences) =>
-                                  void applyLiveVariant(timetable, preferences)
+                                  void applyLiveVariant(timetable, draftRevision, preferences)
                                 }
                               />
                             ) : null}
@@ -1537,7 +1558,7 @@ function RegistrationAssistantWorkspace() {
                             ) : null}
                             <AssistantToolActivity
                               tools={response.tools_called}
-                              language={response.flow?.language ?? language}
+                              language={response.language ?? response.flow?.language ?? language}
                             />
                           </div>
                         </div>
@@ -1607,7 +1628,8 @@ function RegistrationAssistantWorkspace() {
                       draft={
                         questionDrafts[`${conversations.activeId}:${currentQuestion.id}`] ?? {
                           selected:
-                            currentQuestion.stage === 'courses'
+                            currentQuestion.stage === 'courses' &&
+                            currentQuestion.purpose !== 'clarification'
                               ? (latestResponse?.flow?.selected_course_codes ?? [])
                               : [],
                           other: '',
@@ -1620,7 +1642,8 @@ function RegistrationAssistantWorkspace() {
                           [key]: update(
                             current[key] ?? {
                               selected:
-                                currentQuestion.stage === 'courses'
+                                currentQuestion.stage === 'courses' &&
+                                currentQuestion.purpose !== 'clarification'
                                   ? (latestResponse?.flow?.selected_course_codes ?? [])
                                   : [],
                               other: '',
@@ -1630,7 +1653,8 @@ function RegistrationAssistantWorkspace() {
                       }}
                       onAnswer={(answer, summary) => void submitQuestion(answer, summary)}
                       onBack={
-                        currentQuestion.stage === 'preferences'
+                        currentQuestion.stage === 'preferences' &&
+                        currentQuestion.purpose !== 'clarification'
                           ? () => void revisitGuidedStep('change_courses')
                           : undefined
                       }
@@ -1780,16 +1804,9 @@ function RegistrationAssistantWorkspace() {
                       void liveDraft.save(liveDraft.draft, { preferences }).catch(() => undefined)
                   }}
                   onApply={(timetable, preferences) =>
-                    void applyLiveVariant(timetable, preferences)
+                    void applyLiveVariant(timetable, canvasPreviewRevision, preferences)
                   }
-                  alternatives={
-                    currentPreview ??
-                    (!currentQuestion &&
-                    liveDraft.draft?.id === liveDraft.lastBuilt?.draft.id &&
-                    liveDraft.draft?.revision === liveDraft.lastBuilt?.draft.revision
-                      ? liveDraft.lastBuilt?.alternatives
-                      : undefined)
-                  }
+                  alternatives={canvasPreview}
                   chatBusy={assistantChat.isPending}
                 />
               ) : null}

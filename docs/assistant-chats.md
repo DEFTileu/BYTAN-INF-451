@@ -120,8 +120,22 @@ history is lost. Downgrading `c8f125d8907f` removes deletion markers, making arc
 to the previous application version. Downgrading the earlier conversation-table migration removes
 chat history and preserves plans/accounts.
 
-No additional provider round trips are introduced: at most one existing intent-classification
-call per new processed turn when OpenRouter is configured, and none for completed-result replay.
-The existing call has a 512-token output cap; actual provider usage/cost depends on the model.
-Direct tool turns make zero provider calls and incur no model token cost. The configured model
-is unchanged; live provider latency and token usage have not been benchmarked for this change.
+Configured OpenRouter free-text conversation turns now use the native bounded agent loop.
+Manual tool/navigation/bootstrap and legacy guided answers preserve their deterministic path.
+Each native HTTP turn permits at most six model requests, four tool attempts and one argument
+repair, with a 45-second request budget and model timeouts capped at 15 seconds/remaining time.
+Completed retries make zero calls; waiting for a question answer completes and releases the claim.
+
+Native questions use `purpose=clarification`, with a neutral Continue action. Public `language`
+keeps controls consistent without manufacturing a guided flow. Private versioned state and an
+optional complete schedule snapshot live in the existing result JSON column; history and SSE
+expose only the public response. A schedule snapshot keeps original variant order even when a
+later tool focuses a variant or returns section details. Owned references resolve server-side.
+Keep the compatible decoder when rolling back runtime routing; old binaries cannot read wrappers.
+
+The configured model is unchanged. Output is capped at 1024 tokens per request. A typical build
+uses one selection request and one continuation; a question uses one request and resumes in a
+new turn. Actual live token cost/latency remains unmeasured. Final factual summaries are generated
+from validated service metadata; native prose cannot invent an academic result. EN/RU/KK controls
+and summaries are supported; detailed service reasons may still be English. See
+[implementation evidence](plans/agent-assistant/IMPLEMENTATION.md).

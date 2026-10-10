@@ -5,7 +5,11 @@ from __future__ import annotations
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.ai.orchestration.openrouter import DEFAULT_MODEL, OpenRouterPlanExtractor
+from app.ai.orchestration.openrouter import (
+    DEFAULT_MODEL,
+    OpenRouterPlanExtractor,
+    OpenRouterProvider,
+)
 from app.api.dependencies.auth import get_current_account
 from app.api.dependencies.data_source import (
     get_data_repository,
@@ -86,11 +90,17 @@ def get_assistant_service(
 ) -> AssistantService:
     settings = get_settings()
     extractor = None
+    agent_provider = None
     if settings.bytan_llm_provider == "openrouter":
         extractor = OpenRouterPlanExtractor(
             settings.bytan_llm_api_key, settings.bytan_llm_model or DEFAULT_MODEL
         )
-    return AssistantService(repository=repository, resolver=resolver, extractor=extractor)
+        agent_provider = OpenRouterProvider(
+            settings.bytan_llm_api_key, settings.bytan_llm_model or DEFAULT_MODEL
+        )
+    return AssistantService(
+        repository=repository, resolver=resolver, extractor=extractor, agent_provider=agent_provider
+    )
 
 
 def get_eligibility_service(

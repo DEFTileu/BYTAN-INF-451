@@ -132,6 +132,17 @@ class AssistantConversationRepository:
             .limit(1)
         )
 
+    def result_for_turn(self, conversation_id: str, turn_id: str) -> Optional[dict]:
+        self.get(conversation_id)
+        turn = self.session.scalar(
+            select(Turn).where(
+                Turn.conversation_id == conversation_id,
+                Turn.id == turn_id,
+                Turn.status == "completed",
+            )
+        )
+        return turn.result if turn is not None else None
+
     def begin(
         self,
         conversation_id: str,

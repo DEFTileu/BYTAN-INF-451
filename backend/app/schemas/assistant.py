@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.assistant_questions import (
     AssistantFlowState,
+    AssistantLanguage,
     AssistantQuestion,
     AssistantStudentContext,
 )
@@ -27,6 +28,9 @@ class AssistantChatRequest(BaseModel):
 
 
 class AssistantChatResponse(BaseModel):
+    language: Optional[AssistantLanguage] = Field(
+        default=None, description="Server-selected language for native replies and controls."
+    )
     intent: Literal[
         "list_courses",
         "list_sections",

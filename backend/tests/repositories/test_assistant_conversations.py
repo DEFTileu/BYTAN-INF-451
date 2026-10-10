@@ -74,6 +74,31 @@ def payload(revision=1, request_id=None):
     )
 
 
+def test_draft_change_between_lookup_and_admission_is_rejected(conversation_db, monkeypatch):
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repository = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        drafts = AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(repository, drafts)
+        original = repository.begin
+
+        def race(*args, **kwargs):
+            draft_id = repository.get(conversation_id).draft_id
+            with Session(engine) as writer:
+                writer.execute(
+                    update(AssistantDraftModel)
+                    .where(AssistantDraftModel.id == draft_id)
+                    .values(revision=2, course_codes=["INF451"])
+                )
+                writer.commit()
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(repository, "begin", race)
+        with pytest.raises(ConflictError, match="plan changed"):
+            service.prepare(conversation_id, payload())
+        assert repository.turns(conversation_id, None, 20) == []
+
+
 def test_rename_is_data_source_scoped_and_revisions_are_atomic(conversation_db):
     engine, conversation_id = conversation_db
     with Session(engine) as session:

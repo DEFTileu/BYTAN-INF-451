@@ -208,6 +208,13 @@ tool returns `insufficient_data`, the assistant says so.
 Provider access is behind one interface (`app/ai/orchestration/`), so the rest of the backend never
 imports a vendor SDK ([ADR-0005](adr/0005-llm-as-interface-not-authority.md)).
 
+Owned OpenRouter conversation turns use `NativeAgent`: one sequential bounded tool loop rather
+than a mandatory intent-classification call. Native questions complete the HTTP turn, store a
+private continuation, and resume under a new request claim. Service DTOs supply factual summaries
+and previews; explicit revision-checked Apply saves a chosen variant. Manual/guided and stateless
+paths retain their compatibility behavior. See [implementation evidence](plans/agent-assistant/IMPLEMENTATION.md)
+for the enabled tool surface, privacy projection, limits, rollback requirements and checks.
+
 No vector database for the catalog, prerequisites or timetable — those are structured data and
 belong behind tools. Retrieval is reconsidered only for genuinely large unstructured policy text;
 see `.claude/skills/ai-ml-engineering/rag.md`.

@@ -5,7 +5,11 @@ import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AssistantTurnRequest } from '@/api/generated'
+import type {
+  AssistantChatResponse,
+  AssistantDraftRead,
+  AssistantTurnRequest,
+} from '@/api/generated'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -1674,6 +1678,43 @@ describe('live saved registration canvas', () => {
     expect(screen.getByText('Show sections for CSS410')).toBeInTheDocument()
     expect(chatWithAssistant).toHaveBeenCalledTimes(1)
   })
+  it('submits the preview revision when the cached draft advances before Apply', async () => {
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    const view = await renderPage('sdu_platform')
+    await screen.findByRole('button', { name: 'Saved SDU plan' })
+    await askForLiveSections(user)
+    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' })
+    await user.click(within(canvas).getByRole('button', { name: 'Build alternatives' }))
+    const apply = await within(canvas).findByRole('button', { name: 'Apply variant 1' })
+    const previewRevision = store.read().revision
+
+    // The loaded draft can advance before React replaces the old preview's click handler.
+    store.read().revision += 1
+    const cached = view.queryClient.getQueryData<AssistantDraftRead>([
+      'assistant-draft',
+      '1',
+      'draft-a',
+    ])
+    assert(cached)
+    cached.revision = store.read().revision
+    updateAssistantDraft.mockImplementation(async ({ body }: { body: { revision: number } }) =>
+      body.revision !== store.read().revision
+        ? {
+            error: { error: { code: 'conflict', message: 'Draft changed', details: {} } },
+            response: { ok: false, status: 409 },
+          }
+        : { data: store.read(), response: { ok: true, status: 200 } },
+    )
+
+    await user.click(apply)
+    await within(canvas).findByRole('button', { name: 'Reload saved draft' })
+    expect(updateAssistantDraft.mock.calls.at(-1)?.[0].body.revision).toBe(previewRevision)
+    expect(store.read().section_ids).toEqual(['CSS410-03N'])
+    expect(store.read().revision).toBe(previewRevision + 1)
+  })
   it('sends a canvas note through contextual chat and never auto-applies the response', async () => {
     const user = userEvent.setup()
     setupSavedDraft()
@@ -2308,6 +2349,202 @@ describe('guided assistant flow', () => {
     expect(request.message).toHaveLength(2000)
     expect(request.answer.selected).toEqual(['CSS410'])
     expect(request.answer.other).toBe('Custom '.repeat(260).trim())
+  })
+})
+
+describe('native assistant clarification', () => {
+  const questionId = 'b'.repeat(32)
+
+  function questionResponse(): AssistantChatResponse {
+    return {
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: 'Уточните условие для пятницы.',
+      course_codes: ['CSS410'],
+      tools_called: ['ask_question'],
+      question: {
+        id: questionId,
+        purpose: 'clarification',
+        stage: 'preferences',
+        prompt: 'Пятница обязательно должна быть свободной?',
+        mode: 'single',
+        allow_other: false,
+        options: [
+          { id: 'required', title: 'Обязательно' },
+          { id: 'preferred', title: 'Желательно' },
+        ],
+      },
+    }
+  }
+
+  function previewResponse(): AssistantChatResponse {
+    return {
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: 'Вариант готов для просмотра.',
+      course_codes: ['CSS410'],
+      tools_called: ['build_timetable'],
+      preferences: { required_free_days: ['friday'] },
+      timetables: {
+        found: true,
+        combinations_examined: 1,
+        search_complete: true,
+        timetables: [{ sections: [LIVE_SECTION], score: 1, scores: [] }],
+      },
+    }
+  }
+
+  async function requestSchedule(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(
+      screen.getByPlaceholderText('Ask BYTAN…'),
+      'Собери расписание со свободной пятницей',
+    )
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await screen.findByRole('radio', { name: 'Обязательно' })
+  }
+
+  it.each([
+    { language: 'en', continueLabel: 'Continue', buildLabel: 'Build schedule', backLabel: 'Back' },
+    { language: 'kk', continueLabel: 'Жалғастыру', buildLabel: 'Кесте құру', backLabel: 'Артқа' },
+  ] as const)(
+    'restores and answers a $language clarification using its response language without guided flow',
+    async ({ language, continueLabel, buildLabel, backLabel }) => {
+      stubViewport(1440)
+      const user = userEvent.setup()
+      setupSavedDraft()
+      const response = { ...questionResponse(), language }
+      expect(response.flow).toBeUndefined()
+      chatWithAssistant
+        .mockResolvedValueOnce({ data: response })
+        .mockResolvedValueOnce({ data: { ...previewResponse(), language } })
+      let view = await renderPage('sdu_platform')
+      await requestSchedule(user)
+
+      const dock = composerDock()
+      expect(within(dock).getByRole('button', { name: continueLabel })).toBeDisabled()
+      expect(within(dock).queryByRole('button', { name: buildLabel })).not.toBeInTheDocument()
+      expect(within(dock).queryByRole('button', { name: backLabel })).not.toBeInTheDocument()
+      expect(within(dock).queryByRole('button', { name: 'Продолжить' })).not.toBeInTheDocument()
+      await user.click(within(dock).getByRole('radio', { name: 'Обязательно' }))
+      view.unmount()
+      view = await renderPage('sdu_platform')
+
+      expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
+      await user.click(within(composerDock()).getByRole('button', { name: continueLabel }))
+      const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+      await within(canvas).findByRole('button', { name: 'Apply variant 1' })
+      expect(chatWithAssistant.mock.calls.at(-1)?.[0].body).toMatchObject({
+        language,
+        answer: { question_id: questionId, selected: ['required'] },
+      })
+      expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+      expect(updateAssistantDraft).not.toHaveBeenCalled()
+      view.unmount()
+    },
+  )
+
+  it('continues with the server question and option IDs, then previews without saving', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: questionResponse() })
+      .mockResolvedValueOnce({ data: previewResponse() })
+    await renderPage('sdu_platform')
+    await requestSchedule(user)
+
+    const dock = composerDock()
+    const submit = within(dock).getByRole('button', { name: 'Продолжить' })
+    expect(submit).toBeDisabled()
+    expect(
+      within(dock).queryByRole('button', { name: 'Собрать расписание' }),
+    ).not.toBeInTheDocument()
+    expect(within(dock).queryByRole('button', { name: 'Назад' })).not.toBeInTheDocument()
+    await user.click(within(dock).getByRole('radio', { name: 'Обязательно' }))
+    await user.click(submit)
+
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
+    expect(request.answer).toEqual({ question_id: questionId, selected: ['required'] })
+    expect(request.message).toBe('Обязательно')
+    expect(request.request_id).not.toBe(chatWithAssistant.mock.calls[0]?.[0].body.request_id)
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+  })
+
+  it('restores the pending card and local choice after reload, then sends a text answer unchanged', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: questionResponse() })
+      .mockResolvedValueOnce({ data: previewResponse() })
+    let view = await renderPage('sdu_platform')
+    await requestSchedule(user)
+    await user.click(screen.getByRole('radio', { name: 'Обязательно' }))
+    view.unmount()
+    view = await renderPage('sdu_platform')
+
+    expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
+    expect(within(composerDock()).getByRole('button', { name: 'Продолжить' })).toBeEnabled()
+    expect(chatWithAssistant).toHaveBeenCalledTimes(1)
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Пятница обязательно свободная')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    await within(canvas).findByRole('button', { name: 'Apply variant 1' })
+
+    const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
+    expect(request.message).toBe('Пятница обязательно свободная')
+    expect(request.answer).toBeUndefined()
+    expect(request.action ?? 'message').toBe('message')
+    expect(
+      within(composerDock()).queryByRole('radio', { name: 'Обязательно' }),
+    ).not.toBeInTheDocument()
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('keeps a cancelled question inactive after the server response and reload', async () => {
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant.mockResolvedValueOnce({ data: questionResponse() }).mockResolvedValueOnce({
+      data: {
+        intent: 'unsupported',
+        status: 'insufficient_data',
+        reply: 'Запрос отменён. Сохранённый план не изменён.',
+        tools_called: [],
+      } satisfies AssistantChatResponse,
+    })
+    let view = await renderPage('sdu_platform')
+    await requestSchedule(user)
+    await user.click(screen.getByRole('radio', { name: 'Обязательно' }))
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Отмени запрос')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await screen.findByText('Запрос отменён. Сохранённый план не изменён.')
+
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.message).toBe('Отмени запрос')
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.answer).toBeUndefined()
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Обязательно' })).not.toBeInTheDocument()
+    view.unmount()
+    view = await renderPage('sdu_platform')
+
+    await screen.findByText('Запрос отменён. Сохранённый план не изменён.')
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Обязательно' })).not.toBeInTheDocument()
+    expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    view.unmount()
   })
 })
 

@@ -34,7 +34,12 @@ export function AssistantQuestionCard({
           onDraftChange: (update) =>
             onDraftChange((current) => {
               const next = update(current)
-              if (question.stage !== 'preferences' || !next.selected.includes('any')) return next
+              if (
+                question.purpose === 'clarification' ||
+                question.stage !== 'preferences' ||
+                !next.selected.includes('any')
+              )
+                return next
               const pickedAny = !current.selected.includes('any')
               return {
                 ...next,
@@ -70,7 +75,11 @@ export function AssistantQuestionCard({
         mode={question.mode ?? 'single'}
         allowOther={question.allow_other ?? true}
         submitLabel={
-          busy ? copy.saving : question.stage === 'preferences' ? copy.build : copy.continue
+          busy
+            ? copy.saving
+            : question.stage === 'preferences' && question.purpose !== 'clarification'
+              ? copy.build
+              : copy.continue
         }
         disabled={busy}
         labels={copy.labels}

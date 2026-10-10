@@ -7,6 +7,8 @@ from threading import RLock
 from time import monotonic
 from typing import Any, Callable, Optional
 
+from app.core.execution_budget import ExecutionDeadlineExceeded, remaining_seconds
+
 
 class SessionDataCache:
     def __init__(self, max_entries: int = 128, clock: Callable[[], float] = monotonic):
@@ -27,7 +29,12 @@ class SessionDataCache:
         if ttl <= 0:
             return load()
         key = sha256(f"{scope}\0{resource}".encode()).hexdigest()
-        with self._loads[int(key[:8], 16) % len(self._loads)]:
+        lock = self._loads[int(key[:8], 16) % len(self._loads)]
+        remaining = remaining_seconds()
+        if not lock.acquire(timeout=remaining if remaining is not None else -1):
+            raise ExecutionDeadlineExceeded()
+        try:
+            remaining_seconds()
             with self._lock:
                 now = self._clock()
                 for expired in [k for k, (end, _) in self._entries.items() if end <= now]:
@@ -45,6 +52,8 @@ class SessionDataCache:
                 while len(self._entries) > self._max_entries:
                     self._entries.popitem(last=False)
             return value
+        finally:
+            lock.release()
 
 
 session_data_cache = SessionDataCache()
