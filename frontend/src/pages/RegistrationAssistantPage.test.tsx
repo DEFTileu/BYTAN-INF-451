@@ -782,7 +782,9 @@ describe('RegistrationAssistantPage', () => {
     expect(
       (await screen.findAllByText('Выберите курсы, чтобы собрать расписание'))[0],
     ).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
   })
@@ -1610,6 +1612,7 @@ async function askForLiveSections(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show sections for CSS410')
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   await screen.findByRole('region', { name: 'CSS410 sections' })
+  await user.click(await screen.findByRole('button', { name: 'Edit saved plan' }))
 }
 describe('live saved registration canvas', () => {
   it('selects real meetings, checks, previews and explicitly applies a variant, then removes it', async () => {
@@ -1673,6 +1676,7 @@ describe('live saved registration canvas', () => {
     expect(updateAssistantDraft.mock.calls[1]?.[0].body.section_ids).toEqual(['CSS410-04N'])
     view.unmount()
     await renderPage('sdu_platform')
+    await user.click(await screen.findByRole('button', { name: 'Edit saved plan' }))
     expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
     expect(screen.getByText('Show sections for CSS410')).toBeInTheDocument()
@@ -1717,7 +1721,7 @@ describe('live saved registration canvas', () => {
   })
   it('sends a canvas note through contextual chat and never auto-applies the response', async () => {
     const user = userEvent.setup()
-    setupSavedDraft()
+    const store = setupSavedDraft()
     await renderPage('sdu_platform')
     await screen.findByRole('button', { name: 'Saved SDU plan' })
     await askForLiveSections(user)
@@ -1736,6 +1740,8 @@ describe('live saved registration canvas', () => {
         },
       },
     })
+    if (screen.queryByRole('button', { name: 'Edit saved plan' }))
+      await user.click(screen.getByRole('button', { name: 'Edit saved plan' }))
     const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
     await user.type(note, 'Keep Friday free')
     await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
@@ -1750,7 +1756,7 @@ describe('live saved registration canvas', () => {
     expect(note).toHaveValue('')
     expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Apply variant 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+    expect(store.read().section_ids).toEqual(['CSS410-03N'])
   })
   it('keeps saved choices on stale revision rejection and reloads without overwriting', async () => {
     const user = userEvent.setup()
@@ -1783,6 +1789,8 @@ it('preserves a new comment while an earlier assistant request finishes', async 
         finish = resolve
       }),
   )
+  if (screen.queryByRole('button', { name: 'Edit saved plan' }))
+    await user.click(screen.getByRole('button', { name: 'Edit saved plan' }))
   const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
   await user.type(note, 'Free Friday')
   await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
@@ -1827,7 +1835,7 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
   expect(deleteAssistantConversation).toHaveBeenCalledWith({
     path: { conversation_id: 'chat-draft-a' },
   })
-  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
   expect(screen.getByText(/No chat selected/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   expect(savedConversations.has('chat-draft-a')).toBe(false)
@@ -2009,7 +2017,9 @@ it('isolates saved canvas and chat messages when the account changes', async () 
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
-  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+  expect(
+    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+  ).not.toBeInTheDocument()
 })
 
 it('keeps a rejected variant and the original draft available for retry', async () => {
@@ -2029,7 +2039,7 @@ it('keeps a rejected variant and the original draft available for retry', async 
   await user.click(screen.getByRole('button', { name: 'Apply variant 1' }))
   await screen.findByText('Could not save this variant')
   expect(store.read().section_ids).toEqual(['CSS410-03N'])
-  expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: 'Retry draft operation' }))
   expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
 })
@@ -2040,6 +2050,8 @@ it('retains an unsent canvas note when the assistant fails', async () => {
   await renderPage('sdu_platform')
   await screen.findByRole('button', { name: 'Saved SDU plan' })
   chatWithAssistant.mockRejectedValueOnce(new Error('Provider unavailable'))
+  if (screen.queryByRole('button', { name: 'Edit saved plan' }))
+    await user.click(screen.getByRole('button', { name: 'Edit saved plan' }))
   const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
   await user.type(note, 'Keep Friday free')
   await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
@@ -2060,7 +2072,7 @@ it('retains the originating answer when the first selection creates a durable dr
     response: { ok: true, status: 200 },
   }))
   await renderPage('sdu_platform')
-  await screen.findByText(/Saved ·/)
+  await screen.findByRole('button', { name: 'Edit saved plan' })
   await askForLiveSections(user)
   await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
   expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
@@ -2106,9 +2118,12 @@ it('restores the saved comment and selections when switching live chats', async 
   )
   await screen.findByRole('button', { name: 'Another live plan' })
   await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
-  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
+  expect(
+    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+  ).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit saved plan' }))
   expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue(
     'Prefer morning',
@@ -2177,25 +2192,26 @@ it('retries New chat with its already-created plan and preserves the current cha
   expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
 })
 
-it('invalidates a built preview after preferences change', async () => {
+it('invalidates a built preview after an external preference revision change', async () => {
   const user = userEvent.setup()
-  setupSavedDraft()
-  await renderPage('sdu_platform')
+  const store = setupSavedDraft()
+  const view = await renderPage('sdu_platform')
   await screen.findByRole('button', { name: 'Saved SDU plan' })
   await askForLiveSections(user)
   await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
   await screen.findByRole('button', { name: 'Remove CSS410-03N' })
   await user.click(screen.getByRole('button', { name: 'Build alternatives' }))
   await screen.findByRole('button', { name: 'Apply variant 1' })
-  const fieldset = screen.getByText('Require free days (hard)').closest('fieldset')
-  assert(fieldset)
-  await user.click(within(fieldset).getByRole('checkbox', { name: 'Friday' }))
-  await user.click(screen.getByRole('button', { name: 'Save preferences' }))
-  await screen.findByText(/Saved ·/)
-  expect(screen.queryByRole('button', { name: 'Apply variant 1' })).not.toBeInTheDocument()
-  expect(updateAssistantDraft.mock.calls.at(-1)?.[0].body.preferences.required_free_days).toEqual([
-    'friday',
-  ])
+  act(() =>
+    view.queryClient.setQueryData(['assistant-draft', '1', 'draft-a'], {
+      ...store.read(),
+      revision: store.read().revision + 1,
+      preferences: { required_free_days: ['friday'] },
+    }),
+  )
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Apply variant 1' })).not.toBeInTheDocument(),
+  )
 })
 
 describe('guided assistant flow', () => {
@@ -2289,6 +2305,9 @@ describe('guided assistant flow', () => {
     await user.click(screen.getByRole('button', { name: 'Собрать расписание' }))
     const canvas = screen.getByRole('region', { name: 'Semester schedule' })
     expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    expect(
+      within(canvas).getByText('Preview · Apply a variant to save it in BYTAN'),
+    ).toBeInTheDocument()
     expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
     expect(within(canvas).getByRole('button', { name: 'Таблица' })).toHaveAttribute(
       'aria-pressed',
@@ -2297,6 +2316,7 @@ describe('guided assistant flow', () => {
     expect(store.read().section_ids).toEqual([])
     expect(updateAssistantDraft).not.toHaveBeenCalled()
     await user.click(within(canvas).getByRole('button', { name: 'Apply variant 1' }))
+    await user.click(await within(canvas).findByRole('button', { name: 'Edit saved plan' }))
     await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' })
     expect(store.read().section_ids).toEqual(['CSS410-03N'])
     expect(store.read().preferences).toEqual({ earliest_start: '10:00:00' })
@@ -2315,6 +2335,7 @@ describe('guided assistant flow', () => {
       .mockRejectedValueOnce(new Error('Navigation unavailable'))
       .mockResolvedValue({ data: guidedResponse('courses') })
     await renderPage('sdu_platform')
+    await user.click(await screen.findByRole('button', { name: 'Edit saved plan' }))
     await user.click(screen.getByRole('button', { name: 'Изменить курсы' }))
     await screen.findByText('Navigation unavailable')
     await user.click(screen.getByRole('button', { name: 'Retry saved message' }))
@@ -2478,6 +2499,9 @@ describe('native assistant clarification', () => {
 
     const canvas = screen.getByRole('region', { name: 'Semester schedule' })
     expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    expect(
+      within(canvas).getByText('Preview · Apply a variant to save it in BYTAN'),
+    ).toBeInTheDocument()
     const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
     expect(request.answer).toEqual({ question_id: questionId, selected: ['required'] })
     expect(request.message).toBe('Обязательно')

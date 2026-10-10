@@ -144,6 +144,7 @@ function DemoScenario({ scenario }: { scenario: Scenario }) {
             note={note}
             onNoteChange={setNote}
             liveSectionCount={draft.section_ids.length}
+            preview={Boolean(alternatives)}
           >
             <LiveCanvasBody
               state={state}

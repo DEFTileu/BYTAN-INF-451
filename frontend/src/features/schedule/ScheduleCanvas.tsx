@@ -32,6 +32,7 @@ export function ScheduleCanvas({
   source = 'fixture',
   children,
   liveSectionCount,
+  preview = false,
 }: {
   sections: ScheduleSection[]
   steps: PlanStep[]
@@ -46,6 +47,7 @@ export function ScheduleCanvas({
   source?: 'fixture' | 'sdu_platform'
   children?: ReactNode
   liveSectionCount?: number
+  preview?: boolean
 }) {
   const [showGrid, setShowGrid] = useState(false)
   const periods = sections.reduce((sum, section) => sum + section.slots, 0)
@@ -77,9 +79,11 @@ export function ScheduleCanvas({
             Semester schedule
           </h2>
           <p className="text-xs text-[var(--color-fg-muted)]">
-            {source === 'sdu_platform'
-              ? `BYTAN draft · ${liveSectionCount ?? sections.length} selected sections · Register manually in SDU`
-              : `Sample draft · ${liveSectionCount ?? sections.length} selected sections · Not checked against live SDU data`}
+            {preview
+              ? 'Preview · Apply a variant to save it in BYTAN'
+              : source === 'sdu_platform'
+                ? `BYTAN draft · ${liveSectionCount ?? sections.length} selected sections · Register manually in SDU`
+                : `Sample draft · ${liveSectionCount ?? sections.length} selected sections · Not checked against live SDU data`}
           </p>
         </div>
         <button

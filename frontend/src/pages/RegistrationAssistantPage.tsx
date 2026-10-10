@@ -1755,6 +1755,7 @@ function RegistrationAssistantWorkspace() {
               onNoteChange={setScheduleNote}
               source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
               liveSectionCount={liveDraft.draft?.section_ids.length}
+              preview={usesSavedWorkspace && Boolean(canvasPreview)}
             >
               {usesSavedWorkspace ? (
                 <LiveCanvasBody

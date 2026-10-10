@@ -35,6 +35,7 @@ it('applies a preview to demo state and removes the preview', async () => {
 })
 it('resets scenario state when navigating to a different demo', async () => {
   show('conflict')
+  await userEvent.click(screen.getByRole('button', { name: 'Edit saved plan' }))
   expect(
     within(screen.getByRole('region', { name: 'Draft checks' })).getByText(/Timetable conflict:/),
   ).toBeInTheDocument()
@@ -48,6 +49,19 @@ it('rejects inherited scenario names', () => {
 })
 it('removes a synthetic unavailable selection', async () => {
   show('unavailable')
+  await userEvent.click(screen.getByRole('button', { name: 'Edit saved plan' }))
   await userEvent.click(screen.getByRole('button', { name: 'Remove unavailable INF271-removed' }))
   expect(screen.queryByText('Unavailable selection: INF271-removed')).not.toBeInTheDocument()
+})
+
+it('keeps a timetable preview free of editor forms and saved-plan duplication', () => {
+  show('alternatives')
+  expect(screen.getByRole('button', { name: 'Variant 1' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Draft preferences' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+  ).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Check draft' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Edit saved plan' })).not.toBeInTheDocument()
 })

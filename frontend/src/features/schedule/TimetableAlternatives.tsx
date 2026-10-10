@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { BuildTimetableResponse, PreferencesRequest, TimetableRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -19,20 +20,32 @@ export function TimetableAlternatives({
   calendar?: boolean
   language?: string
 }) {
+  const notices: ReactNode = (
+    <div className="space-y-2 text-xs text-[var(--color-fg-muted)]">
+      {result.section_combinations_verified === false ? (
+        <p>Section pairing and requirements are not verified</p>
+      ) : null}
+      {result.construction_assumption ? (
+        <p>{result.construction_assumption}</p>
+      ) : result.section_combinations_verified === false ? (
+        <p>SDU has not verified permitted lecture, practice and lab pairings.</p>
+      ) : null}
+      {result.search_limit_reached || result.search_complete === false ? (
+        <p>
+          {result.search_limit_reached
+            ? 'Search limit reached; more alternatives may exist'
+            : 'Search incomplete; more alternatives may exist'}
+        </p>
+      ) : null}
+    </div>
+  )
   return (
     <section aria-label="Timetable alternatives" className="space-y-3">
-      <h3 className="font-semibold">Timetable alternatives</h3>
-      <p className="text-xs text-[var(--color-fg-muted)]">
-        Preview only. Applying a variant replaces all sections in this BYTAN draft.
-      </p>
-      {result.section_combinations_verified === false ? (
-        <Alert title="Section pairing and requirements are not verified" quiet>
-          {result.construction_assumption ||
-            'Candidates assume one section per offered type. SDU has not verified permitted lecture, practice and lab pairings.'}
-        </Alert>
-      ) : null}
-      {result.search_limit_reached ? (
-        <Alert title="Search limit reached; more alternatives may exist" quiet />
+      {!calendar ? (
+        <>
+          <h3 className="font-semibold">Timetable alternatives</h3>
+          {notices}
+        </>
       ) : null}
       {!result.found ? (
         <Alert
@@ -60,6 +73,7 @@ export function TimetableAlternatives({
           ))}
         </Alert>
       ) : null}
+      {calendar && !result.found ? notices : null}
       {calendar ? (
         <CanvasTimetablePreview
           key={JSON.stringify(result.timetables)}
@@ -68,6 +82,7 @@ export function TimetableAlternatives({
           busy={busy}
           preferences={preferences}
           language={language}
+          notices={notices}
         />
       ) : (
         result.timetables?.map((timetable, index) => (
