@@ -2360,6 +2360,7 @@ describe('native assistant clarification', () => {
       intent: 'build_timetable',
       status: 'ok',
       reply: 'Уточните условие для пятницы.',
+      preferences: { preferred_free_days: ['friday'] },
       course_codes: ['CSS410'],
       tools_called: ['ask_question'],
       question: {
@@ -2453,6 +2454,18 @@ describe('native assistant clarification', () => {
     await renderPage('sdu_platform')
     await requestSchedule(user)
 
+    expect(
+      within(screen.getByRole('region', { name: 'Registration assistant' })).queryByRole(
+        'heading',
+        {
+          name: 'Draft preferences',
+        },
+      ),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Ask BYTAN' })).toHaveAttribute(
+      'autocomplete',
+      'off',
+    )
     const dock = composerDock()
     const submit = within(dock).getByRole('button', { name: 'Продолжить' })
     expect(submit).toBeDisabled()

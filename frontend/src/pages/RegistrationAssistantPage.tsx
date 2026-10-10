@@ -51,7 +51,6 @@ import {
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
 import { LiveCanvasBody } from '@/features/schedule/LiveCanvasBody'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
-import { DraftPreferences } from '@/features/schedule/DraftPreferences'
 import { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
 import type {
   AssistantChatResponse,
@@ -1527,22 +1526,6 @@ function RegistrationAssistantWorkspace() {
                                 before applying.
                               </p>
                             ) : null}
-                            {response.preferences && !response.flow ? (
-                              <DraftPreferences
-                                preferences={response.preferences}
-                                busy={
-                                  busy ||
-                                  draftRevision !== liveDraft.draft?.revision ||
-                                  (usesSavedWorkspace && index !== liveReplies.length - 1)
-                                }
-                                onSave={(preferences) => {
-                                  void liveDraft
-                                    .ensureDraft()
-                                    .then((draft) => liveDraft.save(draft, { preferences }))
-                                    .catch(() => undefined)
-                                }}
-                              />
-                            ) : null}
                             {response.conflicts?.conflicts?.map((conflict, index) => (
                               <p key={index} className="text-sm text-[var(--color-danger)]">
                                 {conflict.first_section_id} / {conflict.second_section_id}:{' '}
@@ -1687,7 +1670,8 @@ function RegistrationAssistantWorkspace() {
                   event.preventDefault()
                   void submitComposerMessage()
                 }}
-                className="flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"
+                autoComplete="off"
+                className="assistant-composer flex items-center gap-2 rounded-[1.35rem] border border-white/60 bg-[var(--color-surface)]/80 p-2 shadow-[var(--shadow-md)] backdrop-blur-2xl"
                 data-bi-layer="4"
                 data-bi-dy="10"
               >
@@ -1710,6 +1694,7 @@ function RegistrationAssistantWorkspace() {
                 <input
                   id="assistant-input"
                   name="assistant-input"
+                  autoComplete="off"
                   placeholder="Ask BYTAN…"
                   value={composerText}
                   onChange={(event) => setComposerText(event.currentTarget.value)}

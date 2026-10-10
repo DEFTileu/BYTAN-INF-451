@@ -365,6 +365,16 @@ body {
   outline-offset: 2px;
 }
 
+/* The composer shows keyboard focus around the whole control, keeping the input uncluttered. */
+.assistant-composer #assistant-input:focus-visible {
+  outline: none;
+}
+
+.assistant-composer:has(#assistant-input:focus-visible) {
+  outline: 1px solid var(--color-fg-muted);
+  outline-offset: 2px;
+}
+
 /* A menu opened by pointer puts focus on its first item for the keyboard's sake; until a key is
    pressed that focus is not something the student did, so it draws neither the ring nor the focus
    highlight (hover still highlights). `Menu` removes the attribute on the first key press. */
