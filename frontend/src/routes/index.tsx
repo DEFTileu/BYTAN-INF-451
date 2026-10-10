@@ -10,6 +10,17 @@ import { RedirectHome } from '@/routes/RedirectHome'
 import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
 
 export const routes: RouteObject[] = [
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/demo/schedule/:scenario?',
+          lazy: async () => {
+            const { ScheduleDemoPage } = await import('@/pages/ScheduleDemoPage')
+            return { Component: ScheduleDemoPage }
+          },
+        },
+      ]
+    : []),
   { path: LOGIN_PATH, element: <LoginPage /> },
   { path: REGISTER_PATH, element: <RegisterPage /> },
   {
