@@ -6,7 +6,7 @@ import type {
 } from '@/api/generated'
 
 export const scenarios = {
-  empty: 'Empty plan',
+  empty: 'Empty timetable',
   selected: 'Selected sections',
   alternatives: 'Timetable alternatives',
   conflict: 'Timetable conflict',
@@ -15,15 +15,15 @@ export const scenarios = {
   'no-results': 'No timetable found',
   'limited-search': 'Limited search',
   loading: 'Loading',
-  saving: 'Saving',
+  saving: 'Loading context',
   error: 'Load error',
-  stale: 'Revision conflict',
+  stale: 'Context error',
 } as const
 export type Scenario = keyof typeof scenarios
 const firstSlot: TimeSlotRead = {
   weekday: 'monday',
-  start: '09:00:00',
-  end: '10:50:00',
+  start: '09:30:00',
+  end: '10:20:00',
   room: 'Demo room',
 }
 const overlapSlot: TimeSlotRead = { weekday: 'monday', start: '10:00:00', end: '11:50:00' }
@@ -47,7 +47,7 @@ export const sampleSections: [SectionRead, SectionRead] = [
     capacity: 25,
     enrolled: 20,
     free_seats: 5,
-    slots: [{ weekday: 'thursday', start: '11:00:00', end: '12:50:00' }],
+    slots: [{ weekday: 'thursday', start: '11:30:00', end: '12:20:00' }],
   },
 ]
 export function demoDraft(scenario: Scenario): AssistantDraftRead {
@@ -114,7 +114,7 @@ export function demoAlternatives(scenario: Scenario): BuildTimetableResponse | u
                 {
                   ...sampleSections[0],
                   id: 'INF271-02N',
-                  slots: [{ weekday: 'tuesday', start: '14:00:00', end: '15:50:00' }],
+                  slots: [{ weekday: 'tuesday', start: '14:30:00', end: '15:20:00' }],
                 },
                 sampleSections[1],
               ],

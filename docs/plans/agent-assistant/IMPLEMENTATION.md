@@ -92,3 +92,12 @@ read targets, mutable ORM refresh comparison, native UI language), plus stale pr
 are present; final independent verdict: **approve**, reviewer `/root/native_final_review`, base/HEAD before
 commit `786f75b66cdff2e9732b104a7b3c23b3135b9ad3`. Tracked and new files were reviewed;
 no Blocker/Required findings remain. Optional live smoke stays NOT RUN.
+
+## Preview-only follow-up
+
+The later user decision supersedes the Apply/editor UI described above: students preview
+variants and download a PNG or take a screenshot. The PNG is generated entirely in the browser,
+with factual meeting data and uncertainty notes. It never PATCHes a draft. Existing database/API
+and private conversation state remain for ownership, preferences, history and compatibility.
+Manual draft editor/Apply/section selection are no longer exposed in the current UI. No migration
+or deletion of existing stored plans is part of this change. Agent replies now describe download.

@@ -139,3 +139,16 @@ new turn. Actual live token cost/latency remains unmeasured. Final factual summa
 from validated service metadata; native prose cannot invent an academic result. EN/RU/KK controls
 and summaries are supported; detailed service reasons may still be English. See
 [implementation evidence](plans/agent-assistant/IMPLEMENTATION.md).
+
+## Preview and image download
+
+The schedule UI is a read-only preview. Variant switching never patches the stored plan.
+Download renders the selected timetable into a PNG in the browser, including eleven display
+periods (08:30–09:20 through 18:30–19:20), normalized meeting facts and uncertainty notes.
+Off-range/missing-time data remains disclosed. No upload, paid model request or SDU write is
+performed by download. Students can also take a screenshot.
+
+Existing draft rows remain an internal conversation substrate for preferences, ownership, history
+and older clients. This change does not delete saved records or remove the compatible API; the
+current preview exposes no Apply, manual section-selection or draft-editor actions. Chat input
+and Question tool collect preferences. Existing full schedule snapshots keep owned references.

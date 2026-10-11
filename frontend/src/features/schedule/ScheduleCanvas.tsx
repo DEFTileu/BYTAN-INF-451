@@ -80,9 +80,9 @@ export function ScheduleCanvas({
           </h2>
           <p className="text-xs text-[var(--color-fg-muted)]">
             {preview
-              ? 'Preview · Apply a variant to save it in BYTAN'
+              ? 'Preview · Download or take a screenshot'
               : source === 'sdu_platform'
-                ? `BYTAN draft · ${liveSectionCount ?? sections.length} selected sections · Register manually in SDU`
+                ? 'Timetable preview · Register manually in SDU'
                 : `Sample draft · ${liveSectionCount ?? sections.length} selected sections · Not checked against live SDU data`}
           </p>
         </div>

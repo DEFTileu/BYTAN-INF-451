@@ -348,7 +348,8 @@ class AssistantService:
             status="ok",
             course_codes=codes,
             reply=(
-                "These are proposed timetables from the backend. Apply a variant to your draft; "
+                "These are proposed timetables from the backend. "
+                "Download an image or take a screenshot; "
                 "academic eligibility and current seats remain unverified."
                 if result.found
                 else "The search found no timetable for these courses and constraints. "

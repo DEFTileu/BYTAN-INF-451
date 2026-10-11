@@ -1,12 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { downloadScheduleImage } from '@/features/schedule/downloadScheduleImage'
+vi.mock('@/features/schedule/downloadScheduleImage', () => ({
+  downloadScheduleImage: vi.fn().mockResolvedValue(undefined),
+}))
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
-import type {
-  BuildTimetableResponse,
-  PreferencesRequest,
-  SectionRead,
-  TimetableRead,
-} from '@/api/generated'
+import type { BuildTimetableResponse, SectionRead, TimetableRead } from '@/api/generated'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
 
@@ -34,13 +33,10 @@ const RESULT: BuildTimetableResponse = {
   combinations_examined: 2,
   timetables: [VARIANT_ONE, { sections: [SECOND], score: 1, scores: [] }],
 }
-it('shows a weekly preview immediately, switches variants without saving, and applies that exact variant with preferences', async () => {
+it('shows a weekly preview immediately, switches variants without saving, and downloads that exact variant without saving', async () => {
   const user = userEvent.setup()
   const onApply = vi.fn()
-  const preferences: PreferencesRequest = { preferred_free_days: ['friday'] }
-  const view = render(
-    <TimetableAlternatives calendar result={RESULT} onApply={onApply} preferences={preferences} />,
-  )
+  const view = render(<TimetableAlternatives calendar result={RESULT} onApply={onApply} />)
   const grid = screen.getByRole('region', { name: 'Weekly meeting grid' })
   expect(within(grid).getByText('Test Teacher A')).toBeInTheDocument()
   expect(within(grid).getByText('09:15–10:35')).toBeInTheDocument()
@@ -52,8 +48,13 @@ it('shows a weekly preview immediately, switches variants without saving, and ap
   expect(within(grid).getByText('Test Teacher B')).toBeInTheDocument()
   expect(within(grid).queryByText('Test Teacher A')).not.toBeInTheDocument()
   expect(onApply).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: 'Apply variant 2' }))
-  expect(onApply).toHaveBeenCalledWith(RESULT.timetables?.[1], preferences)
+  await user.click(screen.getByRole('button', { name: 'Download timetable' }))
+  expect(downloadScheduleImage).toHaveBeenCalledWith(
+    [SECOND],
+    expect.any(Array),
+    expect.any(String),
+  )
+  expect(onApply).not.toHaveBeenCalled()
   view.rerender(
     <TimetableAlternatives
       calendar
@@ -64,12 +65,34 @@ it('shows a weekly preview immediately, switches variants without saving, and ap
   expect(screen.getByRole('button', { name: 'Variant 1' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByText('Test Teacher A')).toBeInTheDocument()
 })
-it('keeps preview browsing available while saving but disables Apply', async () => {
+it('prevents duplicate downloads and keeps browsing available during export', async () => {
+  const user = userEvent.setup()
+  let finish: (() => void) | undefined
+  vi.mocked(downloadScheduleImage).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+  )
+  const onApply = vi.fn()
+  render(<TimetableAlternatives calendar result={RESULT} onApply={onApply} />)
+  await user.click(screen.getByRole('button', { name: 'Download timetable' }))
+  expect(screen.getByRole('button', { name: 'Preparing image…' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Variant 2' }))
+  expect(screen.getByText('Test Teacher B')).toBeInTheDocument()
+  expect(onApply).not.toHaveBeenCalled()
+  await act(async () => finish?.())
+  expect(screen.getByRole('button', { name: 'Download timetable' })).toBeEnabled()
+})
+it('reports download failure without saving the selected preview', async () => {
   const user = userEvent.setup()
   const onApply = vi.fn()
-  render(<TimetableAlternatives calendar result={RESULT} onApply={onApply} busy />)
+  vi.mocked(downloadScheduleImage).mockRejectedValueOnce(new Error('Export failed'))
+  render(<TimetableAlternatives calendar result={RESULT} onApply={onApply} />)
   await user.click(screen.getByRole('button', { name: 'Variant 2' }))
-  expect(screen.getByRole('button', { name: 'Apply variant 2' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Download timetable' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.getByText('Test Teacher B')).toBeInTheDocument()
   expect(onApply).not.toHaveBeenCalled()
 })
 it('shows only the table and retains sections without times or teachers', async () => {

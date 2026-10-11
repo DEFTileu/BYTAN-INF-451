@@ -589,8 +589,7 @@ class LiveAgentTools:
                     variants[validated.index - 1].model_copy(deep=True)
                 ]
                 visible.reply = (
-                    f"Variant {validated.index} is shown. "
-                    "Apply it explicitly if you want to save it."
+                    f"Variant {validated.index} is shown. Download its image or take a screenshot."
                 )
                 visible.question = None
                 visible.flow = None

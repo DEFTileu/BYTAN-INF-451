@@ -250,9 +250,7 @@ function RegistrationAssistantWorkspace() {
   const currentQuestion = latestResponse?.question ?? undefined
   const latestTurn = conversations.turns.at(-1)
   const currentPreview =
-    latestTurn?.status === 'completed' && latestTurn.draft_revision === liveDraft.draft?.revision
-      ? (latestTurn.result?.timetables ?? undefined)
-      : undefined
+    latestTurn?.status === 'completed' ? (latestTurn.result?.timetables ?? undefined) : undefined
   const builtPreview =
     !currentQuestion &&
     liveDraft.draft?.id === liveDraft.lastBuilt?.draft.id &&
@@ -328,7 +326,7 @@ function RegistrationAssistantWorkspace() {
     setStartPlanChatError(false)
     try {
       await conversations.create(liveDraft.draft)
-      setLastAnnouncement('Chat started for your saved plan.')
+      setLastAnnouncement('Chat started.')
     } catch {
       setStartPlanChatError(true)
     }
@@ -701,34 +699,6 @@ function RegistrationAssistantWorkspace() {
     }
   }
 
-  async function selectLiveSection(section: SectionRead) {
-    if (busy) return
-    try {
-      const draft = await liveDraft.ensureDraft()
-      if (!liveDraft.activeId) {
-        const destination = `${account?.id ?? ''}:${draft.id}`
-        setLiveNotes((current) => ({
-          ...current,
-          [destination]: current[liveContext] ?? draft.note,
-        }))
-      }
-      const replaced = draft.sections
-        .filter((item) => item.course_code === section.course_code && item.kind === section.kind)
-        .map((item) => item.id)
-      await liveDraft.save(draft, {
-        course_codes: [...new Set([...draft.course_codes, section.course_code])],
-        section_ids: [
-          ...draft.section_ids.filter((id) => !replaced.includes(id) && id !== section.id),
-          section.id,
-        ],
-      })
-      setCanvasOpen(true)
-      setLastAnnouncement(`Section ${section.id} saved to draft.`)
-    } catch {
-      setLastAnnouncement('Your selection was not saved. Retry the draft operation.')
-    }
-  }
-
   async function applyLiveVariant(
     timetable: TimetableRead,
     previewRevision: number | undefined,
@@ -1024,9 +994,7 @@ function RegistrationAssistantWorkspace() {
                     if (chats.length > 1)
                       setChats((items) => items.filter((item) => item.id !== chat.id))
                   }
-                  setLastAnnouncement(
-                    usesSavedWorkspace ? 'Chat deleted. Your saved plan stays.' : 'Chat deleted.',
-                  )
+                  setLastAnnouncement(usesSavedWorkspace ? 'Chat deleted.' : 'Chat deleted.')
                   setFocusNewChat(true)
                 }}
               />
@@ -1241,7 +1209,7 @@ function RegistrationAssistantWorkspace() {
                       <span className="text-xs text-[var(--color-fg-muted)]">
                         {usesSavedWorkspace
                           ? liveDraft.draft?.section_ids.length
-                            ? `${liveDraft.draft.section_ids.length} sections · Open saved draft`
+                            ? `${liveDraft.draft.section_ids.length} sections · Open preview`
                             : currentPreview
                               ? 'Preview · Open canvas'
                               : latestResponse?.flow?.selected_course_codes?.length
@@ -1332,7 +1300,7 @@ function RegistrationAssistantWorkspace() {
                 {usesSavedWorkspace && conversations.emptyWorkspace ? (
                   <div className="space-y-3 text-sm">
                     <p role="status">
-                      No chat selected. Choose a chat or start one for your saved plan.
+                      No chat selected. Choose a chat or start a new conversation.
                     </p>
                     {liveDraft.draft ? (
                       <button
@@ -1499,11 +1467,7 @@ function RegistrationAssistantWorkspace() {
                                 response={response}
                                 selected={liveDraft.draft?.sections}
                                 busy={busy}
-                                onSelect={
-                                  usesSavedWorkspace
-                                    ? (section) => void selectLiveSection(section)
-                                    : undefined
-                                }
+                                onSelect={undefined}
                               />
                             ) : null}
                             {response.timetables ? (
@@ -1519,12 +1483,6 @@ function RegistrationAssistantWorkspace() {
                                   void applyLiveVariant(timetable, draftRevision, preferences)
                                 }
                               />
-                            ) : null}
-                            {response.timetables && draftRevision !== liveDraft.draft?.revision ? (
-                              <p className="text-xs">
-                                The saved draft changed after this preview. Build alternatives again
-                                before applying.
-                              </p>
                             ) : null}
                             {response.conflicts?.conflicts?.map((conflict, index) => (
                               <p key={index} className="text-sm text-[var(--color-danger)]">
@@ -1727,7 +1685,7 @@ function RegistrationAssistantWorkspace() {
               <p className="sr-only" aria-live="polite">
                 {lastAnnouncement ||
                   (usesSavedWorkspace
-                    ? 'Ask for course sections, save selections and check your BYTAN draft. Register manually in SDU.'
+                    ? 'Ask for timetable variants, preview them and download an image. Register manually in SDU.'
                     : '')}
               </p>
             </div>

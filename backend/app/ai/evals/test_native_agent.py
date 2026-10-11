@@ -362,3 +362,19 @@ def test_preference_update_after_build_cannot_make_old_variants_applyable():
     assert outcome.response.status == "insufficient_data"
     assert [v.value for v in outcome.response.preferences.required_free_days] == ["monday"]
     assert not outcome.schedule_result.preferences.required_free_days
+
+
+def test_native_timetable_summary_describes_download_instead_of_apply():
+    from app.ai.orchestration.agent_reply import localized_reply
+    from app.schemas.assistant import AssistantChatResponse
+    from app.schemas.timetable import BuildTimetableResponse
+
+    response = AssistantChatResponse(
+        intent="build_timetable",
+        status="ok",
+        reply="Preview",
+        timetables=BuildTimetableResponse(found=True, combinations_examined=1, timetables=[]),
+    )
+    text = localized_reply(response, "ru")
+    assert "скачайте" in text
+    assert "Примените" not in text

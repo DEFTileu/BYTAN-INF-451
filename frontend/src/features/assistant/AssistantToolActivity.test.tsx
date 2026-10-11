@@ -15,7 +15,7 @@ it('shows only reported tools with neutral translated labels and deduplicates by
   expect(within(tools).getByText('Учебные данные')).toBeInTheDocument()
   expect(within(tools).getByText('Проверка пререквизитов')).toBeInTheDocument()
   expect(within(tools).getByText('Инструмент регистрации: future lookup')).toBeInTheDocument()
-  expect(within(tools).queryByText('Проверка сохранённого плана')).not.toBeInTheDocument()
+  expect(within(tools).queryByText('Проверка контекста расписания')).not.toBeInTheDocument()
 })
 
 it('omits activity when no backend tools ran', () => {

@@ -1,25 +1,32 @@
 import type { ReactNode } from 'react'
 import type { BuildTimetableResponse, PreferencesRequest, TimetableRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
-import { Button } from '@/components/ui/Button'
+import { DownloadScheduleButton } from './DownloadScheduleButton'
 import { LiveMeetings } from '@/features/schedule/LiveMeetings'
 import { CanvasTimetablePreview } from '@/features/schedule/CanvasTimetablePreview'
 
 export function TimetableAlternatives({
   result,
-  onApply,
-  busy = false,
-  preferences,
   calendar = false,
   language,
 }: {
   result: BuildTimetableResponse
-  onApply: (timetable: TimetableRead, preferences?: PreferencesRequest) => void
+  onApply?: (timetable: TimetableRead, preferences?: PreferencesRequest) => void
   preferences?: PreferencesRequest
   busy?: boolean
   calendar?: boolean
   language?: string
 }) {
+  const downloadNotes = [
+    ...(result.section_combinations_verified === false
+      ? ['Section pairing and academic requirements have not been verified.']
+      : []),
+    ...(result.construction_assumption ? [result.construction_assumption] : []),
+    ...(result.search_limit_reached || result.search_complete === false
+      ? ['Search is incomplete; more alternatives may exist.']
+      : []),
+    'Preview only. Current seats are not confirmed. Register manually in SDU.',
+  ]
   const notices: ReactNode = (
     <div className="space-y-2 text-xs text-[var(--color-fg-muted)]">
       {result.section_combinations_verified === false ? (
@@ -78,11 +85,9 @@ export function TimetableAlternatives({
         <CanvasTimetablePreview
           key={JSON.stringify(result.timetables)}
           result={result}
-          onApply={onApply}
-          busy={busy}
-          preferences={preferences}
           language={language}
           notices={notices}
+          downloadNotes={downloadNotes}
         />
       ) : (
         result.timetables?.map((timetable, index) => (
@@ -99,9 +104,12 @@ export function TimetableAlternatives({
                 <li key={scoreIndex}>{score.detail}</li>
               ))}
             </ul>
-            <Button onClick={() => onApply(timetable, preferences)} disabled={busy}>
-              Apply variant {index + 1}
-            </Button>
+            <DownloadScheduleButton
+              sections={timetable.sections}
+              notes={downloadNotes}
+              title={`BYTAN · Variant ${index + 1}`}
+              language={language}
+            />
           </div>
         ))
       )}
