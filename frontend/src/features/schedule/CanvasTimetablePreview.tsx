@@ -22,19 +22,27 @@ export function CanvasTimetablePreview({
   if (!timetable) return null
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Choose timetable variant" className="flex flex-wrap gap-2">
-        {timetables.map((_, i) => (
-          <Button
-            key={i}
-            variant={index === i ? 'primary' : 'secondary'}
-            aria-pressed={index === i}
-            onClick={() => setSelected(i)}
-          >
-            Variant {i + 1}
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Choose timetable variant" className="flex flex-wrap gap-2">
+          {timetables.map((_, i) => (
+            <Button
+              key={i}
+              variant={index === i ? 'primary' : 'secondary'}
+              aria-pressed={index === i}
+              onClick={() => setSelected(i)}
+            >
+              Variant {i + 1}
+            </Button>
+          ))}
+        </div>
+        <DownloadScheduleButton
+          sections={timetable.sections}
+          notes={downloadNotes}
+          title={`BYTAN · Variant ${index + 1}`}
+          language={language}
+        />
       </div>
-      <div aria-live="polite" className="text-sm font-medium">
+      <div aria-live="polite" className="sr-only">
         Preview · Variant {index + 1}
       </div>
       <LiveScheduleView sections={timetable.sections} language={language} />
@@ -44,12 +52,6 @@ export function CanvasTimetablePreview({
         ))}
       </ul>
       {notices}
-      <DownloadScheduleButton
-        sections={timetable.sections}
-        notes={downloadNotes}
-        title={`BYTAN · Variant ${index + 1}`}
-        language={language}
-      />
     </div>
   )
 }
