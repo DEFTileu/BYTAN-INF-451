@@ -26,7 +26,7 @@ const firstSlot: TimeSlotRead = {
   end: '10:20:00',
   room: 'Demo room',
 }
-const overlapSlot: TimeSlotRead = { weekday: 'monday', start: '10:00:00', end: '11:50:00' }
+const overlapSlot: TimeSlotRead = { weekday: 'monday', start: '09:30:00', end: '10:20:00' }
 export const sampleSections: [SectionRead, SectionRead] = [
   {
     id: 'INF271-01N',
@@ -53,8 +53,7 @@ export const sampleSections: [SectionRead, SectionRead] = [
 export function demoDraft(scenario: Scenario): AssistantDraftRead {
   const sections =
     scenario === 'empty' || scenario === 'loading' ? [] : structuredClone(sampleSections)
-  if (scenario === 'conflict' && sections[1])
-    sections[1].slots = [{ weekday: 'monday', start: '10:00:00', end: '11:50:00' }]
+  if (scenario === 'conflict' && sections[1]) sections[1].slots = [structuredClone(overlapSlot)]
   if (scenario === 'incomplete' && sections[1]) sections[1].slots = []
   if (scenario === 'unavailable' && sections[0]) {
     sections[0].enrolled = sections[0].capacity
@@ -88,7 +87,7 @@ export function demoDraft(scenario: Scenario): AssistantDraftRead {
                 second_section_id: sampleSections[1].id,
                 first_slot: firstSlot,
                 second_slot: overlapSlot,
-                description: 'Synthetic overlap: Monday 10:00–10:50.',
+                description: 'Synthetic conflict: both lessons are on Monday 09:30–10:20.',
               },
             ]
           : [],
