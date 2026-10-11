@@ -2309,10 +2309,7 @@ describe('guided assistant flow', () => {
       within(canvas).getByText('Preview · Apply a variant to save it in BYTAN'),
     ).toBeInTheDocument()
     expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
-    expect(within(canvas).getByRole('button', { name: 'Таблица' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(within(canvas).queryByRole('button', { name: 'Список' })).not.toBeInTheDocument()
     expect(store.read().section_ids).toEqual([])
     expect(updateAssistantDraft).not.toHaveBeenCalled()
     await user.click(within(canvas).getByRole('button', { name: 'Apply variant 1' }))

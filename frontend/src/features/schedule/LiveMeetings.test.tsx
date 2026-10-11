@@ -43,14 +43,12 @@ describe('normalized live timetable presentation', () => {
       'CSS411-01N',
     )
   })
-  it('falls back to a readable agenda for reported conflicts without squeezing sections into lanes', () => {
+  it('keeps reported conflicts visible in the table', () => {
     render(<LiveWeekCalendar sections={[SECTION, OTHER]} conflicts={[CONFLICT]} />)
-    const sunday = screen.getByRole('region', { name: 'Sunday' })
-    expect(sunday).toHaveTextContent('CSS410-01N')
-    expect(sunday).toHaveTextContent('CSS411-01N')
-    expect(within(sunday).getAllByText(/Timetable conflict/)).toHaveLength(2)
-    expect(screen.getByText('Conflicting meetings shown as a readable agenda')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Sunday grid meetings' })).not.toBeInTheDocument()
+    const sunday = screen.getByRole('list', { name: 'Sunday grid meetings' })
+    expect(sunday).toHaveTextContent('CSS410')
+    expect(sunday).toHaveTextContent('CSS411')
+    expect(screen.getByText(CONFLICT.description)).toBeInTheDocument()
   })
   it('places sequential meetings full width at their exact minute offsets', () => {
     const later = {
@@ -61,7 +59,24 @@ describe('normalized live timetable presentation', () => {
     const items = within(screen.getByRole('list', { name: 'Sunday grid meetings' })).getAllByRole(
       'listitem',
     )
-    expect(items[0]).toHaveStyle({ gridRow: '16 / span 80', gridColumn: '1' })
-    expect(items[1]).toHaveStyle({ gridRow: '161 / span 40', gridColumn: '1' })
+    expect(items[0]).toHaveStyle({ gridRow: '46 / span 80', gridColumn: '1' })
+    expect(items[1]).toHaveStyle({ gridRow: '191 / span 40', gridColumn: '1' })
   })
+})
+
+it('shows all eleven period labels and preserves meetings outside their range', () => {
+  render(
+    <LiveWeekCalendar
+      sections={[
+        SECTION,
+        { ...OTHER, slots: [{ weekday: 'monday', start: '19:30:00', end: '20:20:00' }] },
+      ]}
+    />,
+  )
+  expect(screen.getByText('08:30–09:20')).toBeInTheDocument()
+  expect(screen.getByText('09:30–10:20')).toBeInTheDocument()
+  expect(screen.getByText('18:30–19:20')).toBeInTheDocument()
+  expect(
+    screen.getByRole('region', { name: 'Meetings outside displayed periods' }),
+  ).toHaveTextContent('19:30–20:20')
 })

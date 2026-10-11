@@ -72,8 +72,7 @@ it('keeps preview browsing available while saving but disables Apply', async () 
   expect(screen.getByRole('button', { name: 'Apply variant 2' })).toBeDisabled()
   expect(onApply).not.toHaveBeenCalled()
 })
-it('provides a list view and retains sections without times or teachers in the table view', async () => {
-  const user = userEvent.setup()
+it('shows only the table and retains sections without times or teachers', async () => {
   render(
     <LiveScheduleView
       sections={[
@@ -87,7 +86,9 @@ it('provides a list view and retains sections without times or teachers in the t
       language="ru"
     />,
   )
-  expect(screen.getByRole('button', { name: 'Таблица' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('button', { name: 'Список' })).not.toBeInTheDocument()
+  expect(screen.getByText('08:30–09:20')).toBeInTheDocument()
+  expect(screen.getByText('18:30–19:20')).toBeInTheDocument()
   const grid = screen.getByRole('region', { name: 'Weekly meeting grid' })
   expect(grid).toHaveAttribute('tabindex', '0')
   expect(within(grid).getByRole('heading', { name: 'Пятница' })).toBeInTheDocument()
@@ -96,10 +97,6 @@ it('provides a list view and retains sections without times or teachers in the t
   expect(screen.getByRole('region', { name: 'Секции без времени занятий' })).toHaveTextContent(
     'INF271-02N',
   )
-  await user.click(screen.getByRole('button', { name: 'Список' }))
-  expect(screen.queryByRole('region', { name: 'Weekly meeting grid' })).not.toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Monday' })).toHaveTextContent('09:15–10:35')
-  expect(screen.getByRole('region', { name: 'Time not announced' })).toHaveTextContent('INF271-02N')
 })
 it('explains when there are no announced times instead of hiding selected sections', () => {
   render(<LiveScheduleView sections={[{ ...FIRST, slots: [] }]} />)
