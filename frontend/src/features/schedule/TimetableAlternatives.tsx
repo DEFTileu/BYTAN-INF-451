@@ -1,38 +1,58 @@
+import type { ReactNode } from 'react'
 import type { BuildTimetableResponse, PreferencesRequest, TimetableRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
-import { Button } from '@/components/ui/Button'
+import { DownloadScheduleButton } from './DownloadScheduleButton'
 import { LiveMeetings } from '@/features/schedule/LiveMeetings'
 import { CanvasTimetablePreview } from '@/features/schedule/CanvasTimetablePreview'
 
 export function TimetableAlternatives({
   result,
-  onApply,
-  busy = false,
-  preferences,
   calendar = false,
   language,
 }: {
   result: BuildTimetableResponse
-  onApply: (timetable: TimetableRead, preferences?: PreferencesRequest) => void
+  onApply?: (timetable: TimetableRead, preferences?: PreferencesRequest) => void
   preferences?: PreferencesRequest
   busy?: boolean
   calendar?: boolean
   language?: string
 }) {
+  const downloadNotes = [
+    ...(result.section_combinations_verified === false
+      ? ['Section pairing and academic requirements have not been verified.']
+      : []),
+    ...(result.construction_assumption ? [result.construction_assumption] : []),
+    ...(result.search_limit_reached || result.search_complete === false
+      ? ['Search is incomplete; more alternatives may exist.']
+      : []),
+    'Preview only. Current seats are not confirmed. Register manually in SDU.',
+  ]
+  const notices: ReactNode = (
+    <div className="space-y-2 text-xs text-[var(--color-fg-muted)]">
+      {result.section_combinations_verified === false ? (
+        <p>Section pairing and requirements are not verified</p>
+      ) : null}
+      {result.construction_assumption ? (
+        <p>{result.construction_assumption}</p>
+      ) : result.section_combinations_verified === false ? (
+        <p>SDU has not verified permitted lecture, practice and lab pairings.</p>
+      ) : null}
+      {result.search_limit_reached || result.search_complete === false ? (
+        <p>
+          {result.search_limit_reached
+            ? 'Search limit reached; more alternatives may exist'
+            : 'Search incomplete; more alternatives may exist'}
+        </p>
+      ) : null}
+    </div>
+  )
   return (
     <section aria-label="Timetable alternatives" className="space-y-3">
-      <h3 className="font-semibold">Timetable alternatives</h3>
-      <p className="text-xs text-[var(--color-fg-muted)]">
-        Preview only. Applying a variant replaces all sections in this BYTAN draft.
-      </p>
-      {result.section_combinations_verified === false ? (
-        <Alert title="Section pairing and requirements are not verified" quiet>
-          {result.construction_assumption ||
-            'Candidates assume one section per offered type. SDU has not verified permitted lecture, practice and lab pairings.'}
-        </Alert>
-      ) : null}
-      {result.search_limit_reached ? (
-        <Alert title="Search limit reached; more alternatives may exist" quiet />
+      {!calendar ? (
+        <>
+          <h3 className="font-semibold">Timetable alternatives</h3>
+          {notices}
+        </>
       ) : null}
       {!result.found ? (
         <Alert
@@ -60,14 +80,14 @@ export function TimetableAlternatives({
           ))}
         </Alert>
       ) : null}
+      {calendar && !result.found ? notices : null}
       {calendar ? (
         <CanvasTimetablePreview
           key={JSON.stringify(result.timetables)}
           result={result}
-          onApply={onApply}
-          busy={busy}
-          preferences={preferences}
           language={language}
+          notices={notices}
+          downloadNotes={downloadNotes}
         />
       ) : (
         result.timetables?.map((timetable, index) => (
@@ -84,9 +104,12 @@ export function TimetableAlternatives({
                 <li key={scoreIndex}>{score.detail}</li>
               ))}
             </ul>
-            <Button onClick={() => onApply(timetable, preferences)} disabled={busy}>
-              Apply variant {index + 1}
-            </Button>
+            <DownloadScheduleButton
+              sections={timetable.sections}
+              notes={downloadNotes}
+              title={`BYTAN · Variant ${index + 1}`}
+              language={language}
+            />
           </div>
         ))
       )}

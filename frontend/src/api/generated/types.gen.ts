@@ -184,6 +184,12 @@ export type AssistantChatResponse = {
    * A bootstrap turn has no user bubble.
    */
   is_greeting?: boolean
+  /**
+   * Language
+   *
+   * Server-selected language for native replies and controls.
+   */
+  language?: 'en' | 'ru' | 'kk' | null
   preferences?: PreferencesRequest | null
   /**
    * The active ask_question tool result, if input is needed.
@@ -633,6 +639,12 @@ export type AssistantQuestion = {
    * Localized question text.
    */
   prompt: string
+  /**
+   * Purpose
+   *
+   * Guided navigation or an agent clarification; older saved cards are guided.
+   */
+  purpose?: 'guided' | 'clarification'
   /**
    * Stage
    *

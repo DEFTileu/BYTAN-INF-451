@@ -27,7 +27,10 @@ const EN: ToolCopy = {
     list_sections: { label: 'Find sections', hint: 'Compare sections, times and reported seats.' },
     check_eligibility: { label: 'Check prerequisites', hint: 'Check academic rules for a course.' },
     build_timetable: { label: 'Build timetable', hint: 'Preview options using your preferences.' },
-    check_draft: { label: 'Check saved plan', hint: 'Check the sections saved in your plan.' },
+    check_draft: {
+      label: 'Check schedule context',
+      hint: 'Check existing selections in this conversation.',
+    },
   },
   activity: {
     get_student_context: 'Study data',
@@ -45,7 +48,7 @@ const EN: ToolCopy = {
     recommend_courses: 'Course recommendations',
     detect_conflicts: 'Schedule conflict check',
     build_timetable: 'Timetable builder',
-    check_draft: 'Saved-plan check',
+    check_draft: 'Schedule context check',
     update_preferences: 'Schedule preferences',
   },
 }
@@ -66,7 +69,10 @@ const RU: ToolCopy = {
       hint: 'Проверка учебных требований к курсу.',
     },
     build_timetable: { label: 'Собрать расписание', hint: 'Варианты с учётом ваших предпочтений.' },
-    check_draft: { label: 'Проверить сохранённый план', hint: 'Проверка секций в вашем плане.' },
+    check_draft: {
+      label: 'Проверить контекст расписания',
+      hint: 'Проверка существующих секций в этом диалоге.',
+    },
   },
   activity: {
     get_student_context: 'Учебные данные',
@@ -84,7 +90,7 @@ const RU: ToolCopy = {
     recommend_courses: 'Рекомендации курсов',
     detect_conflicts: 'Проверка конфликтов расписания',
     build_timetable: 'Построение расписания',
-    check_draft: 'Проверка сохранённого плана',
+    check_draft: 'Проверка контекста расписания',
     update_preferences: 'Предпочтения расписания',
   },
 }
@@ -105,7 +111,7 @@ const KK: ToolCopy = {
       hint: 'Пәннің оқу талаптарын тексеру.',
     },
     build_timetable: { label: 'Кесте құру', hint: 'Қалауларыңызға сай кесте нұсқалары.' },
-    check_draft: { label: 'Сақталған жоспарды тексеру', hint: 'Жоспардағы секцияларды тексеру.' },
+    check_draft: { label: 'Кесте контекстін тексеру', hint: 'Осы диалогтағы секцияларды тексеру.' },
   },
   activity: {
     get_student_context: 'Оқу деректері',
@@ -123,7 +129,7 @@ const KK: ToolCopy = {
     recommend_courses: 'Пәндер бойынша ұсыныстар',
     detect_conflicts: 'Кесте қақтығыстарын тексеру',
     build_timetable: 'Кесте құрастыру',
-    check_draft: 'Сақталған жоспарды тексеру',
+    check_draft: 'Кесте контекстін тексеру',
     update_preferences: 'Кесте қалаулары',
   },
 }

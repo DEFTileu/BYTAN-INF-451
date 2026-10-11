@@ -37,6 +37,10 @@ class AskQuestionInput(BaseModel):
 
 class AssistantQuestion(AskQuestionInput):
     id: str = Field(min_length=32, max_length=32, description="Id of this open question.")
+    purpose: Literal["guided", "clarification"] = Field(
+        default="guided",
+        description="Guided navigation or an agent clarification; older saved cards are guided.",
+    )
 
 
 class AskQuestionOutput(BaseModel):

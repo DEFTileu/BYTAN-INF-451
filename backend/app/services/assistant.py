@@ -4,10 +4,12 @@ import re
 from typing import Iterator, Optional
 
 from app.ai.orchestration.openrouter import PlanExtractor
+from app.ai.orchestration.provider import ModelProvider
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError
+from app.core.execution_budget import execution_budget
 from app.domain.timetable import build_timetables, find_conflicts
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
@@ -32,11 +34,19 @@ class AssistantService:
         repository: DataRepository,
         resolver: StudentResolver,
         extractor: Optional[PlanExtractor] = None,
+        agent_provider: Optional[ModelProvider] = None,
     ) -> None:
         self._repository = repository
         self._resolver = resolver
         self._eligibility = EligibilityService(resolver=resolver)
         self._extractor = extractor
+        self.agent_provider = agent_provider
+
+    def agent_chat(self, request, **context):
+        from app.ai.orchestration.agent import TURN_SECONDS, NativeAgent
+
+        with execution_budget(TURN_SECONDS):
+            return NativeAgent(self, self.agent_provider).run(request, **context)
 
     def stream(
         self, request: AssistantChatRequest, *, account: Optional[AccountModel]
@@ -338,7 +348,8 @@ class AssistantService:
             status="ok",
             course_codes=codes,
             reply=(
-                "These are proposed timetables from the backend. Apply a variant to your draft; "
+                "These are proposed timetables from the backend. "
+                "Download an image or take a screenshot; "
                 "academic eligibility and current seats remain unverified."
                 if result.found
                 else "The search found no timetable for these courses and constraints. "

@@ -21,6 +21,7 @@ from app.core.errors import (
     SduPlatformFailedError,
     SduSessionExpiredError,
 )
+from app.core.execution_budget import remaining_seconds
 from app.repositories.sdu_platform.profile import SduIdentity, map_identity
 
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
@@ -121,7 +122,21 @@ class SduPlatformHttp:
 
         try:
             with self._client() as client:
-                response = client.get(path, headers={"Authorization": f"Bearer {token}"})
+                remaining = remaining_seconds()
+                timeout = min(20.0, remaining) if remaining is not None else _TIMEOUT
+                with client.stream(
+                    "GET", path, headers={"Authorization": f"Bearer {token}"}, timeout=timeout
+                ) as response:
+                    chunks = []
+                    size = 0
+                    for chunk in response.iter_bytes():
+                        remaining_seconds()
+                        size += len(chunk)
+                        if size > 8_000_000:
+                            raise DataUnavailableError("SDU Platform response is too large.")
+                        chunks.append(chunk)
+                    response = httpx.Response(response.status_code, content=b"".join(chunks))
+                remaining_seconds()
         except httpx.HTTPError:
             raise DataUnavailableError(UNREACHABLE_MESSAGE) from None
         if response.status_code in (401, 403):

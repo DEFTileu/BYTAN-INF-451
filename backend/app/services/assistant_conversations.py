@@ -5,6 +5,11 @@ from dataclasses import dataclass
 from typing import Iterator, Optional
 
 from app.ai.orchestration.schedule_preferences import preference_delta
+from app.ai.schemas.agent_state import (
+    AgentContinuationState,
+    decode_turn_result,
+    encode_turn_result,
+)
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError, ConflictError, ValidationError
 from app.models.account import AccountModel
@@ -45,6 +50,8 @@ class PreparedTurn:
     navigation: Optional[str] = None
     language: Optional[str] = None
     tool: Optional[AssistantToolName] = None
+    agent_state: Optional[AgentContinuationState] = None
+    referenced_result: Optional[AssistantChatResponse] = None
 
 
 INPUT_PREFIX = "\x1eBYTAN:"
@@ -105,10 +112,23 @@ class AssistantConversationService:
     ) -> AssistantConversationRead:
         row = self.repository.get(conversation_id)
         rows = self.repository.turns(row.id, before, limit)
-        turns = [
-            visible_input(AssistantTurnRead.model_validate(turn, from_attributes=True))
-            for turn in reversed(rows[:limit])
-        ]
+        turns = []
+        for turn in reversed(rows[:limit]):
+            fields = {
+                name: getattr(turn, name)
+                for name in (
+                    "id",
+                    "request_id",
+                    "sequence",
+                    "message",
+                    "status",
+                    "error",
+                    "draft_revision",
+                    "created_at",
+                )
+            }
+            fields["result"] = decode_turn_result(turn.result).response
+            turns.append(visible_input(AssistantTurnRead.model_validate(fields)))
         for dto, turn in zip(turns, reversed(rows[:limit])):
             if expired(turn):
                 dto.status = "interrupted"
@@ -131,23 +151,44 @@ class AssistantConversationService:
     def prepare(self, conversation_id: str, payload: AssistantTurnRequest) -> PreparedTurn:
         conversation = self.repository.get(conversation_id)
         draft = self.drafts.get(conversation.draft_id)
+        observed_draft_revision = draft.revision
         previous = None
+        agent_state = None
         encoded = stored_input(payload)
 
         def validate_current_context():
-            nonlocal previous
+            nonlocal previous, agent_state
+            current_draft = self.drafts.get(conversation.draft_id)
+            if current_draft.revision != observed_draft_revision:
+                raise ConflictError("The plan changed while preparing this request. Reload it.")
             previous_data = self.repository.latest_result(conversation_id)
-            previous = (
-                AssistantChatResponse.model_validate(previous_data) if previous_data else None
-            )
+            decoded = decode_turn_result(previous_data)
+            previous, agent_state = decoded.response, decoded.agent_state
             if payload.action == "start" and previous is not None:
                 raise ConflictError("This chat has already started. Reload its history.")
             self.validate_answer(payload.answer, previous)
+            if payload.answer is not None and previous.question.purpose == "clarification":
+                if decoded.continuation_unavailable or agent_state is None:
+                    raise ConflictError(
+                        "This clarification cannot be resumed. Send a new request or use a tool.",
+                        details={"reason": "continuation_unavailable"},
+                    )
+                if agent_state.observed_draft_revision != draft.revision:
+                    raise ConflictError(
+                        "The plan changed after this question. Start a new request.",
+                        details={"reason": "stale_question"},
+                    )
+                pending = agent_state.pending_question
+                if pending is None or pending.question.id != payload.answer.question_id:
+                    raise ConflictError(
+                        "This question is no longer active. Reload the chat.",
+                        details={"reason": "stale_question"},
+                    )
 
         turn, claim = self.repository.begin(
             conversation_id,
             payload.model_copy(update={"message": encoded}),
-            draft.revision,
+            observed_draft_revision,
             validate_current_context,
         )
         conversation = self.repository.get(conversation_id)
@@ -172,6 +213,13 @@ class AssistantConversationService:
         explicit_codes = AssistantService._course_codes(payload.message)
         # Schedule requests use the current owned plan; reference follow-ups use the last
         # explicit course target. Neither a catalogue listing nor a transcript becomes a target.
+        referenced_result = None
+        if agent_state is not None and agent_state.result_references:
+            reference = agent_state.result_references[-1]
+            referenced = decode_turn_result(
+                self.repository.result_for_turn(conversation_id, reference.turn_id)
+            )
+            referenced_result = referenced.schedule_result or referenced.response
         return PreparedTurn(
             turn=turn,
             claim=claim,
@@ -183,6 +231,8 @@ class AssistantConversationService:
             navigation=payload.action if payload.action.startswith("change_") else None,
             language=payload.language,
             tool=payload.tool,
+            agent_state=agent_state,
+            referenced_result=referenced_result,
             context={
                 "preferences": preferences.model_dump(mode="json"),
                 "context_draft_preferences": draft.preferences,
@@ -211,6 +261,7 @@ class AssistantConversationService:
             raise ValidationError("Answer this question before continuing.")
         if (
             question.stage == "preferences"
+            and question.purpose == "guided"
             and "any" in answer.selected
             and (len(answer.selected) > 1 or (answer.other or "").strip())
         ):
@@ -224,7 +275,11 @@ class AssistantConversationService:
 
         turn, claim = prepared.turn, prepared.claim
         if claim is None:
-            yield encode(AssistantStreamEvent(event="result", result=turn.result))
+            yield encode(
+                AssistantStreamEvent(
+                    event="result", result=decode_turn_result(turn.result).response
+                )
+            )
             return
         finalized = False
         try:
@@ -234,7 +289,42 @@ class AssistantConversationService:
                 )
             )
             try:
-                if hasattr(assistant, "guided_chat"):
+                agent_state = None
+                schedule_result = None
+                native_answer = (
+                    prepared.answer is not None
+                    and prepared.previous is not None
+                    and prepared.previous.question is not None
+                    and prepared.previous.question.purpose == "clarification"
+                )
+                use_agent = (
+                    getattr(assistant, "agent_provider", None) is not None
+                    and not prepared.start
+                    and prepared.navigation is None
+                    and prepared.tool is None
+                    and (prepared.answer is None or native_answer)
+                )
+                if use_agent:
+                    outcome = assistant.agent_chat(
+                        prepared.request,
+                        account=account,
+                        previous=prepared.previous,
+                        state=prepared.agent_state,
+                        answer=prepared.answer,
+                        language=prepared.language,
+                        target_codes=prepared.target_codes,
+                        turn_id=turn.id,
+                        draft_revision=turn.draft_revision,
+                        referenced_result=prepared.referenced_result,
+                    )
+                    result, agent_state = outcome.response, outcome.state
+                    schedule_result = getattr(outcome, "schedule_result", None)
+                elif native_answer:
+                    raise ConflictError(
+                        "The assistant cannot resume this clarification right now. Retry later.",
+                        details={"reason": "continuation_unavailable"},
+                    )
+                elif hasattr(assistant, "guided_chat"):
                     result = assistant.guided_chat(
                         prepared.request,
                         account=account,
@@ -269,6 +359,14 @@ class AssistantConversationService:
                 context = prepared.context
                 if result.preferences is not None:
                     context = {**context, "preferences": result.preferences.model_dump(mode="json")}
+                if (
+                    agent_state is not None
+                    and prepared.answer is not None
+                    and prepared.previous is not None
+                    and prepared.previous.question is not None
+                    and prepared.previous.question.stage == "courses"
+                ):
+                    context = {**context, "target_codes": agent_state.selected_course_codes}
                 explicit_codes = AssistantService._course_codes(prepared.request.message)
                 if explicit_codes:
                     context = {
@@ -289,7 +387,10 @@ class AssistantConversationService:
                 ):
                     context = {**context, "target_codes": result.flow.selected_course_codes}
                 accepted = self.repository.finish(
-                    turn, claim, result=result.model_dump(mode="json"), context=context
+                    turn,
+                    claim,
+                    result=encode_turn_result(result, agent_state, schedule_result),
+                    context=context,
                 )
                 finalized = True
                 if not accepted:

@@ -1,3 +1,9 @@
+import { downloadScheduleImage } from '@/features/schedule/downloadScheduleImage'
+
+vi.mock('@/features/schedule/downloadScheduleImage', () => ({
+  downloadScheduleImage: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,7 +11,7 @@ import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AssistantTurnRequest } from '@/api/generated'
+import type { AssistantChatResponse, AssistantTurnRequest } from '@/api/generated'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RegistrationAssistantPage } from '@/pages/RegistrationAssistantPage'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -223,6 +229,7 @@ async function renderPage(
 }
 
 beforeEach(() => {
+  vi.mocked(downloadScheduleImage).mockResolvedValue(undefined)
   sessionStorage.clear()
   // Preserve the prototype interaction tests while production hides this scripted tool.
   vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'true')
@@ -772,13 +779,13 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Собрать расписание/ })).toBeInTheDocument()
 
-    expect(
-      screen.getByText(/BYTAN draft · 0 selected sections · Register manually in SDU/),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Timetable preview · Register manually in SDU')).toBeInTheDocument()
     expect(
       (await screen.findAllByText('Выберите курсы, чтобы собрать расписание'))[0],
     ).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
   })
@@ -1607,155 +1614,6 @@ async function askForLiveSections(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   await screen.findByRole('region', { name: 'CSS410 sections' })
 }
-describe('live saved registration canvas', () => {
-  it('selects real meetings, checks, previews and explicitly applies a variant, then removes it', async () => {
-    const user = userEvent.setup()
-    const store = setupSavedDraft()
-    await renderPage('sdu_platform')
-    await screen.findByRole('button', { name: 'Saved SDU plan' })
-    await askForLiveSections(user)
-    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(
-      await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' }),
-    ).toBeInTheDocument()
-    const weeklyTable = within(canvas).getByRole('region', { name: 'Weekly meeting grid' })
-    expect(
-      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
-    ).toHaveTextContent('13:20–14:10')
-    expect(
-      within(weeklyTable).getByRole('list', { name: 'Sunday grid meetings' }),
-    ).toHaveTextContent('D-402')
-    expect(
-      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
-    ).toHaveTextContent('09:15–10:35')
-    expect(
-      within(weeklyTable).getByRole('list', { name: 'Monday grid meetings' }),
-    ).toHaveTextContent('C-201')
-    expect(
-      within(canvas).getByText('Not verified: prerequisites, required section combinations.'),
-    ).toBeInTheDocument()
-    await user.click(within(canvas).getByRole('button', { name: 'Check draft' }))
-    expect(checkAssistantDraft).toHaveBeenCalledWith({ path: { draft_id: 'draft-a' } })
-    await user.click(within(canvas).getByRole('button', { name: 'Build alternatives' }))
-    const apply = await within(canvas).findByRole('button', { name: 'Apply variant 1' })
-    expect(store.read().section_ids).toEqual(['CSS410-03N'])
-    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
-    expect(within(canvas).getByText('Friday is free')).toBeInTheDocument()
-    await user.click(apply)
-    expect(
-      await within(canvas).findByRole('button', { name: 'Remove CSS410-04N' }),
-    ).toBeInTheDocument()
-    expect(store.read().section_ids).toEqual(['CSS410-04N'])
-    await user.click(within(canvas).getByRole('button', { name: 'Remove CSS410-04N' }))
-    expect(await within(canvas).findByText('No sections selected yet')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(within(canvas).getByRole('button', { name: 'Choose sections' })).toHaveFocus(),
-    )
-  })
-  it('replaces a course kind explicitly and preserves choices across reload', async () => {
-    const user = userEvent.setup()
-    setupSavedDraft()
-    const view = await renderPage('sdu_platform')
-    await screen.findByRole('button', { name: 'Saved SDU plan' })
-    await askForLiveSections(user)
-    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-    await user.click(
-      await within(screen.getByRole('region', { name: 'CSS410 sections' })).findByRole('button', {
-        name: 'Replace CSS410-03N',
-      }),
-    )
-    expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
-    expect(updateAssistantDraft.mock.calls[1]?.[0].body.section_ids).toEqual(['CSS410-04N'])
-    view.unmount()
-    await renderPage('sdu_platform')
-    expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
-    expect(screen.getByText('Show sections for CSS410')).toBeInTheDocument()
-    expect(chatWithAssistant).toHaveBeenCalledTimes(1)
-  })
-  it('sends a canvas note through contextual chat and never auto-applies the response', async () => {
-    const user = userEvent.setup()
-    setupSavedDraft()
-    await renderPage('sdu_platform')
-    await screen.findByRole('button', { name: 'Saved SDU plan' })
-    await askForLiveSections(user)
-    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-    await screen.findByRole('button', { name: 'Remove CSS410-03N' })
-    chatWithAssistant.mockResolvedValueOnce({
-      data: {
-        intent: 'build_timetable',
-        status: 'ok',
-        reply: 'Here is an option.',
-        preferences: { required_free_days: ['friday'] },
-        timetables: {
-          found: true,
-          combinations_examined: 1,
-          timetables: [{ sections: [LIVE_OTHER], score: 1 }],
-        },
-      },
-    })
-    const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
-    await user.type(note, 'Keep Friday free')
-    await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
-    expect(await screen.findByText('Here is an option.')).toBeInTheDocument()
-    expect(chatWithAssistant.mock.calls.at(-1)?.[0]).toEqual({
-      body: {
-        message: 'Keep Friday free',
-        request_id: expect.any(String),
-        revision: expect.any(Number),
-      },
-    })
-    expect(note).toHaveValue('')
-    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Apply variant 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
-  })
-  it('keeps saved choices on stale revision rejection and reloads without overwriting', async () => {
-    const user = userEvent.setup()
-    setupSavedDraft()
-    await renderPage('sdu_platform')
-    await screen.findByRole('button', { name: 'Saved SDU plan' })
-    await askForLiveSections(user)
-    updateAssistantDraft.mockResolvedValueOnce({
-      error: { error: { code: 'draft_revision_conflict', message: 'Draft changed' } },
-      response: { ok: false, status: 409 },
-    })
-    await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-    const reload = await screen.findByRole('button', { name: 'Reload saved draft' })
-    expect(screen.getByText('No sections selected yet')).toBeInTheDocument()
-    await user.click(reload)
-    expect(updateAssistantDraft).toHaveBeenCalledTimes(1)
-    expect(getAssistantDraft.mock.calls.length).toBeGreaterThanOrEqual(2)
-  })
-})
-
-it('preserves a new comment while an earlier assistant request finishes', async () => {
-  const user = userEvent.setup()
-  setupSavedDraft()
-  await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  let finish: ((value: unknown) => void) | undefined
-  chatWithAssistant.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve
-      }),
-  )
-  const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
-  await user.type(note, 'Free Friday')
-  await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
-  await user.clear(note)
-  await user.type(note, 'Prefer morning now')
-  finish?.({
-    data: { intent: 'build_timetable', status: 'ok', reply: 'Earlier request completed.' },
-  })
-  await screen.findByText('Earlier request completed.')
-  expect(note).toHaveValue('Prefer morning now')
-  expect(
-    screen.getByText('Comment changes are not saved. Save comment to keep them after reload.'),
-  ).toBeInTheDocument()
-})
 
 it('offers Rename and Delete for each saved chat and keeps the plan after deletion', async () => {
   const user = userEvent.setup()
@@ -1786,7 +1644,9 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
   expect(deleteAssistantConversation).toHaveBeenCalledWith({
     path: { conversation_id: 'chat-draft-a' },
   })
-  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toBeInTheDocument()
+  expect(
+    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+  ).not.toBeInTheDocument()
   expect(screen.getByText(/No chat selected/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   expect(savedConversations.has('chat-draft-a')).toBe(false)
@@ -1939,8 +1799,6 @@ it('isolates saved canvas and chat messages when the account changes', async () 
   const view = await renderPage('sdu_platform')
   await screen.findByRole('button', { name: 'Saved SDU plan' })
   await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
   listAssistantDrafts.mockResolvedValue({
     data: { items: [] },
     response: { ok: true, status: 200 },
@@ -1968,110 +1826,9 @@ it('isolates saved canvas and chat messages when the account changes', async () 
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
-  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
-})
-
-it('keeps a rejected variant and the original draft available for retry', async () => {
-  const user = userEvent.setup()
-  const store = setupSavedDraft()
-  await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
-  await user.click(screen.getByRole('button', { name: 'Build alternatives' }))
-  await screen.findByRole('button', { name: 'Apply variant 1' })
-  updateAssistantDraft.mockResolvedValueOnce({
-    error: { error: { code: 'temporarily_unavailable', message: 'Could not save this variant' } },
-    response: { ok: false, status: 503 },
-  })
-  await user.click(screen.getByRole('button', { name: 'Apply variant 1' }))
-  await screen.findByText('Could not save this variant')
-  expect(store.read().section_ids).toEqual(['CSS410-03N'])
-  expect(screen.getByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Retry draft operation' }))
-  expect(await screen.findByRole('button', { name: 'Remove CSS410-04N' })).toBeInTheDocument()
-})
-
-it('retains an unsent canvas note when the assistant fails', async () => {
-  const user = userEvent.setup()
-  setupSavedDraft()
-  await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  chatWithAssistant.mockRejectedValueOnce(new Error('Provider unavailable'))
-  const note = screen.getByRole('textbox', { name: 'Your comment on this draft' })
-  await user.type(note, 'Keep Friday free')
-  await user.click(screen.getByRole('button', { name: 'Send to assistant' }))
-  expect(await screen.findByText('Provider unavailable')).toBeInTheDocument()
-  expect(note).toHaveValue('Keep Friday free')
-  expect(updateAssistantDraft).not.toHaveBeenCalled()
-})
-
-it('retains the originating answer when the first selection creates a durable draft', async () => {
-  const user = userEvent.setup()
-  const store = setupSavedDraft()
-  listAssistantDrafts.mockResolvedValue({
-    data: { items: [] },
-    response: { ok: true, status: 200 },
-  })
-  createAssistantDraft.mockImplementation(async () => ({
-    data: store.read(),
-    response: { ok: true, status: 200 },
-  }))
-  await renderPage('sdu_platform')
-  await screen.findByText(/Saved ·/)
-  await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-  expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
-  expect(createAssistantDraft).toHaveBeenCalledTimes(1)
-})
-
-it('restores the saved comment and selections when switching live chats', async () => {
-  const user = userEvent.setup()
-  const store = setupSavedDraft()
-  await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
-  await user.type(
-    screen.getByRole('textbox', { name: 'Your comment on this draft' }),
-    'Prefer morning',
-  )
-  await user.click(screen.getByRole('button', { name: 'Save comment' }))
-  const next = {
-    ...store.read(),
-    id: 'draft-b',
-    title: 'Another live plan',
-    note: '',
-    section_ids: [],
-    sections: [],
-    course_codes: [],
-  }
-  createAssistantDraft.mockResolvedValue({ data: next, response: { ok: true, status: 200 } })
-  listAssistantDrafts.mockImplementation(async () => ({
-    data: { items: [store.read(), next] },
-    response: { ok: true, status: 200 },
-  }))
-  getAssistantDraft.mockImplementation(async ({ path }: { path: { draft_id: string } }) => ({
-    data: path.draft_id === 'draft-b' ? next : store.read(),
-    response: { ok: true, status: 200 },
-  }))
-  await user.click(
-    within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
-      name: 'New chat',
-    }),
-  )
-  await screen.findByRole('button', { name: 'Another live plan' })
-  await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
-  expect(await screen.findByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue('')
-  expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
-  expect(await screen.findByRole('button', { name: 'Remove CSS410-03N' })).toBeInTheDocument()
-  expect(screen.getByRole('textbox', { name: 'Your comment on this draft' })).toHaveValue(
-    'Prefer morning',
-  )
+  expect(
+    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+  ).not.toBeInTheDocument()
 })
 
 it('retries New chat with its already-created plan and preserves the current chat until success', async () => {
@@ -2136,27 +1893,6 @@ it('retries New chat with its already-created plan and preserves the current cha
   expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
 })
 
-it('invalidates a built preview after preferences change', async () => {
-  const user = userEvent.setup()
-  setupSavedDraft()
-  await renderPage('sdu_platform')
-  await screen.findByRole('button', { name: 'Saved SDU plan' })
-  await askForLiveSections(user)
-  await user.click(screen.getByRole('button', { name: 'Add CSS410-03N to draft' }))
-  await screen.findByRole('button', { name: 'Remove CSS410-03N' })
-  await user.click(screen.getByRole('button', { name: 'Build alternatives' }))
-  await screen.findByRole('button', { name: 'Apply variant 1' })
-  const fieldset = screen.getByText('Require free days (hard)').closest('fieldset')
-  assert(fieldset)
-  await user.click(within(fieldset).getByRole('checkbox', { name: 'Friday' }))
-  await user.click(screen.getByRole('button', { name: 'Save preferences' }))
-  await screen.findByText(/Saved ·/)
-  expect(screen.queryByRole('button', { name: 'Apply variant 1' })).not.toBeInTheDocument()
-  expect(updateAssistantDraft.mock.calls.at(-1)?.[0].body.preferences.required_free_days).toEqual([
-    'friday',
-  ])
-})
-
 describe('guided assistant flow', () => {
   function guidedResponse(stage: 'courses' | 'preferences' | 'complete') {
     return {
@@ -2199,7 +1935,7 @@ describe('guided assistant flow', () => {
         : {}),
     }
   }
-  it('starts once in StrictMode, asks questions, previews in canvas, applies explicitly and resumes after reload', async () => {
+  it('starts once in StrictMode, asks questions, downloads the preview without saving and resumes after reload', async () => {
     stubViewport(1440)
     const user = userEvent.setup()
     const store = setupSavedDraft()
@@ -2247,41 +1983,30 @@ describe('guided assistant flow', () => {
     expect(screen.getByRole('checkbox', { name: /Без предпочтений/ })).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Собрать расписание' }))
     const canvas = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(await within(canvas).findByRole('button', { name: 'Apply variant 1' })).toBeEnabled()
+    expect(
+      await within(canvas).findByRole('button', {
+        name: /Download timetable|Скачать расписание|Кестені жүктеу/,
+      }),
+    ).toBeEnabled()
+    expect(within(canvas).getByText('Preview · Download or take a screenshot')).toBeInTheDocument()
     expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
-    expect(within(canvas).getByRole('button', { name: 'Таблица' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(within(canvas).queryByRole('button', { name: 'Список' })).not.toBeInTheDocument()
     expect(store.read().section_ids).toEqual([])
     expect(updateAssistantDraft).not.toHaveBeenCalled()
-    await user.click(within(canvas).getByRole('button', { name: 'Apply variant 1' }))
-    await within(canvas).findByRole('button', { name: 'Remove CSS410-03N' })
-    expect(store.read().section_ids).toEqual(['CSS410-03N'])
-    expect(store.read().preferences).toEqual({ earliest_start: '10:00:00' })
-    const savedSchedule = within(canvas).getByRole('region', { name: 'Сохранённое расписание' })
-    expect(
-      within(savedSchedule).getByRole('region', { name: 'Weekly meeting grid' }),
-    ).toBeInTheDocument()
-    expect(within(canvas).queryByRole('button', { name: 'Variant 1' })).not.toBeInTheDocument()
-    view.unmount()
-  })
-  it('retries navigation with its saved action instead of sending an empty freeform message', async () => {
-    stubViewport(1440)
-    const user = userEvent.setup()
-    setupSavedDraft()
-    chatWithAssistant
-      .mockRejectedValueOnce(new Error('Navigation unavailable'))
-      .mockResolvedValue({ data: guidedResponse('courses') })
-    await renderPage('sdu_platform')
-    await user.click(screen.getByRole('button', { name: 'Изменить курсы' }))
-    await screen.findByText('Navigation unavailable')
-    await user.click(screen.getByRole('button', { name: 'Retry saved message' }))
-    await screen.findByRole('checkbox', { name: /CSS410 — Algorithms/ })
-    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.action).toBe('change_courses')
-    expect(chatWithAssistant.mock.calls[0]?.[0].body.request_id).toBe(
-      chatWithAssistant.mock.calls[1]?.[0].body.request_id,
+    await user.click(
+      within(canvas).getByRole('button', {
+        name: /Download timetable|Скачать расписание|Кестені жүктеу/,
+      }),
     )
+    expect(downloadScheduleImage).toHaveBeenCalledWith(
+      [LIVE_SECTION],
+      expect.any(Array),
+      expect.any(String),
+    )
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    expect(store.read().section_ids).toEqual([])
+    expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
+    view.unmount()
   })
   it('bounds readable summaries without truncating structured course IDs or custom answers', async () => {
     stubViewport(1440)
@@ -2311,6 +2036,224 @@ describe('guided assistant flow', () => {
   })
 })
 
+describe('native assistant clarification', () => {
+  const questionId = 'b'.repeat(32)
+
+  function questionResponse(): AssistantChatResponse {
+    return {
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: 'Уточните условие для пятницы.',
+      preferences: { preferred_free_days: ['friday'] },
+      course_codes: ['CSS410'],
+      tools_called: ['ask_question'],
+      question: {
+        id: questionId,
+        purpose: 'clarification',
+        stage: 'preferences',
+        prompt: 'Пятница обязательно должна быть свободной?',
+        mode: 'single',
+        allow_other: false,
+        options: [
+          { id: 'required', title: 'Обязательно' },
+          { id: 'preferred', title: 'Желательно' },
+        ],
+      },
+    }
+  }
+
+  function previewResponse(): AssistantChatResponse {
+    return {
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: 'Вариант готов для просмотра.',
+      course_codes: ['CSS410'],
+      tools_called: ['build_timetable'],
+      preferences: { required_free_days: ['friday'] },
+      timetables: {
+        found: true,
+        combinations_examined: 1,
+        search_complete: true,
+        timetables: [{ sections: [LIVE_SECTION], score: 1, scores: [] }],
+      },
+    }
+  }
+
+  async function requestSchedule(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(
+      screen.getByPlaceholderText('Ask BYTAN…'),
+      'Собери расписание со свободной пятницей',
+    )
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await screen.findByRole('radio', { name: 'Обязательно' })
+  }
+
+  it.each([
+    { language: 'en', continueLabel: 'Continue', buildLabel: 'Build schedule', backLabel: 'Back' },
+    { language: 'kk', continueLabel: 'Жалғастыру', buildLabel: 'Кесте құру', backLabel: 'Артқа' },
+  ] as const)(
+    'restores and answers a $language clarification using its response language without guided flow',
+    async ({ language, continueLabel, buildLabel, backLabel }) => {
+      stubViewport(1440)
+      const user = userEvent.setup()
+      setupSavedDraft()
+      const response = { ...questionResponse(), language }
+      expect(response.flow).toBeUndefined()
+      chatWithAssistant
+        .mockResolvedValueOnce({ data: response })
+        .mockResolvedValueOnce({ data: { ...previewResponse(), language } })
+      let view = await renderPage('sdu_platform')
+      await requestSchedule(user)
+
+      const dock = composerDock()
+      expect(within(dock).getByRole('button', { name: continueLabel })).toBeDisabled()
+      expect(within(dock).queryByRole('button', { name: buildLabel })).not.toBeInTheDocument()
+      expect(within(dock).queryByRole('button', { name: backLabel })).not.toBeInTheDocument()
+      expect(within(dock).queryByRole('button', { name: 'Продолжить' })).not.toBeInTheDocument()
+      await user.click(within(dock).getByRole('radio', { name: 'Обязательно' }))
+      view.unmount()
+      view = await renderPage('sdu_platform')
+
+      expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
+      await user.click(within(composerDock()).getByRole('button', { name: continueLabel }))
+      const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+      await within(canvas).findByRole('button', {
+        name: /Download timetable|Скачать расписание|Кестені жүктеу/,
+      })
+      expect(chatWithAssistant.mock.calls.at(-1)?.[0].body).toMatchObject({
+        language,
+        answer: { question_id: questionId, selected: ['required'] },
+      })
+      expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+      expect(updateAssistantDraft).not.toHaveBeenCalled()
+      view.unmount()
+    },
+  )
+
+  it('continues with the server question and option IDs, then previews without saving', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: questionResponse() })
+      .mockResolvedValueOnce({ data: previewResponse() })
+    await renderPage('sdu_platform')
+    await requestSchedule(user)
+
+    expect(
+      within(screen.getByRole('region', { name: 'Registration assistant' })).queryByRole(
+        'heading',
+        {
+          name: 'Draft preferences',
+        },
+      ),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Ask BYTAN' })).toHaveAttribute(
+      'autocomplete',
+      'off',
+    )
+    const dock = composerDock()
+    const submit = within(dock).getByRole('button', { name: 'Продолжить' })
+    expect(submit).toBeDisabled()
+    expect(
+      within(dock).queryByRole('button', { name: 'Собрать расписание' }),
+    ).not.toBeInTheDocument()
+    expect(within(dock).queryByRole('button', { name: 'Назад' })).not.toBeInTheDocument()
+    await user.click(within(dock).getByRole('radio', { name: 'Обязательно' }))
+    await user.click(submit)
+
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(
+      await within(canvas).findByRole('button', {
+        name: /Download timetable|Скачать расписание|Кестені жүктеу/,
+      }),
+    ).toBeEnabled()
+    expect(within(canvas).getByText('Preview · Download or take a screenshot')).toBeInTheDocument()
+    const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
+    expect(request.answer).toEqual({ question_id: questionId, selected: ['required'] })
+    expect(request.message).toBe('Обязательно')
+    expect(request.request_id).not.toBe(chatWithAssistant.mock.calls[0]?.[0].body.request_id)
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+  })
+
+  it('restores the pending card and local choice after reload, then sends a text answer unchanged', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: questionResponse() })
+      .mockResolvedValueOnce({ data: previewResponse() })
+    let view = await renderPage('sdu_platform')
+    await requestSchedule(user)
+    await user.click(screen.getByRole('radio', { name: 'Обязательно' }))
+    view.unmount()
+    view = await renderPage('sdu_platform')
+
+    expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
+    expect(within(composerDock()).getByRole('button', { name: 'Продолжить' })).toBeEnabled()
+    expect(chatWithAssistant).toHaveBeenCalledTimes(1)
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Пятница обязательно свободная')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    await within(canvas).findByRole('button', {
+      name: /Download timetable|Скачать расписание|Кестені жүктеу/,
+    })
+
+    const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
+    expect(request.message).toBe('Пятница обязательно свободная')
+    expect(request.answer).toBeUndefined()
+    expect(request.action ?? 'message').toBe('message')
+    expect(
+      within(composerDock()).queryByRole('radio', { name: 'Обязательно' }),
+    ).not.toBeInTheDocument()
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('keeps a cancelled question inactive after the server response and reload', async () => {
+    const user = userEvent.setup()
+    const store = setupSavedDraft()
+    chatWithAssistant.mockResolvedValueOnce({ data: questionResponse() }).mockResolvedValueOnce({
+      data: {
+        intent: 'unsupported',
+        status: 'insufficient_data',
+        reply: 'Запрос отменён. Сохранённый план не изменён.',
+        tools_called: [],
+      } satisfies AssistantChatResponse,
+    })
+    let view = await renderPage('sdu_platform')
+    await requestSchedule(user)
+    await user.click(screen.getByRole('radio', { name: 'Обязательно' }))
+    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Отмени запрос')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await screen.findByText('Запрос отменён. Сохранённый план не изменён.')
+
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.message).toBe('Отмени запрос')
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.answer).toBeUndefined()
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Обязательно' })).not.toBeInTheDocument()
+    view.unmount()
+    view = await renderPage('sdu_platform')
+
+    await screen.findByText('Запрос отменён. Сохранённый план не изменён.')
+    expect(
+      within(composerDock()).queryByRole('button', { name: 'Продолжить' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Обязательно' })).not.toBeInTheDocument()
+    expect(chatWithAssistant).toHaveBeenCalledTimes(2)
+    expect(store.read().section_ids).toEqual([])
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    view.unmount()
+  })
+})
+
 describe('registration tools', () => {
   const toolResult = {
     intent: 'check_draft',
@@ -2333,7 +2276,9 @@ describe('registration tools', () => {
     const tools = screen.getByRole('group', { name: 'Инструменты регистрации' })
     expect(within(tools).getAllByRole('button')).toHaveLength(5)
     await user.keyboard('{Shift>}{Tab}{/Shift}')
-    expect(within(tools).getByRole('button', { name: 'Проверить сохранённый план' })).toHaveFocus()
+    expect(
+      within(tools).getByRole('button', { name: 'Проверить контекст расписания' }),
+    ).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(toggle).toHaveFocus()
     expect(restoreFocus).toHaveBeenLastCalledWith({ preventScroll: true })
@@ -2349,7 +2294,7 @@ describe('registration tools', () => {
     ['Найти секции', 'list_sections'],
     ['Проверить пререквизиты', 'check_eligibility'],
     ['Собрать расписание', 'build_timetable'],
-    ['Проверить сохранённый план', 'check_draft'],
+    ['Проверить контекст расписания', 'check_draft'],
   ] as const)(
     'runs %s as its typed action and restores it in saved history',
     async (label, tool) => {
@@ -2379,7 +2324,7 @@ describe('registration tools', () => {
       expect(restoreFocus).toHaveBeenLastCalledWith({ preventScroll: true })
       expect(composer).toHaveValue('My unsent question')
       const activity = screen.getByRole('list', { name: 'Использованные инструменты' })
-      expect(within(activity).getByText('Проверка сохранённого плана')).toBeInTheDocument()
+      expect(within(activity).getByText('Проверка контекста расписания')).toBeInTheDocument()
       expect(updateAssistantDraft).not.toHaveBeenCalled()
       view.unmount()
       view = await renderPage('sdu_platform')
@@ -2402,7 +2347,7 @@ describe('registration tools', () => {
     await renderPage('sdu_platform')
     const toggle = screen.getByRole('button', { name: 'Инструменты' })
     await user.click(toggle)
-    await user.click(screen.getByRole('button', { name: 'Проверить сохранённый план' }))
+    await user.click(screen.getByRole('button', { name: 'Проверить контекст расписания' }))
     await waitFor(() => expect(chatWithAssistant).toHaveBeenCalledTimes(1))
     await user.click(toggle)
     const tools = screen.getByRole('group', { name: 'Инструменты регистрации' })
@@ -2429,13 +2374,15 @@ describe('registration tools', () => {
         .mockResolvedValue({ data: toolResult })
       const view = await renderPage('sdu_platform')
       await user.click(screen.getByRole('button', { name: 'Инструменты' }))
-      await user.click(screen.getByRole('button', { name: 'Проверить сохранённый план' }))
+      await user.click(screen.getByRole('button', { name: 'Проверить контекст расписания' }))
       await screen.findByText('Temporary tool failure')
       const failed = chatWithAssistant.mock.calls.at(-1)?.[0].body
       if (retryLabel === 'Retry saved message') {
         view.unmount()
         await renderPage('sdu_platform')
-        expect(screen.getByText('Проверить сохранённый план', { exact: true })).toBeInTheDocument()
+        expect(
+          screen.getByText('Проверить контекст расписания', { exact: true }),
+        ).toBeInTheDocument()
       }
       await user.click(screen.getByRole('button', { name: retryLabel }))
       await screen.findAllByText(toolResult.reply)

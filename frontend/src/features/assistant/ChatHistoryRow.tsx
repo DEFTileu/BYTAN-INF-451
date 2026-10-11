@@ -117,25 +117,30 @@ export function ChatHistoryRow({
           ) : null}
         </form>
       ) : (
-        <div className={cn('flex min-w-0 items-center gap-1', collapsed && 'flex-col')}>
-          <button
-            type="button"
-            aria-label={title}
-            title={title}
-            aria-current={active ? 'page' : undefined}
-            onClick={onSelect}
-            disabled={disabled}
-            aria-describedby={describedBy}
-            className={cn(
-              'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-md)] border border-transparent px-2 text-left text-sm hover:bg-[var(--color-surface-muted)]',
-              collapsed && 'w-full justify-center px-0',
-              active && 'border-[var(--color-primary)]/40 bg-[var(--color-primary)]/10 font-medium',
-            )}
-          >
-            <MessageSquare size={16} className="shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">{title}</span>}
-            {active && <span className="sr-only">Current chat</span>}
-          </button>
+        <div
+          className={cn(
+            'flex min-w-0 items-center rounded-[var(--radius-md)] border border-transparent',
+            active && 'border-[var(--color-primary)]/40 bg-[var(--color-primary)]/10 font-medium',
+          )}
+        >
+          {!collapsed ? (
+            <button
+              type="button"
+              aria-label={title}
+              title={title}
+              aria-current={active ? 'page' : undefined}
+              onClick={onSelect}
+              disabled={disabled}
+              aria-describedby={describedBy}
+              className={cn(
+                'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-md)] border border-transparent px-2 text-left text-sm hover:bg-[var(--color-surface-muted)]',
+              )}
+            >
+              <MessageSquare size={16} className="shrink-0" aria-hidden="true" />
+              {!collapsed && <span className="truncate">{title}</span>}
+              {active && <span className="sr-only">Current chat</span>}
+            </button>
+          ) : null}
           <Menu
             align="end"
             widthClassName="sm:w-44"
@@ -143,15 +148,24 @@ export function ChatHistoryRow({
               <button
                 type="button"
                 {...props}
-                aria-label={`More options for ${title}`}
-                title={`More options for ${title}`}
+                aria-label={collapsed ? title : `More options for ${title}`}
+                title={collapsed ? title : `More options for ${title}`}
+                aria-current={collapsed && active ? 'page' : undefined}
+                aria-describedby={collapsed ? describedBy : undefined}
                 disabled={disabled}
                 className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-md)] text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)]"
               >
-                <MoreHorizontal size={18} aria-hidden="true" />
+                {collapsed ? (
+                  <MessageSquare size={16} aria-hidden="true" />
+                ) : (
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                )}
               </button>
             )}
           >
+            {collapsed ? (
+              <MenuItem icon={MessageSquare} label="Open chat" onSelect={onSelect} />
+            ) : null}
             <MenuItem icon={Pencil} label="Rename" onSelect={startRename} />
             <MenuItem
               icon={Trash2}

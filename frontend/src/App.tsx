@@ -14,6 +14,9 @@ const queryClient = createQueryClient((reason) =>
 const router = createBrowserRouter(routes)
 
 export function App() {
+  // Standalone development demos must not resolve a real account or run the boot overlay.
+  if (import.meta.env.DEV && window.location.pathname.startsWith('/demo/schedule'))
+    return <RouterProvider router={router} />
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
