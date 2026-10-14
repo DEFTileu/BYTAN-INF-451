@@ -1,7 +1,13 @@
 # Next sprint — proposed preparation
 
 Live Jira descriptions read on 2026-09-27 identify the existing Sprint 4 scope below. All four
-were `К выполнению` at the read. These are existing backlog items, not new stories or a promise
+were `К выполнению` at the read. **Update 2026-10-14 (GitHub only; Jira not readable):** merged
+PRs now exist for three of the four — #13 [#42](https://github.com/DEFTileu/BYTAN-INF-451/pull/42)
+(a fix to conflict detection), #14 [#44](https://github.com/DEFTileu/BYTAN-INF-451/pull/44) and
+#16 [#46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46), all merged 2026-09-30. No PR was
+found for #15 (BYTAN-26) by title search. The table below is the original plan; verify each
+story's Jira status and acceptance before treating it as done. Sprint 4's planned date is
+30.10.26, 16 days from this refresh. These are existing backlog items, not new stories or a promise
 that the Product Owner has accepted this proposed implementation order.
 
 | Story | Jira | Estimate | Responsible person | Dependency |
