@@ -58,6 +58,7 @@ not a new estimate or a claim of completed velocity.
 
 | File | Purpose |
 | --- | --- |
+| [sprint-report.md](sprint-report.md) | What was planned and built, with screenshots and a Jira / GitHub / workbook comparison |
 | [backlog.md](backlog.md) | Timestamped sprint snapshot from live Jira |
 | [implementation-and-qa.md](implementation-and-qa.md) | Verified evidence, review and acceptance gaps |
 | [demo.md](demo.md) | Offline demonstration procedure and expected outcomes |
