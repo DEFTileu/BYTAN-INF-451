@@ -58,7 +58,7 @@ continues through `PUT /api/v1/account/preferences`.
 
 The current SDU Platform course payload contains no prerequisite graph. Missing prerequisite
 rules must never become empty rules. BYTAN does not enforce semester credit limits: supplied
-limits and their availability are legacy profile metadata and never block a selection, draft
+limits and their availability are profile metadata and never block a selection, draft
 or recommendation.
 
 The one place a limit is read is the catalog's tentative selection (BYTAN-23). `POST

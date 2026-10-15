@@ -788,11 +788,11 @@ export type AssistantTurnRead = {
    * The requested backend tool, if this was a run_tool turn.
    */
   tool?:
+    | 'build_timetable'
     | 'list_courses'
     | 'list_sections'
-    | 'check_eligibility'
-    | 'build_timetable'
     | 'check_draft'
+    | 'check_eligibility'
     | null
 }
 
@@ -833,11 +833,11 @@ export type AssistantTurnRequest = {
    * Allowlisted backend tool for run_tool; uses the owned plan and saved preferences.
    */
   tool?:
+    | 'build_timetable'
     | 'list_courses'
     | 'list_sections'
-    | 'check_eligibility'
-    | 'build_timetable'
     | 'check_draft'
+    | 'check_eligibility'
     | null
 }
 

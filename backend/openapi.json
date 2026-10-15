@@ -1386,11 +1386,11 @@
             "anyOf": [
               {
                 "enum": [
+                  "build_timetable",
                   "list_courses",
                   "list_sections",
-                  "check_eligibility",
-                  "build_timetable",
-                  "check_draft"
+                  "check_draft",
+                  "check_eligibility"
                 ],
                 "type": "string"
               },
@@ -1478,11 +1478,11 @@
             "anyOf": [
               {
                 "enum": [
+                  "build_timetable",
                   "list_courses",
                   "list_sections",
-                  "check_eligibility",
-                  "build_timetable",
-                  "check_draft"
+                  "check_draft",
+                  "check_eligibility"
                 ],
                 "type": "string"
               },
