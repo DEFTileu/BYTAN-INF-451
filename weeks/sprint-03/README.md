@@ -6,7 +6,7 @@ Prepared for [BYTAN-42](https://bytan.atlassian.net/browse/BYTAN-42). This packa
 preparation and verified implementation evidence. The sprint review, Product Owner acceptance,
 retrospective and lecturer hand-in have not been recorded as completed.
 
-**Refreshed 2026-10-14 against `main` at `caa0d5c`.** The first version (2026-09-27) was written
+**Refreshed 2026-10-15 against `main` at `caa0d5c`.** The first version (2026-09-27) was written
 while PRs #24–26 were still open. This refresh re-reads GitHub and the repository. Live Jira was
 **not** readable in this session (the Atlassian connector had no access to `bytan.atlassian.net`),
 so every Jira status below is a dated snapshot, not a current read.
@@ -17,8 +17,8 @@ so every Jira status below is a dated snapshot, not a current read.
 | --- | --- | --- | --- |
 | #9 Prerequisite graph | BYTAN-20 | [#23](https://github.com/DEFTileu/BYTAN-INF-451/pull/23) | **Delivered.** Squash `99fb488`. |
 | #10 Eligibility check | BYTAN-21 | [#24](https://github.com/DEFTileu/BYTAN-INF-451/pull/24) | **Delivered.** Squash `4c98b1b`: per-course server verdict, reasons, unavailable/retry state in the catalog. |
-| #11 Explain why a course is locked | BYTAN-22 | [#26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) | **Not on `main`.** Only the baseline reason list from #10 is present. The dedicated explanation with prerequisite navigation exists only on `story/BYTAN-21-catalog-eligibility`. |
-| #12 Credit-limit check | BYTAN-23 | [#25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) | **Not on `main`, and superseded.** The selection credit summary exists only on the story branch. Since 2026-10-07 ([#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) BYTAN deliberately does not enforce credit limits. |
+| #11 Explain why a course is locked | BYTAN-22 | [#26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) | **Not on `main` yet.** Only the baseline reason list from #10 is present. The dedicated explanation with prerequisite navigation is re-landed in draft [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (open, not merged, independent review: approve). |
+| #12 Credit-limit check | BYTAN-23 | [#25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) | **Not on `main` yet.** The advisory credit summary is re-landed in draft [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (open, not merged, independent review: approve after one Required fix). It is deliberately narrower than #25: since 2026-10-07 ([#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) BYTAN does not enforce credit limits, so the total only warns and never blocks. It needs the Product Owner's confirmation. |
 
 **Why #11 and #12 are missing.** GitHub shows #25 and #26 as `MERGED`, but their base branch was
 `story/BYTAN-21-catalog-eligibility`, not `main`. #24 was squash-merged into `main` first
@@ -28,11 +28,14 @@ later. Their commits (`edc9522`, `7371f64`) are not ancestors of `main`
 `CourseLockExplanation`, `SelectionPanel` and the `credit_summary` field of
 `POST /api/v1/eligibility/check` is still unmerged.
 
-**Consequence for the hand-in.** Stories #9 and #10 can be demonstrated from `main`. #11 can be
-shown only as the reason text from #10. #12 should not be presented as delivered behaviour: its
-code is unmerged and the product no longer enforces the limit it checks. Whether to land #25/#26,
-re-scope #11/#12 or record #12 as superseded is a team and Product Owner decision, listed in the
-checklist below. The 22-point total is the planned estimate, not points delivered.
+**What was done about it (2026-10-14/15).** Two new draft PRs re-land the stories on top of
+current `main`: [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) for #11 (frontend only, 6 files) and [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) for #12 (backend, contract and
+frontend, 20 files). Neither is merged, so until a human merges them `main` still lacks both.
+
+**Consequence for the hand-in.** Stories #9 and #10 can be demonstrated from `main`. #11 and #12
+can be demonstrated from their PR branches, and must be described that way until the PRs are
+merged. #12 carries a product decision: it reverses part of #79 and needs the team and the
+Product Owner to confirm it. The 22-point total is the planned estimate, not points delivered.
 
 ## Sprint goal and scope
 
@@ -70,9 +73,9 @@ not a new estimate or a claim of completed velocity.
 
 - TODO(team): confirm the hand-in date against the lecturer's grading sheet. Jira describes
   16.10.26 as a planned deadline, but it is not verified as a course deadline here.
-- TODO(team): decide what to do about #11 and #12 (see the status table): open a new PR from
-  `story/BYTAN-21-catalog-eligibility` against `main`, re-scope, or record #12 as superseded by
-  #79. Then reconcile Jira. The sprint-02 package recorded BYTAN-22 and BYTAN-23 as `Готово` on
+- TODO(team): review and merge [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (#11) and [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (#12) or reject them. #12 first needs a
+  Product Owner decision because it brings back a credit warning that #79 removed. Then reconcile
+  Jira. The sprint-02 package recorded BYTAN-22 and BYTAN-23 as `Готово` on
   2026-10-01, which does not match what is on `main`; correct the board, do not guess.
 - TODO(team): execute the course QA scenarios, record actual results and approve derived cases.
 - TODO(team): Product Owner Nurdaulet Berdikul attends the sprint review/demo and records

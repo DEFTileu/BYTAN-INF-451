@@ -2,7 +2,7 @@
 
 **Intelligent Course Registration Assistant — INF 451 course project, topic #2, team BYTAN**
 
-Written 2026-10-14. Sources: live Jira (read in a signed-in browser), GitHub (`gh`), `main` at
+Written 2026-10-14, updated 2026-10-15 with the re-land PRs #89 and #90. Sources: live Jira (read in a signed-in browser), GitHub (`gh`), `main` at
 `caa0d5c`, the local workbook `docs/BYTAN_user_stories.xlsx`, and the application run locally on
 the synthetic fixture. The shared Google Sheet could **not** be read: Google asked for
 re-verification of the signed-in account, which an agent must not complete. The local workbook is
@@ -73,7 +73,7 @@ Example (`GET /api/v1/eligibility/INF451`):
 | ![INF451](screenshots/main-locked-missing-prerequisite.jpg) | INF451, our own course: Locked because INF351 is not passed. Lecture 04-N and practice 15-P are listed. |
 | ![INF361](screenshots/main-locked-corequisite.jpg) | INF361: prerequisites met, but "Must be taken together with MAT271". A full practice section is marked Full. |
 
-### #11 Explain why a course is locked — built, **not on `main`**
+### #11 Explain why a course is locked — built, **not on `main`; re-land PR #89 open**
 
 [PR #26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26), commit `7371f64`. On `main` the
 reason text from #10 already names the missing prerequisite (screenshots above), which satisfies
@@ -83,18 +83,22 @@ co-requisites, title lookup with honest fallback — exists only on
 `story/BYTAN-21-catalog-eligibility` (`CourseLockExplanation.tsx`, `CourseRequirementLink.tsx`,
 129 frontend tests in the PR).
 
+**Re-land:** draft [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89), frontend only,
+branch `story/BYTAN-22-lock-explanations-on-main` from current `main`. Independent review:
+approve, no Blocker or Required findings. Not merged.
+
 ![Take first](screenshots/branch-lock-explanation-take-first.jpg)
 
 *Story branch, not `main`:* INF451 lists "Take first — INF351 — Software Engineering" as a link.
 
-### #12 Credit-limit check — built, **not on `main`, and superseded**
+### #12 Credit-limit check — built, **not on `main`; narrower re-land PR #90 open**
 
 [PR #25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25), commit `edc9522`. Adds a local
 tentative selection and a server `credit_summary` on `POST /api/v1/eligibility/check`: it counts
 distinct known courses, treats equality as within the limit, and marks totals with unknown codes
 incomplete. Fixture student limit: 21 credits. Evidence in the PR: 246 backend and 130 frontend tests.
 
-| Story branch, not `main` | |
+| Original story branch, not `main` | |
 |---|---|
 | ![Within](screenshots/branch-credit-within-limit.jpg) | Three courses, 17 of 21 credits: within limit. |
 | ![Exceeded](screenshots/branch-credit-limit-exceeded.jpg) | Four courses, 22 of 21: "Semester credit limit exceeded", over by 1. |
@@ -102,6 +106,20 @@ incomplete. Fixture student limit: 21 credits. Evidence in the PR: 246 backend a
 Since 2026-10-07 ([PR #79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) BYTAN deliberately
 does not enforce credit limits (`docs/registration-foundation.md`), so landing #25 as written
 would contradict current product behaviour.
+
+**Re-land:** draft [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90), branch
+`story/BYTAN-23-credit-limit-on-main` from current `main`, 20 files. It brings the warning back
+only as an **advisory total on the REST selection check**: it never blocks, never decides
+eligibility and never reaches the assistant's tools, drafts or recommendations. An unknown limit
+(live SDU students have none) shows as "unknown", never as zero or unlimited. The summary follows
+the signed-in student. Independent review: first pass changes required (unrelated enum reordering
+in the generated contract), fixed, second pass approve. It still needs the team's and Product
+Owner's confirmation because it reverses part of #79.
+
+| PR #90 branch on current code, signed-in test account | |
+|---|---|
+| ![Within](screenshots/pr90-credit-within-limit.jpg) | Two courses, 12 of 21 credits: within limit. |
+| ![Exceeded](screenshots/pr90-credit-limit-exceeded.jpg) | Five courses, 28 of 21: "Semester credit limit exceeded", over by 7. |
 
 ### D3 Sprint 3 hand-in (BYTAN-42)
 
@@ -111,15 +129,15 @@ holds three derived scenarios (happy, failure, boundary).
 
 ## 3. Jira, GitHub, workbook — side by side
 
-Read 2026-10-14. "Done on Jira" is the status field of each issue; Jira shows the issues resolved
+Jira and workbook read 2026-10-14; GitHub re-read 2026-10-15. "Done on Jira" is the status field of each issue; Jira shows the issues resolved
 about a month ago and updated two weeks ago.
 
 | Story | Jira status | Jira comment says | GitHub | Code on `main` | Workbook |
 |---|---|---|---|---|---|
 | #9 BYTAN-20 | Готово | "Merged: 58c5370 … shipped 27.09" | #23 merged to `main` | **Yes** (`99fb488`) | row 9, tabs present, QA not executed |
 | #10 BYTAN-21 | Готово | "Merged: e84eaf2 … shipped 27.09" | #24 merged to `main` | **Yes** (`4c98b1b`) | row 10, tabs present, QA not executed |
-| #11 BYTAN-22 | Готово | "Merged via PR #26 … shipped 27.09" | #26 `MERGED` into a story branch | **No** | row 11, tabs present, QA not executed |
-| #12 BYTAN-23 | Готово | "Merged via PR #25 … shipped 27.09" | #25 `MERGED` into a story branch | **No** | row 12, tabs present, QA not executed |
+| #11 BYTAN-22 | Готово | "Merged via PR #26 … shipped 27.09" | #26 `MERGED` into a story branch; re-land [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) open draft | **No** | row 11, tabs present, QA not executed |
+| #12 BYTAN-23 | Готово | "Merged via PR #25 … shipped 27.09" | #25 `MERGED` into a story branch; re-land [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) open draft | **No** | row 12, tabs present, QA not executed |
 | D3 BYTAN-42 | Готово | "Merged: 10bd688 … shipped 27.09" | #27 merged to `main` | **Yes** (`f1442b8`) | n/a |
 
 Discrepancies to resolve:
@@ -143,15 +161,19 @@ Nothing in Jira, the workbook or the shared sheet was changed.
 
 The application was run locally on the committed synthetic fixture (no SDU credentials): backend
 `uvicorn` on port 8000 and the Vite frontend on 5173 for `main`; a scratch checkout of
-`story/BYTAN-21-catalog-eligibility` on ports 8001 and 5174 for the story-branch screenshots.
-Each used its own throwaway SQLite database and a test account created for the purpose; no
+`story/BYTAN-21-catalog-eligibility` on ports 8001 and 5174 for the original story-branch
+screenshots. The `pr90-*` screenshots were taken on the PR #90 branch itself (ports 8000 and
+5173). Each used its own throwaway SQLite database and a test account created for the purpose; no
 project file was changed to run them.
 
 ## 5. What remains for the team
 
-- Product Owner and team: decide whether to land #11 (a new PR against `main`), re-scope it, and
-  how to treat #12 given PR #79.
-- Correct Jira for BYTAN-22 and BYTAN-23 once that decision is made.
+- Review and merge [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (#11) and
+  [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (#12), or reject them. #12 first
+  needs the Product Owner's decision on reversing part of PR #79.
+- Confirm CI on #90: the Vercel deployment check was blocked and the schema-drift check has not
+  yet been seen on Python 3.12.
+- Correct Jira for BYTAN-22 and BYTAN-23 after the PRs are decided; Jira says Done today.
 - Execute the `US9`–`US12` QA scenarios and record actual results.
 - Product Owner acceptance, retrospective and the lecturer-confirmed hand-in date and channel.
 - Copy the workbook tabs into the shared Google Sheet by hand.

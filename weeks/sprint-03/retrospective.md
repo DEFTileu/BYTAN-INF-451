@@ -18,7 +18,9 @@ a server summary and coordinated frontend work. Review whether this order reduce
 Two stacked PRs (#25, #26) were merged into a feature branch after their parent (#24) had been
 squash-merged to `main`. GitHub reported `MERGED`, Jira was moved on, and nobody noticed that the
 code never reached `main` until 2026-10-14. Discuss how stacked PRs should be retargeted before the
-parent merges and who verifies that a story's commits are on `main` before `/done`.
+parent merges and who verifies that a story's commits are on `main` before `/done`. Fixing it
+cost two new draft PRs (#89, #90), a contract regeneration and an independent review, and PR #90
+reopened a product decision (credit limits, #79). Count that cost when deciding the rule.
 
 Jira status can lag a merged PR. Discuss who checks `/done` after human merge. The repo owner
 cannot review their own GitHub PR; agree which teammate provides human review in that case.
