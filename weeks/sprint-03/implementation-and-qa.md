@@ -1,6 +1,6 @@
 # Implementation and QA evidence
 
-Evidence prepared on 2026-09-27 and refreshed on 2026-10-15 against `main` at `caa0d5c`. The
+Evidence prepared on 2026-09-27 and refreshed on 2026-10-15 against `main` at `16a9138`. The
 PR and test claims in the table are **historical** (as reported on 2026-09-27); the new
 "State on `main`" column is what was checked on 2026-10-14. A local automated check, independent agent review, CI,
 human code review and Product Owner acceptance are separate events.
@@ -9,8 +9,8 @@ human code review and Product Owner acceptance are separate events.
 | --- | --- | --- | --- |
 | #9 / BYTAN-20 | [PR #23](https://github.com/DEFTileu/BYTAN-INF-451/pull/23) merged, as verified by the coordinating agent. Jira review comment records 226 backend tests plus Ruff, 21 offline evals, unchanged contract, SQLite migrations, focused 24 tests and FK-enabled rollback check. | Merged 2026-09-27 as `99fb488`; CI green (backend 3.9 and 3.12, frontend, api-contract, Docker builds). | Team runs US9QATest and records course QA. Reconcile stale Jira status through `/done`. |
 | #10 / BYTAN-21 | [PR #24](https://github.com/DEFTileu/BYTAN-INF-451/pull/24) ready for review. Coordinating agent reports local frontend lint/typecheck/tests/build passing with 122 tests, independent reviewer approval and green CI including Docker builds. Catalog renders individual server verdicts and unavailable/retry states. | Merged 2026-09-27 as `4c98b1b`; CI green. Verdict, reason list and retry state are in `CourseEligibility.tsx`. | Human review/merge and course QA TODO(team). |
-| #11 / BYTAN-22 | [PR #26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) ready for review, stacked on #24. Coordinating agent reports 129 frontend tests and lint/typecheck/build checks passing, independently repeated by the reviewer with approval and no blockers. All applicable CI passed, including frontend/API gates and Docker builds. Backend tests were skipped by the unchanged-backend gate. | **Not on `main`.** PR base was `story/BYTAN-21-catalog-eligibility`; `7371f64` is not an ancestor of `main`. `CourseLockExplanation` and `CourseRequirementLink` do not exist on `main`. Re-landed in open draft [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89). | Human review/merge and course QA TODO(team). |
-| #12 / BYTAN-23 | [PR #25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) ready for review, stacked on #24. Coordinating agent reports 246 backend tests and 130 frontend tests passing, with lint/format/typecheck/build checks, stable API regeneration and independent reviewer approval. All CI passed, including Python 3.9/3.12, frontend and Docker builds. | **Not on `main`**, same cause (`edc9522`). Separately, [#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79) (2026-10-07) states BYTAN does not enforce credit limits, so this behaviour is no longer product intent. Re-landed in narrower, advisory form in open draft [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90). | Human review/merge and course QA TODO(team). |
+| #11 / BYTAN-22 | [PR #26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) ready for review, stacked on #24. Coordinating agent reports 129 frontend tests and lint/typecheck/build checks passing, independently repeated by the reviewer with approval and no blockers. All applicable CI passed, including frontend/API gates and Docker builds. Backend tests were skipped by the unchanged-backend gate. | **Was not on `main` after #26** (PR base was `story/BYTAN-21-catalog-eligibility`; `7371f64` is not an ancestor of `main`). Re-landed and merged as [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (`f7e9b2c`). | Human review/merge and course QA TODO(team). |
+| #12 / BYTAN-23 | [PR #25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) ready for review, stacked on #24. Coordinating agent reports 246 backend tests and 130 frontend tests passing, with lint/format/typecheck/build checks, stable API regeneration and independent reviewer approval. All CI passed, including Python 3.9/3.12, frontend and Docker builds. | **Was not on `main` after #25**, same cause (`edc9522`). Separately, [#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79) (2026-10-07) states BYTAN does not enforce credit limits, so this behaviour is no longer product intent. Re-landed in narrower, advisory form and merged as [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (`7765d0c`). | Human review/merge and course QA TODO(team). |
 
 These counts come from the coordinating agent's current-session verification or the linked
 Jira review comment. This artifact does not claim those suites were rerun inside the deliverable
@@ -37,8 +37,11 @@ changed `eligibility.py` and `schemas/eligibility.py`) — a team decision, not 
 ## Re-land PRs (2026-10-14/15)
 
 Both PRs branch from `main` at `caa0d5c`, carry the Jira key in branch, commit and title, and went
-through an independent `bytan-code-reviewer` pass before creation. Both are **drafts, open and
-unmerged**. Numbers are from the PR descriptions and this session's runs, not from CI.
+through an independent `bytan-code-reviewer` pass before creation. Both were opened as drafts and
+**merged by `DEFTileu` on 2026-10-15 at 06:37 UTC** (#89 as `f7e9b2c`, #90 as `7765d0c`), with no GitHub
+review recorded. Numbers are from the PR descriptions and this session's local runs: **GitHub
+Actions CI (backend, frontend, API contract) did not run on these PRs** — its last runs are from
+2026-10-06 — so the only external checks were Vercel's.
 
 | | [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) — BYTAN-22 | [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) — BYTAN-23 |
 | --- | --- | --- |
@@ -47,10 +50,20 @@ unmerged**. Numbers are from the PR descriptions and this session's runs, not fr
 | Checks run | vitest 51 files / 492 tests, eslint, prettier, tsc, build clean | pytest 1055 of 1056 (the failure is a local Python 3.9 enum-order artefact; CI uses 3.12), 125 AI evals, ruff clean, vitest 51 files / 494 tests, eslint, prettier, tsc clean |
 | Manual check | Not run on this branch (run earlier on the original story branch) | Run locally with a signed-in test account: 12 of 21 within limit, 28 of 21 exceeded by 7 |
 | Independent review | Approve; no Blocker or Required; six Suggestions left open | First pass: changes required (R1, unrelated enum reordering in the generated contract). Fixed. Re-review: approve |
-| CI at 2026-10-15 | Vercel pass | Vercel check "Deployment was blocked" (looks like a deployment permission issue, not investigated); other CI jobs not yet listed |
-| Needs a human | Review and merge; course QA | Product Owner decision on reversing part of #79; review and merge; course QA; confirm the schema test in CI |
+| External checks | Vercel preview pass at open; production deploy of `f7e9b2c` blocked | Vercel "Deployment was blocked" (Vercel bot: `Alpam-tech` is not in the Vercel team); production deploy of `7765d0c` blocked; Railway success. The Python 3.12 schema-drift check never ran |
+| Needs a human | Course QA | Product Owner confirmation of the change in meaning of #12 (not recorded before the merge); course QA; a Python 3.12 check of the schema file |
 
 Screenshots of the #12 behaviour on current code are in `screenshots/pr90-*.jpg`.
+
+### Deployment of the re-lands
+
+Both merge commits were deployed by Railway (backend, `api-bytan.javazhan.tech`) but **blocked** by
+Vercel (frontend). Vercel's bot comment on #90: the pushing account `Alpam-tech` is attempting to
+deploy to the `tileuzhanjuz40-1081's projects` team "but is not a member of this team". The
+frontend was redeployed by the next commit on `main`, `16a9138` (README only, another team
+member, 06:50 UTC), which contains both PRs; Vercel and Railway reported success. The live bundle
+was not inspected (the deployment URL redirects to a Vercel login). Until `Alpam-tech` is added to
+the Vercel team or deploys go through the owner's account, its next commit will be blocked again.
 
 ## Combined implementation check
 
@@ -84,6 +97,6 @@ This automated integration check does not replace manual course QA or human acce
 | Manual end-to-end sprint demo | TODO(team): run the procedure in demo.md and record observations |
 | Derived scenario approval | TODO(team): PO/development team reviews each new QA case |
 | Course QA execution | TODO(team): tester, date, fixture/commit and actual result for each scenario |
-| Human PR review and merge | #23 and #24 merged to `main` by `DEFTileu`; GitHub records no review on either PR. #25 and #26 are unmerged into `main` (see above); re-land PRs #89 and #90 are open drafts with `@DEFTileu` requested. TODO(team): record the reviewer and the landing decision |
+| Human PR review and merge | #23, #24, #89 and #90 merged to `main` by `DEFTileu`; GitHub records no review on any of them. #25 and #26 were merged only into a stacked branch (see above). TODO(team): record who reviewed |
 | Product Owner acceptance | TODO(team): accepted/rejected stories and reasons |
 | Hand-in | TODO(team): lecturer-confirmed date/channel and submission reference |

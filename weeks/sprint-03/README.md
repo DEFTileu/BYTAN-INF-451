@@ -17,8 +17,8 @@ so every Jira status below is a dated snapshot, not a current read.
 | --- | --- | --- | --- |
 | #9 Prerequisite graph | BYTAN-20 | [#23](https://github.com/DEFTileu/BYTAN-INF-451/pull/23) | **Delivered.** Squash `99fb488`. |
 | #10 Eligibility check | BYTAN-21 | [#24](https://github.com/DEFTileu/BYTAN-INF-451/pull/24) | **Delivered.** Squash `4c98b1b`: per-course server verdict, reasons, unavailable/retry state in the catalog. |
-| #11 Explain why a course is locked | BYTAN-22 | [#26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) | **Not on `main` yet.** Only the baseline reason list from #10 is present. The dedicated explanation with prerequisite navigation is re-landed in draft [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (open, not merged, independent review: approve). |
-| #12 Credit-limit check | BYTAN-23 | [#25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) | **Not on `main` yet.** The advisory credit summary is re-landed in draft [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (open, not merged, independent review: approve after one Required fix). It is deliberately narrower than #25: since 2026-10-07 ([#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) BYTAN does not enforce credit limits, so the total only warns and never blocks. It needs the Product Owner's confirmation. |
+| #11 Explain why a course is locked | BYTAN-22 | [#26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26) → [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) | **Delivered on `main`** by the re-land [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89), squash `f7e9b2c`, merged 2026-10-15 06:37 UTC by `DEFTileu`. "Take first" / "Take together" links with title lookup. |
+| #12 Credit-limit check | BYTAN-23 | [#25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25) → [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) | **Delivered on `main`, in a narrower form,** by the re-land [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90), squash `7765d0c`, merged 2026-10-15 06:37 UTC by `DEFTileu`. An advisory credit total on the catalog selection: it warns, never blocks, and shows an unknown limit as unknown. Since 2026-10-07 ([#79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) BYTAN does not enforce credit limits, so this is not enforcement. |
 
 **Why #11 and #12 are missing.** GitHub shows #25 and #26 as `MERGED`, but their base branch was
 `story/BYTAN-21-catalog-eligibility`, not `main`. #24 was squash-merged into `main` first
@@ -26,16 +26,25 @@ so every Jira status below is a dated snapshot, not a current read.
 later. Their commits (`edc9522`, `7371f64`) are not ancestors of `main`
 (`git merge-base --is-ancestor` returns false for both), and the 24-file diff that adds
 `CourseLockExplanation`, `SelectionPanel` and the `credit_summary` field of
-`POST /api/v1/eligibility/check` is still unmerged.
+`POST /api/v1/eligibility/check` stayed unmerged until the re-lands below.
 
-**What was done about it (2026-10-14/15).** Two new draft PRs re-land the stories on top of
-current `main`: [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) for #11 (frontend only, 6 files) and [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) for #12 (backend, contract and
-frontend, 20 files). Neither is merged, so until a human merges them `main` still lacks both.
+**What was done about it (2026-10-14/15).** Two new PRs re-landed the stories on top of current
+`main`: [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) for #11 (frontend only, 6 files) and [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) for #12 (backend, contract and frontend,
+20 files). Both were independently reviewed (approve) and merged by `DEFTileu` on 2026-10-15 at
+06:37 UTC, with no GitHub review recorded on either.
 
-**Consequence for the hand-in.** Stories #9 and #10 can be demonstrated from `main`. #11 and #12
-can be demonstrated from their PR branches, and must be described that way until the PRs are
-merged. #12 carries a product decision: it reverses part of #79 and needs the team and the
-Product Owner to confirm it. The 22-point total is the planned estimate, not points delivered.
+**Deployment.** The backend (Railway) reported success for both merge commits. The frontend
+(Vercel) **blocked** both ("Deployment was blocked"): Vercel's bot comment on #90 says the pushing
+GitHub account `Alpam-tech` is not a member of the Vercel team. The frontend went live with the
+next commit on `main`, `16a9138` (README only, by another team member, 06:50 UTC), which contains
+both PRs. Vercel and Railway both reported success for it. The live bundle was not inspected: the
+deployment URL redirects to a Vercel login. The Vercel block is not fixed: the next commit from
+`Alpam-tech` will be blocked again.
+
+**Consequence for the hand-in.** All four stories (#9–#12) are on `main` and can be demonstrated
+from it, with #12 as an advisory total, not enforcement. The 22-point total is the planned
+estimate, not points delivered. Course QA, Product Owner acceptance and the retrospective are
+still open.
 
 ## Sprint goal and scope
 
@@ -73,10 +82,12 @@ not a new estimate or a claim of completed velocity.
 
 - TODO(team): confirm the hand-in date against the lecturer's grading sheet. Jira describes
   16.10.26 as a planned deadline, but it is not verified as a course deadline here.
-- TODO(team): review and merge [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (#11) and [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (#12) or reject them. #12 first needs a
-  Product Owner decision because it brings back a credit warning that #79 removed. Then reconcile
-  Jira. The sprint-02 package recorded BYTAN-22 and BYTAN-23 as `Готово` on
-  2026-10-01, which does not match what is on `main`; correct the board, do not guess.
+- TODO(team): reconcile Jira. BYTAN-22 and BYTAN-23 say `Готово`, which now matches `main` after
+  PRs #89 and #90, but their comments still cite the old SHAs and PR numbers. Record who approves
+  the #12 change in meaning (advisory total, not enforcement); Product Owner confirmation was not
+  recorded before the merge.
+- TODO(team): fix the Vercel block: add `Alpam-tech` to the Vercel team, or deploy from the owner's
+  account. Until then every commit from that account is blocked.
 - TODO(team): execute the course QA scenarios, record actual results and approve derived cases.
 - TODO(team): Product Owner Nurdaulet Berdikul attends the sprint review/demo and records
   acceptance or rejection. Planning/demo attendance is a course requirement

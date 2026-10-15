@@ -2,7 +2,7 @@
 
 **Intelligent Course Registration Assistant — INF 451 course project, topic #2, team BYTAN**
 
-Written 2026-10-14, updated 2026-10-15 with the re-land PRs #89 and #90. Sources: live Jira (read in a signed-in browser), GitHub (`gh`), `main` at
+Written 2026-10-14, updated 2026-10-15 after PRs #89 and #90 were merged and deployed (`main` at `16a9138`). Sources: live Jira (read in a signed-in browser), GitHub (`gh`), `main` at
 `caa0d5c`, the local workbook `docs/BYTAN_user_stories.xlsx`, and the application run locally on
 the synthetic fixture. The shared Google Sheet could **not** be read: Google asked for
 re-verification of the signed-in account, which an agent must not complete. The local workbook is
@@ -73,7 +73,7 @@ Example (`GET /api/v1/eligibility/INF451`):
 | ![INF451](screenshots/main-locked-missing-prerequisite.jpg) | INF451, our own course: Locked because INF351 is not passed. Lecture 04-N and practice 15-P are listed. |
 | ![INF361](screenshots/main-locked-corequisite.jpg) | INF361: prerequisites met, but "Must be taken together with MAT271". A full practice section is marked Full. |
 
-### #11 Explain why a course is locked — built, **not on `main`; re-land PR #89 open**
+### #11 Explain why a course is locked — on `main` since 2026-10-15 (re-land PR #89)
 
 [PR #26](https://github.com/DEFTileu/BYTAN-INF-451/pull/26), commit `7371f64`. On `main` the
 reason text from #10 already names the missing prerequisite (screenshots above), which satisfies
@@ -83,15 +83,16 @@ co-requisites, title lookup with honest fallback — exists only on
 `story/BYTAN-21-catalog-eligibility` (`CourseLockExplanation.tsx`, `CourseRequirementLink.tsx`,
 129 frontend tests in the PR).
 
-**Re-land:** draft [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89), frontend only,
-branch `story/BYTAN-22-lock-explanations-on-main` from current `main`. Independent review:
-approve, no Blocker or Required findings. Not merged.
+**Re-land:** [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89), frontend only, branch
+`story/BYTAN-22-lock-explanations-on-main` from current `main`. Independent review: approve, no
+Blocker or Required findings. **Merged by `DEFTileu` on 2026-10-15 at 06:37 UTC** (squash
+`f7e9b2c`).
 
 ![Take first](screenshots/branch-lock-explanation-take-first.jpg)
 
 *Story branch, not `main`:* INF451 lists "Take first — INF351 — Software Engineering" as a link.
 
-### #12 Credit-limit check — built, **not on `main`; narrower re-land PR #90 open**
+### #12 Credit-limit check — on `main` since 2026-10-15, as an advisory total (re-land PR #90)
 
 [PR #25](https://github.com/DEFTileu/BYTAN-INF-451/pull/25), commit `edc9522`. Adds a local
 tentative selection and a server `credit_summary` on `POST /api/v1/eligibility/check`: it counts
@@ -107,16 +108,17 @@ Since 2026-10-07 ([PR #79](https://github.com/DEFTileu/BYTAN-INF-451/pull/79)) B
 does not enforce credit limits (`docs/registration-foundation.md`), so landing #25 as written
 would contradict current product behaviour.
 
-**Re-land:** draft [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90), branch
+**Re-land:** [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90), branch
 `story/BYTAN-23-credit-limit-on-main` from current `main`, 20 files. It brings the warning back
 only as an **advisory total on the REST selection check**: it never blocks, never decides
 eligibility and never reaches the assistant's tools, drafts or recommendations. An unknown limit
 (live SDU students have none) shows as "unknown", never as zero or unlimited. The summary follows
 the signed-in student. Independent review: first pass changes required (unrelated enum reordering
 in the generated contract), fixed, second pass approve. It still needs the team's and Product
-Owner's confirmation because it reverses part of #79.
+Owner's confirmation because it reverses part of #79; **that confirmation was not recorded before
+it was merged** (squash `7765d0c`, `DEFTileu`, 2026-10-15 at 06:37 UTC).
 
-| PR #90 branch on current code, signed-in test account | |
+| Current code (PR #90 branch, now on `main`), signed-in test account | |
 |---|---|
 | ![Within](screenshots/pr90-credit-within-limit.jpg) | Two courses, 12 of 21 credits: within limit. |
 | ![Exceeded](screenshots/pr90-credit-limit-exceeded.jpg) | Five courses, 28 of 21: "Semester credit limit exceeded", over by 7. |
@@ -136,13 +138,13 @@ about a month ago and updated two weeks ago.
 |---|---|---|---|---|---|
 | #9 BYTAN-20 | Готово | "Merged: 58c5370 … shipped 27.09" | #23 merged to `main` | **Yes** (`99fb488`) | row 9, tabs present, QA not executed |
 | #10 BYTAN-21 | Готово | "Merged: e84eaf2 … shipped 27.09" | #24 merged to `main` | **Yes** (`4c98b1b`) | row 10, tabs present, QA not executed |
-| #11 BYTAN-22 | Готово | "Merged via PR #26 … shipped 27.09" | #26 `MERGED` into a story branch; re-land [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) open draft | **No** | row 11, tabs present, QA not executed |
-| #12 BYTAN-23 | Готово | "Merged via PR #25 … shipped 27.09" | #25 `MERGED` into a story branch; re-land [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) open draft | **No** | row 12, tabs present, QA not executed |
+| #11 BYTAN-22 | Готово | "Merged via PR #26 … shipped 27.09" | #26 `MERGED` into a story branch; re-land [#89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) merged to `main` | **Yes** (`f7e9b2c`) | row 11, tabs present, QA not executed |
+| #12 BYTAN-23 | Готово | "Merged via PR #25 … shipped 27.09" | #25 `MERGED` into a story branch; re-land [#90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) merged to `main` | **Yes, advisory** (`7765d0c`) | row 12, tabs present, QA not executed |
 | D3 BYTAN-42 | Готово | "Merged: 10bd688 … shipped 27.09" | #27 merged to `main` | **Yes** (`f1442b8`) | n/a |
 
 Discrepancies to resolve:
 
-1. **Jira says #11 and #12 shipped; `main` does not contain them.** The Jira comments cite commit
+1. **Jira said #11 and #12 shipped while `main` did not contain them (fixed on 2026-10-15 by PRs #89 and #90).** The Jira comments cite commit
    SHAs from the pre-squash history (`58c5370`, `e84eaf2`, `10bd688`, `7371f64`, `edc9522`). On
    `main` the same changes are `99fb488`, `4c98b1b` and `f1442b8`; `7371f64` and `edc9522` are not
    reachable from `main`. The two stacked PRs were merged into the base branch after #24 was
@@ -168,12 +170,14 @@ project file was changed to run them.
 
 ## 5. What remains for the team
 
-- Review and merge [PR #89](https://github.com/DEFTileu/BYTAN-INF-451/pull/89) (#11) and
-  [PR #90](https://github.com/DEFTileu/BYTAN-INF-451/pull/90) (#12), or reject them. #12 first
-  needs the Product Owner's decision on reversing part of PR #79.
-- Confirm CI on #90: the Vercel deployment check was blocked and the schema-drift check has not
-  yet been seen on Python 3.12.
-- Correct Jira for BYTAN-22 and BYTAN-23 after the PRs are decided; Jira says Done today.
+- Fix the Vercel block: the pushing account `Alpam-tech` is not in the Vercel team, so its commits
+  are not deployed (PRs #89 and #90 went live only with a later README commit by another member).
+- Confirm the schema file on Python 3.12: GitHub Actions CI has not run since 2026-10-06, so the
+  drift check that would catch it never ran on these PRs.
+- Record the Product Owner's decision on the #12 change in meaning (advisory total, not
+  enforcement); it was not recorded before the merge.
+- Jira says Done for BYTAN-22 and BYTAN-23, which now matches `main`, but the comments still cite
+  the old PRs and SHAs.
 - Execute the `US9`–`US12` QA scenarios and record actual results.
 - Product Owner acceptance, retrospective and the lecturer-confirmed hand-in date and channel.
 - Copy the workbook tabs into the shared Google Sheet by hand.

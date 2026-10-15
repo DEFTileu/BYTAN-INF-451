@@ -19,8 +19,13 @@ Two stacked PRs (#25, #26) were merged into a feature branch after their parent 
 squash-merged to `main`. GitHub reported `MERGED`, Jira was moved on, and nobody noticed that the
 code never reached `main` until 2026-10-14. Discuss how stacked PRs should be retargeted before the
 parent merges and who verifies that a story's commits are on `main` before `/done`. Fixing it
-cost two new draft PRs (#89, #90), a contract regeneration and an independent review, and PR #90
+cost two new PRs (#89, #90), a contract regeneration and an independent review, and PR #90
 reopened a product decision (credit limits, #79). Count that cost when deciding the rule.
+
+Two more process facts from the fix: both re-land PRs were merged with no GitHub review recorded
+and with no GitHub Actions CI run (its last runs are from 2026-10-06), and Vercel blocked their
+deployment because the pushing GitHub account is not in the Vercel team, so the frontend only went
+live with a later unrelated commit. Discuss who owns CI and the deploy permissions.
 
 Jira status can lag a merged PR. Discuss who checks `/done` after human merge. The repo owner
 cannot review their own GitHub PR; agree which teammate provides human review in that case.
