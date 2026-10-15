@@ -8,9 +8,11 @@ from app.domain.eligibility.rules import (
     EligibilityResult,
     Reason,
     ReasonCode,
+    SelectionCreditSummary,
     check_eligibility,
     check_selection,
     detect_prerequisite_cycles,
+    summarize_selection_credits,
     unlocked_by,
     unlocking_power,
 )
@@ -19,9 +21,11 @@ __all__ = [
     "EligibilityResult",
     "Reason",
     "ReasonCode",
+    "SelectionCreditSummary",
     "check_eligibility",
     "check_selection",
     "detect_prerequisite_cycles",
+    "summarize_selection_credits",
     "unlocked_by",
     "unlocking_power",
 ]

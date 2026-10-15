@@ -22,6 +22,7 @@ export function CourseList({
   onClearSearch,
   emptyState,
   showEligibility = false,
+  renderSelectionControl,
 }: {
   courses: CourseListItemRead[]
   isLoading: boolean
@@ -35,6 +36,7 @@ export function CourseList({
    */
   emptyState?: ReactNode
   showEligibility?: boolean
+  renderSelectionControl?: (course: CourseListItemRead) => ReactNode
 }) {
   if (isLoading) {
     return (
@@ -106,7 +108,11 @@ export function CourseList({
     <ul className="grid items-start gap-3 md:grid-cols-2">
       {courses.map((course) => (
         <li key={course.code}>
-          <CourseCard course={course} showEligibility={showEligibility} />
+          <CourseCard
+            course={course}
+            showEligibility={showEligibility}
+            selectionControl={renderSelectionControl?.(course)}
+          />
         </li>
       ))}
     </ul>

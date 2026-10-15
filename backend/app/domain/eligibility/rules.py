@@ -26,6 +26,7 @@ class ReasonCode(str, Enum):
     IN_STUDY_PLAN = "in_study_plan"
     RETAKE_AVAILABLE = "retake_available"
     DATA_UNAVAILABLE = "data_unavailable"
+    CREDIT_LIMIT_EXCEEDED = "credit_limit_exceeded"
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,88 @@ class EligibilityResult:
             if reason.code in (ReasonCode.MISSING_PREREQUISITE, ReasonCode.MISSING_COREQUISITE):
                 out.extend(reason.courses)
         return tuple(out)
+
+
+@dataclass(frozen=True)
+class SelectionCreditSummary:
+    """Advisory total for a tentative selection; it never decides eligibility."""
+
+    selected_credits: int
+    credit_limit: Optional[int]
+    limit_known: bool
+    exceeded_by: int
+    limit_exceeded: bool
+    complete: bool
+    unknown_course_codes: Tuple[str, ...] = ()
+    reasons: Tuple[Reason, ...] = ()
+
+
+def summarize_selection_credits(
+    course_codes: Sequence[str], student: Student, catalog: Catalog
+) -> SelectionCreditSummary:
+    """Count each known course once, including locked and already-passed courses.
+
+    Unknown courses make the total incomplete; they never silently count as zero credits. An
+    unknown limit is reported as unknown, never as zero or unlimited, and cannot be exceeded.
+    The existing ordered eligibility verdicts remain a separate assessment.
+    """
+    credits = 0
+    unknown: List[str] = []
+    for code in dict.fromkeys(course_codes):
+        course = catalog.course(code)
+        if course is None:
+            unknown.append(code)
+        else:
+            credits += course.credits
+
+    limit = student.credit_limit if student.credit_limit_known else None
+    limit_known = limit is not None
+    exceeded_by = max(0, credits - limit) if limit is not None else 0
+    reasons: List[Reason] = []
+    if exceeded_by:
+        reasons.append(
+            Reason(
+                code=ReasonCode.CREDIT_LIMIT_EXCEEDED,
+                message=(
+                    f"Your selection totals {credits} known credits, exceeding your "
+                    f"{limit}-credit semester limit by {exceeded_by}. "
+                    "Remove courses to bring the selection within your limit."
+                ),
+                details={
+                    "selected_credits": credits,
+                    "credit_limit": limit,
+                    "exceeded_by": exceeded_by,
+                },
+            )
+        )
+    if not limit_known:
+        reasons.append(
+            Reason(
+                code=ReasonCode.DATA_UNAVAILABLE,
+                message="Your semester credit limit is not known, so the total cannot be checked.",
+            )
+        )
+    if unknown:
+        reasons.append(
+            Reason(
+                code=ReasonCode.UNKNOWN_COURSE,
+                message=(
+                    f"Credits could not be checked for {', '.join(unknown)}. "
+                    "The selection credit total is incomplete."
+                ),
+                courses=tuple(unknown),
+            )
+        )
+    return SelectionCreditSummary(
+        selected_credits=credits,
+        credit_limit=limit,
+        limit_known=limit_known,
+        exceeded_by=exceeded_by,
+        limit_exceeded=bool(exceeded_by),
+        complete=not unknown,
+        unknown_course_codes=tuple(unknown),
+        reasons=tuple(reasons),
+    )
 
 
 def _titled(catalog: Catalog, code: str) -> str:

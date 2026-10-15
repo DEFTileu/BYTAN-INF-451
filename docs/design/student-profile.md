@@ -102,7 +102,8 @@ Log out stay in the account menu.
 
 Nothing on the Profile pane edits the student's record.
 
-Credits earned are a lifetime total. Semester credit limits are not enforced or displayed.
+Credits earned are a lifetime total. Semester credit limits are never enforced; the profile does not
+display one. The course catalog shows an advisory total for a tentative selection (BYTAN-23).
 Course credit values remain available in the catalog and transcript.
 
 ## Mobile (≥ 360px)

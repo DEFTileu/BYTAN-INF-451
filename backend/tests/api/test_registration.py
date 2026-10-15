@@ -220,6 +220,21 @@ def test_credit_metadata_does_not_block_tools_or_api(client, credit_limit, known
         selection = call(client, "check_selection", course_codes=["INF351", "INF372"])
         assert selection["status"] == "ok"
         assert all(item["eligible"] and item["complete"] for item in selection["data"]["results"])
+        # The model tools stay credit-free (PR 79); only the REST selection check carries the
+        # advisory summary, and it never changes a verdict.
+        assert "credit_summary" not in selection["data"]
+        assert "credit_limit_exceeded" not in str(selection["data"])
+        rest = client.post("/api/v1/eligibility/check", json={"course_codes": ["INF351", "INF372"]})
+        assert rest.status_code == 200
+        assert all(item["eligible"] and item["complete"] for item in rest.json()["results"])
+        summary = rest.json()["credit_summary"]
+        assert summary["limit_known"] is known
+        assert summary["credit_limit"] == credit_limit
+        assert summary["limit_exceeded"] is bool(
+            known and summary["selected_credits"] > credit_limit
+        )
+        if not known:
+            assert [r["code"] for r in summary["reasons"]] == ["data_unavailable"]
         assert (
             call(client, "explain_locked_course", course_code="INF351")["data"]["locked"] is False
         )

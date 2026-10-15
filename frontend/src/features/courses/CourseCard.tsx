@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import type { CourseListItemRead } from '@/api/generated'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
@@ -7,9 +9,11 @@ import { SectionList } from '@/features/courses/SectionList'
 export function CourseCard({
   course,
   showEligibility = false,
+  selectionControl,
 }: {
   course: CourseListItemRead
   showEligibility?: boolean
+  selectionControl?: ReactNode
 }) {
   return (
     <Card className="flex flex-col gap-3">
@@ -37,6 +41,7 @@ export function CourseCard({
       </dl>
 
       {showEligibility ? <CourseEligibility courseCode={course.code} /> : null}
+      {selectionControl}
 
       <div className="border-t border-[var(--color-border)] pt-3">
         <SectionList sections={course.sections} />

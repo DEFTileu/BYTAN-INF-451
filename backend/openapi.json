@@ -2055,22 +2055,6 @@
         "title": "EligibilityCheckRequest",
         "type": "object"
       },
-      "EligibilityCheckResponse": {
-        "properties": {
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/EligibilityRead"
-            },
-            "title": "Results",
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
-        ],
-        "title": "EligibilityCheckResponse",
-        "type": "object"
-      },
       "EligibilityRead": {
         "properties": {
           "complete": {
@@ -2792,6 +2776,99 @@
           "free_seats"
         ],
         "title": "SectionRead",
+        "type": "object"
+      },
+      "SelectionCreditSummaryRead": {
+        "properties": {
+          "complete": {
+            "description": "False when unknown courses prevent a complete total.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "credit_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The student's semester credit limit. Null when it is not known; a missing limit is never treated as zero or unlimited.",
+            "title": "Credit Limit"
+          },
+          "exceeded_by": {
+            "description": "Known credits above the limit; zero otherwise.",
+            "minimum": 0.0,
+            "title": "Exceeded By",
+            "type": "integer"
+          },
+          "limit_exceeded": {
+            "description": "True when known selected credits exceed the limit.",
+            "title": "Limit Exceeded",
+            "type": "boolean"
+          },
+          "limit_known": {
+            "description": "False when no credit limit is known for the student.",
+            "title": "Limit Known",
+            "type": "boolean"
+          },
+          "reasons": {
+            "description": "Warnings explaining the credit assessment.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonRead"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "selected_credits": {
+            "description": "Credits of unique known selected courses, regardless of eligibility.",
+            "minimum": 0.0,
+            "title": "Selected Credits",
+            "type": "integer"
+          },
+          "unknown_course_codes": {
+            "description": "Unique unknown codes in selection order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Course Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "selected_credits",
+          "limit_known",
+          "exceeded_by",
+          "limit_exceeded",
+          "complete",
+          "unknown_course_codes",
+          "reasons"
+        ],
+        "title": "SelectionCreditSummaryRead",
+        "type": "object"
+      },
+      "SelectionEligibilityResponse": {
+        "description": "The REST selection check. Model tools keep the credit-free ``EligibilityCheckResponse``.",
+        "properties": {
+          "credit_summary": {
+            "$ref": "#/components/schemas/SelectionCreditSummaryRead",
+            "description": "Advisory whole-selection credit total, independent of per-course eligibility."
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityRead"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "credit_summary"
+        ],
+        "title": "SelectionEligibilityResponse",
         "type": "object"
       },
       "SignInMethod": {
@@ -5027,7 +5104,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EligibilityCheckResponse"
+                  "$ref": "#/components/schemas/SelectionEligibilityResponse"
                 }
               }
             },
@@ -5044,7 +5121,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Check a whole selection, including co-requisites",
+        "summary": "Check a whole selection and summarize its credits",
         "tags": [
           "eligibility"
         ]
