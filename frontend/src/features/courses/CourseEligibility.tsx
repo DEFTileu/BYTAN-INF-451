@@ -1,10 +1,10 @@
 import { ApiError } from '@/api/client'
 import { EligibilityBadge } from '@/components/EligibilityBadge'
-import { ReasonList } from '@/components/ReasonList'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useCourseEligibility } from '@/features/courses/useCourseEligibility'
+import { CourseLockExplanation } from '@/features/courses/CourseLockExplanation'
 
 export function CourseEligibility({ courseCode }: { courseCode: string }) {
   const { data, isPending, isFetching, error, refetch } = useCourseEligibility(courseCode)
@@ -47,7 +47,7 @@ export function CourseEligibility({ courseCode }: { courseCode: string }) {
       ) : data ? (
         <>
           <EligibilityBadge eligible={data.eligible} complete={data.complete} />
-          <ReasonList reasons={data.reasons ?? []} />
+          <CourseLockExplanation reasons={data.reasons ?? []} />
         </>
       ) : null}
     </section>
