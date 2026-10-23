@@ -87,11 +87,30 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      # A failed or cancelled changes job leaves its outputs empty. Empty must not read as the
+      # intentional "false" skip, so the change-detection result is checked first.
       - name: Result
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          FRONTEND_CHANGED: ${{ needs.changes.outputs.frontend }}
+          CONTRACT_CHANGED: ${{ needs.changes.outputs.contract }}
+          CHECK_RESULT: ${{ needs.check.result }}
         run: |
-          if [ "${{ needs.changes.outputs.frontend }}" != "true" ] && \
-             [ "${{ needs.changes.outputs.contract }}" != "true" ]; then
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Change detection ended with '$CHANGES_RESULT'; frontend checks cannot be treated as skipped."
+            exit 1
+          fi
+          for output in "$FRONTEND_CHANGED" "$CONTRACT_CHANGED"; do
+            case "$output" in
+              true|false) ;;
+              *)
+                echo "::error::Change detection returned no filter output ('$output')."
+                exit 1
+                ;;
+            esac
+          done
+          if [ "$FRONTEND_CHANGED" != "true" ] && [ "$CONTRACT_CHANGED" != "true" ]; then
             echo "No frontend or contract changes — nothing to check."
             exit 0
           fi
-          [ "${{ needs.check.result }}" = "success" ] || exit 1
+          [ "$CHECK_RESULT" = "success" ] || exit 1
