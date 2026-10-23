@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.session import SessionClaims
@@ -40,4 +41,8 @@ class SessionService:
                     revoked_at=now,
                 )
             )
-        self._session.commit()
+        try:
+            self._session.commit()
+        except IntegrityError:
+            # A concurrent logout of the same cookie inserted the row first: already revoked.
+            self._session.rollback()
