@@ -62,6 +62,15 @@ class Settings(BaseSettings):
     bytan_llm_provider: Literal["fake", "openrouter"] = "fake"
     bytan_llm_model: str = "deepseek/deepseek-v4.1-flash"
     bytan_llm_api_key: str = Field(default="", repr=False)
+
+    #: Paid-model guards (in-process, per API worker). 0 disables a limit. The numbers are product
+    #: decisions, so every default leaves today's behaviour unchanged.
+    bytan_llm_account_rate_limit: int = Field(default=0, ge=0)
+    bytan_llm_ip_rate_limit: int = Field(default=0, ge=0)
+    bytan_llm_rate_window_seconds: int = Field(default=60, ge=1)
+    bytan_llm_account_max_concurrent: int = Field(default=0, ge=0)
+    bytan_llm_budget_calls: int = Field(default=0, ge=0)
+    bytan_llm_budget_window_seconds: int = Field(default=86400, ge=1)
     sdu_data_cache_ttl_seconds: int = Field(default=10800, ge=0, le=10800)
 
     fixtures_dir: Path = FIXTURES_DIR
