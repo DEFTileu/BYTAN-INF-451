@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -188,3 +189,52 @@ def test_refresh_still_needs_a_valid_token_and_an_owned_course():
     provider.me_status = 401
     with pytest.raises(SduSessionExpiredError):
         _seat_repository(provider, cache).section_snapshot("INF271", refresh=True)
+
+
+def test_refresh_inside_the_minimum_interval_returns_the_snapshot_without_an_upstream_call():
+    clock = [datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc)]
+    provider = _provider()
+    cache = SessionDataCache()
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+
+    def repository():
+        return SduPlatformRepository(
+            http,
+            provider.token,
+            cache_ttl=10800,
+            seat_refresh_min_interval=60,
+            now=lambda: clock[0],
+            cache=cache,
+        )
+
+    _, first_at = repository().section_snapshot("INF271")
+    _fill_upstream_section(provider)
+    calls = len(provider.requests)
+
+    clock[0] += timedelta(seconds=59)
+    again, again_at = repository().section_snapshot("INF271", refresh=True)
+    assert (again[0].free_seats, again_at) == (20, first_at)
+    section_calls = [r for r in provider.requests[calls:] if "sections" in r.url.path]
+    assert section_calls == []
+
+    clock[0] += timedelta(seconds=1)
+    refreshed, refreshed_at = repository().section_snapshot("INF271", refresh=True)
+    assert refreshed[0].free_seats == 0
+    assert refreshed_at == clock[0]
+    assert len([r for r in provider.requests[calls:] if "sections" in r.url.path]) == 1
+
+
+def test_the_interval_guard_still_validates_the_token():
+    provider = _provider()
+    cache = SessionDataCache()
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+
+    def repository():
+        return SduPlatformRepository(
+            http, provider.token, cache_ttl=10800, seat_refresh_min_interval=3600, cache=cache
+        )
+
+    repository().section_snapshot("INF271")
+    provider.me_status = 401
+    with pytest.raises(SduSessionExpiredError):
+        repository().section_snapshot("INF271", refresh=True)

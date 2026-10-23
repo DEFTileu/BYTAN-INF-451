@@ -236,6 +236,7 @@ def wired(client, test_db_engine):
         sdu_session_key=key,
         bytan_data_source="live",
         sdu_platform_client_id=FAKE_CLIENT_ID,
+        sdu_seat_refresh_min_interval_seconds=0,
     )
     provider = _provider()
     fastapi_app.dependency_overrides[get_sdu_settings] = lambda: settings

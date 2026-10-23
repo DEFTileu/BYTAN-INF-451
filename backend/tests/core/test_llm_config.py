@@ -31,6 +31,7 @@ def test_seat_lifetime_is_separate_and_defaults_to_the_study_value():
     assert shorter.sdu_data_cache_ttl_seconds == 10800
     with pytest.raises(ValidationError):
         Settings(_env_file=None, sdu_seat_cache_ttl_seconds=10801)
+    assert Settings(_env_file=None).sdu_seat_refresh_min_interval_seconds == 60
 
 
 def test_startup_validation_errors_do_not_render_other_secrets():

@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     #: it has its own lifetime. The default keeps the previous shared value; the product owner
     #: has not yet chosen a shorter one.
     sdu_seat_cache_ttl_seconds: int = Field(default=10800, ge=0, le=10800)
+    #: An explicit refresh inside this window returns the stored snapshot instead of asking SDU
+    #: Platform again, so the button cannot be used to hammer the upstream. 0 disables the guard.
+    sdu_seat_refresh_min_interval_seconds: int = Field(default=60, ge=0, le=10800)
 
     fixtures_dir: Path = FIXTURES_DIR
 
