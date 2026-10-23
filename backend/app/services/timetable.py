@@ -13,6 +13,7 @@ from app.domain.timetable import (
     TimetableSearchResult,
     build_timetables,
     find_conflicts,
+    find_incomplete_sections,
 )
 from app.services.catalog import CatalogService
 
@@ -50,9 +51,19 @@ class TimetableService:
     ) -> TimetableSearchResult:
         for code in course_codes:
             self._catalog.get_course(code)  # 404 early rather than "no timetable found"
+        catalog = self._catalog.catalog()
+        incomplete = find_incomplete_sections(course_codes, catalog)
+        if incomplete:
+            raise DataUnavailableError(
+                "Timetable construction requires known schedules and reported capacities.",
+                details={
+                    "missing_schedule_section_ids": list(incomplete.missing_schedule_section_ids),
+                    "unknown_capacity_section_ids": list(incomplete.unknown_capacity_section_ids),
+                },
+            )
         return build_timetables(
             course_codes,
-            self._catalog.catalog(),
+            catalog,
             preferences,
             limit=min(limit, MAX_TIMETABLES),
         )

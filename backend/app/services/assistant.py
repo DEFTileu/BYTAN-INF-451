@@ -13,7 +13,7 @@ from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError
 from app.core.execution_budget import execution_budget
 from app.core.stream_diagnostics import record_unexpected_failure
-from app.domain.timetable import build_timetables, find_conflicts
+from app.domain.timetable import build_timetables, find_conflicts, find_incomplete_sections
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
 from app.repositories.sdu_platform.repository import SduPlatformRepository
@@ -347,9 +347,12 @@ class AssistantService:
                 ),
                 preferences=preferences,
             )
-        unknown = [
-            row.id for row in catalog.sections.values() if not row.slots or row.capacity <= 0
-        ]
+        incomplete = find_incomplete_sections(codes, catalog)
+        unknown = list(
+            dict.fromkeys(
+                incomplete.missing_schedule_section_ids + incomplete.unknown_capacity_section_ids
+            )
+        )
         if unknown:
             return AssistantChatResponse(
                 intent="build_timetable",
