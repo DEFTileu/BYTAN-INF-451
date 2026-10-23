@@ -7,6 +7,8 @@ import type {
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
+import { latestSeatsFetchedAt } from '@/lib/seats'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
@@ -57,6 +59,7 @@ export function LiveCanvasBody({
       ) : null}
       {draft?.sections.length ? (
         <>
+          <SeatsAsOf at={latestSeatsFetchedAt(draft.sections)} />
           <LiveScheduleView
             sections={draft.sections}
             conflicts={draft.validation.conflicts}
