@@ -17,6 +17,8 @@ is the guard against that placeholder ever signing a real user's session in prod
 
 from __future__ import annotations
 
+import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -31,6 +33,14 @@ SESSION_COOKIE_NAME = "bytan_session"
 _ALGORITHM = "HS256"
 _DEFAULT_SECRET_KEY = "CHANGEME"
 _SUBJECT_CLAIM = "sub"
+_SESSION_ID_CLAIM = "jti"
+
+
+@dataclass(frozen=True)
+class SessionClaims:
+    account_id: str
+    session_id: str
+    expires_at: datetime
 
 
 class InsecureSecretKeyError(RuntimeError):
@@ -59,29 +69,50 @@ def create_session_token(account_id: str, settings: Optional[Settings] = None) -
     now = datetime.now(timezone.utc)
     payload = {
         _SUBJECT_CLAIM: account_id,
+        _SESSION_ID_CLAIM: uuid.uuid4().hex,
         "iat": now,
         "exp": now + timedelta(minutes=settings.session_token_expire_minutes),
     }
     return jwt.encode(payload, settings.secret_key, algorithm=_ALGORITHM)
 
 
-def decode_session_token(token: str, settings: Optional[Settings] = None) -> Optional[str]:
-    """Return the account id carried by ``token``.
+def decode_session_claims(
+    token: str, settings: Optional[Settings] = None
+) -> Optional[SessionClaims]:
+    """Return the claims carried by ``token``.
 
-    ``None`` covers every way a cookie can fail to authenticate — missing, malformed, expired, or
-    signed with a different key — so callers get one branch to handle, not a family of exceptions.
+    ``None`` covers every way a cookie can fail to authenticate — missing, malformed, expired,
+    signed with a different key, or issued without a session id (so it could never be revoked) —
+    so callers get one branch to handle, not a family of exceptions. Whether the session was
+    revoked is a database question, answered by ``app.services.sessions``.
     """
 
     settings = settings or get_settings()
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[_ALGORITHM])
+        payload = jwt.decode(
+            token, settings.secret_key, algorithms=[_ALGORITHM], options={"require": ["exp"]}
+        )
     except jwt.PyJWTError:
         return None
 
     account_id = payload.get(_SUBJECT_CLAIM)
+    session_id = payload.get(_SESSION_ID_CLAIM)
     if not isinstance(account_id, str) or not account_id:
         return None
-    return account_id
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    return SessionClaims(
+        account_id=account_id,
+        session_id=session_id,
+        expires_at=datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
+    )
+
+
+def decode_session_token(token: str, settings: Optional[Settings] = None) -> Optional[str]:
+    """Return the account id carried by ``token``, or ``None`` if it does not authenticate."""
+
+    claims = decode_session_claims(token, settings)
+    return claims.account_id if claims else None
 
 
 def set_session_cookie(response: Response, token: str, settings: Optional[Settings] = None) -> None:
