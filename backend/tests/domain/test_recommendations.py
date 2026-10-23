@@ -240,3 +240,50 @@ def test_missing_prerequisite_rules_still_prevent_confirmed_eligibility(
     assert not item.eligible
     assert not item.eligibility.complete
     assert ReasonCode.DATA_UNAVAILABLE in {r.code for r in item.eligibility.reasons}
+
+
+def _unlock_catalog() -> Catalog:
+    return Catalog(
+        courses={
+            code: Course(code=code, title=f"T{code}", credits=5)
+            for code in ("A100", "B200", "C300", "D400")
+        },
+        prerequisites={
+            "C300": PrerequisiteRule(course_code="C300", requires=("A100", "B200")),
+        },
+    )
+
+
+def _unlock_reason(student: Student, code: str) -> str:
+    rec = score_course(code, student, _unlock_catalog())
+    return next(s.reason for s in rec.signals if s.signal == "unlocks_courses")
+
+
+def test_does_not_claim_unlock_when_other_prerequisites_remain():
+    student = Student(id="s", program="p", year=1, credit_limit=30)
+
+    reason = _unlock_reason(student, "A100")
+
+    assert "unlock" not in reason.lower()
+    assert "available" not in reason
+    assert reason == "1 later course depends on it."
+
+
+def test_claims_unlock_when_remaining_prerequisites_are_satisfied():
+    student = Student(
+        id="s",
+        program="p",
+        year=1,
+        credit_limit=30,
+        completed=(CompletedCourse(code="B200", grade="A", passed=True),),
+    )
+
+    assert "C300" in _unlock_reason(student, "A100")
+
+
+def test_course_without_dependents_has_no_unlock_signal():
+    student = Student(id="s", program="p", year=1, credit_limit=30)
+
+    rec = score_course("D400", student, _unlock_catalog())
+
+    assert not any(s.signal == "unlocks_courses" for s in rec.signals)
