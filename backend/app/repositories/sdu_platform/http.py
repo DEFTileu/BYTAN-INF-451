@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import quote
@@ -56,6 +57,8 @@ class SduPlatformHttp:
     def __init__(self, base_url: str, transport: Optional[httpx.BaseTransport] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self._transport = transport
+        self._shared: Optional[httpx.Client] = None
+        self._lock = threading.Lock()
 
     @classmethod
     def from_settings(
@@ -64,12 +67,24 @@ class SduPlatformHttp:
         return cls(settings.sdu_platform_base_url, transport)
 
     def _client(self) -> httpx.Client:
-        return httpx.Client(
-            base_url=self.base_url,
-            timeout=_TIMEOUT,
-            follow_redirects=False,
-            transport=self._transport,
-        )
+        """One pooled client per instance, created on first use. httpx clients are thread-safe,
+        so concurrent requests share it; ``close`` releases the pool."""
+
+        with self._lock:
+            if self._shared is None or self._shared.is_closed:
+                self._shared = httpx.Client(
+                    base_url=self.base_url,
+                    timeout=_TIMEOUT,
+                    follow_redirects=False,
+                    transport=self._transport,
+                )
+            return self._shared
+
+    def close(self) -> None:
+        with self._lock:
+            client, self._shared = self._shared, None
+        if client is not None:
+            client.close()
 
     def authorize_url(self, query: str) -> str:
         return f"{self.base_url}/oauth/authorize?{query}"
@@ -100,8 +115,7 @@ class SduPlatformHttp:
     ) -> Dict[str, Any]:
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
-            with self._client() as client:
-                response = client.request(method, path, data=data, headers=headers)
+            response = self._client().request(method, path, data=data, headers=headers)
         except httpx.HTTPError:
             raise SduPlatformFailedError(UNREACHABLE_MESSAGE) from None
         if response.status_code == 403 and path == "/oauth/token":
@@ -121,22 +135,22 @@ class SduPlatformHttp:
         again; ``missing_ok`` turns a 404/422 ("no such course this term") into ``None``."""
 
         try:
-            with self._client() as client:
-                remaining = remaining_seconds()
-                timeout = min(20.0, remaining) if remaining is not None else _TIMEOUT
-                with client.stream(
-                    "GET", path, headers={"Authorization": f"Bearer {token}"}, timeout=timeout
-                ) as response:
-                    chunks = []
-                    size = 0
-                    for chunk in response.iter_bytes():
-                        remaining_seconds()
-                        size += len(chunk)
-                        if size > 8_000_000:
-                            raise DataUnavailableError("SDU Platform response is too large.")
-                        chunks.append(chunk)
-                    response = httpx.Response(response.status_code, content=b"".join(chunks))
-                remaining_seconds()
+            client = self._client()
+            remaining = remaining_seconds()
+            timeout = min(20.0, remaining) if remaining is not None else _TIMEOUT
+            with client.stream(
+                "GET", path, headers={"Authorization": f"Bearer {token}"}, timeout=timeout
+            ) as response:
+                chunks = []
+                size = 0
+                for chunk in response.iter_bytes():
+                    remaining_seconds()
+                    size += len(chunk)
+                    if size > 8_000_000:
+                        raise DataUnavailableError("SDU Platform response is too large.")
+                    chunks.append(chunk)
+                response = httpx.Response(response.status_code, content=b"".join(chunks))
+            remaining_seconds()
         except httpx.HTTPError:
             raise DataUnavailableError(UNREACHABLE_MESSAGE) from None
         if response.status_code in (401, 403):
@@ -153,3 +167,25 @@ class SduPlatformHttp:
 
 def sections_path(course_code: str) -> str:
     return f"/api/courses/sections/{quote(course_code.strip(), safe='')}"
+
+
+_shared_http: Dict[str, SduPlatformHttp] = {}
+_shared_http_lock = threading.Lock()
+
+
+def shared_http(settings: Settings) -> SduPlatformHttp:
+    """The process-wide instance for the configured base URL, so requests reuse connections."""
+
+    key = settings.sdu_platform_base_url.rstrip("/")
+    with _shared_http_lock:
+        if key not in _shared_http:
+            _shared_http[key] = SduPlatformHttp.from_settings(settings)
+        return _shared_http[key]
+
+
+def close_shared_http() -> None:
+    with _shared_http_lock:
+        instances = list(_shared_http.values())
+        _shared_http.clear()
+    for instance in instances:
+        instance.close()

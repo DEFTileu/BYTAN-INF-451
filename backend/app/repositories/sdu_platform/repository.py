@@ -120,6 +120,7 @@ class SduPlatformRepository:
         self._token = token
         self._loaded: Optional[_Loaded] = None
         self._catalog: Optional[Catalog] = None
+        self._snapshots: Dict[str, tuple[List[Section], datetime]] = {}
         self._cache = cache or session_data_cache
         self._cache_ttl = cache_ttl
         self._seat_cache_ttl = cache_ttl if seat_cache_ttl is None else seat_cache_ttl
@@ -143,6 +144,11 @@ class SduPlatformRepository:
         snapshot is younger than the minimum refresh interval. The transcript is still loaded
         first, so a revoked token or a course outside the student's data fails as usual."""
 
+        if refresh or code not in self._snapshots:
+            self._snapshots[code] = self._read_snapshot(code, refresh=refresh)
+        return self._snapshots[code]
+
+    def _read_snapshot(self, code: str, *, refresh: bool) -> tuple[List[Section], datetime]:
         loaded = self._load()
         if code not in loaded.raw_codes:
             raise NotFoundError("That course is not in the SDU study data.")

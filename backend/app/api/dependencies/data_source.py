@@ -12,7 +12,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.models.account import AccountModel
 from app.repositories.protocols import DataRepository
-from app.repositories.sdu_platform.http import SduPlatformHttp
+from app.repositories.sdu_platform.http import SduPlatformHttp, shared_http
 from app.repositories.sdu_platform.repository import SduPlatformRepository
 from app.services.data_source import select_repository
 from app.services.sdu_platform_auth import active_platform_token
@@ -27,7 +27,7 @@ def get_sdu_settings() -> Settings:
 
 
 def get_sdu_platform_http(settings: Settings = Depends(get_sdu_settings)) -> SduPlatformHttp:
-    return SduPlatformHttp.from_settings(settings)
+    return shared_http(settings)
 
 
 def get_data_repository(

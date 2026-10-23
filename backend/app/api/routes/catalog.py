@@ -75,7 +75,7 @@ def get_course(
     service: CatalogService = Depends(get_catalog_service),
 ) -> CourseDetailRead:
     course = service.get_course(code)
-    catalog = service.catalog()
+    catalog = service.catalog_for([code])
     rule = catalog.rule(code)
     sections = service.sections_for(code)
     seen = service.seats_fetched_at()
