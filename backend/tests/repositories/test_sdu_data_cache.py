@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from app.core.errors import DataUnavailableError, SduSessionExpiredError
+from app.core.errors import DataUnavailableError, NotFoundError, SduSessionExpiredError
 from app.repositories.sdu_platform.cache import SessionDataCache
 from app.repositories.sdu_platform.http import SduPlatformHttp
 from app.repositories.sdu_platform.repository import SduPlatformRepository
@@ -126,3 +126,65 @@ def test_conflicting_section_quotas_fail_before_entering_cache():
     ).section_snapshot("INF271")
     assert len(rows) == 1
     assert rows[0].capacity == 30
+
+
+def _seat_repository(provider, cache, *, study_ttl=10800, seat_ttl=10800):
+    http = SduPlatformHttp(FAKE_BASE_URL, provider.transport())
+    return SduPlatformRepository(
+        http, provider.token, cache_ttl=study_ttl, seat_cache_ttl=seat_ttl, cache=cache
+    )
+
+
+def _fill_upstream_section(provider):
+    for node in provider.sections_body["INF 271"]["courses"]:
+        node["stud_count"] = node["quota"]
+        node["studCount"] = node["quota"]
+
+
+def test_a_shorter_seat_lifetime_refetches_sections_but_keeps_the_study_data():
+    now = [0.0]
+    provider = _provider()
+    cache = SessionDataCache(clock=lambda: now[0])
+    repository = _seat_repository(provider, cache, seat_ttl=60)
+    sections, _ = repository.section_snapshot("INF271")
+    assert sections[0].free_seats == 20
+    _fill_upstream_section(provider)
+    now[0] = 59
+    assert _seat_repository(provider, cache, seat_ttl=60).section_snapshot("INF271")[0] == sections
+    now[0] = 61
+    again = _seat_repository(provider, cache, seat_ttl=60)
+    assert again.section_snapshot("INF271")[0][0].free_seats == 0
+    paths = [r.url.path for r in provider.requests]
+    assert paths.count("/api/student-courses") == 1
+    assert sum(path.startswith("/api/courses/sections") for path in paths) == 2
+
+
+def test_refresh_replaces_a_cached_section_snapshot_for_later_readers():
+    now = [0.0]
+    provider = _provider()
+    cache = SessionDataCache(clock=lambda: now[0])
+    repository = _seat_repository(provider, cache)
+    _, first_at = repository.section_snapshot("INF271")
+    _fill_upstream_section(provider)
+    now[0] = 10799
+    stale, stale_at = _seat_repository(provider, cache).section_snapshot("INF271")
+    assert (stale[0].free_seats, stale_at) == (20, first_at)
+
+    refreshed, refreshed_at = repository.section_snapshot("INF271", refresh=True)
+    assert refreshed[0].free_seats == 0
+    assert refreshed_at >= first_at
+    later = _seat_repository(provider, cache)
+    assert later.section_snapshot("INF271") == (refreshed, refreshed_at)
+    assert later.section_fetched_at() == {"INF271": refreshed_at}
+
+
+def test_refresh_still_needs_a_valid_token_and_an_owned_course():
+    provider = _provider()
+    cache = SessionDataCache()
+    repository = _seat_repository(provider, cache)
+    repository.section_snapshot("INF271")
+    with pytest.raises(NotFoundError):
+        repository.section_snapshot("XXX999", refresh=True)
+    provider.me_status = 401
+    with pytest.raises(SduSessionExpiredError):
+        _seat_repository(provider, cache).section_snapshot("INF271", refresh=True)

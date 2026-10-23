@@ -10,6 +10,16 @@ from app.schemas.assistant_questions import AssistantQuestion
 from tests.api.test_assistant_conversations import BASE, create_chat, send
 
 
+def _without_nulls(value):
+    """The tool path drops nulls from its output; stored results keep them."""
+
+    if isinstance(value, dict):
+        return {k: _without_nulls(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_without_nulls(v) for v in value]
+    return value
+
+
 def test_native_question_reload_resume_replay_and_second_variant_do_not_save_draft(client):
     provider = ScriptedProvider(
         [
@@ -52,9 +62,9 @@ def test_native_question_reload_resume_replay_and_second_variant_do_not_save_dra
         assert len(built["timetables"]["timetables"]) >= 2
         response, events = send(client, current, "покажи второй вариант")
         assert response.status_code == 200
-        assert events[-1]["result"]["timetables"]["timetables"] == [
-            built["timetables"]["timetables"][1]
-        ]
+        assert _without_nulls(events[-1]["result"]["timetables"]["timetables"]) == _without_nulls(
+            [built["timetables"]["timetables"][1]]
+        )
         after = client.get(f"/api/v1/assistant/drafts/{draft['id']}").json()
         assert after == draft
         stale = client.post(

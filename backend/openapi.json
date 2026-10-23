@@ -2757,6 +2757,19 @@
             "title": "Number",
             "type": "string"
           },
+          "seats_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When BYTAN fetched this section's seat counts from the data source. Null when the source has no snapshot time (demo data). Seats can change after this moment.",
+            "title": "Seats Fetched At"
+          },
           "slots": {
             "default": [],
             "items": {
@@ -2776,6 +2789,35 @@
           "free_seats"
         ],
         "title": "SectionRead",
+        "type": "object"
+      },
+      "SectionSnapshotRead": {
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When these sections were fetched; null for demo data.",
+            "title": "Fetched At"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionRead"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections"
+        ],
+        "title": "SectionSnapshotRead",
         "type": "object"
       },
       "SelectionCreditSummaryRead": {
@@ -5081,6 +5123,67 @@
           }
         },
         "summary": "List the lecture, practice and lab sections of one course",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/courses/{code}/sections/refresh": {
+      "post": {
+        "description": "Skips the seat cache but not the session: the stored token is still validated, and a\ncourse outside the student's own study data is still a 404. Later reads reuse the result.",
+        "operationId": "refresh_course_sections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "\"N\" lecture, \"P\" practice, or \"L\" lab.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SectionKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"N\" lecture, \"P\" practice, or \"L\" lab.",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionSnapshotRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Re-fetch one course's sections and seat counts from the data source",
         "tags": [
           "catalog"
         ]

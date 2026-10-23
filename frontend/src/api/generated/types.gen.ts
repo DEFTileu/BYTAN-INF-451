@@ -1709,9 +1709,31 @@ export type SectionRead = {
    */
   number: string
   /**
+   * Seats Fetched At
+   *
+   * When BYTAN fetched this section's seat counts from the data source. Null when the source has no snapshot time (demo data). Seats can change after this moment.
+   */
+  seats_fetched_at?: string | null
+  /**
    * Slots
    */
   slots?: Array<TimeSlotRead>
+}
+
+/**
+ * SectionSnapshotRead
+ */
+export type SectionSnapshotRead = {
+  /**
+   * Fetched At
+   *
+   * When these sections were fetched; null for demo data.
+   */
+  fetched_at?: string | null
+  /**
+   * Sections
+   */
+  sections: Array<SectionRead>
 }
 
 /**
@@ -3160,6 +3182,45 @@ export type ListCourseSectionsResponses = {
 
 export type ListCourseSectionsResponse =
   ListCourseSectionsResponses[keyof ListCourseSectionsResponses]
+
+export type RefreshCourseSectionsData = {
+  body?: never
+  path: {
+    /**
+     * Code
+     */
+    code: string
+  }
+  query?: {
+    /**
+     * Kind
+     *
+     * "N" lecture, "P" practice, or "L" lab.
+     */
+    kind?: SectionKind | null
+  }
+  url: '/api/v1/courses/{code}/sections/refresh'
+}
+
+export type RefreshCourseSectionsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError
+}
+
+export type RefreshCourseSectionsError =
+  RefreshCourseSectionsErrors[keyof RefreshCourseSectionsErrors]
+
+export type RefreshCourseSectionsResponses = {
+  /**
+   * Successful Response
+   */
+  200: SectionSnapshotRead
+}
+
+export type RefreshCourseSectionsResponse =
+  RefreshCourseSectionsResponses[keyof RefreshCourseSectionsResponses]
 
 export type CheckEligibilityForSelectionData = {
   body: EligibilityCheckRequest

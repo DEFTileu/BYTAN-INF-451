@@ -25,6 +25,7 @@ class SessionDataCache:
         ttl: int,
         load: Callable[[], Any],
         validate_hit: Optional[Callable[[], None]] = None,
+        refresh: bool = False,
     ) -> Any:
         if ttl <= 0:
             return load()
@@ -39,7 +40,7 @@ class SessionDataCache:
                 now = self._clock()
                 for expired in [k for k, (end, _) in self._entries.items() if end <= now]:
                     del self._entries[expired]
-                hit = self._entries.get(key)
+                hit = None if refresh else self._entries.get(key)
                 if hit is not None:
                     self._entries.move_to_end(key)
             if hit is not None:
