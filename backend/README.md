@@ -4,12 +4,41 @@ FastAPI + Pydantic v2 + SQLAlchemy 2.x. Conventions:
 [`.claude/skills/fastapi-backend/SKILL.md`](../.claude/skills/fastapi-backend/SKILL.md).
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+uv sync --locked --extra dev        # installs exactly what backend/uv.lock pins into .venv
 .venv/bin/uvicorn app.main:app --reload --port 8000     # http://localhost:8000/docs
 .venv/bin/pytest
 ```
 
 From the repository root, `make setup-backend`, `make backend`, `make backend-check` do the same.
+
+## Dependencies
+
+`pyproject.toml` states the supported ranges; `uv.lock` pins the exact versions CI tests and the
+production image (`Dockerfile.api`) installs. The lock is universal, so one file covers the
+Python 3.9 floor and 3.12 ([ADR-0006](../docs/adr/0006-python-version-floor.md)). CI and the image
+run `uv sync --locked`, which fails if `pyproject.toml` and the lock disagree.
+
+To change a dependency, edit `pyproject.toml`, run `make lock` (or `uv lock`), and commit both
+files. To take newer releases, run `uv lock --upgrade` (or `--upgrade-package <name>`), then run
+`make backend-check` and `make api` and commit the result. Install uv from
+<https://docs.astral.sh/uv/>; the version CI uses is `UV_VERSION` in
+`.github/workflows/backend-ci.yml`, and `Dockerfile.api` uses the same one.
+
+## What the SQLite suite does not cover
+
+The default suite runs on SQLite (in memory or a temp file) so it is fast and needs no services.
+It cannot show how PostgreSQL behaves: migrations are applied by `alembic upgrade head` on SQLite
+only, constraint and partial-index semantics are SQLite's, and the concurrent turn-admission tests
+in `tests/repositories/test_assistant_conversations.py` run against SQLite unless told otherwise.
+
+Setting `BYTAN_TEST_POSTGRES_URL` (for example `make db`, then `make test-postgres`) enables:
+
+- `tests/postgres/` - migrations apply and roll back, the migrated schema matches the models, the
+  one-active-chat-per-plan partial index, unique turn request and sequence, and cascade deletes;
+- the PostgreSQL parameter of the concurrent turn-admission tests.
+
+Each run works in its own schema and drops it afterwards. CI runs the same in the `postgres` job of
+`.github/workflows/backend-ci.yml` against `postgres:16-alpine`, the production major version.
 
 ## Layout
 
