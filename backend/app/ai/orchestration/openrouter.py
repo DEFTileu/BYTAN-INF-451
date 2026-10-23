@@ -12,7 +12,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.ai.orchestration.provider import ModelCall, ModelResponse, ProviderError
-from app.ai.orchestration.schedule_preferences import preference_delta
+from app.ai.orchestration.schedule_preferences import preference_delta, remove_preference_spans
 from app.ai.schemas.assistant_plan import AssistantPlan
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -314,6 +314,24 @@ _INTENT_WORDS = {
     "емес": "not",
     "жоқ": "not",
     "болмайды": "not",
+    "remove": "not",
+    "cancel": "not",
+    "drop": "not",
+    "stop": "not",
+    "avoid": "not",
+    "skip": "not",
+    "delete": "not",
+    "exclude": "not",
+    "nothing": "not",
+    "убери": "not",
+    "удали": "not",
+    "отмени": "not",
+    "убрать": "not",
+    "удалить": "not",
+    "пропусти": "not",
+    "жой": "not",
+    "болдырма": "not",
+    "өшір": "not",
 }
 
 
@@ -333,6 +351,8 @@ def safe_request_text(message: str) -> str:
         " ",
         message,
     )
+    has_preference = bool(preference_delta(message).model_dump(exclude_defaults=True))
+    message = remove_preference_spans(message)
     # Negation changes the request ("can I not take"), so it is kept as a single "not" token.
     message = re.sub(r"(?i)\b(can)['’]?t\b", r"\1 not", message)
     message = re.sub(r"(?i)\b(?:don|doesn|won|isn|shouldn)['’]?t\b", " not ", message)
@@ -351,6 +371,24 @@ def safe_request_text(message: str) -> str:
             "емес",
             "жоқ",
             "болмайды",
+            "remove",
+            "cancel",
+            "drop",
+            "stop",
+            "avoid",
+            "skip",
+            "delete",
+            "exclude",
+            "nothing",
+            "убери",
+            "удали",
+            "отмени",
+            "убрать",
+            "удалить",
+            "пропусти",
+            "жой",
+            "болдырма",
+            "өшір",
             "can",
             "i",
             "take",
@@ -425,9 +463,7 @@ def safe_request_text(message: str) -> str:
             "аламын",
         }:
             safe.append(_INTENT_WORDS.get(token.casefold(), token.casefold()))
-    if preference_delta(message).model_dump(exclude_defaults=True):
-        # "no classes on Friday" negates a day, not the request, and the preference parser owns it.
-        safe = [word for word in safe if word != "not"]
+    if has_preference:
         safe.extend(["build", "timetable"])
     return " ".join(safe)
 

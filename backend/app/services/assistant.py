@@ -385,7 +385,8 @@ class AssistantService:
 
     @staticmethod
     def _offline_plan(message: str) -> AssistantPlan:
-        return classify_locally(message).plan
+        # Keyword match only: the native agent supplies its own pending-flow context.
+        return classify_locally(message).candidate
 
     @staticmethod
     def _course_codes(message: str) -> list[str]:

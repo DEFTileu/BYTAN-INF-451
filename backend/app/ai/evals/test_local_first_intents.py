@@ -136,3 +136,24 @@ def test_clear_eligibility_request_is_still_decided_by_the_engine_with_no_model_
     assert extractor.calls == 0
     assert response.intent == "check_eligibility"
     assert response.eligible is not None
+
+
+def test_clear_request_with_private_text_sends_nothing_to_the_provider():
+    extractor = RecordedExtractor()
+    message = "My name is Test Student, email test@example.com, id 240000000; show quotas INF451"
+    plan, route = _service(extractor).interpret_with_route(message)
+    assert (plan.intent, route) == ("list_sections", "local")
+    assert extractor.calls == 0 and extractor.sent == []
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Don't build a timetable, no classes on Friday",
+        "не строй расписание без пятницы",
+        "Жұма бос, бірақ кесте құрастырма",
+    ],
+)
+def test_negated_verb_next_to_a_preference_is_not_routed_locally(message):
+    assert classify_locally(message).confidence == "low"
+    assert "not" in safe_request_text(message).split()

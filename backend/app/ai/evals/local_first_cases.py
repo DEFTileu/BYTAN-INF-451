@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Dict, List, Optional
 
-from app.ai.orchestration.local_intent import _FAMILIES
+from app.ai.orchestration.local_intent import FAMILIES
 from app.ai.orchestration.openrouter import safe_request_text
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
@@ -113,6 +113,46 @@ CASES: List[Case] = [
         "check_eligibility",
         "check_eligibility",
     ),
+    _provider(
+        "Don't build a timetable, no classes on Friday",
+        "en",
+        "negated",
+        "unsupported",
+        "build_timetable",
+        "unsupported",
+    ),
+    _provider(
+        "не строй расписание без пятницы",
+        "ru",
+        "negated",
+        "unsupported",
+        "build_timetable",
+        "unsupported",
+    ),
+    _provider(
+        "Жұма бос, бірақ кесте құрастырма",
+        "kz",
+        "negated",
+        "unsupported",
+        "build_timetable",
+        "unsupported",
+    ),
+    _provider("Which building is INF451 in?", "en", "unsupported", "unsupported", "unsupported"),
+    _provider("conflict of interest policy", "en", "unsupported", "unsupported", "unsupported"),
+    _provider("вместе с другом выбрать курс", "ru", "unsupported", "unsupported", "unsupported"),
+    _provider(
+        "Remove INF451 from my schedule",
+        "en",
+        "negated",
+        "unsupported",
+        "build_timetable",
+        "unsupported",
+    ),
+    _provider("Cancel timetable", "en", "negated", "unsupported", "build_timetable", "unsupported"),
+    _provider(
+        "Удали курс из расписания", "ru", "negated", "unsupported", "build_timetable", "unsupported"
+    ),
+    _provider("Кестені жой", "kz", "negated", "unsupported", "build_timetable", "unsupported"),
     _provider("Please help me", "en", "unsupported", "unsupported", "unsupported"),
     _provider("Tell me a joke", "en", "unsupported", "unsupported", "unsupported"),
     _provider("Помоги мне с регистрацией", "ru", "unsupported", "unsupported", "unsupported"),
@@ -144,7 +184,7 @@ class RecordedExtractor:
 
 def _legacy_local(message: str) -> AssistantPlan:
     preferences = bool(preference_delta(message).model_dump(exclude_defaults=True))
-    for name, pattern in _FAMILIES:
+    for name, pattern in FAMILIES:
         if re.search(pattern, message, re.I) or (preferences and name == "build_timetable"):
             return AssistantPlan(intent=name)
     return AssistantPlan(intent="unsupported")
