@@ -31,6 +31,7 @@ from app.ai.schemas.tools import ToolResult
 from app.core.errors import BytanError, DataUnavailableError, NotFoundError
 from app.domain.models import Preferences
 from app.domain.recommendations import build_candidate_pool
+from app.domain.timetable import find_incomplete_sections
 from app.models.account import AccountModel
 from app.schemas.assistant_questions import AskQuestionInput, AskQuestionOutput
 from app.schemas.catalog import CourseRead, SectionRead
@@ -446,18 +447,25 @@ class ToolRegistry:
         }
         preferences = replace(self._preferences, **overrides)
         catalog = self._catalog.catalog()
-        unscheduled = sorted(
-            section.id
-            for code in course_codes
-            for section in catalog.sections_for(code)
-            if not section.slots
-        )
-        if unscheduled:
+        incomplete = find_incomplete_sections(course_codes, catalog)
+        if incomplete:
             return ToolResult.insufficient_data(
                 "build_timetable",
-                "Some sections have no known meeting times.",
-                missing_fields=["schedule"],
-                section_ids=unscheduled,
+                "Some sections have no known meeting times or seat capacity.",
+                missing_fields=[
+                    field
+                    for field, ids in (
+                        ("schedule", incomplete.missing_schedule_section_ids),
+                        ("capacity", incomplete.unknown_capacity_section_ids),
+                    )
+                    if ids
+                ],
+                section_ids=sorted(
+                    {
+                        *incomplete.missing_schedule_section_ids,
+                        *incomplete.unknown_capacity_section_ids,
+                    }
+                ),
             )
         result = self._timetable.build(course_codes, preferences, limit=limit)
         return ToolResult.success(

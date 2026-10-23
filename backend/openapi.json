@@ -5662,6 +5662,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A candidate section has no meeting times or no reported capacity, so the search cannot be verified (code: data_unavailable)."
           }
         },
         "summary": "Build conflict-free timetables, ranked by preference",

@@ -10,6 +10,7 @@ from app.api.dependencies.accounts import get_account_settings_service
 from app.api.dependencies.auth import get_optional_account
 from app.api.dependencies.services import get_timetable_service
 from app.models.account import AccountModel
+from app.schemas.common import ErrorResponse
 from app.schemas.timetable import (
     BuildTimetableRequest,
     BuildTimetableResponse,
@@ -45,6 +46,13 @@ def detect_conflicts(
     response_model=BuildTimetableResponse,
     operation_id="build_timetable",
     summary="Build conflict-free timetables, ranked by preference",
+    responses={
+        503: {
+            "model": ErrorResponse,
+            "description": "A candidate section has no meeting times or no reported capacity, "
+            "so the search cannot be verified (code: data_unavailable).",
+        },
+    },
 )
 def build_timetable(
     payload: BuildTimetableRequest,
