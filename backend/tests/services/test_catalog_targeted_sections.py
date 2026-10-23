@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
-from app.core.errors import DataUnavailableError
+from app.core.errors import DataUnavailableError, SduPlatformFailedError
 from app.domain.models import Weekday
 from app.repositories.sdu_platform.http import SduPlatformHttp
 from app.repositories.sdu_platform.repository import SduPlatformRepository
@@ -125,4 +126,32 @@ def test_the_http_client_is_reused_across_requests_and_closed_safely():
     assert first.is_closed
     http.get_json("/api/student-courses", provider.token)  # lazily reopened after close
     assert http._shared is not first
+    http.close()
+
+
+def test_an_upstream_cookie_is_never_replayed_on_the_shared_client():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get("cookie"))
+        return httpx.Response(200, json={}, headers={"set-cookie": "sid=abc; Path=/"})
+
+    http = SduPlatformHttp(FAKE_BASE_URL, httpx.MockTransport(handler))
+    http.get_json("/api/a", "t")
+    http.get_json("/api/b", "t")
+
+    assert seen == [None, None]
+    http.close()
+
+
+def test_closing_during_a_request_is_a_typed_failure_not_a_500():
+    def handler(request):
+        raise RuntimeError("Cannot send a request, as the client has been closed.")
+
+    http = SduPlatformHttp(FAKE_BASE_URL, httpx.MockTransport(handler))
+
+    with pytest.raises(DataUnavailableError):
+        http.get_json("/api/a", "t")
+    with pytest.raises(SduPlatformFailedError):
+        http.identity("t")
     http.close()

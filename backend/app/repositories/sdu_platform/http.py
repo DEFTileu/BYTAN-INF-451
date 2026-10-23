@@ -10,6 +10,7 @@ import binascii
 import json
 import threading
 from datetime import datetime, timedelta, timezone
+from http.cookiejar import CookiePolicy
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
@@ -53,6 +54,25 @@ def token_expiry(token: str, now: datetime) -> datetime:
     return expires_at if expires_at > now else fallback
 
 
+class _NoCookies(CookiePolicy):
+    """The client is shared by every user, so an upstream Set-Cookie must never be stored."""
+
+    netscape = True
+    rfc2965 = hide_cookie2 = False
+
+    def set_ok(self, cookie, request):
+        return False
+
+    def return_ok(self, cookie, request):
+        return False
+
+    def domain_return_ok(self, domain, request):
+        return False
+
+    def path_return_ok(self, path, request):
+        return False
+
+
 class SduPlatformHttp:
     def __init__(self, base_url: str, transport: Optional[httpx.BaseTransport] = None) -> None:
         self.base_url = base_url.rstrip("/")
@@ -78,6 +98,7 @@ class SduPlatformHttp:
                     follow_redirects=False,
                     transport=self._transport,
                 )
+                self._shared.cookies.jar.set_policy(_NoCookies())
             return self._shared
 
     def close(self) -> None:
@@ -116,7 +137,7 @@ class SduPlatformHttp:
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
             response = self._client().request(method, path, data=data, headers=headers)
-        except httpx.HTTPError:
+        except (httpx.HTTPError, RuntimeError):
             raise SduPlatformFailedError(UNREACHABLE_MESSAGE) from None
         if response.status_code == 403 and path == "/oauth/token":
             raise SduPlatformDeniedError("SDU Platform refused this account.")
@@ -151,7 +172,7 @@ class SduPlatformHttp:
                     chunks.append(chunk)
                 response = httpx.Response(response.status_code, content=b"".join(chunks))
             remaining_seconds()
-        except httpx.HTTPError:
+        except (httpx.HTTPError, RuntimeError):
             raise DataUnavailableError(UNREACHABLE_MESSAGE) from None
         if response.status_code in (401, 403):
             raise SduSessionExpiredError("SDU Platform rejected the stored token; sign in again")

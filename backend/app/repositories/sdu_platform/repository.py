@@ -120,6 +120,7 @@ class SduPlatformRepository:
         self._token = token
         self._loaded: Optional[_Loaded] = None
         self._catalog: Optional[Catalog] = None
+        # Per instance: the repository is built per request, so this never outlives one.
         self._snapshots: Dict[str, tuple[List[Section], datetime]] = {}
         self._cache = cache or session_data_cache
         self._cache_ttl = cache_ttl
