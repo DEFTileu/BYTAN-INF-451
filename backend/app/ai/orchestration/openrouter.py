@@ -305,6 +305,15 @@ _INTENT_WORDS = {
     "конфликты": "conflicts",
     "проверь": "check",
     "черновик": "draft",
+    "no": "not",
+    "never": "not",
+    "cannot": "not",
+    "не": "not",
+    "нет": "not",
+    "нельзя": "not",
+    "емес": "not",
+    "жоқ": "not",
+    "болмайды": "not",
 }
 
 
@@ -324,10 +333,24 @@ def safe_request_text(message: str) -> str:
         " ",
         message,
     )
+    # Negation changes the request ("can I not take"), so it is kept as a single "not" token.
+    message = re.sub(r"(?i)\b(can)['’]?t\b", r"\1 not", message)
+    message = re.sub(r"(?i)\b(?:don|doesn|won|isn|shouldn)['’]?t\b", " not ", message)
+    message = re.sub(r"(?i)\b(?:құрастыр|құр|тексер)(?:ма|ме)\w*|\bкөрсетпе\w*", " not ", message)
     tokens = re.findall(r"[^\W_]+", message, re.UNICODE)
     safe = []
     for token in tokens:
         if token.casefold() in {
+            "not",
+            "no",
+            "never",
+            "cannot",
+            "не",
+            "нет",
+            "нельзя",
+            "емес",
+            "жоқ",
+            "болмайды",
             "can",
             "i",
             "take",
@@ -403,6 +426,8 @@ def safe_request_text(message: str) -> str:
         }:
             safe.append(_INTENT_WORDS.get(token.casefold(), token.casefold()))
     if preference_delta(message).model_dump(exclude_defaults=True):
+        # "no classes on Friday" negates a day, not the request, and the preference parser owns it.
+        safe = [word for word in safe if word != "not"]
         safe.extend(["build", "timetable"])
     return " ".join(safe)
 
@@ -423,6 +448,8 @@ class OpenRouterPlanExtractor:
                     "content": (
                         "Classify intent as list_courses, list_sections, check_eligibility, "
                         "build_timetable, check_draft, or unsupported. "
+                        'The word "not" marks a negated request; classify a request that '
+                        "negates the action as unsupported. "
                         "Requests to build/change a schedule mean build_timetable; requests to "
                         "check a draft or timetable conflicts mean check_draft. "
                         "Requests for quotas or remaining seats mean list_sections. "
