@@ -169,3 +169,12 @@ Failures use the standard error envelope: `429 assistant_rate_limited` with a `R
 and `details.retry_after_seconds`, and `503 assistant_budget_exhausted` (no paid call is issued). On
 the stream endpoint the same code and `http_status` arrive as an `error` event. The client IP is
 `request.client.host`; behind a proxy, configure proxy-headers trust so it is the real client.
+
+One agent turn can issue up to `MAX_MODEL_CALLS` (6, `app/ai/orchestration/agent.py`) provider
+calls, and each takes a rate and budget slot; size the limits in calls, not in user messages.
+
+Per-IP limits need the real client address. `Dockerfile.api` starts uvicorn with `--proxy-headers`
+and `--forwarded-allow-ips "$BYTAN_FORWARDED_ALLOW_IPS"` (default `127.0.0.1`, which trusts no
+proxy). Set it in `.env.production` to the nginx container's address, or `*` since the API
+publishes no port and is reachable only through nginx, which sets `X-Forwarded-For`
+(`deploy/nginx/bytan.conf`).

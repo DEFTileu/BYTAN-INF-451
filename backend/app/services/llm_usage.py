@@ -45,8 +45,13 @@ class LlmUsageGuard:
             hits.popleft()
 
     def _check_rate(self, key: str, limit: int, now: float) -> None:
-        hits = self._hits[key]
+        hits = self._hits.get(key)
+        if hits is None:
+            return
         self._trim(hits, self._rate_window, now)
+        if not hits:
+            del self._hits[key]
+            return
         if limit and len(hits) >= limit:
             retry = max(1, int(self._rate_window - (now - hits[0])) + 1)
             raise AssistantRateLimitedError(
@@ -57,6 +62,11 @@ class LlmUsageGuard:
     def lease(self, account_id: str, ip: str) -> Iterator[None]:
         with self._lock:
             now = self._clock()
+            if len(self._hits) > 1024:
+                for key in list(self._hits):
+                    self._trim(self._hits[key], self._rate_window, now)
+                    if not self._hits[key]:
+                        del self._hits[key]
             if self._budget_calls:
                 self._trim(self._budget, self._budget_window, now)
                 if len(self._budget) >= self._budget_calls:
@@ -65,20 +75,28 @@ class LlmUsageGuard:
                     )
             self._check_rate(f"a:{account_id}", self._account_rate, now)
             self._check_rate(f"i:{ip}", self._ip_rate, now)
-            if self._account_concurrent and self._inflight[account_id] >= self._account_concurrent:
+            if (
+                self._account_concurrent
+                and self._inflight.get(account_id, 0) >= self._account_concurrent
+            ):
                 raise AssistantRateLimitedError(
                     "An assistant request is already running. Wait for it to finish.",
                     retry_after=1,
                 )
-            self._hits[f"a:{account_id}"].append(now)
-            self._hits[f"i:{ip}"].append(now)
-            self._budget.append(now)
+            if self._account_rate:
+                self._hits[f"a:{account_id}"].append(now)
+            if self._ip_rate:
+                self._hits[f"i:{ip}"].append(now)
+            if self._budget_calls:
+                self._budget.append(now)
             self._inflight[account_id] += 1
         try:
             yield
         finally:
             with self._lock:
                 self._inflight[account_id] -= 1
+                if self._inflight[account_id] <= 0:
+                    del self._inflight[account_id]
 
 
 class GuardedExtractor:
