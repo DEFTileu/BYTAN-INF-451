@@ -20,7 +20,7 @@ import { CourseFilterBar } from '@/features/courses/CourseFilterBar'
 import { CourseList } from '@/features/courses/CourseList'
 import { SelectionPanel } from '@/features/courses/SelectionPanel'
 import { useCatalogFilters } from '@/features/courses/useCatalogFilters'
-import { useCourses } from '@/features/courses/useCourses'
+import { useCourseCatalog, useCourses } from '@/features/courses/useCourses'
 import { useSelectionCredits } from '@/features/courses/useSelectionCredits'
 import { DEFAULT_AUTHENTICATED_PATH } from '@/routes/paths'
 
@@ -94,15 +94,23 @@ export function CoursesPage() {
   // page of the catalog, so it is not evidence that the value is wrong. `withSelected` keeps it
   // selectable, and a value that really matches nothing lands in the empty state, which explains
   // itself and offers a way out.
-  const { data, isPending, error, refetch } = useCourses({ search, ...filters })
+  const catalog = useCourseCatalog({ search, ...filters })
+  const { isPending, refetch } = catalog
+  const error = catalog.isFetchNextPageError ? null : catalog.error
+  const items = useMemo(
+    () => catalog.data?.pages.flatMap((page) => page.items) ?? [],
+    [catalog.data],
+  )
 
   const chips = activeFilterChips(filters)
-  const total = data?.total ?? 0
+  const total = catalog.data?.pages[0]?.total ?? 0
+  const hasMore = catalog.hasNextPage
   const catalogTotal = facets.data?.total
-  const countLabel =
+  const matchLabel =
     chips.length > 0 && catalogTotal != null
       ? `${total} of ${courseCount(catalogTotal)}`
       : courseCount(total)
+  const countLabel = items.length < total ? `Showing ${items.length} of ${matchLabel}` : matchLabel
 
   const barDisabledReason = error
     ? 'Filters are unavailable while the catalog cannot be loaded.'
@@ -231,7 +239,7 @@ export function CoursesPage() {
 
         <CourseList
           showEligibility
-          courses={data?.items ?? []}
+          courses={items}
           isLoading={isPending}
           error={error}
           search={search}
@@ -281,6 +289,27 @@ export function CoursesPage() {
             ) : undefined
           }
         />
+
+        {hasMore || catalog.isFetchNextPageError ? (
+          <div className="flex flex-col items-center gap-2">
+            {catalog.isFetchNextPageError ? (
+              <Alert tone="danger" title="The next courses could not be loaded">
+                The courses already shown are unchanged. Try again.
+              </Alert>
+            ) : null}
+            <Button
+              variant="secondary"
+              onClick={() => void catalog.fetchNextPage()}
+              disabled={catalog.isFetchingNextPage}
+            >
+              {catalog.isFetchingNextPage
+                ? 'Loading more courses…'
+                : catalog.isFetchNextPageError
+                  ? 'Retry loading more courses'
+                  : 'Load more courses'}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </CatalogFrame>
   )
