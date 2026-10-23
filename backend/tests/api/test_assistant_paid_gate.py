@@ -10,7 +10,12 @@ from app.ai.schemas.assistant_plan import AssistantPlan
 from app.api.dependencies import services
 from app.core.errors import AssistantRateLimitedError
 from app.main import app
-from app.services.llm_usage import LlmUsageGuard, get_llm_usage_guard
+from app.services.llm_usage import (
+    GuardedExtractor,
+    GuardedProvider,
+    LlmUsageGuard,
+    get_llm_usage_guard,
+)
 from tests.api.test_assistant_drafts import login
 
 CHAT = "/api/v1/assistant/chat"
@@ -140,3 +145,84 @@ def test_concurrent_calls_per_account_are_limited():
         worker.join()
     with guard.lease("a", "ip"):
         pass
+
+
+class SpyInnerProvider:
+    name = "spy"
+    calls = 0
+
+    def complete(self, call):
+        type(self).calls += 1
+        return "model-response"
+
+
+def test_guarded_provider_counts_and_limits_agent_calls():
+    SpyInnerProvider.calls = 0
+    guard = LlmUsageGuard(account_rate=2)
+    provider = GuardedProvider(SpyInnerProvider(), guard, "acct", "ip")
+    assert provider.complete(None) == "model-response"
+    assert provider.complete(None) == "model-response"
+    with pytest.raises(AssistantRateLimitedError):
+        provider.complete(None)
+    assert SpyInnerProvider.calls == 2
+
+
+def test_agent_provider_exists_only_for_signed_in_accounts(paid, monkeypatch):
+    built = []
+
+    def make_provider(*args, **kwargs):
+        built.append(1)
+        return SpyInnerProvider()
+
+    monkeypatch.setattr(services, "OpenRouterProvider", make_provider)
+    anonymous = services.get_assistant_service(
+        repository=None, resolver=None, account=None, guard=LlmUsageGuard(), request=None
+    )
+    assert anonymous.agent_provider is None
+    assert built == []
+    signed_in = services.get_assistant_service(
+        repository=None,
+        resolver=None,
+        account=SimpleNamespace(id=1),
+        guard=LlmUsageGuard(),
+        request=None,
+    )
+    assert isinstance(signed_in.agent_provider, GuardedProvider)
+    assert built == [1]
+
+
+def test_slot_is_released_when_the_inner_call_raises():
+    guard = LlmUsageGuard(account_concurrent=1)
+
+    class Boom:
+        def extract(self, message):
+            raise RuntimeError("provider down")
+
+    extractor = GuardedExtractor(Boom(), guard, "acct", "ip")
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            extractor.extract("hi")
+    assert guard._inflight == {}
+
+
+def test_unused_limits_keep_no_state():
+    guard = LlmUsageGuard()
+    with guard.lease("a", "ip"):
+        pass
+    assert not guard._hits
+    assert not guard._budget
+    assert not guard._inflight
+
+
+def test_conversation_turn_requires_sign_in_and_reports_limit(client, paid):
+    from tests.api.test_assistant_conversations import BASE, create_chat, send
+
+    anonymous = client.post(f"{BASE}/x/turns/stream", json={"message": "hi"})
+    assert anonymous.status_code == 401
+    paid(account_rate=1)
+    chat, _ = create_chat(client, "paid-turn@example.com")
+    assert client.post(CHAT, json=BODY).status_code == 200
+    _, events = send(client, chat, "Show sections INF271")
+    assert events[-1]["error"]["code"] == "assistant_rate_limited"
+    assert events[-1]["http_status"] == 429
+    assert SpyExtractor.calls == 1
