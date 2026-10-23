@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from typing import Optional
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Time, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -77,3 +77,22 @@ class AccountModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+class AccountPreferenceModel(Base):
+    """An account's timetable preferences — soft constraints for scheduling.
+
+    Keyed by the account, not by ``StudentModel``: an SDU account never has a local student row
+    (its studies come from the portal and are not editable), yet must still save preferences.
+    """
+
+    __tablename__ = "account_preferences"
+
+    account_id: Mapped[str] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    earliest_start: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    latest_end: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    preferred_free_days: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    preferred_instructors: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    max_credits: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

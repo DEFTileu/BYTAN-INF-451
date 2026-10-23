@@ -187,7 +187,7 @@ def get_account_preferences(
     account: AccountModel = Depends(get_current_account),
     service: AccountSettingsService = Depends(get_account_settings_service),
 ) -> Optional[PreferenceRead]:
-    """``null`` means "nothing saved yet" — no linked student record or no preferences."""
+    """``null`` means "nothing saved yet"."""
 
     prefs = service.get_preferences(account)
     return _to_preference_read(prefs) if prefs is not None else None
@@ -198,13 +198,7 @@ def get_account_preferences(
     response_model=PreferenceRead,
     operation_id="update_account_preferences",
     summary="Set the student's timetable preferences",
-    responses={
-        **_UNAUTHENTICATED_RESPONSE,
-        404: {
-            "model": ErrorResponse,
-            "description": "The account has no student record yet (code: not_found).",
-        },
-    },
+    responses=_UNAUTHENTICATED_RESPONSE,
 )
 def update_account_preferences(
     body: PreferenceUpdate,

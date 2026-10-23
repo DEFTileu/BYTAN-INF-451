@@ -36,8 +36,8 @@ from app.core.errors import (
 )
 from app.core.security import verify_password
 from app.domain.models import Preferences, Weekday
-from app.models.account import AccountModel, AuthMethod
-from app.models.student import PreferenceModel, StudentModel
+from app.models.account import AccountModel, AccountPreferenceModel, AuthMethod
+from app.models.student import StudentModel
 from app.repositories.sdu.anonymize import anonymize_student_id
 from app.repositories.students import StudentRepository
 from app.services.auth import INVALID_CREDENTIALS_MESSAGE
@@ -265,17 +265,13 @@ class AccountSettingsService:
         return student
 
     def get_preferences(self, account: AccountModel) -> Optional[Preferences]:
-        """Get the student's timetable preferences, or ``None`` if not set.
+        """Get the account's timetable preferences, or ``None`` if not set.
 
-        Only accessed via ``account.student_id``, so one account can never read another's record.
+        Keyed by ``account.id`` alone, so it works for an SDU account with no local student row and
+        one account can never read another's record.
         """
 
-        if account.student_id is None:
-            return None
-
-        pref_model = self._session.execute(
-            select(PreferenceModel).where(PreferenceModel.student_id == account.student_id)
-        ).scalar_one_or_none()
+        pref_model = self._session.get(AccountPreferenceModel, account.id)
 
         if pref_model is None:
             return None
@@ -289,24 +285,19 @@ class AccountSettingsService:
         )
 
     def save_preferences(self, account: AccountModel, preferences: Preferences) -> Preferences:
-        """Create or update the student's timetable preferences.
+        """Create or update the account's timetable preferences.
 
         Returns the saved preferences as a domain model.
         """
 
-        if account.student_id is None:
-            raise NotFoundError("account has no linked student record")
-
-        pref_model = self._session.execute(
-            select(PreferenceModel).where(PreferenceModel.student_id == account.student_id)
-        ).scalar_one_or_none()
+        pref_model = self._session.get(AccountPreferenceModel, account.id)
 
         free_days = [d.value for d in preferences.preferred_free_days]
         instructors = list(preferences.preferred_instructors)
 
         if pref_model is None:
-            pref_model = PreferenceModel(
-                student_id=account.student_id,
+            pref_model = AccountPreferenceModel(
+                account_id=account.id,
                 earliest_start=preferences.earliest_start,
                 latest_end=preferences.latest_end,
                 preferred_free_days=free_days,

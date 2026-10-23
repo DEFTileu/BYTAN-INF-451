@@ -197,7 +197,7 @@ export const updateAccountName = <ThrowOnError extends boolean = false>(
 /**
  * Get the student's timetable preferences, or null if not set
  *
- * ``null`` means "nothing saved yet" — no linked student record or no preferences.
+ * ``null`` means "nothing saved yet".
  */
 export const getAccountPreferences = <ThrowOnError extends boolean = false>(
   options?: Options<GetAccountPreferencesData, ThrowOnError>,
