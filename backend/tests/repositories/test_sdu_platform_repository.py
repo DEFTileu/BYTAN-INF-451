@@ -542,6 +542,19 @@ def test_no_credit_transcript_row_keeps_its_prerequisite_evidence():
     assert "INF100" not in repository.catalog().courses
 
 
+def test_live_course_detail_and_sections_fetch_only_that_course(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+
+    detail = client.get("/api/v1/courses/INF271")
+    sections = client.get("/api/v1/courses/INF271/sections")
+
+    assert detail.status_code == 200 and sections.status_code == 200
+    assert len(sections.json()) == len(detail.json()["sections"])
+    fetched = {r.url.path for r in provider.requests if "/sections/" in r.url.path}
+    assert fetched == {"/api/courses/sections/INF 271"}
+
+
 def test_live_course_details_show_unknown_prerequisites(client, wired):
     _, sign_in = wired
     sign_in(with_token=True)

@@ -5,6 +5,9 @@ Routes parse input, call one service and map the result; academic rules live in 
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +18,7 @@ from app.core.config import get_settings
 from app.core.errors import BytanError
 from app.core.session import assert_can_issue_sessions
 from app.core.session_crypto import assert_sdu_session_key
+from app.repositories.sdu_platform.http import close_shared_http
 from app.schemas.common import ErrorDetail, ErrorResponse, HealthResponse
 
 VERSION = "0.1.0"
@@ -28,6 +32,12 @@ live SDU portal.
 """.strip()
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    yield
+    close_shared_http()
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     # Refuse to start production on the placeholder secret key rather than silently issuing
@@ -39,6 +49,7 @@ def create_app() -> FastAPI:
         title="BYTAN API",
         description=DESCRIPTION,
         version=VERSION,
+        lifespan=lifespan,
         # A development aid, not something to expose in production.
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None,

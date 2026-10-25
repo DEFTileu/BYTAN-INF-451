@@ -20,6 +20,7 @@ from app.domain.models import (
 from app.repositories.fixtures import FixtureRepository
 from app.repositories.protocols import DataRepository
 from app.repositories.sdu_platform.repository import SduPlatformRepository
+from app.services.selection_catalog import read_selection_catalog
 
 
 class CatalogService:
@@ -36,6 +37,22 @@ class CatalogService:
     def profile_catalog(self) -> Catalog:
         return self._repository.profile_catalog()
 
+    def catalog_for(self, codes: Iterable[str]) -> Catalog:
+        """A catalog carrying sections only for ``codes``.
+
+        The live repository fetches one upstream sections request per code, so an unrelated
+        course can neither slow nor fail the call. Other repositories already hold everything.
+        """
+
+        if not isinstance(self._repository, SduPlatformRepository):
+            return self.catalog()
+        return read_selection_catalog(self._repository, sorted(set(codes))).catalog
+
+    def _courses_index(self) -> Catalog:
+        if isinstance(self._repository, SduPlatformRepository):
+            return self.profile_catalog()
+        return self.catalog()
+
     def student(self, student_id: Optional[str] = None) -> Student:
         if student_id is None:
             return self._repository.default_student()
@@ -51,7 +68,7 @@ class CatalogService:
         limit: int = 50,
         offset: int = 0,
     ) -> Tuple[List[Course], int]:
-        courses = list(self.catalog().courses.values())
+        courses = list(self._courses_index().courses.values())
 
         if department:
             courses = [c for c in courses if c.department == department]
@@ -62,26 +79,29 @@ class CatalogService:
             ]
         if credits is not None:
             courses = [c for c in courses if c.credits == credits]
+        courses.sort(key=lambda c: c.code)
         if weekday:
+            # Weekdays live only on sections, so this filter must load sections for every
+            # course that survived the cheaper filters above; pagination follows it so the
+            # total stays exact. Without it, only the returned page is hydrated.
+            catalog = self.catalog_for(c.code for c in courses)
             course_codes = {
                 s.course_code
-                for s in self.catalog().sections.values()
+                for s in catalog.sections.values()
                 if any(slot.weekday == weekday for slot in s.slots)
             }
             courses = [c for c in courses if c.code in course_codes]
-
-        courses.sort(key=lambda c: c.code)
         return courses[offset : offset + limit], len(courses)
 
     def get_course(self, code: str) -> Course:
-        course = self.catalog().course(code)
+        course = self._courses_index().course(code)
         if course is None:
             raise NotFoundError(f"course {code} is not in this semester's catalog")
         return course
 
     def sections_for(self, code: str, kind: Optional[SectionKind] = None) -> Tuple[Section, ...]:
         self.get_course(code)  # 404 for an unknown course rather than an empty list
-        return self.catalog().sections_for(code, kind)
+        return self.catalog_for([code]).sections_for(code, kind)
 
     def sections_by_course(self, codes: Iterable[str]) -> Dict[str, Tuple[Section, ...]]:
         """Sections of several courses in one pass, for the catalog list page.
@@ -93,7 +113,7 @@ class CatalogService:
         start time.
         """
         wanted: Dict[str, List[Section]] = {code: [] for code in codes}
-        for section in self.catalog().sections.values():
+        for section in self.catalog_for(wanted).sections.values():
             bucket = wanted.get(section.course_code)
             if bucket is not None:
                 bucket.append(section)
