@@ -3,7 +3,7 @@
 SDU accounts have no local student row, so they could not save /account/preferences.
 
 Revision ID: a1b2c3d4e5f6
-Revises: 3c8d9e2f6a10
+Revises: a7d3f1c9e2b4
 """
 
 import sqlalchemy as sa
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "a1b2c3d4e5f6"
-down_revision = "3c8d9e2f6a10"
+down_revision = "a7d3f1c9e2b4"
 branch_labels = None
 depends_on = None
 

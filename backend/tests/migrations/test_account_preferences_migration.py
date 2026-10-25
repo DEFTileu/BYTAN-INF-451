@@ -12,7 +12,7 @@ from alembic import command
 from app.core.config import get_settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-PREVIOUS_REVISION = "3c8d9e2f6a10"
+PREVIOUS_REVISION = "a7d3f1c9e2b4"
 
 
 @pytest.fixture
