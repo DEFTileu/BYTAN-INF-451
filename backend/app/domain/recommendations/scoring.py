@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 
-from app.domain.eligibility import check_eligibility, unlocking_power
+from app.domain.eligibility import check_eligibility, unlocked_by, unlocking_power
 from app.domain.eligibility.rules import EligibilityResult, ReasonCode
 from app.domain.models import Catalog, CourseKind, Student
 from app.domain.recommendations.candidates import build_candidate_pool
@@ -59,6 +59,23 @@ class Recommendation:
         return tuple(s.reason for s in ordered if s.contribution > 0)
 
 
+def _dependents_reason(dependents: int, newly_eligible: Tuple[str, ...], catalog: Catalog) -> str:
+    """Outdegree says how many courses depend on this one; only ``unlocked_by`` says what opens."""
+
+    text = (
+        f"{dependents} later course(s) depend on it."
+        if dependents > 1
+        else "1 later course depends on it."
+    )
+    if newly_eligible:
+        listed = ", ".join(
+            f"{code} ({course.title})" if (course := catalog.course(code)) else code
+            for code in newly_eligible
+        )
+        text += f" Passing it would make {listed} available."
+    return text
+
+
 def score_course(
     course_code: str,
     student: Student,
@@ -99,10 +116,8 @@ def score_course(
                 signal="unlocks_courses",
                 weight=SIGNAL_WEIGHTS["unlocks_courses"],
                 value=float(unlocks),
-                reason=(
-                    f"Passing it unlocks {unlocks} later course(s)."
-                    if unlocks > 1
-                    else "Passing it unlocks 1 later course."
+                reason=_dependents_reason(
+                    unlocks, unlocked_by(course_code, student, catalog), catalog
                 ),
             )
         )
