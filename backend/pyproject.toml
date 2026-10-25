@@ -78,5 +78,6 @@ testpaths = ["tests", "app/ai/evals"]
 pythonpath = ["."]
 markers = [
     "live_llm: hits a real model provider. Opt-in, never gates a PR.",
+    "postgres: needs a PostgreSQL server at BYTAN_TEST_POSTGRES_URL; skipped otherwise.",
 ]
 addopts = "-q"
