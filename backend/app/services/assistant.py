@@ -1,5 +1,6 @@
 """Assistant use case: extract a request, then let deterministic services decide."""
 
+import logging
 import re
 from typing import Iterator, Optional
 
@@ -11,6 +12,7 @@ from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError
 from app.core.execution_budget import execution_budget
+from app.core.stream_diagnostics import record_unexpected_failure
 from app.domain.timetable import build_timetables, find_conflicts
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
@@ -27,6 +29,8 @@ from app.schemas.timetable import (
 )
 from app.services.eligibility import EligibilityService
 from app.services.students import StudentResolver
+
+logger = logging.getLogger(__name__)
 
 
 class AssistantService:
@@ -69,7 +73,8 @@ class AssistantService:
                 )
             )
             return
-        except Exception:
+        except Exception as error:
+            correlation_id = record_unexpected_failure(logger, "stateless_stream", error)
             yield encode(
                 AssistantStreamEvent(
                     event="error",
@@ -77,6 +82,7 @@ class AssistantService:
                     error=ErrorDetail(
                         code="internal_error",
                         message="The assistant could not complete this request.",
+                        details={"correlation_id": correlation_id},
                     ),
                 )
             )

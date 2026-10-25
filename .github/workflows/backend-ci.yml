@@ -144,20 +144,55 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      # A failed or cancelled changes job leaves its outputs empty. Empty must not read as the
+      # intentional "false" skip, so the change-detection result is checked first.
       - name: Result
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_CHANGED: ${{ needs.changes.outputs.backend }}
+          TEST_RESULT: ${{ needs.test.result }}
+          POSTGRES_RESULT: ${{ needs.postgres.result }}
         run: |
-          if [ "${{ needs.changes.outputs.backend }}" != "true" ]; then
-            echo "No backend changes — nothing to check."
-            exit 0
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Change detection ended with '$CHANGES_RESULT'; backend checks cannot be treated as skipped."
+            exit 1
           fi
-          [ "${{ needs.test.result }}" = "success" ] || exit 1
-          [ "${{ needs.postgres.result }}" = "success" ] || exit 1
+          case "$BACKEND_CHANGED" in
+            true) ;;
+            false)
+              echo "No backend changes — nothing to check."
+              exit 0
+              ;;
+            *)
+              echo "::error::Change detection returned no backend filter output ('$BACKEND_CHANGED')."
+              exit 1
+              ;;
+          esac
+          [ "$TEST_RESULT" = "success" ] || exit 1
+          [ "$POSTGRES_RESULT" = "success" ] || exit 1
 
   api-contract:
     needs: changes
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Verify change detection
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_CHANGED: ${{ needs.changes.outputs.backend }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Change detection ended with '$CHANGES_RESULT'; the API contract cannot be treated as unchanged."
+            exit 1
+          fi
+          case "$BACKEND_CHANGED" in
+            true|false) ;;
+            *)
+              echo "::error::Change detection returned no backend filter output ('$BACKEND_CHANGED')."
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@v4
 
       - name: Skip when the backend is untouched

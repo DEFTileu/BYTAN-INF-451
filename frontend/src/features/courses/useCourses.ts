@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
 import { listCourses, type Weekday } from '@/api/generated'
 import { unwrap } from '@/api/client'
@@ -39,6 +39,29 @@ export function useCourses(filters: CourseFilters = {}) {
   return useQuery({
     queryKey: ['courses', query],
     queryFn: () => unwrap(listCourses({ query: { ...query, limit: 100 } })),
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+const PAGE_SIZE = 100
+
+/**
+ * The same catalog, paged by the offset the server echoes back. The next page starts after the
+ * items actually received, so a short page can never skip or repeat a course. A new filter set is
+ * a new query key and starts again from the first page.
+ */
+export function useCourseCatalog(filters: CourseFilters = {}) {
+  const query = activeFilters(filters)
+
+  return useInfiniteQuery({
+    queryKey: ['courses', 'catalog', query],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      unwrap(listCourses({ query: { ...query, limit: PAGE_SIZE, offset: pageParam } })),
+    getNextPageParam: (last) => {
+      const next = last.offset + last.items.length
+      return last.items.length > 0 && next < last.total ? next : undefined
+    },
     staleTime: 5 * 60 * 1000,
   })
 }
