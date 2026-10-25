@@ -3662,7 +3662,7 @@
     },
     "/api/v1/account/preferences": {
       "get": {
-        "description": "``null`` means \"nothing saved yet\" \u2014 no linked student record or no preferences.",
+        "description": "``null`` means \"nothing saved yet\".",
         "operationId": "get_account_preferences",
         "responses": {
           "200": {
@@ -3732,16 +3732,6 @@
               }
             },
             "description": "No valid session (code: not_authenticated)."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The account has no student record yet (code: not_found)."
           },
           "422": {
             "content": {

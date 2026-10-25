@@ -495,11 +495,11 @@ def test_preferences_are_updated_not_duplicated(client, session_factory):
     assert body["latest_end"] == "16:00:00"
 
     with session_factory() as session:
-        from app.models.student import PreferenceModel
+        from app.models.account import AccountPreferenceModel
 
         count = (
-            session.query(PreferenceModel)
-            .join(AccountModel, AccountModel.student_id == PreferenceModel.student_id)
+            session.query(AccountPreferenceModel)
+            .join(AccountModel, AccountModel.id == AccountPreferenceModel.account_id)
             .filter(AccountModel.email == "pref.update@sdu.edu.kz")
             .count()
         )
@@ -552,22 +552,63 @@ def test_preferences_validation_rejects_invalid_earliest_start(client):
     assert response.status_code == 422
 
 
-def test_preferences_require_student_record(client):
-    """Cannot save preferences without a linked student record."""
+def test_preferences_save_without_a_student_record(client, session_factory):
+    """Preferences belong to the account; no local studies are needed to save them."""
     sign_in(client, "pref.nostudent@sdu.edu.kz")
+    body = {
+        "earliest_start": "08:00",
+        "latest_end": None,
+        "preferred_free_days": ["friday"],
+        "preferred_instructors": [],
+        "max_credits": None,
+    }
 
-    response = client.put(
+    response = client.put("/api/v1/account/preferences", json=body)
+
+    assert response.status_code == 200
+    assert client.get("/api/v1/account/preferences").json()["preferred_free_days"] == ["friday"]
+    assert stored_account(session_factory, "pref.nostudent@sdu.edu.kz").student_id is None
+
+
+def test_preferences_are_isolated_between_accounts(client):
+    sign_in(client, "pref.iso.a@sdu.edu.kz")
+    client.put("/api/v1/account/preferences", json={"max_credits": 15})
+    client.post("/api/v1/auth/logout")
+    sign_in(client, "pref.iso.b@sdu.edu.kz")
+
+    assert client.get("/api/v1/account/preferences").json() is None
+
+
+def test_an_sdu_account_without_a_student_saves_and_reloads_preferences(client, session_factory):
+    from app.core.session import SESSION_COOKIE_NAME, create_session_token
+    from app.models.account import AuthMethod, new_account_id
+
+    account_id = new_account_id()
+    with session_factory() as session:
+        session.add(
+            AccountModel(
+                id=account_id,
+                email=f"{account_id}@stu.sdu.edu.kz",
+                password_hash=None,
+                auth_method=AuthMethod.SDU.value,
+            )
+        )
+        session.commit()
+    client.cookies.set(SESSION_COOKIE_NAME, create_session_token(account_id))
+    assert client.get("/api/v1/account/preferences").json() is None
+
+    saved = client.put(
         "/api/v1/account/preferences",
-        json={
-            "earliest_start": "08:00",
-            "latest_end": None,
-            "preferred_free_days": [],
-            "preferred_instructors": [],
-            "max_credits": None,
-        },
+        json={"latest_end": "17:00", "preferred_free_days": ["monday"], "max_credits": 18},
     )
 
-    assert response.status_code == 404
+    assert saved.status_code == 200
+    reloaded = client.get("/api/v1/account/preferences").json()
+    assert reloaded["latest_end"] == "17:00:00"
+    assert reloaded["preferred_free_days"] == ["monday"]
+    assert reloaded["max_credits"] == 18
+    with session_factory() as session:
+        assert session.get(AccountModel, account_id).student_id is None
 
 
 def test_instructor_names_containing_commas_round_trip(client):
@@ -684,11 +725,3 @@ def test_one_account_cannot_read_or_change_anothers_preferences(client, test_db_
         other.put("/api/v1/account/preferences", json={"max_credits": 6})
 
     assert client.get("/api/v1/account/preferences").json()["max_credits"] == 18
-
-
-def test_preferences_put_without_a_student_record_is_404(client):
-    sign_in(client, "pref.nostudent404@sdu.edu.kz")
-
-    response = client.put("/api/v1/account/preferences", json={})
-
-    assert response.status_code == 404

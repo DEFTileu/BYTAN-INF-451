@@ -15,7 +15,6 @@ from sqlalchemy.orm import sessionmaker
 from app.core.errors import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
-    NotFoundError,
     ValidationError,
 )
 from app.domain.models import Preferences
@@ -237,7 +236,7 @@ def test_preferences_are_updated_not_duplicated(session_factory):
     from datetime import time
 
     from app.domain.models import Preferences, Weekday
-    from app.models.student import PreferenceModel
+    from app.models.account import AccountPreferenceModel
 
     with session_factory() as session:
         account = _account(session, "svc.pref.update@sdu.edu.kz")
@@ -263,8 +262,8 @@ def test_preferences_are_updated_not_duplicated(session_factory):
         service.save_preferences(account, prefs2)
 
         count = (
-            session.query(PreferenceModel)
-            .filter(PreferenceModel.student_id == account.student_id)
+            session.query(AccountPreferenceModel)
+            .filter(AccountPreferenceModel.account_id == account.id)
             .count()
         )
         assert count == 1
@@ -275,7 +274,7 @@ def test_preferences_are_updated_not_duplicated(session_factory):
         assert retrieved.max_credits == 20
 
 
-def test_preferences_require_a_student_record(session_factory):
+def test_preferences_save_without_a_student_record(session_factory):
     with session_factory() as session:
         account = _account(session, "svc.pref.nostudent@sdu.edu.kz")
         service = AccountSettingsService(session)
@@ -288,5 +287,7 @@ def test_preferences_require_a_student_record(session_factory):
             max_credits=None,
         )
 
-        with pytest.raises(NotFoundError):
-            service.save_preferences(account, prefs)
+        service.save_preferences(account, prefs)
+
+        assert account.student_id is None
+        assert service.get_preferences(account).earliest_start == time(8, 0)

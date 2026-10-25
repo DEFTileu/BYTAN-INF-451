@@ -2327,10 +2327,6 @@ export type UpdateAccountPreferencesErrors = {
    */
   401: ErrorResponse
   /**
-   * The account has no student record yet (code: not_found).
-   */
-  404: ErrorResponse
-  /**
    * Validation Error
    */
   422: HttpValidationError
