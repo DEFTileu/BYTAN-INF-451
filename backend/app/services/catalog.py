@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import time
+from datetime import datetime, time
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from app.core.errors import NotFoundError
@@ -101,6 +101,26 @@ class CatalogService:
             code: tuple(_with_ordered_slots(s) for s in sorted(found, key=_section_order))
             for code, found in wanted.items()
         }
+
+    def seats_fetched_at(self) -> Dict[str, datetime]:
+        """Seat-snapshot time per course code; empty when the source keeps no snapshots."""
+
+        read = getattr(self._repository, "section_fetched_at", None)
+        return read() if read is not None else {}
+
+    def refresh_sections(
+        self, code: str, kind: Optional[SectionKind] = None
+    ) -> Tuple[Tuple[Section, ...], Optional[datetime]]:
+        """Re-fetch one course's sections from the source, bypassing the seat cache."""
+
+        course = self.get_course(code)
+        if not isinstance(self._repository, SduPlatformRepository):
+            return self.sections_for(code, kind), None
+        sections, fetched_at = self._repository.section_snapshot(course.code, refresh=True)
+        ordered = sorted(
+            (s for s in sections if kind is None or s.kind == kind), key=_section_order
+        )
+        return tuple(_with_ordered_slots(s) for s in ordered), fetched_at
 
     def get_sections(self, section_ids: List[str]) -> Tuple[Section, ...]:
         catalog = self.catalog()

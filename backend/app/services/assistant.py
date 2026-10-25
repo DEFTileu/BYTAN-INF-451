@@ -177,7 +177,10 @@ class AssistantService:
                 ),
                 course_codes=canonical,
                 sections=section_ids,
-                section_details=[SectionRead.from_domain(row) for row in sections],
+                section_details=[
+                    SectionRead.from_domain(row, fetched_at.get(row.course_code))
+                    for row in sections
+                ],
                 sections_fetched_at=fetched_at,
             )
         if plan.intent != "check_eligibility" or not canonical:
@@ -348,6 +351,7 @@ class AssistantService:
         response = BuildTimetableResponse.from_domain(
             result,
             section_combinations_verified=not isinstance(self._repository, SduPlatformRepository),
+            seats_fetched_at=selection.sections_fetched_at,
         )
         return AssistantChatResponse(
             intent="build_timetable",

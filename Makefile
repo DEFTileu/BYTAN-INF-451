@@ -6,10 +6,9 @@
 BACKEND  := backend
 FRONTEND := frontend
 PY       := $(BACKEND)/.venv/bin/python
-PIP      := $(BACKEND)/.venv/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-backend setup-frontend db db-down migrate import-catalog \
+.PHONY: help setup setup-backend lock test-postgres setup-frontend db db-down migrate import-catalog \
         backend frontend api check backend-check frontend-check \
         lint format test evals clean
 
@@ -21,10 +20,11 @@ help: ## Show this help
 
 setup: setup-backend setup-frontend ## Install both toolchains
 
-setup-backend: ## Create backend/.venv and install the backend (editable, with dev extras)
-	python3 -m venv $(BACKEND)/.venv
-	$(PIP) install --upgrade pip
-	$(PIP) install -e "$(BACKEND)[dev]"
+setup-backend: ## Create backend/.venv from backend/uv.lock (needs uv)
+	cd $(BACKEND) && uv sync --locked --extra dev
+
+lock: ## Re-resolve backend/uv.lock after editing backend/pyproject.toml
+	cd $(BACKEND) && uv lock
 
 setup-frontend: ## Install frontend dependencies from the lockfile
 	cd $(FRONTEND) && npm ci
@@ -78,6 +78,11 @@ format: ## Format both sides in place
 test: ## Tests only
 	cd $(BACKEND) && .venv/bin/pytest
 	cd $(FRONTEND) && npm test -- --run
+
+# Creates and drops its own schemas in the database it points at; `make db` starts a suitable one.
+test-postgres: ## PostgreSQL-only checks (migrations, constraints, concurrent turn admission)
+	cd $(BACKEND) && BYTAN_TEST_POSTGRES_URL=$${BYTAN_TEST_POSTGRES_URL:-postgresql+psycopg://bytan:bytan@localhost:5432/bytan} \
+	  .venv/bin/pytest tests/postgres tests/repositories/test_assistant_conversations.py
 
 evals: ## AI eval suite (no live model call)
 	cd $(BACKEND) && .venv/bin/pytest app/ai/evals -m "not live_llm"

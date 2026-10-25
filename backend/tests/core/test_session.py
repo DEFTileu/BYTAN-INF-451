@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+import jwt
 import pytest
 
 from app.core.config import Settings
@@ -9,6 +12,7 @@ from app.core.session import (
     InsecureSecretKeyError,
     assert_can_issue_sessions,
     create_session_token,
+    decode_session_claims,
     decode_session_token,
 )
 
@@ -36,7 +40,7 @@ def test_the_token_payload_carries_no_email_or_name():
 
     payload = pyjwt.decode(token, settings.secret_key, algorithms=["HS256"])
     assert payload["sub"] == "account-123"
-    assert set(payload) <= {"sub", "iat", "exp"}
+    assert set(payload) <= {"sub", "jti", "iat", "exp"}
 
 
 def test_a_token_signed_with_a_different_key_does_not_decode():
@@ -73,3 +77,24 @@ def test_assert_can_issue_sessions_allows_the_placeholder_key_in_development():
     settings = _settings(bytan_env="development", secret_key="CHANGEME")
 
     assert_can_issue_sessions(settings)  # does not raise
+
+
+def test_each_token_gets_its_own_session_id():
+    settings = _settings()
+
+    first = decode_session_claims(create_session_token("account-123", settings=settings), settings)
+    second = decode_session_claims(create_session_token("account-123", settings=settings), settings)
+
+    assert first.session_id != second.session_id
+
+
+def test_token_without_a_session_id_does_not_authenticate():
+    settings = _settings()
+    now = datetime.now(timezone.utc)
+    legacy = jwt.encode(
+        {"sub": "account-123", "iat": now, "exp": now + timedelta(minutes=5)},
+        settings.secret_key,
+        algorithm="HS256",
+    )
+
+    assert decode_session_claims(legacy, settings) is None

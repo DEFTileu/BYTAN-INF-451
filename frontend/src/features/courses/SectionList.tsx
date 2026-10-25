@@ -1,6 +1,8 @@
 import type { SectionRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
 import { SectionRow } from '@/features/courses/SectionRow'
+import { SeatsRefresh } from '@/features/courses/SeatsRefresh'
+import { latestSeatsFetchedAt } from '@/lib/seats'
 
 const GROUPS = [
   { kind: 'N', label: 'Lecture', missing: 'No lecture section listed' },
@@ -13,7 +15,14 @@ const GROUPS = [
  * The API already orders sections (N first, then P, each by number); this only splits them into
  * the two groups and keeps the order it was given.
  */
-export function SectionList({ sections }: { sections: SectionRead[] }) {
+export function SectionList({
+  sections,
+  courseCode,
+}: {
+  sections: SectionRead[]
+  courseCode?: string
+}) {
+  const fetchedAt = latestSeatsFetchedAt(sections)
   if (sections.length === 0) {
     return (
       <Alert tone="warning" title="No sections available" announce={false}>
@@ -25,6 +34,9 @@ export function SectionList({ sections }: { sections: SectionRead[] }) {
 
   return (
     <div className="flex flex-col gap-3">
+      {fetchedAt && courseCode ? (
+        <SeatsRefresh courseCode={courseCode} fetchedAt={fetchedAt} />
+      ) : null}
       {GROUPS.map((group) => {
         const inGroup = sections.filter((section) => section.kind === group.kind)
         return (

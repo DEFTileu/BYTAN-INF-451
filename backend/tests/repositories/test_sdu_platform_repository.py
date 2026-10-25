@@ -236,6 +236,7 @@ def wired(client, test_db_engine):
         sdu_session_key=key,
         bytan_data_source="live",
         sdu_platform_client_id=FAKE_CLIENT_ID,
+        sdu_seat_refresh_min_interval_seconds=0,
     )
     provider = _provider()
     fastapi_app.dependency_overrides[get_sdu_settings] = lambda: settings
@@ -550,3 +551,31 @@ def test_live_course_details_show_unknown_prerequisites(client, wired):
     assert body["prerequisites_known"] is False
     assert body["requires"] is None
     assert body["corequires"] is None
+
+
+def test_live_catalog_sections_carry_the_seat_snapshot_time_and_can_be_refreshed(client, wired):
+    provider, sign_in = wired
+    sign_in(with_token=True)
+
+    listed = client.get("/api/v1/courses/INF271/sections").json()
+    assert all(section["seats_fetched_at"] for section in listed)
+    assert client.get("/api/v1/courses").json()["items"][1]["sections"][0]["seats_fetched_at"]
+
+    for node in provider.sections_body["INF 271"]["courses"]:
+        node["stud_count"] = node["quota"]
+    refreshed = client.post("/api/v1/courses/INF271/sections/refresh")
+
+    assert refreshed.status_code == 200
+    body = refreshed.json()
+    assert {s["free_seats"] for s in body["sections"] if s["kind"] == "N"} == {0}
+    assert body["fetched_at"] >= listed[0]["seats_fetched_at"]
+    again = client.get("/api/v1/courses/INF271/sections").json()
+    assert {s["free_seats"] for s in again if s["kind"] == "N"} == {0}
+    assert client.post("/api/v1/courses/XXX999/sections/refresh").status_code == 404
+
+
+def test_refreshing_sections_without_a_session_token_is_refused(client, wired):
+    _, sign_in = wired
+    sign_in(with_token=False)
+
+    assert client.post("/api/v1/courses/INF271/sections/refresh").status_code in {401, 403}

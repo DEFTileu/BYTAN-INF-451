@@ -18,6 +18,16 @@ class SessionDataCache:
         self._max_entries = max_entries
         self._clock = clock
 
+    def peek(self, scope: str, resource: str) -> Any:
+        """The live entry, or ``None``; never loads and never extends the entry's life."""
+
+        key = sha256(f"{scope}\0{resource}".encode()).hexdigest()
+        with self._lock:
+            hit = self._entries.get(key)
+            if hit is None or hit[0] <= self._clock():
+                return None
+            return deepcopy(hit[1])
+
     def read(
         self,
         scope: str,
@@ -25,6 +35,7 @@ class SessionDataCache:
         ttl: int,
         load: Callable[[], Any],
         validate_hit: Optional[Callable[[], None]] = None,
+        refresh: bool = False,
     ) -> Any:
         if ttl <= 0:
             return load()
@@ -39,7 +50,7 @@ class SessionDataCache:
                 now = self._clock()
                 for expired in [k for k, (end, _) in self._entries.items() if end <= now]:
                     del self._entries[expired]
-                hit = self._entries.get(key)
+                hit = None if refresh else self._entries.get(key)
                 if hit is not None:
                     self._entries.move_to_end(key)
             if hit is not None:
