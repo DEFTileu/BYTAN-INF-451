@@ -160,3 +160,21 @@ class SduPlatformFailedError(BytanError):
 
     code = "sdu_platform_failed"
     status_code = 502
+
+
+class AssistantRateLimitedError(BytanError):
+    """A paid-model quota (per account, per IP or concurrent requests) is used up; retry later."""
+
+    code = "assistant_rate_limited"
+    status_code = 429
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message, {"retry_after_seconds": retry_after})
+        self.retry_after = retry_after
+
+
+class AssistantBudgetExhaustedError(BytanError):
+    """The deployment's paid-model budget ceiling is reached; no further paid calls are issued."""
+
+    code = "assistant_budget_exhausted"
+    status_code = 503

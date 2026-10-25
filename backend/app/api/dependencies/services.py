@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import Depends
+from typing import Optional
+
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.ai.orchestration.openrouter import (
@@ -10,7 +12,7 @@ from app.ai.orchestration.openrouter import (
     OpenRouterPlanExtractor,
     OpenRouterProvider,
 )
-from app.api.dependencies.auth import get_current_account
+from app.api.dependencies.auth import get_current_account, get_optional_account
 from app.api.dependencies.data_source import (
     get_data_repository,
     get_data_source_ceiling,
@@ -31,6 +33,12 @@ from app.repositories.students import StudentRepository
 from app.services.assistant import AssistantService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
+from app.services.llm_usage import (
+    GuardedExtractor,
+    GuardedProvider,
+    LlmUsageGuard,
+    get_llm_usage_guard,
+)
 from app.services.profile import ProfileService
 from app.services.recommendations import RecommendationService
 from app.services.sdu_platform_auth import active_platform_token
@@ -87,16 +95,24 @@ def get_student_resolver(
 def get_assistant_service(
     repository: DataRepository = Depends(get_data_repository),
     resolver: StudentResolver = Depends(get_student_resolver),
+    account: Optional[AccountModel] = Depends(get_optional_account),
+    guard: LlmUsageGuard = Depends(get_llm_usage_guard),
+    request: Request = None,
 ) -> AssistantService:
     settings = get_settings()
     extractor = None
     agent_provider = None
-    if settings.bytan_llm_provider == "openrouter":
-        extractor = OpenRouterPlanExtractor(
-            settings.bytan_llm_api_key, settings.bytan_llm_model or DEFAULT_MODEL
+    # Anonymous callers stay on the local interpreter; only a signed-in account reaches the paid
+    # model, and every call goes through the usage guard.
+    if settings.bytan_llm_provider == "openrouter" and account is not None:
+        account_id = str(account.id)
+        ip = request.client.host if request is not None and request.client else "unknown"
+        model = settings.bytan_llm_model or DEFAULT_MODEL
+        extractor = GuardedExtractor(
+            OpenRouterPlanExtractor(settings.bytan_llm_api_key, model), guard, account_id, ip
         )
-        agent_provider = OpenRouterProvider(
-            settings.bytan_llm_api_key, settings.bytan_llm_model or DEFAULT_MODEL
+        agent_provider = GuardedProvider(
+            OpenRouterProvider(settings.bytan_llm_api_key, model), guard, account_id, ip
         )
     return AssistantService(
         repository=repository, resolver=resolver, extractor=extractor, agent_provider=agent_provider

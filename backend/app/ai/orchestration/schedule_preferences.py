@@ -47,3 +47,22 @@ def preference_delta(message: str) -> PreferencesDelta:
             if hour < 24 and minute < 60:
                 setattr(delta, field, time(hour, minute))
     return delta
+
+
+_DAY = "|".join(f"(?:{pattern})" for pattern in DAY_WORDS.values())
+_PREFERENCE_SPANS = re.compile(
+    rf"\b(?:without|no classes on|no|без)\s+(?:{_DAY})\b"
+    rf"|\b(?:{_DAY})\s+(?:free|off|бос)\b"
+    rf"|\b(?:free|off|свободн\w*)\s+(?:{_DAY})\b"
+    r"|\b(?:nothing before|no classes before|not before|after|не раньше|после|finish by|end by|до)"
+    r"\s+\d{1,2}(?::\d{2})?\b"
+    r"|\b(?:any day|all days are fine|любой день|без ограничений по дням|mornings are fine"
+    r"|any start time|утро подходит)\b",
+    re.IGNORECASE,
+)
+
+
+def remove_preference_spans(message: str) -> str:
+    """Drop the phrases preference_delta reads, so their negation words are not mistaken for the
+    negation of the request itself."""
+    return _PREFERENCE_SPANS.sub(" ", message)

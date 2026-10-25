@@ -4,6 +4,7 @@ import logging
 import re
 from typing import Iterator, Optional
 
+from app.ai.orchestration.local_intent import classify_locally
 from app.ai.orchestration.openrouter import PlanExtractor
 from app.ai.orchestration.provider import ModelProvider
 from app.ai.orchestration.schedule_preferences import preference_delta
@@ -209,15 +210,29 @@ class AssistantService:
         )
 
     def interpret(self, message: str) -> AssistantPlan:
-        """Recover guided navigation locally when the optional provider cannot interpret it."""
-        local = self._offline_plan(message)
+        return self.interpret_with_route(message)[0]
+
+    def interpret_with_route(self, message: str) -> tuple[AssistantPlan, str]:
+        """Pick a tool locally when that is unambiguous; ask the optional provider otherwise.
+
+        Routes: ``local`` (no provider call), ``provider``, ``fallback_no_provider``,
+        ``fallback_provider_error`` and ``fallback_provider_unsupported``. A negated request never
+        falls back to its un-negated intent, because that would act on the opposite of the ask.
+        Usage-guard rejections are not provider failures and propagate to the caller.
+        """
+        local = classify_locally(message)
+        if local.confidence == "high":
+            return local.plan, "local"
+        fallback = local.plan
         if self._extractor is None:
-            return local
+            return fallback, "fallback_no_provider"
         try:
             extracted = self._extractor.extract(message)
         except RuntimeError:
-            return local
-        return local if extracted.intent == "unsupported" else extracted
+            return fallback, "fallback_provider_error"
+        if extracted.intent == "unsupported":
+            return fallback, "fallback_provider_unsupported"
+        return extracted, "provider"
 
     def guided_chat(
         self,
@@ -380,37 +395,8 @@ class AssistantService:
 
     @staticmethod
     def _offline_plan(message: str) -> AssistantPlan:
-        return AssistantPlan(
-            intent=(
-                "check_draft"
-                if re.search(r"conflict|check.*draft|конфликт|проверь.*черновик", message, re.I)
-                else "build_timetable"
-                if preference_delta(message).model_dump(exclude_defaults=True)
-                or re.search(
-                    r"schedule|timetable|build|make.*plan|расписан|\bрасп\b|собери|"
-                    r"составь|построй|кесте|құрастыр|құр\b",
-                    message,
-                    re.I,
-                )
-                else "list_sections"
-                if re.search(r"section|quota|seat|групп|секц|квот|мест|орын|бөлім", message, re.I)
-                else "list_courses"
-                if re.search(
-                    r"list courses|available courses|what courses|"
-                    r"какие курсы|қандай курс",
-                    message,
-                    re.I,
-                )
-                else "check_eligibility"
-                if re.search(
-                    r"eligible|can i take|prerequisite|жарам|аламын|можно.*(?:взять|курс)|"
-                    r"пререквизит|доступен",
-                    message,
-                    re.I,
-                )
-                else "unsupported"
-            )
-        )
+        # Keyword match only: the native agent supplies its own pending-flow context.
+        return classify_locally(message).candidate
 
     @staticmethod
     def _course_codes(message: str) -> list[str]:

@@ -152,3 +152,29 @@ Existing draft rows remain an internal conversation substrate for preferences, o
 and older clients. This change does not delete saved records or remove the compatible API; the
 current preview exposes no Apply, manual section-selection or draft-editor actions. Chat input
 and Question tool collect preferences. Existing full schedule snapshots keep owned references.
+
+## Paid-model access and quotas
+
+Anonymous requests to `/assistant/chat` and `/assistant/chat/stream` are always interpreted by the
+local interpreter; the OpenRouter extractor and provider are installed only for a signed-in account.
+Every paid call goes through `app.services.llm_usage.LlmUsageGuard` (in-process, per API worker):
+
+| Setting | Meaning (0 = disabled) |
+|---|---|
+| `BYTAN_LLM_ACCOUNT_RATE_LIMIT` / `BYTAN_LLM_IP_RATE_LIMIT` | paid calls per account / client IP per `BYTAN_LLM_RATE_WINDOW_SECONDS` |
+| `BYTAN_LLM_ACCOUNT_MAX_CONCURRENT` | simultaneous paid calls per account |
+| `BYTAN_LLM_BUDGET_CALLS` | paid calls per `BYTAN_LLM_BUDGET_WINDOW_SECONDS`, whole deployment |
+
+Failures use the standard error envelope: `429 assistant_rate_limited` with a `Retry-After` header
+and `details.retry_after_seconds`, and `503 assistant_budget_exhausted` (no paid call is issued). On
+the stream endpoint the same code and `http_status` arrive as an `error` event. The client IP is
+`request.client.host`; behind a proxy, configure proxy-headers trust so it is the real client.
+
+One agent turn can issue up to `MAX_MODEL_CALLS` (6, `app/ai/orchestration/agent.py`) provider
+calls, and each takes a rate and budget slot; size the limits in calls, not in user messages.
+
+Per-IP limits need the real client address. `Dockerfile.api` starts uvicorn with `--proxy-headers`
+and `--forwarded-allow-ips "$BYTAN_FORWARDED_ALLOW_IPS"` (default `127.0.0.1`, which trusts no
+proxy). Set it in `.env.production` to the nginx container's address, or `*` since the API
+publishes no port and is reachable only through nginx, which sets `X-Forwarded-For`
+(`deploy/nginx/bytan.conf`).

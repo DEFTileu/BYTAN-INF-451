@@ -56,11 +56,13 @@ def create_app() -> FastAPI:
     async def handle_bytan_error(_: Request, exc: BytanError) -> JSONResponse:
         """One place translates domain errors to HTTP, so routes stay free of error plumbing."""
 
+        retry_after = getattr(exc, "retry_after", None)
         return JSONResponse(
             status_code=exc.status_code,
             content=ErrorResponse(
                 error=ErrorDetail(code=exc.code, message=exc.message, details=exc.details)
             ).model_dump(),
+            headers={"Retry-After": str(retry_after)} if retry_after else None,
         )
 
     @app.exception_handler(RequestValidationError)
