@@ -42,7 +42,11 @@ def get_data_repository(
         if token is None:
             return None
         return SduPlatformRepository(
-            platform_http, token, cache_ttl=settings.sdu_data_cache_ttl_seconds
+            platform_http,
+            token,
+            cache_ttl=settings.sdu_data_cache_ttl_seconds,
+            seat_cache_ttl=settings.sdu_seat_cache_ttl_seconds,
+            seat_refresh_min_interval=settings.sdu_seat_refresh_min_interval_seconds,
         )
 
     return select_repository(account, ceiling, platform_repository_for)

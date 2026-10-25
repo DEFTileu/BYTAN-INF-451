@@ -11,11 +11,12 @@ from typing import Optional
 
 from fastapi import Depends, Request
 
-from app.api.dependencies.accounts import get_account_service
+from app.api.dependencies.accounts import get_account_service, get_session_service
 from app.core.errors import NotAuthenticatedError
-from app.core.session import SESSION_COOKIE_NAME, decode_session_token
+from app.core.session import SESSION_COOKIE_NAME, decode_session_claims
 from app.models.account import AccountModel
 from app.services.auth import AccountService
+from app.services.sessions import SessionService
 
 _NOT_AUTHENTICATED_MESSAGE = "Authentication required."
 
@@ -23,6 +24,7 @@ _NOT_AUTHENTICATED_MESSAGE = "Authentication required."
 def get_optional_account(
     request: Request,
     service: AccountService = Depends(get_account_service),
+    sessions: SessionService = Depends(get_session_service),
 ) -> Optional[AccountModel]:
     """The account for this request's session, or ``None`` when there is no valid one.
 
@@ -36,11 +38,11 @@ def get_optional_account(
     if not token:
         return None
 
-    account_id = decode_session_token(token)
-    if account_id is None:
+    claims = decode_session_claims(token)
+    if claims is None or sessions.is_revoked(claims.session_id):
         return None
 
-    return service.get_by_id(account_id)
+    return service.get_by_id(claims.account_id)
 
 
 def get_current_account(

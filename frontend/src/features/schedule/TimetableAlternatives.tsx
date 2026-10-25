@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import type { BuildTimetableResponse, PreferencesRequest, TimetableRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
+import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
+import { latestSeatsFetchedAt } from '@/lib/seats'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
 import { LiveMeetings } from '@/features/schedule/LiveMeetings'
 import { CanvasTimetablePreview } from '@/features/schedule/CanvasTimetablePreview'
@@ -27,8 +29,10 @@ export function TimetableAlternatives({
       : []),
     'Preview only. Current seats are not confirmed. Register manually in SDU.',
   ]
+  const seatsAt = latestSeatsFetchedAt(result.timetables?.flatMap((item) => item.sections) ?? [])
   const notices: ReactNode = (
     <div className="space-y-2 text-xs text-[var(--color-fg-muted)]">
+      <SeatsAsOf at={seatsAt} />
       {result.section_combinations_verified === false ? (
         <p>Section pairing and requirements are not verified</p>
       ) : null}

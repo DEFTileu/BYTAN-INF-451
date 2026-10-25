@@ -127,6 +127,54 @@ def test_logout_clears_the_cookie_and_ends_the_session(client):
     assert client.get("/api/v1/auth/me").status_code == 401
 
 
+def _login(client, email: str) -> str:
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": "correct-horse"})
+    assert response.status_code == 200
+    return response.cookies[SESSION_COOKIE_NAME]
+
+
+def test_logout_revokes_the_captured_cookie_on_the_server(client):
+    email = "logout.replay@sdu.edu.kz"
+    _register(client, email)
+    captured = _login(client, email)
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    assert client.post("/api/v1/auth/logout").status_code == 204
+
+    replay = client.get("/api/v1/auth/me", cookies={SESSION_COOKIE_NAME: captured})
+    assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "not_authenticated"
+
+
+def test_logout_revokes_only_the_presented_session(client):
+    email = "logout.concurrent@sdu.edu.kz"
+    _register(client, email)
+    first = _login(client, email)
+    second = _login(client, email)
+    assert first != second
+
+    client.post("/api/v1/auth/logout", cookies={SESSION_COOKIE_NAME: first})
+
+    assert client.get("/api/v1/auth/me", cookies={SESSION_COOKIE_NAME: first}).status_code == 401
+    assert client.get("/api/v1/auth/me", cookies={SESSION_COOKIE_NAME: second}).status_code == 200
+
+
+def test_repeated_logout_with_the_same_cookie_is_safe(client):
+    email = "logout.twice@sdu.edu.kz"
+    _register(client, email)
+    token = _login(client, email)
+
+    for _ in range(2):
+        response = client.post("/api/v1/auth/logout", cookies={SESSION_COOKIE_NAME: token})
+        assert response.status_code == 204
+
+
+def test_logout_with_a_garbage_cookie_is_not_an_error(client):
+    response = client.post("/api/v1/auth/logout", cookies={SESSION_COOKIE_NAME: "not-a-jwt"})
+
+    assert response.status_code == 204
+
+
 def test_logout_without_a_session_is_not_an_error(client):
     response = client.post("/api/v1/auth/logout")
 

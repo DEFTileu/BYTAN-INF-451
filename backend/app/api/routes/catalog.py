@@ -14,6 +14,7 @@ from app.schemas.catalog import (
     CourseListResponse,
     CourseRead,
     SectionRead,
+    SectionSnapshotRead,
 )
 from app.services.catalog import CatalogService
 
@@ -46,11 +47,14 @@ def list_courses(
         offset=offset,
     )
     sections = service.sections_by_course(c.code for c in courses)
+    seen = service.seats_fetched_at()
     return CourseListResponse(
         items=[
             CourseListItemRead(
                 **CourseRead.from_domain(c).model_dump(),
-                sections=[SectionRead.from_domain(s) for s in sections[c.code]],
+                sections=[
+                    SectionRead.from_domain(s, seen.get(s.course_code)) for s in sections[c.code]
+                ],
             )
             for c in courses
         ],
@@ -73,10 +77,12 @@ def get_course(
     course = service.get_course(code)
     catalog = service.catalog()
     rule = catalog.rule(code)
+    sections = service.sections_for(code)
+    seen = service.seats_fetched_at()
     base = CourseRead.from_domain(course)
     return CourseDetailRead(
         **base.model_dump(),
-        sections=[SectionRead.from_domain(s) for s in service.sections_for(code)],
+        sections=[SectionRead.from_domain(s, seen.get(s.course_code)) for s in sections],
         requires=list(rule.requires) if catalog.prerequisites_known else None,
         corequires=list(rule.corequires) if catalog.prerequisites_known else None,
         prerequisites_known=catalog.prerequisites_known,
@@ -96,4 +102,29 @@ def list_course_sections(
     ),
     service: CatalogService = Depends(get_catalog_service),
 ) -> List[SectionRead]:
-    return [SectionRead.from_domain(s) for s in service.sections_for(code, kind)]
+    sections = service.sections_for(code, kind)
+    seen = service.seats_fetched_at()
+    return [SectionRead.from_domain(s, seen.get(s.course_code)) for s in sections]
+
+
+@router.post(
+    "/{code}/sections/refresh",
+    response_model=SectionSnapshotRead,
+    operation_id="refresh_course_sections",
+    summary="Re-fetch one course's sections and seat counts from the data source",
+)
+def refresh_course_sections(
+    code: str,
+    kind: Optional[SectionKind] = Query(
+        default=None, description='"N" lecture, "P" practice, or "L" lab.'
+    ),
+    service: CatalogService = Depends(get_catalog_service),
+) -> SectionSnapshotRead:
+    """Skips the seat cache but not the session: the stored token is still validated, and a
+    course outside the student's own study data is still a 404. Later reads reuse the result."""
+
+    sections, fetched_at = service.refresh_sections(code, kind)
+    return SectionSnapshotRead(
+        sections=[SectionRead.from_domain(s, fetched_at) for s in sections],
+        fetched_at=fetched_at,
+    )
