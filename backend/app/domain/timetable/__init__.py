@@ -3,6 +3,7 @@
 The study plan says what to take; the hard part is which combination of sections fits together.
 """
 
+from app.domain.timetable.completeness import IncompleteSections, find_incomplete_sections
 from app.domain.timetable.conflicts import Conflict, find_conflicts, sections_conflict
 from app.domain.timetable.solver import (
     BlockingPair,
@@ -15,10 +16,12 @@ from app.domain.timetable.solver import (
 __all__ = [
     "BlockingPair",
     "Conflict",
+    "IncompleteSections",
     "ScoredTimetable",
     "TimetableSearchResult",
     "build_timetables",
     "find_conflicts",
+    "find_incomplete_sections",
     "score_timetable",
     "sections_conflict",
 ]

@@ -3504,6 +3504,10 @@ export type BuildTimetableErrors = {
    * Validation Error
    */
   422: HttpValidationError
+  /**
+   * A candidate section has no meeting times or no reported capacity, so the search cannot be verified (code: data_unavailable).
+   */
+  503: ErrorResponse
 }
 
 export type BuildTimetableError = BuildTimetableErrors[keyof BuildTimetableErrors]

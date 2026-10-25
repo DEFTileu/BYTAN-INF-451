@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.core.errors import ConflictError, DataUnavailableError, ValidationError
 from app.domain.eligibility.rules import check_selection
-from app.domain.timetable import build_timetables
+from app.domain.timetable import build_timetables, find_incomplete_sections
 from app.domain.timetable.draft import check_draft_selection
 from app.models.account import AccountModel
 from app.models.assistant_draft import AssistantDraftModel
@@ -151,18 +151,13 @@ class AssistantDraftService:
                 "This plan changed. Reload before building.", details={"reason": "stale_revision"}
             )
         selection = self._saved_selection(row.course_codes)
-        unknown_schedules = [
-            section.id for section in selection.catalog.sections.values() if not section.slots
-        ]
-        unknown_capacity = [
-            section.id for section in selection.catalog.sections.values() if section.capacity <= 0
-        ]
-        if unknown_schedules or unknown_capacity:
+        incomplete = find_incomplete_sections(row.course_codes, selection.catalog)
+        if incomplete:
             raise DataUnavailableError(
                 "Timetable construction requires known schedules and reported capacities.",
                 details={
-                    "missing_schedule_section_ids": unknown_schedules,
-                    "unknown_capacity_section_ids": unknown_capacity,
+                    "missing_schedule_section_ids": list(incomplete.missing_schedule_section_ids),
+                    "unknown_capacity_section_ids": list(incomplete.unknown_capacity_section_ids),
                 },
             )
         result = build_timetables(
