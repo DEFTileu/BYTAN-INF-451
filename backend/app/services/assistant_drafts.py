@@ -174,7 +174,9 @@ class AssistantDraftService:
         return AssistantDraftBuildResponse(
             draft=self._read(row, selection),
             alternatives=BuildTimetableResponse.from_domain(
-                result, section_combinations_verified=row.data_source != "live"
+                result,
+                section_combinations_verified=row.data_source != "live",
+                seats_fetched_at=selection.sections_fetched_at,
             ),
         )
 
@@ -243,7 +245,10 @@ class AssistantDraftService:
             section_ids=row.section_ids,
             preferences=preferences,
             note=row.note,
-            sections=[SectionRead.from_domain(value) for value in sections],
+            sections=[
+                SectionRead.from_domain(value, selection.sections_fetched_at.get(value.course_code))
+                for value in sections
+            ],
             sections_fetched_at=selection.sections_fetched_at,
             missing_section_ids=missing,
             validation=validation,
