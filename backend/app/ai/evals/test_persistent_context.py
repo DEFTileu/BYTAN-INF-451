@@ -41,7 +41,8 @@ def test_context_codes_and_identifying_prose_do_not_reach_provider(monkeypatch):
     response = assistant(extractor=OpenRouterPlanExtractor("synthetic-key")).chat(
         AssistantChatRequest(
             message=(
-                "Show quotas, my name is Example Student; email private@example.com; id 240999999"
+                "Show quotas or conflicts, my name is Example Student; "
+                "email private@example.com; id 240999999"
             )
         ),
         account=None,
