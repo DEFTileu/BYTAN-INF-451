@@ -15,6 +15,7 @@ from app.models.catalog import (
     SectionModel,
     TimeSlotModel,
 )
+from app.models.revoked_session import RevokedSessionModel
 from app.models.sdu_platform import SduPlatformStateModel, SduPlatformTokenModel
 from app.models.student import (
     CompletedCourseModel,
@@ -33,6 +34,7 @@ __all__ = [
     "CourseModel",
     "PrerequisiteEdgeModel",
     "RegistrationCartItemModel",
+    "RevokedSessionModel",
     "SduPlatformStateModel",
     "SduPlatformTokenModel",
     "SectionModel",

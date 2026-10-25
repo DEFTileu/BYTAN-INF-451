@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import time
+from datetime import datetime, time
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
@@ -31,9 +31,18 @@ class SectionRead(BaseModel):
     enrolled: int
     free_seats: int
     slots: List[TimeSlotRead] = []
+    seats_fetched_at: Optional[datetime] = Field(
+        default=None,
+        description=(
+            "When BYTAN fetched this section's seat counts from the data source. Null when the "
+            "source has no snapshot time (demo data). Seats can change after this moment."
+        ),
+    )
 
     @classmethod
-    def from_domain(cls, section: Section) -> SectionRead:
+    def from_domain(
+        cls, section: Section, seats_fetched_at: Optional[datetime] = None
+    ) -> SectionRead:
         return cls(
             id=section.id,
             course_code=section.course_code,
@@ -44,6 +53,7 @@ class SectionRead(BaseModel):
             enrolled=section.enrolled,
             free_seats=section.free_seats,
             slots=[TimeSlotRead.from_domain(s) for s in section.slots],
+            seats_fetched_at=seats_fetched_at,
         )
 
 
@@ -96,3 +106,10 @@ class CourseListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class SectionSnapshotRead(BaseModel):
+    sections: List[SectionRead]
+    fetched_at: Optional[datetime] = Field(
+        default=None, description="When these sections were fetched; null for demo data."
+    )

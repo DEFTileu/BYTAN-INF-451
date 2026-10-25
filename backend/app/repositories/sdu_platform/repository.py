@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from app.core.errors import DataUnavailableError, NotFoundError, SduSessionExpiredError
 from app.domain.models import Catalog, Section, SectionKind, Student
@@ -111,6 +111,9 @@ class SduPlatformRepository:
         token: str,
         *,
         cache_ttl: int = 0,
+        seat_cache_ttl: Optional[int] = None,
+        seat_refresh_min_interval: int = 0,
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         cache: Optional[SessionDataCache] = None,
     ) -> None:
         self._http = http
@@ -119,12 +122,27 @@ class SduPlatformRepository:
         self._catalog: Optional[Catalog] = None
         self._cache = cache or session_data_cache
         self._cache_ttl = cache_ttl
+        self._seat_cache_ttl = cache_ttl if seat_cache_ttl is None else seat_cache_ttl
+        self._refresh_min_interval = seat_refresh_min_interval
+        self._now = now
+        self._fetched_at: Dict[str, datetime] = {}
         self._scope = f"{http.base_url}\0{token}"
 
     def sections_for_course(self, code: str) -> List[Section]:
         return self.section_snapshot(code)[0]
 
-    def section_snapshot(self, code: str) -> tuple[List[Section], datetime]:
+    def section_fetched_at(self) -> Dict[str, datetime]:
+        """Snapshot times of every course's sections this request has read so far."""
+
+        return dict(self._fetched_at)
+
+    def section_snapshot(
+        self, code: str, *, refresh: bool = False
+    ) -> tuple[List[Section], datetime]:
+        """``refresh`` skips the cached sections and stores the new ones, unless the cached
+        snapshot is younger than the minimum refresh interval. The transcript is still loaded
+        first, so a revoked token or a course outside the student's data fails as usual."""
+
         loaded = self._load()
         if code not in loaded.raw_codes:
             raise NotFoundError("That course is not in the SDU study data.")
@@ -134,13 +152,24 @@ class SduPlatformRepository:
                 sections_path(loaded.raw_codes[code]), self._token, missing_ok=True
             )
             if response is None:
-                return [], datetime.now(timezone.utc)
+                return [], self._now()
             try:
-                return merge_sections([map_sections(response)]), datetime.now(timezone.utc)
+                return merge_sections([map_sections(response)]), self._now()
             except ValueError:
                 raise DataUnavailableError("SDU Platform returned unreadable sections") from None
 
-        return self._cache.read(self._scope, f"sections:{code}", self._cache_ttl, read)
+        resource = f"sections:{code}"
+        if refresh and self._refresh_min_interval > 0:
+            cached = self._cache.peek(self._scope, resource)
+            if cached is not None and (
+                (self._now() - cached[1]).total_seconds() < self._refresh_min_interval
+            ):
+                refresh = False
+        snapshot = self._cache.read(
+            self._scope, resource, self._seat_cache_ttl, read, refresh=refresh
+        )
+        self._fetched_at[code] = snapshot[1]
+        return snapshot
 
     def catalog(self) -> Catalog:
         if self._catalog is None:

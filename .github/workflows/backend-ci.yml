@@ -20,6 +20,11 @@ concurrency:
   group: backend-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Keep in step with the uv image in Dockerfile.api, so CI and the production image resolve
+  # `uv.lock` with the same tool.
+  UV_VERSION: '0.12.9'
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -53,39 +58,89 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      # The versions come from backend/uv.lock; `--locked` fails the job if pyproject.toml and the
+      # lock disagree instead of quietly re-resolving. Update workflow: backend/README.md.
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: ${{ matrix.python-version }}
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
       - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked --extra dev
 
       - name: Lint
-        run: ruff check .
+        run: uv run --no-sync ruff check .
 
       - name: Format check
-        run: ruff format --check .
+        run: uv run --no-sync ruff format --check .
 
       - name: Tests
-        run: pytest --cov=app --cov-report=term-missing
+        run: uv run --no-sync pytest --cov=app --cov-report=term-missing
 
       - name: AI evals (no live model call)
-        run: pytest app/ai/evals -m "not live_llm"
+        run: uv run --no-sync pytest app/ai/evals -m "not live_llm"
 
       - name: Migrations apply and roll back
         env:
           DATABASE_URL: sqlite:///./ci-check.sqlite3
         run: |
-          alembic upgrade head
-          alembic downgrade base
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync alembic downgrade base
+
+  # The suite above runs on SQLite. This job repeats the parts where PostgreSQL behaves
+  # differently (migrations, the partial unique index, concurrent turn admission) on the
+  # same major version production runs (docker-compose.production.yml).
+  postgres:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bytan
+          POSTGRES_PASSWORD: bytan
+          POSTGRES_DB: bytan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bytan -d bytan_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BYTAN_TEST_POSTGRES_URL: postgresql+psycopg://bytan:bytan@localhost:5432/bytan_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install
+        run: uv sync --locked --extra dev
+
+      - name: PostgreSQL schema and concurrency checks
+        run: uv run --no-sync pytest tests/postgres tests/repositories/test_assistant_conversations.py
+
+      - name: Migrations apply and roll back
+        env:
+          DATABASE_URL: ${{ env.BYTAN_TEST_POSTGRES_URL }}
+        run: |
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync alembic downgrade base
 
   # Named `backend` so branch protection has one stable check to require regardless of the matrix.
   backend:
-    needs: [changes, test]
+    needs: [changes, test, postgres]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -96,6 +151,7 @@ jobs:
             exit 0
           fi
           [ "${{ needs.test.result }}" = "success" ] || exit 1
+          [ "${{ needs.postgres.result }}" = "success" ] || exit 1
 
   api-contract:
     needs: changes
@@ -108,24 +164,23 @@ jobs:
         if: needs.changes.outputs.backend != 'true'
         run: echo "No backend changes — the committed schema cannot have drifted."
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         if: needs.changes.outputs.backend == 'true'
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
       - name: Install
         if: needs.changes.outputs.backend == 'true'
         working-directory: backend
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked --extra dev
 
       - name: Re-export the OpenAPI schema
         if: needs.changes.outputs.backend == 'true'
         working-directory: backend
-        run: python -m app.scripts.export_openapi
+        run: uv run --no-sync python -m app.scripts.export_openapi
 
       - name: Fail if the committed schema is stale
         if: needs.changes.outputs.backend == 'true'

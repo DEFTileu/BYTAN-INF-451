@@ -44,7 +44,7 @@ export function CourseCard({
       {selectionControl}
 
       <div className="border-t border-[var(--color-border)] pt-3">
-        <SectionList sections={course.sections} />
+        <SectionList sections={course.sections} courseCode={course.code} />
       </div>
     </Card>
   )

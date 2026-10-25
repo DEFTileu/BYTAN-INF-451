@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import List, Optional, Tuple
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 
 from app.core.errors import DataUnavailableError
 from app.domain.models import Preferences
@@ -26,6 +27,9 @@ class TimetableService:
     @property
     def section_combinations_verified(self) -> bool:
         return self._catalog.section_combinations_verified
+
+    def seats_fetched_at(self) -> Dict[str, datetime]:
+        return self._catalog.seats_fetched_at()
 
     def detect_conflicts(self, section_ids: List[str]) -> Tuple[Conflict, ...]:
         sections = self._catalog.get_sections(section_ids)
