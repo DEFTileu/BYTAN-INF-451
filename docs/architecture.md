@@ -114,7 +114,8 @@ Sections are the atomic unit — conflicts, capacity and preferences all live at
 
 Persistence: PostgreSQL via SQLAlchemy 2.x, migrations with Alembic
 ([ADR-0002](adr/0002-persistence-postgresql-sqlalchemy-alembic.md)). Tests run against SQLite where
-the schema allows it and against the fixtures otherwise.
+the schema allows it and against the fixtures otherwise; a separate CI job repeats the
+PostgreSQL-specific checks (see `backend/README.md`).
 
 ## 7. [3] Eligibility & the prerequisite graph — do we need it?
 

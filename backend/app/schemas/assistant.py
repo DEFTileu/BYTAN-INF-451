@@ -15,8 +15,10 @@ from app.schemas.catalog import SectionRead
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, PreferencesRequest
 
+# Same member order as AssistantGoal: typing treats equal Literals as one cached object, so the
+# order the OpenAPI enum renders in otherwise depends on the Python version.
 AssistantToolName = Literal[
-    "list_courses", "list_sections", "check_eligibility", "build_timetable", "check_draft"
+    "build_timetable", "list_courses", "list_sections", "check_draft", "check_eligibility"
 ]
 
 

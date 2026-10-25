@@ -99,6 +99,9 @@ import type {
   RecommendCoursesData,
   RecommendCoursesErrors,
   RecommendCoursesResponses,
+  RefreshCourseSectionsData,
+  RefreshCourseSectionsErrors,
+  RefreshCourseSectionsResponses,
   RegisterAccountData,
   RegisterAccountErrors,
   RegisterAccountResponses,
@@ -546,7 +549,9 @@ export const login = <ThrowOnError extends boolean = false>(
   })
 
 /**
- * Clear the session cookie
+ * Revoke the presented session and clear its cookie
+ *
+ * Revokes only the session whose cookie is presented; the account's other sessions stay valid. Idempotent: repeating it, or calling it without a session, is a 204.
  */
 export const logout = <ThrowOnError extends boolean = false>(
   options?: Options<LogoutData, ThrowOnError>,
@@ -649,6 +654,21 @@ export const listCourseSections = <ThrowOnError extends boolean = false>(
     ListCourseSectionsErrors,
     ThrowOnError
   >({ url: '/api/v1/courses/{code}/sections', ...options })
+
+/**
+ * Re-fetch one course's sections and seat counts from the data source
+ *
+ * Skips the seat cache but not the session: the stored token is still validated, and a
+ * course outside the student's own study data is still a 404. Later reads reuse the result.
+ */
+export const refreshCourseSections = <ThrowOnError extends boolean = false>(
+  options: Options<RefreshCourseSectionsData, ThrowOnError>,
+): RequestResult<RefreshCourseSectionsResponses, RefreshCourseSectionsErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    RefreshCourseSectionsResponses,
+    RefreshCourseSectionsErrors,
+    ThrowOnError
+  >({ url: '/api/v1/courses/{code}/sections/refresh', ...options })
 
 /**
  * Check a whole selection and summarize its credits

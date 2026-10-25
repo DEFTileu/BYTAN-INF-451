@@ -9,19 +9,26 @@ signing or verification logic.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
-from app.api.dependencies.accounts import get_account_service
+from app.api.dependencies.accounts import get_account_service, get_session_service
 from app.api.dependencies.admin import get_admin_policy
 from app.api.dependencies.auth import get_current_account
 from app.core.config import Settings, get_settings
 from app.core.errors import RegistrationClosedError
-from app.core.session import clear_session_cookie, create_session_token, set_session_cookie
+from app.core.session import (
+    SESSION_COOKIE_NAME,
+    clear_session_cookie,
+    create_session_token,
+    decode_session_claims,
+    set_session_cookie,
+)
 from app.models.account import AccountModel
 from app.schemas.auth import AccountRead, LoginRequest, RegisterRequest, SignInMethods
 from app.schemas.common import ErrorResponse
 from app.services.admin import AdminPolicy
 from app.services.auth import AccountService
+from app.services.sessions import SessionService
 from app.services.sign_in_options import email_registration_available, sign_in_methods
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -100,11 +107,19 @@ def login(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
     operation_id="logout",
-    summary="Clear the session cookie",
+    summary="Revoke the presented session and clear its cookie",
+    description="Revokes only the session whose cookie is presented; the account's other "
+    "sessions stay valid. Idempotent: repeating it, or calling it without a session, is a 204.",
 )
-def logout(response: Response) -> None:
-    # Idempotent by design: clearing a cookie that was never set is not an error, so this never
-    # requires (or checks) an existing session.
+def logout(
+    request: Request,
+    response: Response,
+    sessions: SessionService = Depends(get_session_service),
+) -> None:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    claims = decode_session_claims(token) if token else None
+    if claims is not None:
+        sessions.revoke(claims)
     clear_session_cookie(response)
 
 

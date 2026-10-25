@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import time
-from typing import List, Optional
+from datetime import datetime, time
+from typing import List, Mapping, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -100,10 +100,17 @@ class TimetableRead(BaseModel):
     )
 
     @classmethod
-    def from_domain(cls, timetable: ScoredTimetable) -> TimetableRead:
+    def from_domain(
+        cls,
+        timetable: ScoredTimetable,
+        seats_fetched_at: Optional[Mapping[str, datetime]] = None,
+    ) -> TimetableRead:
+        seen = seats_fetched_at or {}
         return cls(
             score=timetable.score,
-            sections=[SectionRead.from_domain(s) for s in timetable.sections],
+            sections=[
+                SectionRead.from_domain(s, seen.get(s.course_code)) for s in timetable.sections
+            ],
             scores=[PreferenceScoreRead.from_domain(s) for s in timetable.scores],
         )
 
@@ -177,7 +184,11 @@ class BuildTimetableResponse(BaseModel):
 
     @classmethod
     def from_domain(
-        cls, result: TimetableSearchResult, *, section_combinations_verified: bool = True
+        cls,
+        result: TimetableSearchResult,
+        *,
+        section_combinations_verified: bool = True,
+        seats_fetched_at: Optional[Mapping[str, datetime]] = None,
     ) -> BuildTimetableResponse:
         return cls(
             found=result.found,
@@ -185,7 +196,7 @@ class BuildTimetableResponse(BaseModel):
             construction_assumption=None
             if section_combinations_verified
             else SECTION_CONSTRUCTION_ASSUMPTION,
-            timetables=[TimetableRead.from_domain(t) for t in result.timetables],
+            timetables=[TimetableRead.from_domain(t, seats_fetched_at) for t in result.timetables],
             blocking_pairs=[BlockingPairRead.from_domain(p) for p in result.blocking_pairs],
             unavailable_courses=list(result.unavailable_courses),
             combinations_examined=result.combinations_examined,

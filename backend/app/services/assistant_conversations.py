@@ -1,6 +1,7 @@
 """Owned history and compact context, without forwarding private dialogue to a model."""
 
 import json
+import logging
 from dataclasses import dataclass
 from typing import Iterator, Optional
 
@@ -12,6 +13,7 @@ from app.ai.schemas.agent_state import (
 )
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError, ConflictError, ValidationError
+from app.core.stream_diagnostics import record_unexpected_failure
 from app.models.account import AccountModel
 from app.models.assistant_conversation import AssistantTurnModel
 from app.repositories.assistant_conversations import AssistantConversationRepository, expired
@@ -35,6 +37,8 @@ from app.schemas.assistant_questions import AssistantQuestionAnswer
 from app.schemas.common import ErrorDetail
 from app.schemas.timetable import PreferencesRequest
 from app.services.assistant import AssistantService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -346,12 +350,14 @@ class AssistantConversationService:
                     error=ErrorDetail(code=error.code, message=error.message),
                     http_status=error.status_code,
                 )
-            except Exception:
+            except Exception as error:
+                correlation_id = record_unexpected_failure(logger, "persistent_stream", error)
                 event = AssistantStreamEvent(
                     event="error",
                     error=ErrorDetail(
                         code="internal_error",
                         message="The assistant could not complete this request.",
+                        details={"correlation_id": correlation_id},
                     ),
                     http_status=500,
                 )
