@@ -549,7 +549,9 @@ export const login = <ThrowOnError extends boolean = false>(
   })
 
 /**
- * Clear the session cookie
+ * Revoke the presented session and clear its cookie
+ *
+ * Revokes only the session whose cookie is presented; the account's other sessions stay valid. Idempotent: repeating it, or calling it without a session, is a 204.
  */
 export const logout = <ThrowOnError extends boolean = false>(
   options?: Options<LogoutData, ThrowOnError>,
