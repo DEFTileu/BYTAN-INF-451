@@ -48,6 +48,7 @@ import {
   type QuestionDraft,
   type QuestionOption,
 } from '@/components/ui/QuestionCard'
+import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
 import { LiveCanvasBody } from '@/features/schedule/LiveCanvasBody'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
@@ -1490,6 +1491,7 @@ function RegistrationAssistantWorkspace() {
                                 {conflict.description}
                               </p>
                             ))}
+                            <ConflictAlternatives items={response.conflicts?.alternatives} />
                             {response.reasons?.length ? (
                               <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
                                 {response.reasons.map((reason, reasonIndex) => (

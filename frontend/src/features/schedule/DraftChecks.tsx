@@ -1,5 +1,6 @@
 import type { AssistantDraftRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
+import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
 
 const KINDS: Record<string, string> = { N: 'lecture', P: 'practice', L: 'lab' }
 
@@ -13,16 +14,19 @@ export function DraftChecks({ draft }: { draft: AssistantDraftRead }) {
     <section aria-label="Draft checks" className="space-y-2 text-sm">
       <h3 className="font-semibold">Draft checks</h3>
       {(check.conflicts ?? []).length ? (
-        (check.conflicts ?? []).map((conflict, index) => (
-          <Alert
-            key={index}
-            tone="danger"
-            title={`Timetable conflict: ${conflict.first_section_id} / ${conflict.second_section_id}`}
-            announce={false}
-          >
-            {conflict.description}
-          </Alert>
-        ))
+        <>
+          {(check.conflicts ?? []).map((conflict, index) => (
+            <Alert
+              key={index}
+              tone="danger"
+              title={`Timetable conflict: ${conflict.first_section_id} / ${conflict.second_section_id}`}
+              announce={false}
+            >
+              {conflict.description}
+            </Alert>
+          ))}
+          <ConflictAlternatives items={check.conflict_alternatives} />
+        </>
       ) : (
         <Alert
           title={
