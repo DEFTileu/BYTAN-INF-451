@@ -4,8 +4,9 @@ This is a prepared script. No demo attendance or outcome is asserted.
 
 **Pre-check, 2026-10-28.** API steps 1, 2, 5 and 6 were run with FastAPI's test client against
 `main` at `789ab85`, and step 3 against the PR #103 head `5c4203e`, using the committed synthetic
-fixture. The outputs quoted below are from those runs. The UI steps (4 and 7) were **not** run in a
-browser.
+fixture. The outputs quoted below are from those runs. UI steps 4 and 7 were run in a browser on a
+local build of the PR #103 branch (step 4 after commit `de7bafc`, which puts the alternatives on the
+canvas) with a throwaway test account; [sprint-report.md](sprint-report.md) has the screenshots.
 
 **What can be shown from `main`:** stories #13, #14 and #16 (backend). Story #15 needs the PR
 [#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) branch
@@ -31,11 +32,11 @@ Record the checked commit, fixture revision, tester and date before running the 
 3. **Alternative sections (#15, PR #103 branch only).** Repeat step 1 on the PR branch. Expected:
    an `alternatives` list in which INF271-01N gets INF271-02N (Tuesday 14:00, 48 free seats) and
    INF451-01N gets an empty list, meaning no other INF451 lecture fits.
-4. **Alternatives in the UI (#15, PR branch, not pre-checked).** Sign in, open the registration
-   canvas, save a draft with INF271-01N and INF451-01N and open "Draft checks". Expected: the
-   conflict alert, then "Alternative sections" with "Instead of INF271-01N: INF271-02N (…)" and
-   "no other INF451 lecture section fits this selection". Set Tuesday as a required free day and
-   check again: INF271-02N must disappear. Record what is actually shown.
+4. **Alternatives in the UI (#15, PR branch).** Sign in, save a draft with INF271-01N, INF271-01P,
+   INF451-01N and INF451-01P, open it, and in the chat choose "Проверить сохранённое расписание".
+   Expected: the chat reply and the schedule canvas both show the conflict and "Alternative
+   sections" — "Instead of INF271-01N: INF271-02N (Tue 14:00–15:50 · 48 seats free)" and "Instead
+   of INF451-01N: no other INF451 lecture section fits this selection" (screenshots 01–02).
 5. **Candidate pool feeds ranking (#14).** `GET /api/v1/recommendations`. Expected first five:
    INF271 (22), INF351 (15), INF372 (13), MAT271 (10), INF361 (3). INF451 is absent: its
    prerequisite INF351 is not passed, so the pool excludes it before ranking. INF351's reasons say
@@ -49,9 +50,11 @@ Record the checked commit, fixture revision, tester and date before running the 
    `found: false` and lists the courses with no remaining section. `GET /api/v1/account/preferences`
    without a session returns 401; the saved-profile path needs a signed-in account (see
    `tests/api/test_account.py`).
-7. **Preferences in the UI (#16, not pre-checked).** In the registration canvas, edit the draft's
-   preferences and rebuild. Say plainly that this is per-draft, not the account profile from
-   story #16; the Product Owner decides whether that is acceptable.
+7. **Preferences in the UI (#16).** Start a new chat, choose "Собрать расписание", pick INF271,
+   INF351, INF372 and MAT271, then tick "Желательно после 10:00" and "Желательно свободная пятница"
+   and build. Expected: three variants whose notes say which preference was met (screenshots 03–05).
+   Say plainly that these preferences apply to this build only; they are not saved to the account
+   profile from story #16.
 
 BYTAN never submits a registration. Say so when showing any "selected" timetable.
 

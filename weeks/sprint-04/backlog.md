@@ -39,9 +39,8 @@ cell changed. The shared Google Sheet was not edited.
 
 - #15 depends on #13. #13's conflict contract (`POST /timetable/conflicts`) was on `main` before
   #103 was branched; #103 adds an `alternatives` field to it without changing existing fields.
-- #16's backend landed without a screen. The registration canvas edits preferences per saved
-  draft (PR #76), which is not the same as the account profile. Whether that satisfies #16 is a
-  Product Owner decision.
+- #16's backend landed without a screen. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build only and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. Whether that satisfies
+  #16 is a Product Owner decision.
 - #14's pool is consumed by ranking (`scoring.py`) and by the assistant's recommendation tool.
   Ranking itself is story #17, Sprint 5.
 - None of #42, #44, #46 or #103 has a GitHub review recorded. Independent agent review is

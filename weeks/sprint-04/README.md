@@ -21,7 +21,7 @@ read directly.
 | #13 Timetable conflict detection | BYTAN-24 | [#42](https://github.com/DEFTileu/BYTAN-INF-451/pull/42) | **On `main`** (`0733f8d`, merged 2026-09-30). Most of the engine was already on `main` from the repository setup (#1); #42 closed two gaps: a repeated section no longer conflicts with itself, and a same-course lecture/practice blocking pair is now named. Follow-up [#97](https://github.com/DEFTileu/BYTAN-INF-451/pull/97) (2026-10-25) reports incomplete timetable data instead of proven unavailability. |
 | #14 Recommendation candidates | BYTAN-25 | [#44](https://github.com/DEFTileu/BYTAN-INF-451/pull/44) | **On `main`** (`6cc8c32`, merged 2026-09-30). Pure candidate-pool function before ranking. Ranking (`scoring.py`) and the assistant's recommendation tool now consume it; [#91](https://github.com/DEFTileu/BYTAN-INF-451/pull/91) (2026-10-25) aligned unlock explanations with real prerequisites. |
 | #15 Suggest alternative sections | BYTAN-26 | [#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) | **Open, ready for review, not merged.** Replacement sections for every conflicting section, in the conflicts API, draft checks and the assistant. Independent review: approve after one round of fixes. |
-| #16 Preference profile | BYTAN-27 | [#46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46) | **On `main`, backend only** (`2b7e686`, merged 2026-09-30): save/read preferences per account, timetable build uses them. [#98](https://github.com/DEFTileu/BYTAN-INF-451/pull/98) (2026-10-25) keyed them by account so SDU accounts can save. No screen calls `/account/preferences`; preferences are edited per draft in the registration canvas (`DraftPreferences`, PR #76). |
+| #16 Preference profile | BYTAN-27 | [#46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46) | **On `main`, backend only** (`2b7e686`, merged 2026-09-30): save/read preferences per account, timetable build uses them. [#98](https://github.com/DEFTileu/BYTAN-INF-451/pull/98) (2026-10-25) keyed them by account so SDU accounts can save. No screen calls `/account/preferences`. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build only and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. |
 
 **Points.** The planned total is **21** (8 + 5 + 5 + 3, sheet column D). On `main` today: 16 of 21
 (#13, #14, #16). With #103 merged: 21 of 21. These are planned estimates of stories whose code
@@ -62,7 +62,9 @@ The scope follows Goal → EPIC → User Story → Feature, as required by
 
 | File | Purpose |
 | --- | --- |
-| [sprint-report.md](sprint-report.md) | What was planned and built, and a sheet / GitHub comparison |
+| [sprint-report.md](sprint-report.md) | What was planned and built, with screenshots and a sheet / Jira / GitHub comparison |
+| [sprint-4-report.pdf](sprint-4-report.pdf) | The same report as a PDF for hand-in |
+| [screenshots/](screenshots) | Six screenshots of the Sprint 4 features from a local run |
 | [backlog.md](backlog.md) | Sprint snapshot from the local user-story workbook and GitHub |
 | [implementation-and-qa.md](implementation-and-qa.md) | Verified evidence, review and acceptance gaps |
 | [demo.md](demo.md) | Offline demonstration procedure and expected outcomes |

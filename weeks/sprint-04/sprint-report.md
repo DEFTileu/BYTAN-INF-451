@@ -1,43 +1,115 @@
-# Sprint 4 report — Timetable conflicts
+# Sprint 4 report — what was planned and what was built
 
-Team BYTAN · INF 451 · topic #2 · prepared 2026-10-28 against `main` `789ab85` and PR #103.
+**Intelligent Course Registration Assistant — INF 451 course project, topic #2, team BYTAN**
+
+Written 2026-10-28 against `main` at `789ab85` and PR
+[#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) (head `de7bafc`). Sources: GitHub
+(`gh`), the repository, the local workbook `docs/BYTAN_user_stories.xlsx`, and the application run
+locally on the synthetic fixture. Live Jira and the shared Google Sheet were **not** read: the
+Atlassian connector had no access to `bytan.atlassian.net`.
 
 ## 1. Plan
 
-| Story | Points | Owner (sheet) | Planned outcome |
-| --- | --- | --- | --- |
-| #13 Timetable conflict detection | 8 | Alpamys Naukan | Overlapping sections in a selection are flagged |
-| #14 Recommendation candidates | 5 | Bakdaulet Omirzak | The pool of takeable courses is built before ranking |
-| #15 Suggest alternative sections | 5 | Bakdaulet Omirzak | A replacement section is offered when a conflict is found |
-| #16 Preference profile | 3 | Nurdaulet Berdikul | The student's preferences shape the timetable |
-| **Total** | **21** | | Deadline in the sheet: 30.10.26 (not verified with the lecturer) |
+Sprint 4, theme **Timetable conflicts** (`sprints` tab), deadline 30.10.26 in the sheet, not
+verified against the lecturer's grading sheet. Sprint goal: a student sees timetable clashes in a
+selection, gets a replacement section when a clash is found, keeps timetable preferences, and has
+the candidate pool ready for ranking.
 
-## 2. What was built
+| # | Story | Jira | Est. | Class | Owner (sheet) | EPIC (inferred) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 13 | Timetable conflict detection | [BYTAN-24](https://bytan.atlassian.net/browse/BYTAN-24) | 8 / 13 | HC&HV | Alpamys Naukan | E2 Schedule conflict detection (BYTAN-6) |
+| 14 | Recommendation candidates | [BYTAN-25](https://bytan.atlassian.net/browse/BYTAN-25) | 5 / 13 | HC&HV | Bakdaulet Omirzak | E1 Course recommendation (BYTAN-5) |
+| 15 | Suggest alternative sections | [BYTAN-26](https://bytan.atlassian.net/browse/BYTAN-26) | 5 / 13 | HC&HV | Bakdaulet Omirzak | E2 (BYTAN-6) |
+| 16 | Preference profile | [BYTAN-27](https://bytan.atlassian.net/browse/BYTAN-27) | 3 / 13 | LC&HV | Nurdaulet Berdikul | E2 (BYTAN-6) |
 
-**#13 — conflict detection.** The engine (`domain/timetable/conflicts.py`) reports every
-overlapping pair with the slots that overlap; an end time is exclusive, so back-to-back classes
-are not a clash. PR #42 fixed two gaps found against the story: a repeated section no longer
-conflicts with itself, and when a course's only lecture clashes with its only practice the
-blocking pair is now named. PR #97 later made the builder report incomplete data instead of
-claiming no timetable exists.
+Total **21 points** (8 + 5 + 5 + 3, `sprints!I8`). The EPIC column is inferred from the EPIC
+descriptions in `docs/project-brief.md:52-53`; the sheet has no EPIC column and Jira parent links
+were not read.
 
-**#14 — candidate pool.** `build_candidate_pool` (`domain/recommendations/candidates.py`) keeps
-courses offered this term that the student may take, marks retakes and study-plan courses, and
-excludes everything else with a reason. Co-requisite chains are resolved to a fixpoint. Ranking
-and the assistant both consume the pool; PR #91 aligned unlock explanations with real
-prerequisites.
+## 2. What was built, story by story
 
-**#15 — alternative sections (PR #103, open).** For every selected section in a conflict, BYTAN
-lists sections of the same course and kind that have meeting times, a free seat, avoid required
-free days and overlap nothing else selected. Sections whose times or seats are unknown are listed
-as unconfirmed, never offered. The result appears in the conflicts API, the draft checks, the
-assistant chat and the assistant's model context.
+### #13 Timetable conflict detection — on `main`
 
-**#16 — preference profile.** `GET/PUT /api/v1/account/preferences` store an earliest start,
-latest end, preferred free days, preferred instructors and a maximum credit value per account
-(PR #46; PR #98 made storage account-owned so SDU accounts can save). The timetable builder uses the saved profile unless the request carries its
-own preferences. The registration canvas edits preferences per draft; there is no account-level
-preference screen.
+[PR #42](https://github.com/DEFTileu/BYTAN-INF-451/pull/42), `0733f8d`, merged 2026-09-30. The
+engine (`backend/app/domain/timetable/conflicts.py`) reports every overlapping pair of selected
+sections with the slots that overlap; an end time is exclusive, so back-to-back classes are not a
+clash. PR #42 closed two gaps found against the story: a repeated section no longer conflicts with
+itself, and when a course's only lecture clashes with its only practice the blocking pair is now
+named. [PR #97](https://github.com/DEFTileu/BYTAN-INF-451/pull/97) (2026-10-25) later made the
+builder report incomplete data instead of claiming no timetable exists.
+
+Example (`POST /api/v1/timetable/conflicts`, `["INF271-01N","INF451-01N"]`):
+`"INF271-01N (monday 09:00–10:50) overlaps INF451-01N (monday 09:00–10:50)"`. In the app the
+conflict appears in the chat reply and under the schedule canvas (screenshots 01–02 below).
+
+### #14 Recommendation candidates — on `main`
+
+[PR #44](https://github.com/DEFTileu/BYTAN-INF-451/pull/44), `6cc8c32`, merged 2026-09-30.
+`build_candidate_pool` (`backend/app/domain/recommendations/candidates.py`) keeps courses offered
+this term that the student may take, marks retakes and study-plan courses, and excludes everything
+else with a reason. Co-requisite chains are resolved to a fixpoint. Ranking (`scoring.py`) and the
+assistant's tools consume the pool; [PR #91](https://github.com/DEFTileu/BYTAN-INF-451/pull/91)
+aligned unlock explanations with real prerequisites. The pool has no screen of its own; it is a
+data capability, shown through the recommendations API.
+
+![Recommendations API](screenshots/s4-06-recommendations-api.jpg)
+
+*Screenshot 06.* `GET /api/v1/recommendations` on the fixture student: INF271 first (score 22,
+"in your study plan", "you need to retake it"). INF451 is absent because its prerequisite INF351 is
+not passed, so the pool excludes it before ranking.
+
+### #15 Suggest alternative sections — PR #103, open
+
+[PR #103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103), ready for review, not merged. For
+every selected section in a conflict, BYTAN lists sections of the same course and kind that have
+meeting times, a free seat, avoid required free days and overlap nothing else selected. Sections
+whose times or seats are unknown are listed as unconfirmed, never offered. The result is in the
+conflicts API, the draft validation, the assistant chat reply and the assistant's model context.
+
+![Chat and canvas](screenshots/s4-01-conflict-chat-and-canvas.jpg)
+
+*Screenshot 01.* "Проверить сохранённое расписание" in chat: the reply names the INF271-01N /
+INF451-01N clash and offers INF271-02N (Tuesday 14:00–15:50, 48 seats free); for INF451-01N no
+other lecture fits. The canvas shows the same.
+
+![Canvas expanded](screenshots/s4-02-conflict-alternatives-canvas.jpg)
+
+*Screenshot 02.* Expanded canvas: both Monday 09:00 lectures overlap in the calendar; "Timetable
+conflicts" and "Alternative sections" are listed under it.
+
+**Found while taking these screenshots.** The first version of #103 put the alternatives into
+`DraftChecks`, a component no page renders, so they were invisible on the canvas. Commit `de7bafc`
+on the PR renders them in `LiveCanvasBody` and adds a test; screenshots 01–02 are from that commit.
+
+### #16 Preference profile — on `main`, backend only
+
+[PR #46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46), `2b7e686`, merged 2026-09-30, and
+[PR #98](https://github.com/DEFTileu/BYTAN-INF-451/pull/98), `789ab85`, 2026-10-25.
+`GET/PUT /api/v1/account/preferences` store an earliest start, latest end, preferred free days,
+preferred instructors and a maximum credit value per account; #98 made storage account-owned so
+SDU accounts can save. The timetable builder uses the saved profile unless the request carries its
+own preferences.
+
+No screen calls `/account/preferences`. In the UI, preferences are chosen through the assistant's
+guided question when a timetable is built; they shape that build only and are saved neither to the
+draft nor to the account profile (checked on the local run: draft preferences empty and
+`/account/preferences` null after the build). A `DraftPreferences` panel component exists (PR #76)
+but no page renders it. Whether this satisfies #16 is a Product Owner decision.
+
+![Preferences](screenshots/s4-03-preferences-question.jpg)
+
+*Screenshot 03.* After choosing four courses, the assistant asks for preferences; "after 10:00" and
+"free Friday" are ticked.
+
+![Variants](screenshots/s4-04-timetable-variants-by-preference.jpg)
+
+*Screenshot 04.* Three conflict-free variants. The notes under each say which preference was met:
+"nothing starts before 10:00", "2 class(es) on friday" — free Friday is a soft preference and could
+not be met with these courses.
+
+![Variant canvas](screenshots/s4-05-timetable-variant-canvas.jpg)
+
+*Screenshot 05.* Variant 1 on the expanded canvas.
 
 ## 3. Status against plan
 
@@ -50,16 +122,24 @@ preference screen.
 
 16 of 21 planned points are on `main`; 21 of 21 once #103 merges. No story is Done in the
 Definition-of-Done sense: course QA, Product Owner acceptance and Jira closure are open for all
-four.
+four. The code for #13, #14 and #16 was merged on 2026-09-30, before Sprint 4 started.
 
-## 4. Work outside the four stories
+## 4. What was added in Sprint 4
 
-Eleven further PRs were merged on 2026-10-25 (#91–#102, except #100, which merged into #95's
-branch). They carry no Jira key. Three touch Sprint 4 stories — #91 (#14), #97 (#13), #98 (#16).
-The rest harden the product: catalog pagination (#94) and targeted section loading (#96), a gate
-on the paid assistant model (#95), stream diagnostics (#93), session revocation on logout (#99),
-seat-data freshness and refresh (#101), CI change-detection gates (#92) and a locked backend
-dependency set with a PostgreSQL CI job (#102). These are not Sprint 4 story points.
+| Added | Where |
+| --- | --- |
+| Alternative sections for conflicts (#15) | PR #103: `domain/timetable/alternatives.py`, `alternatives` in `POST /timetable/conflicts`, `conflict_alternatives` in draft validation, assistant tool output, `ConflictAlternatives` in chat and on the canvas, 10 domain tests, API/service tests, 5 AI evals |
+| Recommendation explanations match real prerequisites | PR #91 (#14 follow-up) |
+| Incomplete timetable data reported, not "impossible" | PR #97 (#13 follow-up) |
+| Preferences keyed by account, so SDU accounts can save | PR #98 (#16 follow-up) |
+| Story/QA tabs 13–16 with derived Given/When/Then | `docs/BYTAN_user_stories.xlsx` (local copy) |
+| Sprint 4 package | `weeks/sprint-04/` (PR #104) |
+
+Eight more PRs were merged on 2026-10-25 without a Jira key and outside the four stories: catalog
+pagination (#94), targeted section loading (#96), a gate on the paid assistant model (#95, which
+includes #100), stream diagnostics (#93), session revocation on logout (#99), seat-data freshness
+and refresh (#101), CI change-detection gates (#92) and a locked backend dependency set with a
+PostgreSQL CI job (#102). They are not Sprint 4 story points.
 
 ## 5. Sheet, Jira and GitHub comparison
 
@@ -69,10 +149,19 @@ dependency set with a PostgreSQL CI job (#102). These are not Sprint 4 story poi
 | Jira | Last read 2026-09-27: all four `К выполнению`. | Not readable now. Statuses after the 2026-09-30 merges are unknown. |
 | GitHub | #42, #44, #46 merged 2026-09-30 by `DEFTileu`; #103 open by `Alpam-tech`. No GitHub reviews recorded. CI green on #42 and #44; workflows disabled since 2026-10-06. | Authors differ from sheet owners; no CI on #46's final head, #91, #97, #98 or #103; Vercel blocks `Alpam-tech`. |
 
-## 6. Risks and open items
+## 6. How the screenshots were produced
+
+The PR #103 branch (which contains `main` at `789ab85`) was checked out in a scratch worktree and
+run locally on the committed synthetic fixture, with no SDU credentials: backend `uvicorn` on port
+8001 with a throwaway SQLite database, Vite on port 5174, the fake LLM provider. A test account was
+created for the purpose. The conflict draft (INF271-01N, INF271-01P, INF451-01N, INF451-01P) was
+saved through the drafts API; everything else was clicked through the UI. Screenshots were taken
+with headless Chrome at 1440×900, light theme. No project file was changed to run them.
+
+## 7. Risks and open items
 
 - #103 is not merged; until then #15 can only be demonstrated from its branch.
 - CI is disabled; one backend test fails on `main` (`test_auth.py` logout, from PR #99).
+- #16 has no account-level preference screen, and chat preferences are not saved.
 - Product decisions listed in `implementation-and-qa.md` need the Product Owner.
-- Screenshots of the delivered behaviour have not been taken for this package. TODO(team): add
-  them after the demo, as in Sprint 3.
+- Course QA (US13–US16), Product Owner acceptance, retrospective and the lecturer hand-in remain.
