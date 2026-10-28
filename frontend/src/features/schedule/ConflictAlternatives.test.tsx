@@ -43,6 +43,26 @@ describe('ConflictAlternatives', () => {
     expect(screen.getByText(/Seats as of/)).toBeInTheDocument()
   })
 
+  it('does not claim nothing fits when candidates lack meeting times or seat counts', () => {
+    render(
+      <ConflictAlternatives
+        items={[
+          {
+            section_id: 'A100-01N',
+            course_code: 'A100',
+            kind: 'N',
+            alternatives: [],
+            unverified_section_ids: ['A100-03N'],
+          },
+        ]}
+      />,
+    )
+
+    expect(screen.getByText('no confirmed A100 lecture section')).toBeInTheDocument()
+    expect(screen.getByText('Meeting times or seats unknown: A100-03N')).toBeInTheDocument()
+    expect(screen.queryByText(/fits this selection/)).not.toBeInTheDocument()
+  })
+
   it('appears under draft conflicts', () => {
     const meeting = { weekday: 'monday' as const, start: '09:00:00', end: '10:00:00' }
     const draft: AssistantDraftRead = {

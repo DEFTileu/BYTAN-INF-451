@@ -1681,7 +1681,7 @@ export type SectionAlternativesRead = {
   /**
    * Alternatives
    *
-   * Sections of the same course and kind with a free seat that overlap no other selected section. Empty when none fits.
+   * Sections of the same course and kind with a free seat that overlap no other selected section.
    */
   alternatives?: Array<SectionRead>
   /**
@@ -1700,6 +1700,12 @@ export type SectionAlternativesRead = {
    * The selected section that is in a conflict.
    */
   section_id: string
+  /**
+   * Unverified Section Ids
+   *
+   * Same-course sections that may fit but have no meeting times or no reported capacity, so they are not offered. Empty alternatives mean nothing fits only when this is empty too.
+   */
+  unverified_section_ids?: Array<string>
 }
 
 /**

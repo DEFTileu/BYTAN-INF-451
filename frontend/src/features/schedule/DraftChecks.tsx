@@ -1,8 +1,9 @@
 import type { AssistantDraftRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
-import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
-
-const KINDS: Record<string, string> = { N: 'lecture', P: 'practice', L: 'lab' }
+import {
+  ConflictAlternatives,
+  SECTION_KIND_LABELS as KINDS,
+} from '@/features/schedule/ConflictAlternatives'
 
 export function DraftChecks({ draft }: { draft: AssistantDraftRead }) {
   const check = draft.validation
