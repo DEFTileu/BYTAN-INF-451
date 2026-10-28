@@ -13,7 +13,12 @@ from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError
 from app.core.execution_budget import execution_budget
 from app.core.stream_diagnostics import record_unexpected_failure
-from app.domain.timetable import build_timetables, find_conflicts, find_incomplete_sections
+from app.domain.timetable import (
+    build_timetables,
+    find_conflicts,
+    find_incomplete_sections,
+    suggest_alternative_sections,
+)
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.protocols import DataRepository
 from app.repositories.sdu_platform.repository import SduPlatformRepository
@@ -26,6 +31,7 @@ from app.schemas.timetable import (
     ConflictCheckResponse,
     ConflictRead,
     PreferencesRequest,
+    SectionAlternativesRead,
 )
 from app.services.eligibility import EligibilityService
 from app.services.students import StudentResolver
@@ -331,6 +337,15 @@ class AssistantService:
                     "conflicts cannot be verified.",
                 )
             conflicts = find_conflicts(sections)
+            alternatives = (
+                suggest_alternative_sections(
+                    sections,
+                    catalog,
+                    required_free_days=preferences.to_domain().required_free_days,
+                )
+                if conflicts
+                else ()
+            )
             return AssistantChatResponse(
                 intent="check_draft",
                 status="ok",
@@ -344,6 +359,10 @@ class AssistantService:
                 conflicts=ConflictCheckResponse(
                     has_conflict=bool(conflicts),
                     conflicts=[ConflictRead.from_domain(row) for row in conflicts],
+                    alternatives=[
+                        SectionAlternativesRead.from_domain(row, selection.sections_fetched_at)
+                        for row in alternatives
+                    ],
                 ),
                 preferences=preferences,
             )
