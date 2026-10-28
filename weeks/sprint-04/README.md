@@ -2,8 +2,8 @@
 
 **Intelligent Course Registration Assistant — INF 451 course project, topic #2, team BYTAN**
 
-Prepared on **2026-10-28** against `main` at `789ab85` and the open PR
-[#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103). This package records preparation and
+Prepared on **2026-10-28** against `main` at `789ab85`, updated the same day after PR
+[#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) merged (`main` at `1def4f3`), with the open follow-up PR [#105](https://github.com/DEFTileu/BYTAN-INF-451/pull/105). This package records preparation and
 verified implementation evidence. The sprint review, Product Owner acceptance, retrospective and
 lecturer hand-in have not been recorded as completed.
 
@@ -20,16 +20,16 @@ read directly.
 | --- | --- | --- | --- |
 | #13 Timetable conflict detection | BYTAN-24 | [#42](https://github.com/DEFTileu/BYTAN-INF-451/pull/42) | **On `main`** (`0733f8d`, merged 2026-09-30). Most of the engine was already on `main` from the repository setup (#1); #42 closed two gaps: a repeated section no longer conflicts with itself, and a same-course lecture/practice blocking pair is now named. Follow-up [#97](https://github.com/DEFTileu/BYTAN-INF-451/pull/97) (2026-10-25) reports incomplete timetable data instead of proven unavailability. |
 | #14 Recommendation candidates | BYTAN-25 | [#44](https://github.com/DEFTileu/BYTAN-INF-451/pull/44) | **On `main`** (`6cc8c32`, merged 2026-09-30). Pure candidate-pool function before ranking. Ranking (`scoring.py`) and the assistant's recommendation tool now consume it; [#91](https://github.com/DEFTileu/BYTAN-INF-451/pull/91) (2026-10-25) aligned unlock explanations with real prerequisites. |
-| #15 Suggest alternative sections | BYTAN-26 | [#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) | **Open, ready for review, not merged.** Replacement sections for every conflicting section, in the conflicts API, draft checks and the assistant. Independent review: approve after one round of fixes. |
-| #16 Preference profile | BYTAN-27 | [#46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46) | **On `main`, backend only** (`2b7e686`, merged 2026-09-30): save/read preferences per account, timetable build uses them. [#98](https://github.com/DEFTileu/BYTAN-INF-451/pull/98) (2026-10-25) keyed them by account so SDU accounts can save. No screen calls `/account/preferences`. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build only and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. |
+| #15 Suggest alternative sections | BYTAN-26 | [#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) | **On `main`** (`1def4f3`, merged 2026-10-28 17:46 UTC by `DEFTileu`, 9 minutes after it was opened; no GitHub review recorded). Replacement sections for every conflicting section, in the conflicts API, draft validation, the assistant and its chat reply. Independent agent review: approve after one round of fixes. Showing them on the schedule canvas is the open follow-up [#105](https://github.com/DEFTileu/BYTAN-INF-451/pull/105). |
+| #16 Preference profile | BYTAN-27 | [#46](https://github.com/DEFTileu/BYTAN-INF-451/pull/46) | **On `main`, backend only** (`2b7e686`, merged 2026-09-30): save/read preferences per account, timetable build uses them. [#98](https://github.com/DEFTileu/BYTAN-INF-451/pull/98) (2026-10-25) keyed them by account so SDU accounts can save. No screen calls `/account/preferences`. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build, are kept only in the chat's conversation state, and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. |
 
-**Points.** The planned total is **21** (8 + 5 + 5 + 3, sheet column D). On `main` today: 16 of 21
-(#13, #14, #16). With #103 merged: 21 of 21. These are planned estimates of stories whose code
+**Points.** The planned total is **21** (8 + 5 + 5 + 3, sheet column D). On `main` today: 21 of 21
+(#13–#16). These are planned estimates of stories whose code
 exists, not accepted velocity — course QA and Product Owner acceptance are still open.
 
 **Timing.** The code for #13, #14 and #16 was merged on 2026-09-30, during Sprint 2–3 work and
-before Sprint 4 started. Within Sprint 4, PR #103 for #15 was opened (2026-10-28, not merged) and
-the follow-ups #91, #97 and #98 were merged (see [sprint-report.md](sprint-report.md)).
+before Sprint 4 started. Within Sprint 4, PR #103 for #15 was opened and merged (2026-10-28), and the
+follow-ups #91, #97 and #98 were merged (see [sprint-report.md](sprint-report.md)).
 
 **SHAs.** The SHAs above are the commits on `main`. GitHub lists different merge commits for #42,
 #44 and #46 (`c94d439`, `b5402ec`, `8799d7c`) because `main`'s history was rewritten (dated 2026-09-30 only by the
@@ -74,8 +74,9 @@ The scope follows Goal → EPIC → User Story → Feature, as required by
 
 ## Human completion checklist
 
-- TODO(team): review and merge [#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103)
-  (reviewer requested: `DEFTileu`), then run `/done BYTAN-26`.
+- TODO(team): review and merge [#105](https://github.com/DEFTileu/BYTAN-INF-451/pull/105) (alternatives on the schedule canvas; reviewer requested:
+  `DEFTileu`), then run `/done BYTAN-26`. Record who reviewed #103, which merged without a GitHub
+  review.
 - TODO(team): read live Jira for BYTAN-24–27 and the Sprint 4 hand-in issue, and reconcile. Post
   the derived acceptance criteria from #42, #44, #46 and #103 to their issues or correct them.
 - TODO(team): Product Owner confirms the open decisions listed in

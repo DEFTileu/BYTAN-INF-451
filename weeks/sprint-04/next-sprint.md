@@ -33,7 +33,7 @@ then implement only the gaps.
 
 ## Proposed sequence
 
-1. Merge #103 and close Sprint 4 in Jira first, so #18 builds on the final conflict contract.
+1. Merge #105 and close Sprint 4 in Jira first, so #18 builds on the final conflict display.
 2. Gap-analyse #17 and #18 in parallel; they touch different domain packages.
 3. #20 after #17, because the explanation depends on the final ranking signals.
 4. #19 can run independently.

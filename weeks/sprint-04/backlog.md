@@ -11,7 +11,7 @@ this file is a hand-in snapshot, not a board mirror. Refresh it immediately befo
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | #13 Timetable conflict detection | [BYTAN-24](https://bytan.atlassian.net/browse/BYTAN-24) | 8 / 13 | HC&HV | Alpamys Naukan | Stories 4 and 6 | Not read (`К выполнению` at 2026-09-27) | Yes — PR #42 (`0733f8d`) |
 | #14 Recommendation candidates | [BYTAN-25](https://bytan.atlassian.net/browse/BYTAN-25) | 5 / 13 | HC&HV | Bakdaulet Omirzak | Stories 7 and 10 | Not read (`К выполнению` at 2026-09-27) | Yes — PR #44 (`6cc8c32`) |
-| #15 Suggest alternative sections | [BYTAN-26](https://bytan.atlassian.net/browse/BYTAN-26) | 5 / 13 | HC&HV | Bakdaulet Omirzak | Story 13 | Not read (`К выполнению` at 2026-09-27) | No — PR #103 open, ready for review |
+| #15 Suggest alternative sections | [BYTAN-26](https://bytan.atlassian.net/browse/BYTAN-26) | 5 / 13 | HC&HV | Bakdaulet Omirzak | Story 13 | Not read (`К выполнению` at 2026-09-27) | Yes — PR #103 (`1def4f3`, 2026-10-28); canvas display in open PR #105 |
 | #16 Preference profile | [BYTAN-27](https://bytan.atlassian.net/browse/BYTAN-27) | 3 / 13 | LC&HV | Nurdaulet Berdikul | Story 4 | Not read (`К выполнению` at 2026-09-27) | Yes, backend — PR #46 (`2b7e686`), PR #98 (`789ab85`) |
 
 The sheet gives 30.10.26 as the Sprint 4 deadline for all four stories. Lecturer date
@@ -39,11 +39,12 @@ cell changed. The shared Google Sheet was not edited.
 
 - #15 depends on #13. #13's conflict contract (`POST /timetable/conflicts`) was on `main` before
   #103 was branched; #103 adds an `alternatives` field to it without changing existing fields.
-- #16's backend landed without a screen. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build only and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. Whether that satisfies
+- #16's backend landed without a screen. In the UI, preferences are chosen through the assistant's guided question when a timetable is built (screenshot 03); they shape that build, are kept only in the chat's conversation state, and are saved neither to the draft nor to the account profile (checked 2026-10-28 on a local run). A `DraftPreferences` panel component exists (PR #76) but no page renders it. Whether that satisfies
   #16 is a Product Owner decision.
 - #14's pool is consumed by ranking (`scoring.py`) and by the assistant's recommendation tool.
   Ranking itself is story #17, Sprint 5.
-- None of #42, #44, #46 or #103 has a GitHub review recorded. Independent agent review is
+- None of #42, #44, #46 or #103 has a GitHub review recorded (#103 merged 9 minutes after it was
+  opened). Independent agent review is
   recorded in each PR description.
 - CI per PR (`gh pr checks`): #42 (head `f03fcc7`) and #44 (head `c346cc5`) passed every GitHub
   Actions job. #46 had green CI at `a1db13e`, but its final head `4665645` (merge-conflict

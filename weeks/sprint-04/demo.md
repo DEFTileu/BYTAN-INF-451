@@ -3,14 +3,14 @@
 This is a prepared script. No demo attendance or outcome is asserted.
 
 **Pre-check, 2026-10-28.** API steps 1, 2, 5 and 6 were run with FastAPI's test client against
-`main` at `789ab85`, and step 3 against the PR #103 head `5c4203e`, using the committed synthetic
-fixture. The outputs quoted below are from those runs. UI steps 4 and 7 were run in a browser on a
-local build of the PR #103 branch (step 4 after commit `de7bafc`, which puts the alternatives on the
-canvas) with a throwaway test account; [sprint-report.md](sprint-report.md) has the screenshots.
+`main` at `789ab85`, and step 3 against the PR #103 head `5c4203e` (merged unchanged as `1def4f3`),
+using the committed synthetic fixture. The outputs quoted below are from those runs. UI steps 4 and
+7 were run in a browser on a local build with a throwaway test account;
+[sprint-report.md](sprint-report.md) has the screenshots.
 
-**What can be shown from `main`:** stories #13, #14 and #16 (backend). Story #15 needs the PR
-[#103](https://github.com/DEFTileu/BYTAN-INF-451/pull/103) branch
-(`story/BYTAN-26-alternative-sections`) until it is merged.
+**What can be shown from `main` (`1def4f3`):** all four stories (#16 backend only). Alternatives on
+the schedule canvas (step 4) need PR [#105](https://github.com/DEFTileu/BYTAN-INF-451/pull/105) until it is merged; on `main` they appear in the chat reply
+only.
 
 ## Setup
 
@@ -29,13 +29,13 @@ Record the checked commit, fixture revision, tester and date before running the 
    `has_conflict: false` — a section listed twice does not clash with itself. An unknown id
    (`["NOPE-01N"]`) returns 404, not "no conflicts". Back-to-back slots are covered by the domain
    tests (`tests/domain/test_timetable.py`); show them rather than inventing data.
-3. **Alternative sections (#15, PR #103 branch only).** Repeat step 1 on the PR branch. Expected:
+3. **Alternative sections (#15).** Repeat step 1 on `main` `1def4f3`. Expected:
    an `alternatives` list in which INF271-01N gets INF271-02N (Tuesday 14:00, 48 free seats) and
    INF451-01N gets an empty list, meaning no other INF451 lecture fits.
-4. **Alternatives in the UI (#15, PR branch).** Sign in, save a draft with INF271-01N, INF271-01P,
+4. **Alternatives in the UI (#15).** Sign in, save a draft with INF271-01N, INF271-01P,
    INF451-01N and INF451-01P, open it, and in the chat choose "Проверить сохранённое расписание".
-   Expected: the chat reply and the schedule canvas both show the conflict and "Alternative
-   sections" — "Instead of INF271-01N: INF271-02N (Tue 14:00–15:50 · 48 seats free)" and "Instead
+   Expected: the chat reply (on `main`) and the schedule canvas (with #105) show the conflict and
+   "Alternative sections" — "Instead of INF271-01N: INF271-02N (Tue 14:00–15:50 · 48 seats free)" and "Instead
    of INF451-01N: no other INF451 lecture section fits this selection" (screenshots 01–02).
 5. **Candidate pool feeds ranking (#14).** `GET /api/v1/recommendations`. Expected first five:
    INF271 (22), INF351 (15), INF372 (13), MAT271 (10), INF361 (3). INF451 is absent: its
