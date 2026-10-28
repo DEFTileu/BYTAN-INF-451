@@ -1,13 +1,8 @@
 import type { SectionAlternativesRead } from '@/api/generated'
 import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
+import { SECTION_KIND_LABELS } from '@/features/schedule/sectionKinds'
 import { latestSeatsFetchedAt } from '@/lib/seats'
 import { formatSlot } from '@/lib/time'
-
-export const SECTION_KIND_LABELS: Record<string, string> = {
-  N: 'lecture',
-  P: 'practice',
-  L: 'lab',
-}
 
 export function ConflictAlternatives({ items }: { items?: SectionAlternativesRead[] | null }) {
   if (!items?.length) return null

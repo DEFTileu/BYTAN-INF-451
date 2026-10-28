@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
 import { latestSeatsFetchedAt } from '@/lib/seats'
+import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
@@ -65,6 +66,7 @@ export function LiveCanvasBody({
             conflicts={draft.validation.conflicts}
             language={guided?.language}
           />
+          <ConflictAlternatives items={draft.validation.conflict_alternatives} />
           {draft.missing_section_ids?.length ||
           draft.validation.full_section_ids?.length ||
           draft.validation.unavailable_courses?.length ? (
