@@ -8,7 +8,13 @@ from typing import List, Mapping, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from app.domain.models import Preferences, Weekday
-from app.domain.timetable import BlockingPair, Conflict, ScoredTimetable, TimetableSearchResult
+from app.domain.timetable import (
+    BlockingPair,
+    Conflict,
+    ScoredTimetable,
+    SectionAlternatives,
+    TimetableSearchResult,
+)
 from app.domain.timetable.solver import PreferenceScore
 from app.schemas.catalog import SectionRead, TimeSlotRead
 
@@ -35,9 +41,47 @@ class ConflictCheckRequest(BaseModel):
     section_ids: List[str] = Field(min_length=1)
 
 
+class SectionAlternativesRead(BaseModel):
+    section_id: str = Field(description="The selected section that is in a conflict.")
+    course_code: str
+    kind: str = Field(description='"N" lecture, "P" practice, "L" lab.')
+    alternatives: List[SectionRead] = Field(
+        default_factory=list,
+        description="Sections of the same course and kind with a free seat that overlap no "
+        "other selected section.",
+    )
+    unverified_section_ids: List[str] = Field(
+        default_factory=list,
+        description="Same-course sections that may fit but have no meeting times or no reported "
+        "capacity, so they are not offered. Empty alternatives mean nothing fits only when this "
+        "is empty too.",
+    )
+
+    @classmethod
+    def from_domain(
+        cls,
+        found: SectionAlternatives,
+        seats_fetched_at: Optional[Mapping[str, datetime]] = None,
+    ) -> SectionAlternativesRead:
+        seen = seats_fetched_at or {}
+        return cls(
+            section_id=found.section_id,
+            course_code=found.course_code,
+            kind=found.kind.value,
+            alternatives=[
+                SectionRead.from_domain(s, seen.get(s.course_code)) for s in found.alternatives
+            ],
+            unverified_section_ids=list(found.unverified),
+        )
+
+
 class ConflictCheckResponse(BaseModel):
     has_conflict: bool
     conflicts: List[ConflictRead] = []
+    alternatives: List[SectionAlternativesRead] = Field(
+        default_factory=list,
+        description="Replacement sections for every section involved in a conflict.",
+    )
 
 
 class PreferencesRequest(BaseModel):

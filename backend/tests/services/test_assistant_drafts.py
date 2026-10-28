@@ -305,3 +305,53 @@ def test_complete_draft_does_not_depend_on_credit_metadata(
         assert draft.validation.complete and draft.validation.valid
         assert all(item.eligible and item.complete for item in draft.validation.eligibility)
         assert "credit_limit_known" not in draft.validation.model_dump()
+
+
+def test_draft_conflicts_carry_alternative_sections(live_service):
+    service, repository, _, _ = live_service
+    clashing = section(
+        "B200-02P", "B200", SectionKind.PRACTICE, slot(Weekday.MONDAY, "10:00", "11:00")
+    )
+    tuesday = section(
+        "B200-02N", "B200", SectionKind.LECTURE, slot(Weekday.TUESDAY, "09:15", "10:40")
+    )
+    repository.offered.update({clashing.id: clashing, tuesday.id: tuesday})
+
+    draft = service.create(
+        AssistantDraftCreate(
+            title="Clash", course_codes=["B200"], section_ids=["B200-01N", clashing.id]
+        )
+    )
+
+    offered = {
+        item.section_id: [s.id for s in item.alternatives]
+        for item in draft.validation.conflict_alternatives
+    }
+    assert offered == {"B200-01N": ["B200-02N"], "B200-02P": ["B200-01P"]}
+    assert draft.validation.conflict_alternatives[0].alternatives[0].seats_fetched_at == (
+        repository.received
+    )
+
+    tuesday_off = service.create(
+        AssistantDraftCreate(
+            title="Clash, Tuesday off",
+            course_codes=["B200"],
+            section_ids=["B200-01N", clashing.id],
+            preferences={"required_free_days": ["tuesday"]},
+        )
+    )
+    offered = {
+        item.section_id: [s.id for s in item.alternatives]
+        for item in tuesday_off.validation.conflict_alternatives
+    }
+    assert offered["B200-01N"] == []
+
+
+def test_a_conflict_free_draft_has_no_alternatives(live_service):
+    service, repository, _, _ = live_service
+    draft = service.create(
+        AssistantDraftCreate(
+            title="Clean", course_codes=["B200"], section_ids=list(repository.offered)
+        )
+    )
+    assert draft.validation.conflict_alternatives == []

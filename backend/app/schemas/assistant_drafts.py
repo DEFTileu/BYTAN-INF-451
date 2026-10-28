@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.catalog import SectionRead
 from app.schemas.eligibility import EligibilityRead
-from app.schemas.timetable import BuildTimetableResponse, ConflictRead, PreferencesRequest
+from app.schemas.timetable import (
+    BuildTimetableResponse,
+    ConflictRead,
+    PreferencesRequest,
+    SectionAlternativesRead,
+)
 
 CourseCode = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Z0-9]+$")]
 SectionId = Annotated[str, Field(min_length=1, max_length=64)]
@@ -102,6 +107,10 @@ class AssistantDraftValidation(BaseModel):
     prerequisites_known: bool = True
     section_combination_known: bool = True
     conflicts: list[ConflictRead] = Field(default_factory=list)
+    conflict_alternatives: list[SectionAlternativesRead] = Field(
+        default_factory=list,
+        description="Replacement sections for every selected section that is in a conflict.",
+    )
     missing_schedule_section_ids: list[str] = Field(default_factory=list)
     missing_kinds: list[DraftSectionKind] = Field(default_factory=list)
     duplicate_kinds: list[DraftSectionKind] = Field(default_factory=list)

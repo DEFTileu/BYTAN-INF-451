@@ -38,7 +38,12 @@ from app.schemas.catalog import CourseRead, SectionRead
 from app.schemas.eligibility import EligibilityCheckResponse, EligibilityRead
 from app.schemas.recommendations import RecommendationRead
 from app.schemas.registration import RegistrationContextRead
-from app.schemas.timetable import BuildTimetableResponse, ConflictCheckResponse, ConflictRead
+from app.schemas.timetable import (
+    BuildTimetableResponse,
+    ConflictCheckResponse,
+    ConflictRead,
+    SectionAlternativesRead,
+)
 from app.services.assistant_questions import AssistantQuestionService
 from app.services.catalog import CatalogService
 from app.services.eligibility import EligibilityService
@@ -146,7 +151,8 @@ TOOL_SPECS: List[ToolSpec] = [
     ToolSpec(
         "detect_conflicts",
         (
-            "Find overlaps among selected section IDs. Missing meeting times return "
+            "Find overlaps among selected section IDs and, for each conflicting section, "
+            "replacement sections that clear its conflicts. Missing meeting times return "
             "insufficient_data rather than a conflict-free claim."
         ),
         ConflictsInput,
@@ -424,6 +430,12 @@ class ToolRegistry:
 
     def detect_conflicts(self, section_ids: List[str]) -> ToolResult:
         conflicts = self._timetable.detect_conflicts(section_ids)
+        alternatives = (
+            self._timetable.suggest_alternatives(section_ids, self._preferences.required_free_days)
+            if conflicts
+            else ()
+        )
+        seats_fetched_at = self._timetable.seats_fetched_at() if alternatives else {}
         return ToolResult.success(
             "detect_conflicts",
             {
@@ -431,6 +443,12 @@ class ToolRegistry:
                 "conflicts": [
                     ConflictRead.from_domain(conflict).model_dump(mode="json")
                     for conflict in conflicts
+                ],
+                "alternatives": [
+                    SectionAlternativesRead.from_domain(found, seats_fetched_at).model_dump(
+                        mode="json"
+                    )
+                    for found in alternatives
                 ],
             },
         )

@@ -331,6 +331,22 @@ def test_conflict_detection_finds_overlaps(client):
     assert body["conflicts"][0]["description"]
 
 
+def test_conflict_detection_offers_alternative_sections(client):
+    body = client.post(
+        "/api/v1/timetable/conflicts",
+        json={"section_ids": ["INF271-01N", "INF451-01N"]},
+    ).json()
+
+    by_section = {item["section_id"]: item for item in body["alternatives"]}
+    assert set(by_section) == {"INF271-01N", "INF451-01N"}
+    offered = by_section["INF271-01N"]
+    assert (offered["course_code"], offered["kind"]) == ("INF271", "N")
+    assert [s["id"] for s in offered["alternatives"]] == ["INF271-02N"]
+    assert offered["alternatives"][0]["free_seats"] > 0
+    assert offered["alternatives"][0]["slots"]
+    assert by_section["INF451-01N"]["alternatives"] == []
+
+
 def test_conflict_detection_on_a_clean_selection(client):
     body = client.post(
         "/api/v1/timetable/conflicts", json={"section_ids": ["INF351-01N", "INF372-01N"]}
@@ -338,6 +354,7 @@ def test_conflict_detection_on_a_clean_selection(client):
 
     assert body["has_conflict"] is False
     assert body["conflicts"] == []
+    assert body["alternatives"] == []
 
 
 def test_conflict_detection_ignores_a_repeated_section_id(client):

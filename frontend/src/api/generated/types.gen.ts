@@ -520,6 +520,12 @@ export type AssistantDraftValidation = {
    */
   complete: boolean
   /**
+   * Conflict Alternatives
+   *
+   * Replacement sections for every selected section that is in a conflict.
+   */
+  conflict_alternatives?: Array<SectionAlternativesRead>
+  /**
    * Conflicts
    */
   conflicts?: Array<ConflictRead>
@@ -990,6 +996,12 @@ export type ConflictCheckRequest = {
  * ConflictCheckResponse
  */
 export type ConflictCheckResponse = {
+  /**
+   * Alternatives
+   *
+   * Replacement sections for every section involved in a conflict.
+   */
+  alternatives?: Array<SectionAlternativesRead>
   /**
    * Conflicts
    */
@@ -1660,6 +1672,40 @@ export type RegistrationToolSpecRead = {
   result_schema: {
     [key: string]: unknown
   }
+}
+
+/**
+ * SectionAlternativesRead
+ */
+export type SectionAlternativesRead = {
+  /**
+   * Alternatives
+   *
+   * Sections of the same course and kind with a free seat that overlap no other selected section.
+   */
+  alternatives?: Array<SectionRead>
+  /**
+   * Course Code
+   */
+  course_code: string
+  /**
+   * Kind
+   *
+   * "N" lecture, "P" practice, "L" lab.
+   */
+  kind: string
+  /**
+   * Section Id
+   *
+   * The selected section that is in a conflict.
+   */
+  section_id: string
+  /**
+   * Unverified Section Ids
+   *
+   * Same-course sections that may fit but have no meeting times or no reported capacity, so they are not offered. Empty alternatives mean nothing fits only when this is empty too.
+   */
+  unverified_section_ids?: Array<string>
 }
 
 /**

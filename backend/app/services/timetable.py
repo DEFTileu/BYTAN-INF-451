@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from app.core.errors import DataUnavailableError
-from app.domain.models import Preferences
+from app.domain.models import Preferences, Weekday
 from app.domain.timetable import (
     Conflict,
+    SectionAlternatives,
     TimetableSearchResult,
     build_timetables,
     find_conflicts,
     find_incomplete_sections,
+    suggest_alternative_sections,
 )
 from app.services.catalog import CatalogService
 
@@ -41,6 +43,15 @@ class TimetableService:
                 details={"section_ids": missing, "missing_fields": ["schedule"]},
             )
         return find_conflicts(sections)
+
+    def suggest_alternatives(
+        self, section_ids: List[str], required_free_days: Iterable[Weekday] = ()
+    ) -> Tuple[SectionAlternatives, ...]:
+        sections = self._catalog.get_sections(section_ids)
+        catalog = self._catalog.catalog_for({section.course_code for section in sections})
+        return suggest_alternative_sections(
+            sections, catalog, required_free_days=required_free_days
+        )
 
     def build(
         self,

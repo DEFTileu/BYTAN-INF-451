@@ -124,6 +124,13 @@ class CompactConflict(CompactModel):
     second_section_id: str = Field(max_length=80)
 
 
+class CompactSectionAlternatives(CompactModel):
+    section_id: str = Field(max_length=80)
+    alternative_section_ids: list[str] = Field(default_factory=list, max_length=10)
+    alternative_count: int = Field(default=0, ge=0)
+    unverified_count: int = Field(default=0, ge=0)
+
+
 class CompactBlockingPair(CompactConflict):
     first_course: str = Field(max_length=40)
     second_course: str = Field(max_length=40)
@@ -161,6 +168,7 @@ class CompactResult(CompactModel):
     has_conflict: Optional[bool] = None
     conflict_count: Optional[int] = None
     conflicts: list[CompactConflict] = Field(default_factory=list, max_length=10)
+    alternatives: list[CompactSectionAlternatives] = Field(default_factory=list, max_length=10)
     preferences: Optional[CompactPreferences] = None
 
 
@@ -280,6 +288,15 @@ def compact_response(response: AssistantChatResponse) -> dict:
                 second_section_id=conflict.second_section_id,
             )
             for conflict in response.conflicts.conflicts[:10]
+        ]
+        result.alternatives = [
+            CompactSectionAlternatives(
+                section_id=item.section_id,
+                alternative_section_ids=[section.id for section in item.alternatives][:10],
+                alternative_count=len(item.alternatives),
+                unverified_count=len(item.unverified_section_ids),
+            )
+            for item in response.conflicts.alternatives[:10]
         ]
     return result.model_dump(mode="json", exclude_none=True)
 

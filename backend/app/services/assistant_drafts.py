@@ -6,7 +6,11 @@ from datetime import datetime, timezone
 
 from app.core.errors import ConflictError, DataUnavailableError, ValidationError
 from app.domain.eligibility.rules import check_selection
-from app.domain.timetable import build_timetables, find_incomplete_sections
+from app.domain.timetable import (
+    build_timetables,
+    find_incomplete_sections,
+    suggest_alternative_sections,
+)
 from app.domain.timetable.draft import check_draft_selection
 from app.models.account import AccountModel
 from app.models.assistant_draft import AssistantDraftModel
@@ -25,7 +29,12 @@ from app.schemas.assistant_drafts import (
 )
 from app.schemas.catalog import SectionRead
 from app.schemas.eligibility import EligibilityRead
-from app.schemas.timetable import BuildTimetableResponse, ConflictRead, PreferencesRequest
+from app.schemas.timetable import (
+    BuildTimetableResponse,
+    ConflictRead,
+    PreferencesRequest,
+    SectionAlternativesRead,
+)
 from app.services.selection_catalog import SelectionCatalog, read_selection_catalog
 from app.services.students import StudentResolver
 
@@ -184,6 +193,15 @@ class AssistantDraftService:
         checked = check_draft_selection(
             row.course_codes, sections, catalog, preferences.to_domain()
         )
+        alternatives = (
+            suggest_alternative_sections(
+                sections,
+                catalog,
+                required_free_days=preferences.to_domain().required_free_days,
+            )
+            if checked.conflicts
+            else ()
+        )
         student = self._resolver.resolve(account=self._account)
         eligibility = (
             check_selection(row.course_codes, student, catalog) if row.course_codes else ()
@@ -217,6 +235,10 @@ class AssistantDraftService:
             prerequisites_known=catalog.prerequisites_known,
             section_combination_known=combination_known,
             conflicts=[ConflictRead.from_domain(value) for value in checked.conflicts],
+            conflict_alternatives=[
+                SectionAlternativesRead.from_domain(value, selection.sections_fetched_at)
+                for value in alternatives
+            ],
             missing_schedule_section_ids=list(checked.missing_schedule_section_ids),
             missing_kinds=[
                 DraftSectionKind(course_code=code, kind=kind)

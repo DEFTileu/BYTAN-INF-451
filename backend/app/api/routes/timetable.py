@@ -17,6 +17,7 @@ from app.schemas.timetable import (
     ConflictCheckRequest,
     ConflictCheckResponse,
     ConflictRead,
+    SectionAlternativesRead,
 )
 from app.services.account import AccountSettingsService
 from app.services.timetable import TimetableService
@@ -35,9 +36,14 @@ def detect_conflicts(
     service: TimetableService = Depends(get_timetable_service),
 ) -> ConflictCheckResponse:
     conflicts = service.detect_conflicts(payload.section_ids)
+    alternatives = service.suggest_alternatives(payload.section_ids) if conflicts else ()
+    seats_fetched_at = service.seats_fetched_at() if alternatives else {}
     return ConflictCheckResponse(
         has_conflict=bool(conflicts),
         conflicts=[ConflictRead.from_domain(c) for c in conflicts],
+        alternatives=[
+            SectionAlternativesRead.from_domain(a, seats_fetched_at) for a in alternatives
+        ],
     )
 
 
