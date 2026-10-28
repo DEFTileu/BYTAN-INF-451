@@ -883,6 +883,14 @@
             "title": "Complete",
             "type": "boolean"
           },
+          "conflict_alternatives": {
+            "description": "Replacement sections for every selected section that is in a conflict.",
+            "items": {
+              "$ref": "#/components/schemas/SectionAlternativesRead"
+            },
+            "title": "Conflict Alternatives",
+            "type": "array"
+          },
           "conflicts": {
             "items": {
               "$ref": "#/components/schemas/ConflictRead"
@@ -1720,6 +1728,14 @@
       },
       "ConflictCheckResponse": {
         "properties": {
+          "alternatives": {
+            "description": "Replacement sections for every section involved in a conflict.",
+            "items": {
+              "$ref": "#/components/schemas/SectionAlternativesRead"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
           "conflicts": {
             "default": [],
             "items": {
@@ -2703,6 +2719,39 @@
           "result_schema"
         ],
         "title": "RegistrationToolSpecRead",
+        "type": "object"
+      },
+      "SectionAlternativesRead": {
+        "properties": {
+          "alternatives": {
+            "description": "Sections of the same course and kind with a free seat that overlap no other selected section. Empty when none fits.",
+            "items": {
+              "$ref": "#/components/schemas/SectionRead"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "course_code": {
+            "title": "Course Code",
+            "type": "string"
+          },
+          "kind": {
+            "description": "\"N\" lecture, \"P\" practice, \"L\" lab.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "section_id": {
+            "description": "The selected section that is in a conflict.",
+            "title": "Section Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section_id",
+          "course_code",
+          "kind"
+        ],
+        "title": "SectionAlternativesRead",
         "type": "object"
       },
       "SectionKind": {

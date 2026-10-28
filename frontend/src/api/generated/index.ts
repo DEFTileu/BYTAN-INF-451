@@ -273,6 +273,7 @@ export type {
   SduPlatformStartData,
   SduPlatformStartError,
   SduPlatformStartErrors,
+  SectionAlternativesRead,
   SectionKind,
   SectionRead,
   SectionSnapshotRead,
