@@ -65,9 +65,37 @@ def test_full_and_unscheduled_sections_are_never_offered():
     b = section("B200-01N", "B200", N, slot(MON, "09:00", "10:00"))
     catalog = tiny_catalog(a1, full, unknown_seats, unscheduled, b)
 
+    found = suggest_alternative_sections([a1, b], catalog)
+
+    assert _ids(found)["A100-01N"] == ()
+    assert found[0].unverified == ("A100-03N", "A100-04N")
+
+
+def test_unknown_seats_are_unverified_only_when_the_section_would_otherwise_fit():
+    a1 = section("A100-01N", "A100", N, slot(MON, "09:00", "10:00"))
+    clashes = section("A100-02N", "A100", N, slot(MON, "09:00", "10:00"), capacity=0)
+    on_day_off = section("A100-03N", "A100", N, slot(FRI, "09:00", "10:00"), capacity=0)
+    b = section("B200-01N", "B200", N, slot(MON, "09:00", "10:00"))
+    catalog = tiny_catalog(a1, clashes, on_day_off, b)
+
+    found = suggest_alternative_sections([a1, b], catalog, required_free_days={FRI})
+
+    assert found[0].alternatives == ()
+    assert found[0].unverified == ()
+
+
+def test_a_back_to_back_replacement_is_offered():
+    """``end`` is exclusive: a replacement ending as another selected class starts fits."""
+
+    a1 = section("A100-01N", "A100", N, slot(MON, "10:00", "11:00"))
+    before = section("A100-02N", "A100", N, slot(MON, "09:00", "10:00"))
+    after = section("A100-03N", "A100", N, slot(MON, "11:00", "12:00"))
+    b = section("B200-01N", "B200", N, slot(MON, "10:00", "11:00"))
+    catalog = tiny_catalog(a1, before, after, b)
+
     found = _ids(suggest_alternative_sections([a1, b], catalog))
 
-    assert found["A100-01N"] == ()
+    assert found["A100-01N"] == ("A100-02N", "A100-03N")
 
 
 def test_required_free_days_exclude_a_replacement():

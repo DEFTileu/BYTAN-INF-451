@@ -430,7 +430,11 @@ class ToolRegistry:
 
     def detect_conflicts(self, section_ids: List[str]) -> ToolResult:
         conflicts = self._timetable.detect_conflicts(section_ids)
-        alternatives = self._timetable.suggest_alternatives(section_ids) if conflicts else ()
+        alternatives = (
+            self._timetable.suggest_alternatives(section_ids, self._preferences.required_free_days)
+            if conflicts
+            else ()
+        )
         seats_fetched_at = self._timetable.seats_fetched_at() if alternatives else {}
         return ToolResult.success(
             "detect_conflicts",

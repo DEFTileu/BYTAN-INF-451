@@ -48,7 +48,13 @@ class SectionAlternativesRead(BaseModel):
     alternatives: List[SectionRead] = Field(
         default_factory=list,
         description="Sections of the same course and kind with a free seat that overlap no "
-        "other selected section. Empty when none fits.",
+        "other selected section.",
+    )
+    unverified_section_ids: List[str] = Field(
+        default_factory=list,
+        description="Same-course sections that may fit but have no meeting times or no reported "
+        "capacity, so they are not offered. Empty alternatives mean nothing fits only when this "
+        "is empty too.",
     )
 
     @classmethod
@@ -65,6 +71,7 @@ class SectionAlternativesRead(BaseModel):
             alternatives=[
                 SectionRead.from_domain(s, seen.get(s.course_code)) for s in found.alternatives
             ],
+            unverified_section_ids=list(found.unverified),
         )
 
 

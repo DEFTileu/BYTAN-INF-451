@@ -2724,7 +2724,7 @@
       "SectionAlternativesRead": {
         "properties": {
           "alternatives": {
-            "description": "Sections of the same course and kind with a free seat that overlap no other selected section. Empty when none fits.",
+            "description": "Sections of the same course and kind with a free seat that overlap no other selected section.",
             "items": {
               "$ref": "#/components/schemas/SectionRead"
             },
@@ -2744,6 +2744,14 @@
             "description": "The selected section that is in a conflict.",
             "title": "Section Id",
             "type": "string"
+          },
+          "unverified_section_ids": {
+            "description": "Same-course sections that may fit but have no meeting times or no reported capacity, so they are not offered. Empty alternatives mean nothing fits only when this is empty too.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unverified Section Ids",
+            "type": "array"
           }
         },
         "required": [

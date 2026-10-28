@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import FrozenSet, List, Tuple
 
@@ -14,21 +14,23 @@ from app.domain.timetable.conflicts import Conflict, find_conflicts
 class SectionAlternatives:
     """Sections that could replace one conflicting selected section.
 
-    An empty ``alternatives`` is an answer, not missing data: no section of the same course and
-    kind fits the rest of the selection.
+    ``unverified`` holds same-course sections that might fit but cannot be confirmed: no meeting
+    times, or a seat count the source did not report. They are never offered, and an empty
+    ``alternatives`` means "nothing fits" only when ``unverified`` is empty too.
     """
 
     section_id: str
     course_code: str
     kind: SectionKind
     alternatives: Tuple[Section, ...]
+    unverified: Tuple[str, ...] = ()
 
 
 def suggest_alternative_sections(
     selection: Sequence[Section],
     catalog: Catalog,
     *,
-    required_free_days: FrozenSet[Weekday] = frozenset(),
+    required_free_days: Iterable[Weekday] = (),
 ) -> Tuple[SectionAlternatives, ...]:
     """For every section involved in a conflict, the sections that would remove its conflicts.
 
@@ -38,26 +40,35 @@ def suggest_alternative_sections(
     alternatives that clear both clashes.
     """
 
+    days_off: FrozenSet[Weekday] = frozenset(required_free_days)
     unique = list({section.id: section for section in selection}.values())
     selected_ids = {section.id for section in unique}
     alternatives: List[SectionAlternatives] = []
     for section in _conflicting_sections(unique, find_conflicts(unique)):
         others = [other for other in unique if other.id != section.id]
-        fitting = tuple(
-            candidate
-            for candidate in catalog.sections_for(section.course_code, section.kind)
-            if candidate.id not in selected_ids
-            and candidate.slots
-            and not candidate.is_full
-            and not any(slot.weekday in required_free_days for slot in candidate.slots)
-            and not any(candidate.overlaps(other) for other in others)
-        )
+        fitting: List[Section] = []
+        unverified: List[str] = []
+        for candidate in catalog.sections_for(section.course_code, section.kind):
+            if candidate.id in selected_ids:
+                continue
+            if not candidate.slots:
+                unverified.append(candidate.id)
+                continue
+            if any(slot.weekday in days_off for slot in candidate.slots):
+                continue
+            if any(candidate.overlaps(other) for other in others):
+                continue
+            if candidate.capacity <= 0:
+                unverified.append(candidate.id)
+            elif not candidate.is_full:
+                fitting.append(candidate)
         alternatives.append(
             SectionAlternatives(
                 section_id=section.id,
                 course_code=section.course_code,
                 kind=section.kind,
-                alternatives=fitting,
+                alternatives=tuple(fitting),
+                unverified=tuple(unverified),
             )
         )
     return tuple(alternatives)
