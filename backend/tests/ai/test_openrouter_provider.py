@@ -425,3 +425,11 @@ def test_unconfigured_provider_fails_without_http():
     with pytest.raises(ProviderError) as error:
         OpenRouterProvider("").complete(model_call())
     assert error.value.code == "not_configured"
+
+
+def test_a_tool_call_with_an_index_is_accepted():
+    message = tool_message()
+    message["tool_calls"][0]["index"] = 0
+    response = provider_for(response_payload(message, "tool_calls")).complete(model_call())
+    assert response.tool_name == "build_timetable"
+    assert response.tool_call_id == "call_schedule_1"

@@ -32,6 +32,8 @@ class _NativeCall(BaseModel):
     id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     type: Literal["function"]
     function: _FunctionCall
+    # Some OpenRouter routes (e.g. Cohere) number each tool call.
+    index: Optional[int] = None
 
 
 class _Message(BaseModel):
