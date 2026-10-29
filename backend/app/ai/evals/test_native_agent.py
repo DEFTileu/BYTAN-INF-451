@@ -378,3 +378,11 @@ def test_native_timetable_summary_describes_download_instead_of_apply():
     text = localized_reply(response, "ru")
     assert "скачайте" in text
     assert "Примените" not in text
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"), [("атың кім?", "kk"), ("как тебя зовут?", "ru"), ("hi", "en")]
+)
+def test_native_language_is_detected_when_the_client_sends_none(message, expected):
+    outcome = run(ScriptedProvider([ModelResponse(text="")]), message, language=None)
+    assert outcome.response.language == expected
