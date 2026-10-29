@@ -11,6 +11,7 @@ from typing import Optional
 
 from app.ai.orchestration.agent_context import safe_agent_text
 from app.ai.orchestration.agent_reply import localized_reply
+from app.ai.orchestration.guided_assistant import message_language
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse, ProviderError
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.agent_state import (
@@ -92,13 +93,7 @@ class NativeAgent:
         referenced_result: Optional[AssistantChatResponse],
     ) -> AgentOutcome:
         deadline = self.clock() + TURN_SECONDS
-        lang = language or (
-            state.language
-            if state
-            else "ru"
-            if re.search(r"[а-яё]", request.message, re.I)
-            else "en"
-        )
+        lang = language or (state.language if state else message_language(request.message) or "en")
         current = state.observed_draft_revision == draft_revision if state else False
         selected = state.selected_course_codes if current else request.course_codes
         refs = list(state.result_references) if state else []
