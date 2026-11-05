@@ -11,6 +11,7 @@ from typing import Optional
 
 from app.ai.orchestration.agent_context import safe_agent_text
 from app.ai.orchestration.agent_reply import localized_reply
+from app.ai.orchestration.grounding import check_grounding
 from app.ai.orchestration.guided_assistant import TEXT, message_language
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse, ProviderError
 from app.ai.orchestration.schedule_preferences import preference_delta
@@ -295,8 +296,21 @@ class NativeAgent:
             if self.clock() >= deadline:
                 return notice("limit")
             if not model.wants_tool:
-                # Factual prose is owned by service DTOs; unverified model claims never reach UI.
-                return finish(latest) if latest is not None else notice("help")
+                # Factual prose is owned by service DTOs; model text only reaches the UI as
+                # small talk, before any tool ran and with no course or verdict in it.
+                if latest is not None:
+                    return finish(latest)
+                text = (model.text or "").strip()
+                if text and check_grounding(text, []).grounded:
+                    return finish(
+                        AssistantChatResponse(
+                            intent="unsupported",
+                            status="ok",
+                            reply=text,
+                            course_codes=bridge.selected_codes,
+                        )
+                    )
+                return notice("help")
             if attempts >= MAX_TOOL_ATTEMPTS:
                 return notice("limit")
             attempts += 1

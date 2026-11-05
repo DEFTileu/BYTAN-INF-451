@@ -447,16 +447,19 @@ def test_streamed_agent_steps_do_not_hold_deadline_context_across_yields():
     assert finished.value.value.response.reply
 
 
+def test_small_talk_shows_the_model_reply():
+    outcome = run(ScriptedProvider([ModelResponse(text="Привет! Чем помочь?")]), "Привет")
+    assert outcome.response.reply == "Привет! Чем помочь?"
+    assert outcome.response.status == "ok"
+    assert outcome.response.tools_called == []
+
+
 @pytest.mark.parametrize(
-    ("message", "expected"),
-    [
-        ("привет кто ты?", "Я BYTAN — помощник"),
-        ("who are you?", "I'm BYTAN, an assistant"),
-        ("сен кімсің?", "Мен BYTAN"),
-    ],
+    "text",
+    ["", "   ", "You can take INF351 next term.", "Sure, you are eligible for it."],
 )
-def test_question_about_bytan_gets_capabilities_in_message_language(message, expected):
-    outcome = run(ScriptedProvider([ModelResponse(text="I am BYTAN!")]), message, language="en")
-    assert expected in outcome.response.reply
-    assert outcome.response.timetables is None
+def test_empty_or_ungrounded_small_talk_falls_back_to_capabilities(text):
+    outcome = run(ScriptedProvider([ModelResponse(text=text)]), "привет кто ты?", language="en")
+    assert "Я BYTAN — помощник" in outcome.response.reply
+    assert "INF351" not in outcome.response.reply
     assert outcome.response.tools_called == []
