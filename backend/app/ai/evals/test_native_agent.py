@@ -445,3 +445,18 @@ def test_streamed_agent_steps_do_not_hold_deadline_context_across_yields():
     with pytest.raises(StopIteration) as finished:
         Context().run(next, steps)
     assert finished.value.value.response.reply
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("привет кто ты?", "Я BYTAN — помощник"),
+        ("who are you?", "I'm BYTAN, an assistant"),
+        ("сен кімсің?", "Мен BYTAN"),
+    ],
+)
+def test_question_about_bytan_gets_capabilities_in_message_language(message, expected):
+    outcome = run(ScriptedProvider([ModelResponse(text="I am BYTAN!")]), message, language="en")
+    assert expected in outcome.response.reply
+    assert outcome.response.timetables is None
+    assert outcome.response.tools_called == []
