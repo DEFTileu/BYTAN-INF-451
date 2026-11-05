@@ -93,7 +93,12 @@ class NativeAgent:
         referenced_result: Optional[AssistantChatResponse],
     ) -> AgentOutcome:
         deadline = self.clock() + TURN_SECONDS
-        lang = language or (state.language if state else message_language(request.message) or "en")
+        lang = (
+            message_language(request.message)
+            or (state.language if state else None)
+            or language
+            or "en"
+        )
         current = state.observed_draft_revision == draft_revision if state else False
         selected = state.selected_course_codes if current else request.course_codes
         refs = list(state.result_references) if state else []

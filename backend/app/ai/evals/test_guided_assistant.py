@@ -352,7 +352,7 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
     typo = assistant.guided_chat(
         AssistantChatRequest(message="Calculus"), account=None, previous=about
     )
-    assert "Не нашёл такой предмет" in typo.reply
+    assert "couldn't match" in typo.reply
     assert typo.question.stage == "courses"
     picked = assistant.guided_chat(
         AssistantChatRequest(message="INF351"), account=None, previous=about
@@ -373,15 +373,19 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
     assert again.timetables is None
 
 
-def test_single_latin_word_does_not_switch_flow_language():
+def test_flow_language_follows_each_message():
     assistant = service()
     first = assistant.guided_chat(AssistantChatRequest(message="Собери расписание"), account=None)
     assert first.flow.language == "ru"
-    word = assistant.guided_chat(
-        AssistantChatRequest(message="Calculus"), account=None, previous=first
+    codes = assistant.guided_chat(
+        AssistantChatRequest(message="INF351"), account=None, previous=first
     )
-    assert word.flow.language == "ru"
-    sentence = assistant.guided_chat(
-        AssistantChatRequest(message="what can you do?"), account=None, previous=word
+    assert codes.flow.language == "ru"
+    english = assistant.guided_chat(
+        AssistantChatRequest(message="what can you do?"), account=None, previous=codes
     )
-    assert sentence.flow.language == "en"
+    assert english.flow.language == "en"
+    kazakh = assistant.guided_chat(
+        AssistantChatRequest(message="не істей аласың?"), account=None, previous=english
+    )
+    assert kazakh.flow.language == "kk"
