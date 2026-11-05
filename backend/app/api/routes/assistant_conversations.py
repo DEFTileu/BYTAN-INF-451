@@ -1,5 +1,6 @@
 """Authenticated durable chats; history reads do not call SDU or the model."""
 
+from threading import Event
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -8,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from app.api.dependencies.assistant_conversations import get_assistant_conversation_service
 from app.api.dependencies.auth import get_current_account
 from app.api.dependencies.services import get_assistant_service
+from app.api.streaming import ClosingStreamingResponse
 from app.models.account import AccountModel
 from app.schemas.assistant import AssistantStreamEvent
 from app.schemas.assistant_conversations import (
@@ -113,8 +115,13 @@ def stream_assistant_turn(
     account: AccountModel = Depends(get_current_account),
 ) -> StreamingResponse:
     prepared = service.prepare(conversation_id, payload)
-    return StreamingResponse(
-        service.stream(prepared, assistant, account),
+    cancelled = Event()
+    stream = service.stream(prepared, assistant, account, cancelled=cancelled)
+    first = next(stream)
+    return ClosingStreamingResponse(
+        stream,
+        first,
+        cancelled=cancelled,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

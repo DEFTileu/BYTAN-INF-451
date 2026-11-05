@@ -105,9 +105,14 @@ The old stateless `/assistant/chat` and `/assistant/chat/stream` contracts remai
 They do not create saved history. Normal workspaces use the authenticated turn endpoint.
 
 Both streaming endpoints use SSE: `status` reports work in progress, followed by a terminal
-`result` or `error`. The current provider classifies intent; it does not generate the reply text.
-Replies and structured results come from deterministic services and guided templates, so this is
-not a token stream. An already classified intent is reused throughout the turn. The nginx
+`result` or `error`. For native agent turns, the saved-chat endpoint emits status immediately
+before each model call and each accepted tool attempt. These messages contain no model text,
+tool arguments, or results. Replies and structured results come from deterministic services and
+guided templates, so this is not a token stream. Disconnects are handled between synchronous
+steps; an in-flight model or tool call must return before its claim can be released. The
+server keeps the request session open until that step returns. Cancellation observed before
+finalization interrupts the turn; a result already being finalized can still be saved and replayed.
+The nginx
 streaming location covers both endpoints with buffering disabled and a 300-second read timeout.
 
 Apply Alembic revision `3c8d9e2f6a10` before starting the API version that uses these tables

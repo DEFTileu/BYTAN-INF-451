@@ -78,7 +78,15 @@ class NativeAgent:
         self.provider = provider
         self.clock = clock
 
-    def run(
+    def run(self, request, **context):
+        steps = self.run_steps(request, **context)
+        while True:
+            try:
+                next(steps)
+            except StopIteration as done:
+                return done.value
+
+    def run_steps(
         self,
         request: AssistantChatRequest,
         *,
@@ -263,6 +271,10 @@ class NativeAgent:
             remaining = deadline - self.clock()
             if remaining <= 0:
                 return notice("limit")
+            yield "Thinking about your request."
+            remaining = deadline - self.clock()
+            if remaining <= 0:
+                return notice("limit")
             try:
                 model = self.provider.complete(
                     ModelCall(
@@ -298,6 +310,9 @@ class NativeAgent:
             if fingerprint in fingerprints:
                 return notice("limit")
             fingerprints.add(fingerprint)
+            yield "Checking registration information."
+            if self.clock() >= deadline:
+                return notice("limit")
             outcome = bridge.call(model.tool_name, model.tool_arguments, model.tool_call_id)
             used.append(model.tool_name)
             if self.clock() >= deadline:

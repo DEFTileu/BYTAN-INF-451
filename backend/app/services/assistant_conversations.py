@@ -271,8 +271,25 @@ class AssistantConversationService:
         ):
             raise ValidationError("Choose no preferences on its own, or select your preferences.")
 
+    @staticmethod
+    def _agent_progress(steps, encode):
+        try:
+            while True:
+                try:
+                    message = next(steps)
+                except StopIteration as done:
+                    return done.value
+                yield encode(AssistantStreamEvent(event="status", message=message))
+        finally:
+            steps.close()
+
     def stream(
-        self, prepared: PreparedTurn, assistant: AssistantService, account: AccountModel
+        self,
+        prepared: PreparedTurn,
+        assistant: AssistantService,
+        account: AccountModel,
+        *,
+        cancelled=None,
     ) -> Iterator[str]:
         def encode(event: AssistantStreamEvent) -> str:
             return f"event: {event.event}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
@@ -309,7 +326,10 @@ class AssistantConversationService:
                     and (prepared.answer is None or native_answer)
                 )
                 if use_agent:
-                    outcome = assistant.agent_chat(
+                    agent_method = getattr(assistant, "agent_chat_steps", None)
+                    if agent_method is None:
+                        agent_method = assistant.agent_chat
+                    outcome_or_steps = agent_method(
                         prepared.request,
                         account=account,
                         previous=prepared.previous,
@@ -321,6 +341,10 @@ class AssistantConversationService:
                         draft_revision=turn.draft_revision,
                         referenced_result=prepared.referenced_result,
                     )
+                    if hasattr(outcome_or_steps, "__next__"):
+                        outcome = yield from self._agent_progress(outcome_or_steps, encode)
+                    else:
+                        outcome = outcome_or_steps
                     result, agent_state = outcome.response, outcome.state
                     schedule_result = getattr(outcome, "schedule_result", None)
                 elif native_answer:
@@ -362,6 +386,8 @@ class AssistantConversationService:
                     http_status=500,
                 )
             else:
+                if cancelled is not None and cancelled.is_set():
+                    return
                 context = prepared.context
                 if result.preferences is not None:
                     context = {**context, "preferences": result.preferences.model_dump(mode="json")}
@@ -412,6 +438,8 @@ class AssistantConversationService:
                     )
                     return
                 yield encode(AssistantStreamEvent(event="result", result=result))
+                return
+            if cancelled is not None and cancelled.is_set():
                 return
             self.repository.finish(
                 turn, claim, error=event.error.model_dump(), http_status=event.http_status

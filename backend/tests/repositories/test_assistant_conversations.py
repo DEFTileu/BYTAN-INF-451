@@ -447,3 +447,293 @@ def test_stale_answer_after_interleaved_completion_does_not_admit_or_leave_claim
         assert repo.get(conversation_id).active_turn_id is None
         assert repo.get(conversation_id).revision == 3
         assert len(repo.turns(conversation_id, None, 50)) == 2
+
+
+def test_native_progress_disconnect_interrupts_claim_without_running_next_step(conversation_db):
+    from app.ai.orchestration.provider import ModelResponse, ScriptedProvider
+    from app.repositories.fixtures import FixtureRepository
+    from app.services.assistant import AssistantService
+    from app.services.catalog import CatalogService
+    from app.services.students import StudentResolver
+
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        fixture = FixtureRepository()
+        provider = ScriptedProvider([ModelResponse(text="secret")])
+        assistant = AssistantService(
+            fixture, StudentResolver(CatalogService(fixture)), agent_provider=provider
+        )
+        prepared = service.prepare(conversation_id, payload())
+        stream = service.stream(prepared, assistant, None)
+        assert "event: status" in next(stream)
+        assert "Thinking about your request." in next(stream)
+        assert not provider.calls
+        stream.close()
+        assert repo.get(conversation_id).active_turn_id is None
+        assert repo.turns(conversation_id, None, 10)[0].status == "interrupted"
+        assert not provider.calls
+
+
+def test_asgi_disconnect_closes_started_stream_and_releases_claim(conversation_db):
+    from threading import Event
+
+    import anyio
+
+    from app.api.streaming import ClosingStreamingResponse
+
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        prepared = service.prepare(conversation_id, payload())
+        stream = service.stream(prepared, None, None)
+        response = ClosingStreamingResponse(
+            stream, next(stream), cancelled=Event(), media_type="text/event-stream"
+        )
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                raise OSError("disconnected")
+
+        async def exercise():
+            with pytest.raises(OSError, match="disconnected"):
+                await response.stream_response(send)
+
+        anyio.run(exercise)
+        assert repo.get(conversation_id).active_turn_id is None
+        assert repo.turns(conversation_id, None, 10)[0].status == "interrupted"
+
+
+def test_native_stream_emits_steps_then_replays_only_saved_result(conversation_db):
+    import json
+
+    from app.ai.orchestration.provider import ModelResponse, ScriptedProvider
+    from app.repositories.fixtures import FixtureRepository
+    from app.services.assistant import AssistantService
+    from app.services.catalog import CatalogService
+    from app.services.students import StudentResolver
+
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        fixture = FixtureRepository()
+        provider = ScriptedProvider(
+            [
+                ModelResponse(
+                    tool_name="get_course_details",
+                    tool_arguments={"course_code": "INF271"},
+                    tool_call_id="call_1",
+                ),
+                ModelResponse(text="fabricated private claim"),
+            ]
+        )
+        assistant = AssistantService(
+            fixture, StudentResolver(CatalogService(fixture)), agent_provider=provider
+        )
+        request = payload()
+        stream = service.stream(service.prepare(conversation_id, request), assistant, None)
+        chunks = list(stream)
+        events = [json.loads(chunk.split("data: ", 1)[1]) for chunk in chunks]
+        assert [event["event"] for event in events] == [
+            "status",
+            "status",
+            "status",
+            "status",
+            "result",
+        ]
+        assert [event.get("message") for event in events[1:4]] == [
+            "Thinking about your request.",
+            "Checking registration information.",
+            "Thinking about your request.",
+        ]
+        assert "fabricated private claim" not in "".join(chunks)
+        replay = service.prepare(conversation_id, request)
+        assert replay.claim is None
+        assert len(list(service.stream(replay, assistant, None))) == 1
+        assert len(provider.calls) == 2
+
+
+@pytest.mark.parametrize("termination", ["disconnect", "task_cancel"])
+@pytest.mark.parametrize("asgi_spec", ["2.3", "2.4"])
+def test_asgi_inflight_cancellation_waits_for_worker_and_interrupts_claim(
+    conversation_db, termination, asgi_spec
+):
+    import asyncio
+    from contextlib import suppress
+    from threading import Event
+
+    from fastapi import FastAPI
+
+    from app.ai.orchestration.provider import ModelResponse
+    from app.api.dependencies.assistant_conversations import get_assistant_conversation_service
+    from app.api.dependencies.auth import get_current_account
+    from app.api.dependencies.services import get_assistant_service
+    from app.api.routes.assistant_conversations import router
+    from app.repositories.fixtures import FixtureRepository
+    from app.services.assistant import AssistantService
+    from app.services.catalog import CatalogService
+    from app.services.students import StudentResolver
+
+    engine, conversation_id = conversation_db
+    release = Event()
+    worker_running = Event()
+    session_closed = Event()
+    concurrent_finish = Event()
+    request = payload()
+    application = FastAPI()
+    application.include_router(router, prefix="/api/v1")
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        messages = []
+        incoming = asyncio.Queue()
+        incoming.put_nowait({"type": "http.request", "body": request.model_dump_json().encode()})
+
+        class BlockingProvider:
+            def complete(self, call):
+                worker_running.set()
+                loop.call_soon_threadsafe(started.set)
+                try:
+                    assert release.wait(5), "test failed to release model call"
+                finally:
+                    worker_running.clear()
+                return ModelResponse(text="unverified model text")
+
+        def conversation_service():
+            with Session(engine, expire_on_commit=False) as session:
+                repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+                finish = repo.finish
+
+                def checked_finish(*args, **kwargs):
+                    if worker_running.is_set():
+                        concurrent_finish.set()
+                    return finish(*args, **kwargs)
+
+                repo.finish = checked_finish
+                try:
+                    yield AssistantConversationService(
+                        repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+                    )
+                finally:
+                    session_closed.set()
+
+        fixture = FixtureRepository()
+        assistant = AssistantService(
+            fixture, StudentResolver(CatalogService(fixture)), agent_provider=BlockingProvider()
+        )
+        application.dependency_overrides[get_assistant_conversation_service] = conversation_service
+        application.dependency_overrides[get_assistant_service] = lambda: assistant
+        application.dependency_overrides[get_current_account] = lambda: None
+
+        async def receive():
+            return await incoming.get()
+
+        async def send(message):
+            messages.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": asgi_spec},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": f"/api/v1/assistant/conversations/{conversation_id}/turns/stream",
+            "raw_path": f"/api/v1/assistant/conversations/{conversation_id}/turns/stream".encode(),
+            "query_string": b"",
+            "headers": [(b"content-type", b"application/json")],
+            "client": ("test", 1234),
+            "server": ("test", 80),
+            "root_path": "",
+        }
+        task = asyncio.create_task(application(scope, receive, send))
+        try:
+            await asyncio.wait_for(started.wait(), 3)
+            bodies = b"".join(m.get("body", b"") for m in messages)
+            assert b"Thinking about your request." in bodies
+            assert worker_running.is_set()
+            if termination == "disconnect":
+                incoming.put_nowait({"type": "http.disconnect"})
+            else:
+                task.cancel()
+                await asyncio.sleep(0)
+                task.cancel()
+            await asyncio.sleep(0.05)
+            assert not task.done()
+            assert not session_closed.is_set()
+            assert not concurrent_finish.is_set()
+            with Session(engine) as check:
+                repo = AssistantConversationRepository(check, "synthetic-owner", "fixture")
+                assert repo.get(conversation_id).active_turn_id is not None
+            release.set()
+            if termination == "task_cancel":
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 3)
+            else:
+                await asyncio.wait_for(task, 3)
+            assert session_closed.is_set()
+            assert not concurrent_finish.is_set()
+            bodies = b"".join(m.get("body", b"") for m in messages)
+            assert b"event: result" not in bodies
+            assert b"unverified model text" not in bodies
+        finally:
+            release.set()
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    asyncio.run(exercise())
+    with Session(engine) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        assert repo.get(conversation_id).active_turn_id is None
+        turn = repo.turns(conversation_id, None, 10)[0]
+        assert turn.status == "interrupted"
+        assert turn.result is None
+
+
+def test_asgi_send_failure_propagates_disconnect_and_releases_claim(conversation_db):
+    import asyncio
+    from threading import Event
+
+    from starlette.requests import ClientDisconnect
+
+    from app.api.streaming import ClosingStreamingResponse
+
+    engine, conversation_id = conversation_db
+    with Session(engine, expire_on_commit=False) as session:
+        repo = AssistantConversationRepository(session, "synthetic-owner", "fixture")
+        service = AssistantConversationService(
+            repo, AssistantDraftRepository(session, "synthetic-owner", "fixture")
+        )
+        cancelled = Event()
+        prepared = service.prepare(conversation_id, payload())
+        stream = service.stream(prepared, None, None, cancelled=cancelled)
+        response = ClosingStreamingResponse(
+            stream, next(stream), cancelled=cancelled, media_type="text/event-stream"
+        )
+
+        async def exercise():
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    raise OSError("connection closed")
+
+            async def receive():
+                return await asyncio.Queue().get()
+
+            with pytest.raises(ClientDisconnect):
+                await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
+
+        asyncio.run(exercise())
+        assert cancelled.is_set()
+        assert repo.get(conversation_id).active_turn_id is None
+        assert repo.turns(conversation_id, None, 10)[0].status == "interrupted"
