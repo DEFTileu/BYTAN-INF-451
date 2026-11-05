@@ -202,8 +202,8 @@ const RU: GuidedCopy = {
   sampleData: 'Демо-данные',
   year: (year) => `${year}-й курс`,
   catalogCount: (count) => `Курсов в каталоге: ${count}`,
-  eligible: 'Допуск: можно записаться',
-  notEligible: 'Допуск: нельзя записаться',
+  eligible: 'Допуск: есть',
+  notEligible: 'Допуск: нет',
   courseList: (codes) => `Курсы: ${codes}`,
   sendFailed: 'Сообщение не отправилось. Попробуй ещё раз.',
 
@@ -320,8 +320,8 @@ const KK: GuidedCopy = {
   sampleData: 'Демо деректер',
   year: (year) => `${year}-курс`,
   catalogCount: (count) => `${count} пән каталогта`,
-  eligible: 'Рұқсат: тіркелуге болады',
-  notEligible: 'Рұқсат: тіркелуге болмайды',
+  eligible: 'Рұқсат: бар',
+  notEligible: 'Рұқсат: жоқ',
   courseList: (codes) => `Пәндер: ${codes}`,
   sendFailed: 'Хабарлама жіберілмеді. Қайталап көр.',
 

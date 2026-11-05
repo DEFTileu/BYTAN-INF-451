@@ -562,7 +562,7 @@ describe('RegistrationAssistantPage', () => {
     await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     const sections = await screen.findByRole('region', { name: 'Секции INF302' })
     expect(within(sections).getByText('Преподаватель: Test Instructor')).toBeInTheDocument()
-    expect(within(sections).getByText('20 из 30 свободно по данным SDU')).toBeInTheDocument()
+    expect(within(sections).getByText('20 из 30 свободно по последним данным')).toBeInTheDocument()
     expect(within(sections).getByText(/Получено/)).toHaveTextContent(
       new Date(timestamp).toLocaleString(),
     )
@@ -600,7 +600,7 @@ describe('RegistrationAssistantPage', () => {
     expect(
       await screen.findByText('Eligibility was checked against your registration data.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Допуск: можно записаться')).toBeInTheDocument()
+    expect(screen.getByText('Допуск: есть')).toBeInTheDocument()
     expect(screen.getByText('Курсы: INF302')).toBeInTheDocument()
     expect(screen.getByText('INF302-01')).toBeInTheDocument()
     expect(screen.getByText(/Для этих секций не пришли преподаватель/)).toBeInTheDocument()
