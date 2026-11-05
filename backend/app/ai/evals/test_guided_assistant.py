@@ -313,3 +313,50 @@ def test_non_schedule_completed_results_use_conversation_language(language, goal
     assert result.flow.language == language
     assert result.flow.stage == "complete"
     assert any("А" <= char <= "я" for char in result.reply)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("что ты умеешь?", "Я BYTAN — помощник"),
+        ("кто ты?", "Регистрацию в портале SDU я не отправляю"),
+        ("What can you do?", "I'm BYTAN, an assistant for SDU course registration"),
+        ("what is a credit?", "I don't submit registration"),
+    ],
+)
+def test_free_question_at_start_introduces_capabilities_and_asks_goal(message, expected):
+    result = service().guided_chat(AssistantChatRequest(message=message), account=None)
+    assert result.intent == "unsupported"
+    assert expected in result.reply
+    assert result.question.stage == "goal"
+    assert result.timetables is None
+    assert result.eligible is None
+
+
+def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_works():
+    assistant = service()
+    first = assistant.guided_chat(AssistantChatRequest(message="Build a timetable"), account=None)
+    assert first.question.stage == "courses"
+    about = assistant.guided_chat(
+        AssistantChatRequest(message="что ты умеешь?"), account=None, previous=first
+    )
+    assert "Я BYTAN" in about.reply
+    assert about.question.stage == "courses"
+    assert about.flow.goal == "build_timetable"
+    assert about.timetables is None
+    unknown = assistant.guided_chat(
+        AssistantChatRequest(message="XYZ999"), account=None, previous=about
+    )
+    assert "BYTAN" not in unknown.reply
+    assert unknown.question.stage == "courses"
+    picked = assistant.guided_chat(
+        AssistantChatRequest(message="INF351"), account=None, previous=about
+    )
+    assert picked.question.stage == "preferences"
+    assert picked.flow.selected_course_codes == ["INF351"]
+    again = assistant.guided_chat(
+        AssistantChatRequest(message="what can you do?"), account=None, previous=picked
+    )
+    assert "I'm BYTAN" in again.reply
+    assert again.question.stage == "preferences"
+    assert again.timetables is None

@@ -32,6 +32,12 @@ TEXT = {
         "sdu": "I've loaded your SDU study data.",
         "stored": "I've loaded your saved studies. Course choices use the demo catalog.",
         "fixture": "We're using demo study data.",
+        "about": (
+            "I'm BYTAN, an assistant for SDU course registration. I can build a timetable "
+            "without conflicts, show courses, sections and seats, check a course's "
+            "prerequisites and check your saved timetable. I don't submit registration to "
+            "the SDU portal — the final decision is yours."
+        ),
         "goal": "What would you like to do?",
         "build_timetable": "Build a timetable",
         "list_courses": "Explore courses",
@@ -98,6 +104,12 @@ TEXT = {
         "sdu": "Загрузил твои учебные данные из SDU.",
         "stored": "Загрузил твой сохранённый учебный план. Курсы пока из демо-каталога.",
         "fixture": "Сейчас используем учебные демо-данные.",
+        "about": (
+            "Я BYTAN — помощник по регистрации на курсы SDU. Я могу: подобрать расписание "
+            "без конфликтов, показать курсы, группы и места, проверить пререквизиты и твоё "
+            "сохранённое расписание. Регистрацию в портале SDU я не отправляю — финальное "
+            "решение за тобой."
+        ),
         "goal": "Что хочешь сделать?",
         "build_timetable": "Собрать расписание",
         "list_courses": "Посмотреть курсы",
@@ -167,6 +179,12 @@ TEXT = {
         "sdu": "SDU оқу деректеріңді жүктедім.",
         "stored": "Сақталған оқу жоспарыңды жүктедім. Курстар демо-каталогтан алынады.",
         "fixture": "Қазір демо оқу деректерін қолданамыз.",
+        "about": (
+            "Мен BYTAN — SDU курстарына тіркелу көмекшісімін. Қайшылықсыз кесте құрастыра "
+            "аламын, курстарды, топтар мен орындарды көрсетемін, курс пререквизиттерін және "
+            "сақталған кестеңді тексеремін. Тіркеуді SDU порталына жібермеймін — соңғы "
+            "шешім сенікі."
+        ),
         "goal": "Не істегің келеді?",
         "build_timetable": "Кесте құрастыру",
         "list_courses": "Курстарды қарау",
@@ -381,7 +399,7 @@ class GuidedAssistant:
                 else (plan or self.assistant.interpret(text)).intent
             )
             if goal == "unsupported":
-                return self._question("goal")
+                return self._question("goal", reply=self.words["about"] if text.strip() else None)
             self.state.goal = goal
             if goal == "list_courses":
                 result = self.assistant.chat(
@@ -414,6 +432,8 @@ class GuidedAssistant:
                 ]
                 if len(titles) == 1:
                     selected = titles
+            if not selected and self._free_question(answer, plan):
+                return self._question("courses", reply=self.words["about"])
             if not selected or any(
                 code.upper().replace(" ", "") not in normalized for code in selected
             ):
@@ -462,10 +482,15 @@ class GuidedAssistant:
             if not re.search(
                 r"no preferences|any|без пожеланий|без ограничений|қалау жоқ", text, re.I
             ):
-                return self._question("preferences", reply=self.words["unknown_preferences"])
+                reply = "about" if self._free_question(answer, plan) else "unknown_preferences"
+                return self._question("preferences", reply=self.words[reply])
             preferences = PreferencesRequest()
         self.request = request.model_copy(update={"preferences": preferences, "message": ""})
         return self._build()
+
+    @staticmethod
+    def _free_question(answer, plan):
+        return answer is None and plan is not None and plan.intent == "unsupported"
 
     def _question(self, stage, *, reply=None, result=None, greeting=False):
         self.state.stage = stage
