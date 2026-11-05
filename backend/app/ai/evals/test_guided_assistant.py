@@ -349,6 +349,11 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
     )
     assert "BYTAN" not in unknown.reply
     assert unknown.question.stage == "courses"
+    typo = assistant.guided_chat(
+        AssistantChatRequest(message="Calculus"), account=None, previous=about
+    )
+    assert "couldn't match" in typo.reply
+    assert typo.question.stage == "courses"
     picked = assistant.guided_chat(
         AssistantChatRequest(message="INF351"), account=None, previous=about
     )
@@ -358,5 +363,11 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
         AssistantChatRequest(message="what can you do?"), account=None, previous=picked
     )
     assert "I'm BYTAN" in again.reply
+    assert "Tell me a start or finish time" in again.reply
+    vague = assistant.guided_chat(
+        AssistantChatRequest(message="no class on monday"), account=None, previous=picked
+    )
+    assert "Tell me a start or finish time" in vague.reply
+    assert vague.question.stage == "preferences"
     assert again.question.stage == "preferences"
     assert again.timetables is None

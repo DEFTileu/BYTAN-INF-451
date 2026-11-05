@@ -432,12 +432,13 @@ class GuidedAssistant:
                 ]
                 if len(titles) == 1:
                     selected = titles
-            if not selected and self._free_question(answer, plan):
-                return self._question("courses", reply=self.words["about"])
             if not selected or any(
                 code.upper().replace(" ", "") not in normalized for code in selected
             ):
-                return self._question("courses", reply=self.words["unknown_course"])
+                return self._question(
+                    "courses",
+                    reply=self._hint("unknown_course", answer, None if selected else plan),
+                )
             codes = list(
                 dict.fromkeys(normalized[code.upper().replace(" ", "")] for code in selected)
             )
@@ -482,15 +483,17 @@ class GuidedAssistant:
             if not re.search(
                 r"no preferences|any|без пожеланий|без ограничений|қалау жоқ", text, re.I
             ):
-                reply = "about" if self._free_question(answer, plan) else "unknown_preferences"
-                return self._question("preferences", reply=self.words[reply])
+                return self._question(
+                    "preferences", reply=self._hint("unknown_preferences", answer, plan)
+                )
             preferences = PreferencesRequest()
         self.request = request.model_copy(update={"preferences": preferences, "message": ""})
         return self._build()
 
-    @staticmethod
-    def _free_question(answer, plan):
-        return answer is None and plan is not None and plan.intent == "unsupported"
+    def _hint(self, key, answer, plan):
+        if answer is None and plan is not None and plan.intent == "unsupported":
+            return f"{self.words['about']} {self.words[key]}"
+        return self.words[key]
 
     def _question(self, stage, *, reply=None, result=None, greeting=False):
         self.state.stage = stage
