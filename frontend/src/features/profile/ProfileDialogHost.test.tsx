@@ -277,7 +277,7 @@ describe('the old routes', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Ассистент регистрации' })).toBeVisible()
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(landing)
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('REPLACE')
   })
@@ -293,7 +293,7 @@ describe('the old routes', () => {
         </AuthProvider>
       </QueryClientProvider>,
     )
-    expect(await screen.findByRole('region', { name: 'Registration assistant' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Ассистент регистрации' })).toBeVisible()
     unmount()
 
     render(

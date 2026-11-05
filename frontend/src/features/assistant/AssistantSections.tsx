@@ -1,20 +1,22 @@
 import type { AssistantChatResponse, SectionRead } from '@/api/generated'
 import { Button } from '@/components/ui/Button'
 import { SectionRow } from '@/features/courses/SectionRow'
-
-const KIND_LABELS: Record<string, string> = { N: 'Lecture', P: 'Practice', L: 'Lab' }
+import { guidedCopy } from './guidedCopy'
 
 export function AssistantSections({
   response,
   selected = [],
   onSelect,
   busy = false,
+  language = 'en',
 }: {
   response: AssistantChatResponse
   selected?: SectionRead[]
   onSelect?: (section: SectionRead) => void
   busy?: boolean
+  language?: string
 }) {
+  const copy = guidedCopy(language)
   const sections = response.section_details ?? []
   const missingDetails = (response.sections ?? []).filter(
     (id) => !sections.some((section) => section.id === id),
@@ -29,21 +31,20 @@ export function AssistantSections({
         const fetchedAt = response.sections_fetched_at?.[code]
 
         return (
-          <section key={code} aria-label={`${code} sections`} className="space-y-3">
-            <p className="font-semibold">{code} sections</p>
+          <section key={code} aria-label={copy.sectionsOf(code)} className="space-y-3">
+            <p className="font-semibold">{copy.sectionsOf(code)}</p>
             {fetchedAt ? (
               <p className="text-xs text-[var(--color-fg-muted)]">
-                Received <time dateTime={fetchedAt}>{new Date(fetchedAt).toLocaleString()}</time>.{' '}
-                Seat counts are a source snapshot and may have changed.
+                {copy.received}{' '}
+                <time dateTime={fetchedAt}>{new Date(fetchedAt).toLocaleString()}</time>.{' '}
+                {copy.snapshotNote}
               </p>
             ) : (
-              <p className="text-xs text-[var(--color-fg-muted)]">
-                Receipt time unavailable. Seat counts may have changed.
-              </p>
+              <p className="text-xs text-[var(--color-fg-muted)]">{copy.noReceipt}</p>
             )}
             {kinds.map((kind) => (
               <div key={kind} className="space-y-2">
-                <p className="text-sm font-medium">{KIND_LABELS[kind] ?? kind}</p>
+                <p className="text-sm font-medium">{copy.kinds[kind] ?? kind}</p>
                 <div className="space-y-3">
                   {courseSections
                     .filter((section) => section.kind === kind)
@@ -52,7 +53,7 @@ export function AssistantSections({
                         <ul>
                           <SectionRow
                             section={section}
-                            groupLabel={KIND_LABELS[kind] ?? kind}
+                            groupLabel={copy.kinds[kind] ?? kind}
                             snapshot
                           />
                         </ul>
@@ -63,14 +64,20 @@ export function AssistantSections({
                             onClick={() => onSelect(section)}
                           >
                             {selected.some((item) => item.id === section.id)
-                              ? 'Selected'
+                              ? copy.selectedSection
                               : selected.find(
                                     (item) =>
                                       item.course_code === section.course_code &&
                                       item.kind === section.kind,
                                   )
-                                ? `Replace ${selected.find((item) => item.course_code === section.course_code && item.kind === section.kind)?.id}`
-                                : `Add ${section.id} to draft`}
+                                ? copy.replaceSection(
+                                    selected.find(
+                                      (item) =>
+                                        item.course_code === section.course_code &&
+                                        item.kind === section.kind,
+                                    )?.id ?? '',
+                                  )
+                                : copy.addSection(section.id)}
                           </Button>
                         ) : null}
                       </div>
@@ -83,9 +90,7 @@ export function AssistantSections({
       })}
       {missingDetails.length > 0 ? (
         <div className="space-y-2">
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            Instructor, timetable and seat details were not returned for these sections.
-          </p>
+          <p className="text-xs text-[var(--color-fg-muted)]">{copy.missingDetails}</p>
           <ul className="space-y-1 font-mono text-sm">
             {missingDetails.map((id) => (
               <li key={id} className="break-words">
