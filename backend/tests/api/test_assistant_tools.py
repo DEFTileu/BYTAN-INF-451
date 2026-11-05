@@ -29,6 +29,7 @@ def test_browser_tools_survive_reload_and_never_apply_a_draft(client, tool):
 
     assert result["intent"] == tool
     assert result["status"] == "ok"
+    assert result["language"] == "en"
     assert tool in result["tools_called"]
     stored = chat["turns"][-1]
     assert stored["action"] == "run_tool"
@@ -128,3 +129,10 @@ def test_structured_course_selection_replaces_an_older_reference_target(client, 
     assert changed.status_code == 200
     chat, result = turn(client, chat, action="run_tool", tool="check_eligibility")
     assert result["course_codes"] == ["MAT271"]
+
+
+@pytest.mark.parametrize("language", ["en", "ru", "kk"])
+def test_tool_result_keeps_the_chat_language(client, language):
+    chat, _ = create_chat(client, f"tool-lang-{language}@example.com", course_codes=["INF351"])
+    _, result = turn(client, chat, action="run_tool", tool="list_courses", language=language)
+    assert result["language"] == language

@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass
 from typing import Iterator, Optional
 
+from app.ai.orchestration.guided_assistant import message_language
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.agent_state import (
     AgentContinuationState,
@@ -388,6 +389,15 @@ class AssistantConversationService:
             else:
                 if cancelled is not None and cancelled.is_set():
                     return
+                if result.language is None:
+                    result = result.model_copy(
+                        update={
+                            "language": (result.flow.language if result.flow else None)
+                            or message_language(prepared.request.message)
+                            or prepared.language
+                            or (prepared.previous.language if prepared.previous else None)
+                        }
+                    )
                 context = prepared.context
                 if result.preferences is not None:
                     context = {**context, "preferences": result.preferences.model_dump(mode="json")}
