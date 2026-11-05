@@ -352,7 +352,7 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
     typo = assistant.guided_chat(
         AssistantChatRequest(message="Calculus"), account=None, previous=about
     )
-    assert "couldn't match" in typo.reply
+    assert "Не нашёл такой предмет" in typo.reply
     assert typo.question.stage == "courses"
     picked = assistant.guided_chat(
         AssistantChatRequest(message="INF351"), account=None, previous=about
@@ -371,3 +371,17 @@ def test_free_question_mid_flow_keeps_pending_question_and_course_code_still_wor
     assert vague.question.stage == "preferences"
     assert again.question.stage == "preferences"
     assert again.timetables is None
+
+
+def test_single_latin_word_does_not_switch_flow_language():
+    assistant = service()
+    first = assistant.guided_chat(AssistantChatRequest(message="Собери расписание"), account=None)
+    assert first.flow.language == "ru"
+    word = assistant.guided_chat(
+        AssistantChatRequest(message="Calculus"), account=None, previous=first
+    )
+    assert word.flow.language == "ru"
+    sentence = assistant.guided_chat(
+        AssistantChatRequest(message="what can you do?"), account=None, previous=word
+    )
+    assert sentence.flow.language == "en"

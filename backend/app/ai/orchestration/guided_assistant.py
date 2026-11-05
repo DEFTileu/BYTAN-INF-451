@@ -271,7 +271,10 @@ class GuidedAssistant:
     ) -> AssistantChatResponse:
         prior = previous.flow if previous is not None else None
         text = (answer.other or "") if answer is not None else request.message
-        lang = message_language(text) or (prior.language if prior else language or "en")
+        detected = message_language(text)
+        if prior and detected == "en" and len(re.findall(r"\b[a-z]{3,}\b", text, re.I)) < 2:
+            detected = None
+        lang = detected or (prior.language if prior else language or "en")
         self.words = TEXT[lang]
         self.request = request
         self.state = (
