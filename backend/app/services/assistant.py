@@ -2,6 +2,7 @@
 
 import logging
 import re
+from time import monotonic
 from typing import Iterator, Optional
 
 from app.ai.orchestration.local_intent import classify_locally
@@ -58,6 +59,23 @@ class AssistantService:
 
         with execution_budget(TURN_SECONDS):
             return NativeAgent(self, self.agent_provider).run(request, **context)
+
+    def agent_chat_steps(self, request, **context):
+        from app.ai.orchestration.agent import TURN_SECONDS, NativeAgent
+
+        deadline = monotonic() + TURN_SECONDS
+        steps = NativeAgent(self, self.agent_provider).run_steps(request, **context)
+        try:
+            while True:
+                try:
+                    # ContextVar tokens must be reset before yielding to the ASGI server.
+                    with execution_budget(deadline - monotonic()):
+                        progress = next(steps)
+                except StopIteration as done:
+                    return done.value
+                yield progress
+        finally:
+            steps.close()
 
     def stream(
         self, request: AssistantChatRequest, *, account: Optional[AccountModel]

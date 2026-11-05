@@ -386,3 +386,54 @@ def test_native_timetable_summary_describes_download_instead_of_apply():
 def test_native_language_is_detected_when_the_client_sends_none(message, expected):
     outcome = run(ScriptedProvider([ModelResponse(text="")]), message, language=None)
     assert outcome.response.language == expected
+
+
+def test_step_progress_precedes_real_calls_and_never_exposes_model_text():
+    provider = ScriptedProvider(
+        [tool("get_course_details", {"course_code": "INF271"}), ModelResponse(text="PRIVATE CLAIM")]
+    )
+    params = dict(
+        account=None,
+        previous=None,
+        state=None,
+        answer=None,
+        language="en",
+        target_codes=[],
+        turn_id="a" * 32,
+        draft_revision=1,
+        referenced_result=None,
+    )
+    steps = NativeAgent(service(provider), provider).run_steps(
+        AssistantChatRequest(message="Show INF271"), **params
+    )
+    assert next(steps) == "Thinking about your request."
+    assert len(provider.calls) == 0
+    assert next(steps) == "Checking registration information."
+    assert len(provider.calls) == 1
+    assert next(steps) == "Thinking about your request."
+    with pytest.raises(StopIteration) as finished:
+        next(steps)
+    assert len(provider.calls) == 2
+    assert "PRIVATE CLAIM" not in finished.value.value.response.reply
+
+
+def test_streamed_agent_steps_do_not_hold_deadline_context_across_yields():
+    from contextvars import Context
+
+    provider = ScriptedProvider([ModelResponse(text="ignored")])
+    steps = service(provider).agent_chat_steps(
+        AssistantChatRequest(message="hello"),
+        account=None,
+        previous=None,
+        state=None,
+        answer=None,
+        language="en",
+        target_codes=[],
+        turn_id="a" * 32,
+        draft_revision=1,
+        referenced_result=None,
+    )
+    assert Context().run(next, steps) == "Thinking about your request."
+    with pytest.raises(StopIteration) as finished:
+        Context().run(next, steps)
+    assert finished.value.value.response.reply
