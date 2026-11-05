@@ -4,27 +4,45 @@ import type { SectionRead, TimeSlotRead } from '@/api/generated'
 import { Badge } from '@/components/ui/Badge'
 import { formatSlot, formatTime, formatWeekdayLong } from '@/lib/time'
 import { cn } from '@/lib/cn'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
+
+type Copy = ReturnType<typeof scheduleCopy>
 
 /** What the eye reads: `Mon 09:00–10:50 · C-201`. */
-function visibleSlot(slot: TimeSlotRead): string {
-  return slot.room ? `${formatSlot(slot)} · ${slot.room}` : formatSlot(slot)
+function visibleSlot(slot: TimeSlotRead, language: string): string {
+  const time = formatSlot(slot, language)
+  return slot.room ? `${time} · ${slot.room}` : time
 }
 
 /** What a screen reader reads: `Monday 09:00 to 10:50, room C-201.` */
-function spokenSlot(slot: TimeSlotRead): string {
-  const time = `${formatWeekdayLong(slot.weekday)} ${formatTime(slot.start)} to ${formatTime(slot.end)}`
-  return slot.room ? `${time}, room ${slot.room}.` : `${time}.`
+function spokenSlot(slot: TimeSlotRead, language: string, copy: Copy): string {
+  return copy.spokenSlot(
+    formatWeekdayLong(slot.weekday, language),
+    formatTime(slot.start),
+    formatTime(slot.end),
+    slot.room,
+  )
 }
 
-function SlotLine({ slot, snapshot }: { slot: TimeSlotRead; snapshot: boolean }) {
+function SlotLine({
+  slot,
+  snapshot,
+  language,
+  copy,
+}: {
+  slot: TimeSlotRead
+  snapshot: boolean
+  language: string
+  copy: Copy
+}) {
   return (
     <>
       <span aria-hidden="true" className={snapshot ? 'break-words' : 'whitespace-nowrap'}>
-        {visibleSlot(slot)}
-        {snapshot && !slot.room ? ' · Room not announced' : ''}
+        {visibleSlot(slot, language)}
+        {snapshot && !slot.room ? ` · ${copy.room}` : ''}
       </span>
       <span className="sr-only">
-        {spokenSlot(slot)} {snapshot && !slot.room ? 'Room not announced. ' : ''}
+        {spokenSlot(slot, language, copy)} {snapshot && !slot.room ? `${copy.room}. ` : ''}
       </span>
     </>
   )
@@ -38,11 +56,14 @@ export function SectionRow({
   section,
   groupLabel,
   snapshot = false,
+  language = 'en',
 }: {
   section: SectionRead
   groupLabel: string
   snapshot?: boolean
+  language?: string
 }) {
+  const copy = scheduleCopy(language)
   const label = `${section.number}-${section.kind}`
   const slots = section.slots ?? []
   const [firstSlot] = slots
@@ -58,9 +79,7 @@ export function SectionRow({
       >
         {label}
       </span>
-      <span className="sr-only">
-        {groupLabel} section {label}.{' '}
-      </span>
+      <span className="sr-only">{copy.sectionSr(groupLabel, label)} </span>
 
       {/* Mobile: meetings, seats, instructor stacked. From md: seats sit right of the first line.
           `1fr_auto` lets the seat column take only the width its text needs. */}
@@ -75,17 +94,18 @@ export function SectionRow({
             <ul>
               {slots.map((slot) => (
                 <li key={`${slot.weekday}-${slot.start}-${slot.room ?? ''}`}>
-                  <SlotLine slot={slot} snapshot={snapshot} />
+                  <SlotLine slot={slot} snapshot={snapshot} language={language} copy={copy} />
                 </li>
               ))}
             </ul>
           ) : firstSlot ? (
             <p>
-              <SlotLine slot={firstSlot} snapshot={snapshot} />
+              <SlotLine slot={firstSlot} snapshot={snapshot} language={language} copy={copy} />
             </p>
           ) : (
             <p className="text-[var(--color-fg-muted)]">
-              Time not announced<span className="sr-only">. </span>
+              {copy.timeNotAnnounced}
+              <span className="sr-only">. </span>
             </p>
           )}
         </div>
@@ -93,10 +113,10 @@ export function SectionRow({
         {section.instructor || snapshot ? (
           <p className="order-3 text-[var(--color-fg-muted)] md:col-start-1 md:row-start-2">
             {snapshot ? (
-              `Instructor: ${section.instructor || 'Not announced'}`
+              `${copy.instructor}: ${section.instructor || copy.unknownInstructor}`
             ) : (
               <>
-                <span className="sr-only">Instructor </span>
+                <span className="sr-only">{copy.instructor} </span>
                 {section.instructor}
               </>
             )}
@@ -112,23 +132,22 @@ export function SectionRow({
         >
           {isFull ? (
             <Badge tone="danger" icon={<Ban className="size-3" aria-hidden="true" />}>
-              {snapshot ? 'Reported full' : 'Full'}
+              {snapshot ? copy.reportedFull : copy.full}
               <span className="sr-only">. </span>
             </Badge>
           ) : null}
           {seatsKnown ? (
             <>
               <span aria-hidden="true" className={snapshot ? 'break-words' : 'whitespace-nowrap'}>
-                {section.free_seats} of {section.capacity} {snapshot ? 'reported free' : 'free'}
+                {copy.seatsVisible(section.free_seats, section.capacity, snapshot)}
               </span>
               <span className="sr-only">
-                {section.free_seats} of {section.capacity} seats{' '}
-                {snapshot ? 'reported free' : 'free'}.
+                {copy.seatsSpoken(section.free_seats, section.capacity, snapshot)}
               </span>
             </>
           ) : (
             <span className={snapshot ? 'break-words' : 'whitespace-nowrap'}>
-              {snapshot ? 'Seat data unavailable' : 'Seats not announced'}
+              {snapshot ? copy.seatDataUnavailable : copy.seatsNotAnnounced}
               <span className="sr-only">.</span>
             </span>
           )}

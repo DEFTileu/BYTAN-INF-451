@@ -46,13 +46,34 @@ const LOCAL_WEEKDAYS: Record<string, Record<string, string>> = {
   },
 }
 
+const LOCAL_SHORT_WEEKDAYS: Record<string, Record<string, string>> = {
+  ru: {
+    monday: 'Пн',
+    tuesday: 'Вт',
+    wednesday: 'Ср',
+    thursday: 'Чт',
+    friday: 'Пт',
+    saturday: 'Сб',
+    sunday: 'Вс',
+  },
+  kk: {
+    monday: 'Дс',
+    tuesday: 'Сс',
+    wednesday: 'Ср',
+    thursday: 'Бс',
+    friday: 'Жм',
+    saturday: 'Сн',
+    sunday: 'Жс',
+  },
+}
+
 /** `"09:00:00"` → `"09:00"`. */
 export function formatTime(value: string): string {
   return value.slice(0, 5)
 }
 
-export function formatWeekday(value: string): string {
-  return WEEKDAY_LABELS[value] ?? value
+export function formatWeekday(value: string, language = 'en'): string {
+  return LOCAL_SHORT_WEEKDAYS[language]?.[value] ?? WEEKDAY_LABELS[value] ?? value
 }
 
 /** `"monday"` → `"Monday"`, for screen-reader text where `Mon` would be read letter by letter. */
@@ -60,6 +81,9 @@ export function formatWeekdayLong(value: string, language = 'en'): string {
   return LOCAL_WEEKDAYS[language]?.[value] ?? WEEKDAY_LONG_LABELS[value] ?? value
 }
 
-export function formatSlot(slot: { weekday: string; start: string; end: string }): string {
-  return `${formatWeekday(slot.weekday)} ${formatTime(slot.start)}–${formatTime(slot.end)}`
+export function formatSlot(
+  slot: { weekday: string; start: string; end: string },
+  language = 'en',
+): string {
+  return `${formatWeekday(slot.weekday, language)} ${formatTime(slot.start)}–${formatTime(slot.end)}`
 }

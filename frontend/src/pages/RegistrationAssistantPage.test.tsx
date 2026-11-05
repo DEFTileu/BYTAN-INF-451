@@ -209,7 +209,7 @@ async function renderPage(
     </StrictMode>,
   )
   // `ProtectedRoute` renders the page only once the session check resolves.
-  await screen.findByRole('button', { name: /Your account/ })
+  await screen.findByRole('button', { name: /Твой аккаунт/ })
   if (
     profileSource === 'sdu_platform' ||
     import.meta.env.VITE_ENABLE_MOCK_QUESTION_TOOL !== 'true'
@@ -381,7 +381,7 @@ async function answerElective(user: ReturnType<typeof userEvent.setup>) {
 
 /** The block the composer sits in — a docked question card is rendered inside it, above the form. */
 function composerDock() {
-  const form = screen.getByPlaceholderText('Ask BYTAN…').closest('form')
+  const form = screen.getByPlaceholderText(/BYTAN/).closest('form')
   assert(form, 'the composer should be a <form>')
   const dock = form.parentElement
   assert(dock, 'the composer form should sit in a block of its own')
@@ -483,19 +483,19 @@ function electiveTurn() {
 describe('RegistrationAssistantPage', () => {
   it('shows the account name and email in the sidebar', async () => {
     await renderPage('sdu_platform', 'Synthetic Student')
-    const account = screen.getByRole('button', { name: /Your account, Synthetic Student/ })
+    const account = screen.getByRole('button', { name: /Твой аккаунт, Synthetic Student/ })
     expect(account).toHaveTextContent('Synthetic Student')
     expect(account).toHaveTextContent('student@sdu.edu.kz')
   })
   it('opens the course catalog from the bottom of the chat sidebar', async () => {
     const user = userEvent.setup()
     await renderPage()
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    const courses = within(sidebar).getByRole('link', { name: 'Courses' })
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    const courses = within(sidebar).getByRole('link', { name: 'Курсы' })
 
     expect(courses).toHaveAttribute('href', '/courses')
     expect(courses.parentElement).toContainElement(
-      within(sidebar).getByRole('button', { name: /Your account/ }),
+      within(sidebar).getByRole('button', { name: /Твой аккаунт/ }),
     )
     await user.click(courses)
     expect(screen.getByRole('heading', { name: 'Course catalog' })).toBeInTheDocument()
@@ -505,9 +505,9 @@ describe('RegistrationAssistantPage', () => {
     vi.stubEnv('VITE_ENABLE_MOCK_QUESTION_TOOL', 'false')
     await renderPage()
 
-    expect(screen.getByLabelText('Chat history and profile')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Registration assistant' })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeInTheDocument()
+    expect(screen.getByLabelText('История чатов и профиль')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Ассистент регистрации' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Спроси BYTAN…')).toBeInTheDocument()
     expect(screen.getByText('Здравствуйте! Что хотите сделать?')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Database Systems/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument()
@@ -516,8 +516,8 @@ describe('RegistrationAssistantPage', () => {
       data: { intent: 'unsupported', status: 'insufficient_data', reply: 'Name a course code.' },
     })
     const user = userEvent.setup()
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'What electives are left?')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'What electives are left?')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     await screen.findByText('What electives are left?')
   })
 
@@ -558,15 +558,15 @@ describe('RegistrationAssistantPage', () => {
       },
     })
     await renderPage('sdu_platform')
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show quotas INF302')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
-    const sections = await screen.findByRole('region', { name: 'INF302 sections' })
-    expect(within(sections).getByText('Instructor: Test Instructor')).toBeInTheDocument()
-    expect(within(sections).getByText('20 of 30 reported free')).toBeInTheDocument()
-    expect(within(sections).getByText(/Received/)).toHaveTextContent(
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show quotas INF302')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+    const sections = await screen.findByRole('region', { name: 'Секции INF302' })
+    expect(within(sections).getByText('Преподаватель: Test Instructor')).toBeInTheDocument()
+    expect(within(sections).getByText('20 из 30 свободно по последним данным')).toBeInTheDocument()
+    expect(within(sections).getByText(/Получено/)).toHaveTextContent(
       new Date(timestamp).toLocaleString(),
     )
-    expect(within(sections).getByText('Seat data unavailable')).toBeInTheDocument()
+    expect(within(sections).getByText('Данных о местах нет')).toBeInTheDocument()
     expect(screen.queryByText(/^Sections:/)).not.toBeInTheDocument()
   })
 
@@ -586,9 +586,9 @@ describe('RegistrationAssistantPage', () => {
     })
     await renderPage('sdu_platform')
 
-    const input = screen.getByPlaceholderText('Ask BYTAN…')
+    const input = screen.getByPlaceholderText('Спроси BYTAN…')
     await user.type(input, '  Can I take INF302?  ')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
 
     expect(chatWithAssistant).toHaveBeenCalledWith({
       body: expect.objectContaining({
@@ -600,12 +600,10 @@ describe('RegistrationAssistantPage', () => {
     expect(
       await screen.findByText('Eligibility was checked against your registration data.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Eligibility: Eligible')).toBeInTheDocument()
-    expect(screen.getByText('Courses: INF302')).toBeInTheDocument()
+    expect(screen.getByText('Допуск: есть')).toBeInTheDocument()
+    expect(screen.getByText('Курсы: INF302')).toBeInTheDocument()
     expect(screen.getByText('INF302-01')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Instructor, timetable and seat details were not returned/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Для этих секций не пришли преподаватель/)).toBeInTheDocument()
     expect(screen.getByText('Prerequisite INF201 is completed.')).toBeInTheDocument()
     expect(input).toHaveValue('')
   })
@@ -623,15 +621,15 @@ describe('RegistrationAssistantPage', () => {
       )
     await renderPage('sdu_platform')
 
-    const input = screen.getByPlaceholderText('Ask BYTAN…')
+    const input = screen.getByPlaceholderText('Спроси BYTAN…')
     await user.type(input, 'Show my sections')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Network unavailable')
     expect(input).toHaveValue('Show my sections')
 
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
     expect(chatWithAssistant).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeDisabled()
     expect(input).toBeDisabled()
     const form = input.closest('form')
     assert(form, 'the composer should be a form')
@@ -660,16 +658,16 @@ describe('RegistrationAssistantPage', () => {
     )
     await renderPage('sdu_platform')
 
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'List my courses')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
-    expect(await screen.findByText(/Chat switching is disabled/)).toBeInTheDocument()
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'List my courses')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+    expect(await screen.findByText(/Переключить чат можно будет/)).toBeInTheDocument()
 
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    for (const button of within(sidebar).getAllByRole('button', { name: 'New chat' })) {
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    for (const button of within(sidebar).getAllByRole('button', { name: 'Новый чат' })) {
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('aria-describedby', 'chat-switching-note')
     }
-    const chatRow = within(sidebar).getByRole('button', { name: 'New chat' })
+    const chatRow = within(sidebar).getByRole('button', { name: 'Новый чат' })
     expect(chatRow).toBeDisabled()
 
     resolveChat?.({
@@ -690,11 +688,11 @@ describe('RegistrationAssistantPage', () => {
         }),
     )
     await renderPage('sdu_platform')
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show courses now')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show courses now')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     expect(screen.getByText('Show courses now')).toBeInTheDocument()
     expect(screen.getByText('Checking your registration data.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeDisabled()
 
     const originalHistory = getAssistantConversation.getMockImplementation()
     assert(originalHistory)
@@ -713,10 +711,10 @@ describe('RegistrationAssistantPage', () => {
     )
     expect(await screen.findByText('Your courses are ready.')).toBeInTheDocument()
     expect(screen.getAllByText('Show courses now')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeDisabled()
     await waitFor(() => expect(finishHistory).toBeDefined())
     await act(async () => finishHistory?.())
-    await waitFor(() => expect(screen.getByPlaceholderText('Ask BYTAN…')).toBeEnabled())
+    await waitFor(() => expect(screen.getByPlaceholderText('Спроси BYTAN…')).toBeEnabled())
     expect(screen.getAllByText('Your courses are ready.')).toHaveLength(1)
     expect(screen.getAllByText('Show courses now')).toHaveLength(1)
     getAssistantConversation.mockImplementation(originalHistory)
@@ -725,8 +723,8 @@ describe('RegistrationAssistantPage', () => {
       data: { intent: 'list_courses', status: 'ok', reply: 'Your follow-up is ready.' },
       response: { ok: true, status: 200 },
     })
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show another course')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show another course')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     expect(await screen.findByText('Your follow-up is ready.')).toBeInTheDocument()
     expect(chatWithAssistant).toHaveBeenLastCalledWith({
       body: expect.objectContaining({ revision }),
@@ -750,8 +748,8 @@ describe('RegistrationAssistantPage', () => {
       scrollHeight: { configurable: true, value: 1200 },
       clientHeight: { configurable: true, value: 400 },
     })
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show my courses')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show my courses')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     expect(thread.scrollTop).toBe(1200)
     thread.scrollTop = 100
     fireEvent.scroll(thread)
@@ -779,12 +777,14 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Собрать расписание/ })).toBeInTheDocument()
 
-    expect(screen.getByText('Timetable preview · Register manually in SDU')).toBeInTheDocument()
     expect(
-      (await screen.findAllByText('Выберите курсы, чтобы собрать расписание'))[0],
+      screen.getByText('Предпросмотр расписания · Регистрируйся в SDU вручную'),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+      (await screen.findAllByText('Выбери курсы, чтобы собрать расписание'))[0],
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('textbox', { name: 'Твой комментарий к плану' }),
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Conflicts')).not.toBeInTheDocument()
     expect(screen.queryByText(/INF321|INF322|INF451|INF431|INF432|INF433/)).not.toBeInTheDocument()
@@ -802,11 +802,9 @@ describe('RegistrationAssistantPage', () => {
     await answerElective(user)
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
     // The compact canvas reflects the draft, without claiming registration is verified.
-    const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(within(schedule).getByText(/Draft selections are complete/)).toBeInTheDocument()
-    expect(
-      within(schedule).getByText(/registration availability have not been verified/),
-    ).toBeInTheDocument()
+    const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
+    expect(within(schedule).getByText(/Все секции выбраны/)).toBeInTheDocument()
+    expect(within(schedule).getByText(/доступность регистрации не проверены/)).toBeInTheDocument()
   })
 
   it('does not complete the semester with only a partial required answer', async () => {
@@ -846,9 +844,9 @@ describe('RegistrationAssistantPage', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    const input = screen.getByPlaceholderText('Ask BYTAN…')
+    const input = screen.getByPlaceholderText('Спроси BYTAN…')
     await user.type(input, 'What electives are left?')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
 
     await screen.findByText('What electives are left?')
     expect(input).toHaveValue('')
@@ -858,7 +856,7 @@ describe('RegistrationAssistantPage', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
 
     // Nothing to echo, and the assistant's scripted first message is unaffected.
     expect(screen.getByText(/I found/, { selector: 'p' })).toBeInTheDocument()
@@ -872,8 +870,8 @@ describe('RegistrationAssistantPage', () => {
     await answerElective(user)
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
 
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    await user.click(within(sidebar).getByRole('button', { name: 'Новый чат' }))
     expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
@@ -888,10 +886,10 @@ describe('RegistrationAssistantPage', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    const note = () => screen.getByRole('textbox', { name: 'Your comment on this draft' })
+    const note = () => screen.getByRole('textbox', { name: 'Твой комментарий к плану' })
     await user.type(note(), 'Prefer a free Friday')
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    await user.click(within(sidebar).getByRole('button', { name: 'Новый чат' }))
     expect(note()).toHaveValue('')
 
     await user.type(note(), 'Try morning sections')
@@ -912,8 +910,8 @@ describe('RegistrationAssistantPage', () => {
     expect(screen.getByText(/Your semester is complete/)).toBeInTheDocument()
 
     // Chat 2 gets one tick and no submit — an answer the student walked away from.
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    await user.click(within(sidebar).getByRole('button', { name: 'Новый чат' }))
     await user.click(screen.getByRole('checkbox', { name: /Database Systems/ }))
 
     await user.click(screen.getByRole('button', { name: 'Fall semester plan' }))
@@ -928,21 +926,21 @@ describe('RegistrationAssistantPage', () => {
     }
 
     await user.click(screen.getByRole('button', { name: 'Submit' }))
-    const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(within(schedule).getByText(/Sample draft · 4 selected sections/)).toBeInTheDocument()
+    const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
+    expect(within(schedule).getByText(/Пример плана · выбрано секций: 4/)).toBeInTheDocument()
   })
 
   it('leaves a draft in its own chat when the student moves between them', async () => {
     const user = userEvent.setup()
     await renderPage()
-    const sidebar = screen.getByLabelText('Chat history and profile')
+    const sidebar = screen.getByLabelText('История чатов и профиль')
     const tick = (course: string) => screen.getByRole('checkbox', { name: new RegExp(course) })
 
     // A tick in chat 1, never submitted.
     await user.click(tick('Database Systems'))
 
     // A brand new chat starts from nothing — the other chat's draft does not come along.
-    await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
+    await user.click(within(sidebar).getByRole('button', { name: 'Новый чат' }))
     expect(tick('Database Systems')).not.toBeChecked()
     await user.click(tick('Software Engineering'))
 
@@ -973,18 +971,18 @@ describe('RegistrationAssistantPage', () => {
     expect(
       screen.getByText('Choose one course from the Data Science elective group.'),
     ).toBeInTheDocument()
-    const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-    expect(within(schedule).getByText(/Sample draft · 1 selected sections/)).toBeInTheDocument()
+    const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
+    expect(within(schedule).getByText(/Пример плана · выбрано секций: 1/)).toBeInTheDocument()
   })
 
   it('collapsed rail: the logo takes the top slot and the toggle stays keyboard-operable', async () => {
     const user = userEvent.setup()
     await renderPage()
 
-    const sidebar = screen.getByLabelText('Chat history and profile')
-    await user.click(within(sidebar).getByRole('button', { name: 'Collapse history' }))
+    const sidebar = screen.getByLabelText('История чатов и профиль')
+    await user.click(within(sidebar).getByRole('button', { name: 'Свернуть историю' }))
 
-    const toggle = within(sidebar).getByRole('button', { name: 'Open history' })
+    const toggle = within(sidebar).getByRole('button', { name: 'Открыть историю' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     // Both the mark and the "Open history" chevron are in that slot; which of the two is painted
@@ -1002,7 +1000,7 @@ describe('RegistrationAssistantPage', () => {
     expect(toggle).toHaveFocus()
     await user.keyboard('{Enter}')
 
-    expect(within(sidebar).getByRole('button', { name: 'Collapse history' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Свернуть историю' })).toBeInTheDocument()
   })
 
   it('brand: the logo reaches the rail, the phone top bar and both assistant avatars, all decorative', async () => {
@@ -1010,9 +1008,9 @@ describe('RegistrationAssistantPage', () => {
     const { container } = await renderPage()
 
     const MARK = 'img[src="/brand/bytan-mark.svg"]'
-    const sidebar = screen.getByLabelText('Chat history and profile')
+    const sidebar = screen.getByLabelText('История чатов и профиль')
     // The phone header is `sm:hidden` — styled away above 640px, but still in the DOM for jsdom.
-    const phoneBar = screen.getByRole('button', { name: 'Open chat history' }).closest('header')
+    const phoneBar = screen.getByRole('button', { name: 'Открыть историю чатов' }).closest('header')
     assert(phoneBar, 'the phone top bar should be a <header>')
 
     // Rail header + phone top bar + the first assistant turn's avatar. jsdom reports 1024px, so
@@ -1042,12 +1040,12 @@ describe('RegistrationAssistantPage', () => {
 
     // The bottom row is the account menu's trigger (docs/design/account-menu.md); the profile is
     // one item in, and opens as a dialog over this page rather than navigating away from it.
-    const trigger = await screen.findByRole('button', { name: /Your account/ })
+    const trigger = await screen.findByRole('button', { name: /Твой аккаунт/ })
     expect(screen.queryByRole('link', { name: /Your profile/ })).not.toBeInTheDocument()
 
     await user.click(trigger)
 
-    const profile = screen.getByRole('menuitem', { name: 'Profile' })
+    const profile = screen.getByRole('menuitem', { name: 'Профиль' })
     expect(profile).toHaveAttribute('href', '/?panel=profile')
     // Focus lands there on open, so it is still a two-keystroke path.
     expect(profile).toHaveFocus()
@@ -1059,8 +1057,8 @@ describe('RegistrationAssistantPage', () => {
 
     await answerRequired(user)
 
-    await user.click(screen.getByRole('button', { name: /Your account/ }))
-    await user.click(screen.getByRole('menuitem', { name: 'Profile' }))
+    await user.click(screen.getByRole('button', { name: /Твой аккаунт/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Профиль' }))
 
     expect(screen.getByRole('dialog', { name: 'Your profile and settings' })).toBeInTheDocument()
     expect(await screen.findByText('Information Systems')).toBeInTheDocument()
@@ -1086,15 +1084,15 @@ describe('RegistrationAssistantPage', () => {
       // The canvas is not beside the conversation at this width, so closing it leaves the thread
       // entry as the way back in. `Hide schedule` lives in the `sm:` header; jsdom keeps it in the
       // DOM, and below 640px the thread entry is the *only* way in at all.
-      await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
-      expect(screen.queryByRole('region', { name: 'Semester schedule' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Скрыть расписание' }))
+      expect(screen.queryByRole('region', { name: 'Расписание семестра' })).not.toBeInTheDocument()
 
-      const entry = screen.getByRole('button', { name: /Semester schedule/ })
+      const entry = screen.getByRole('button', { name: /Расписание семестра/ })
       entry.focus()
       expect(entry).toHaveFocus()
       await user.keyboard('{Enter}')
 
-      expect(screen.getByRole('region', { name: 'Semester schedule' })).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Расписание семестра' })).toBeInTheDocument()
     })
 
     /**
@@ -1111,14 +1109,16 @@ describe('RegistrationAssistantPage', () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
 
-        expect(screen.queryByRole('region', { name: 'Semester schedule' })).not.toBeInTheDocument()
-        expect(screen.getByRole('region', { name: 'Registration assistant' })).toHaveClass(
+        expect(
+          screen.queryByRole('region', { name: 'Расписание семестра' }),
+        ).not.toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Ассистент регистрации' })).toHaveClass(
           'pane-arriving',
         )
         expect(
-          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+          screen.getByRole('heading', { level: 1, name: 'Ассистент регистрации' }),
         ).toHaveFocus()
       })
 
@@ -1126,15 +1126,15 @@ describe('RegistrationAssistantPage', () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
-        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
+        await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
 
-        expect(screen.getByRole('region', { name: 'Semester schedule' })).toHaveClass(
+        expect(screen.getByRole('region', { name: 'Расписание семестра' })).toHaveClass(
           'pane-arriving',
         )
-        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+        expect(screen.getByRole('heading', { level: 2, name: 'Расписание семестра' })).toHaveFocus()
         // The conversation is the pane leaving. Only what arrives moves.
-        expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+        expect(screen.getByRole('region', { name: 'Ассистент регистрации' })).not.toHaveClass(
           'pane-arriving',
         )
       })
@@ -1148,16 +1148,16 @@ describe('RegistrationAssistantPage', () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
         // `New chat` opens the schedule on its own. The rail's copy and the phone header's are the
         // same control at two widths; either will do.
-        const [newChat] = screen.getAllByRole('button', { name: 'New chat' })
+        const [newChat] = screen.getAllByRole('button', { name: 'Новый чат' })
         assert(newChat, 'the workspace should offer a New chat control')
         await user.click(newChat)
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
 
         expect(
-          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+          screen.getByRole('heading', { level: 1, name: 'Ассистент регистрации' }),
         ).toHaveFocus()
       })
 
@@ -1166,22 +1166,22 @@ describe('RegistrationAssistantPage', () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
-        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
+        await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
         resizeTo(1440)
-        await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
+        await user.click(screen.getByRole('button', { name: 'Скрыть расписание' }))
         resizeTo(360)
-        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
 
-        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+        expect(screen.getByRole('heading', { level: 2, name: 'Расписание семестра' })).toHaveFocus()
       })
 
       it('drops the transition class when the arrival finishes, not before', async () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
-        const chat = screen.getByRole('region', { name: 'Registration assistant' })
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
+        const chat = screen.getByRole('region', { name: 'Ассистент регистрации' })
         expect(chat).toHaveClass('pane-arriving')
 
         // The question card's own animations bubble through the pane and are not its arrival.
@@ -1202,10 +1202,10 @@ describe('RegistrationAssistantPage', () => {
         await renderPage()
         await answerRequired(user)
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
-        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
+        await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
 
-        const schedule = screen.getByRole('region', { name: 'Semester schedule' })
+        const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
         expect(schedule).toHaveClass('pane-arriving')
 
         const [landed] = within(schedule).getAllByText(/INF321/)
@@ -1225,21 +1225,21 @@ describe('RegistrationAssistantPage', () => {
         const user = userEvent.setup()
         await renderPage()
 
-        await user.click(screen.getByRole('button', { name: 'Collapse schedule' }))
+        await user.click(screen.getByRole('button', { name: 'Свернуть расписание' }))
 
-        expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+        expect(screen.getByRole('region', { name: 'Ассистент регистрации' })).not.toHaveClass(
           'pane-arriving',
         )
         expect(
-          screen.getByRole('heading', { level: 1, name: 'Registration assistant' }),
+          screen.getByRole('heading', { level: 1, name: 'Ассистент регистрации' }),
         ).toHaveFocus()
 
-        await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+        await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
 
-        const schedule = screen.getByRole('region', { name: 'Semester schedule' })
+        const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
         expect(schedule).toBeInTheDocument()
         expect(schedule).not.toHaveClass('pane-arriving')
-        expect(screen.getByRole('heading', { level: 2, name: 'Semester schedule' })).toHaveFocus()
+        expect(screen.getByRole('heading', { level: 2, name: 'Расписание семестра' })).toHaveFocus()
       })
     })
   })
@@ -1300,8 +1300,8 @@ describe('RegistrationAssistantPage', () => {
       // breakpoint was dropped on the way.
       expect(screen.getByText('evening sections if possible')).toBeInTheDocument()
       // All three reached the timetable — including the one ticked at the other width.
-      const schedule = screen.getByRole('region', { name: 'Semester schedule' })
-      expect(within(schedule).getByText(/Sample draft · 3 selected sections/)).toBeInTheDocument()
+      const schedule = screen.getByRole('region', { name: 'Расписание семестра' })
+      expect(within(schedule).getByText(/Пример плана · выбрано секций: 3/)).toBeInTheDocument()
     })
 
     it('drops the thread schedule card while the canvas is beside the conversation', async () => {
@@ -1309,13 +1309,13 @@ describe('RegistrationAssistantPage', () => {
       await renderPage()
 
       // The canvas is open, so the conversation must not carry a second schedule card.
-      expect(screen.getByRole('region', { name: 'Semester schedule' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /Semester schedule/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Расписание семестра' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Расписание семестра/ })).not.toBeInTheDocument()
 
       // Closed, nothing else in the thread leads to it, so the card comes back.
-      await user.click(screen.getByRole('button', { name: 'Hide schedule' }))
+      await user.click(screen.getByRole('button', { name: 'Скрыть расписание' }))
 
-      expect(screen.getByRole('button', { name: /Semester schedule/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Расписание семестра/ })).toBeInTheDocument()
     })
 
     it('rearranges the row without a pane transition, and leaves focus on the toggle', async () => {
@@ -1324,15 +1324,15 @@ describe('RegistrationAssistantPage', () => {
 
       // Nothing is replaced here — both panes stay on screen — so neither arrives, and a student
       // who opened the schedule to glance at it keeps the keyboard on the control they pressed.
-      const toggle = screen.getByRole('button', { name: 'Hide schedule' })
+      const toggle = screen.getByRole('button', { name: 'Скрыть расписание' })
       await user.click(toggle)
       await user.click(toggle)
 
       expect(toggle).toHaveFocus()
-      expect(screen.getByRole('region', { name: 'Semester schedule' })).not.toHaveClass(
+      expect(screen.getByRole('region', { name: 'Расписание семестра' })).not.toHaveClass(
         'pane-arriving',
       )
-      expect(screen.getByRole('region', { name: 'Registration assistant' })).not.toHaveClass(
+      expect(screen.getByRole('region', { name: 'Ассистент регистрации' })).not.toHaveClass(
         'pane-arriving',
       )
     })
@@ -1482,12 +1482,9 @@ describe('RegistrationAssistantPage as a boot intro landing', () => {
     // Nested regions would multiply each other's opacity and the inner one could never lead.
     for (const layer of layers) expect(layer.parentElement?.closest('[data-bi-layer]')).toBeNull()
 
-    expect(screen.getByRole('navigation', { name: 'Conversations' })).toHaveAttribute(
-      'data-bi-layer',
-      '1',
-    )
+    expect(screen.getByRole('navigation', { name: 'Чаты' })).toHaveAttribute('data-bi-layer', '1')
     expect(container.querySelector('#schedule-canvas')).toHaveAttribute('data-bi-layer', '2')
-    expect(screen.getByPlaceholderText('Ask BYTAN…').closest('form')).toHaveAttribute(
+    expect(screen.getByPlaceholderText('Спроси BYTAN…').closest('form')).toHaveAttribute(
       'data-bi-layer',
       '4',
     )
@@ -1610,9 +1607,9 @@ function setupSavedDraft() {
   return { read: () => saved }
 }
 async function askForLiveSections(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Show sections for CSS410')
-  await user.click(screen.getByRole('button', { name: 'Send message' }))
-  await screen.findByRole('region', { name: 'CSS410 sections' })
+  await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show sections for CSS410')
+  await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+  await screen.findByRole('region', { name: 'Секции CSS410' })
 }
 
 it('offers Rename and Delete for each saved chat and keeps the plan after deletion', async () => {
@@ -1623,31 +1620,31 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
   await askForLiveSections(user)
   expect(screen.queryByRole('button', { name: 'Delete chat history' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
-  const name = screen.getByRole('textbox', { name: 'Rename Saved SDU plan' })
+  await user.click(screen.getByRole('button', { name: 'Действия с «Saved SDU plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Переименовать' }))
+  const name = screen.getByRole('textbox', { name: 'Переименовать «Saved SDU plan»' })
   await user.clear(name)
-  await user.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Use 1 to 100 characters')
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('от 1 до 100 символов')
   await user.type(name, 'My plan')
-  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'My plan' })).toBeInTheDocument())
   expect(updateAssistantConversation).toHaveBeenCalledWith({
     path: { conversation_id: 'chat-draft-a' },
     body: { title: 'My plan', revision: 3 },
   })
-  await user.click(screen.getByRole('button', { name: 'More options for My plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «My plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить' }))
   await waitFor(() =>
-    expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument(),
+    expect(screen.queryByRole('region', { name: 'Секции CSS410' })).not.toBeInTheDocument(),
   )
   expect(deleteAssistantConversation).toHaveBeenCalledWith({
     path: { conversation_id: 'chat-draft-a' },
   })
   expect(
-    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+    screen.queryByRole('textbox', { name: 'Твой комментарий к плану' }),
   ).not.toBeInTheDocument()
-  expect(screen.getByText(/No chat selected/)).toBeInTheDocument()
+  expect(screen.getByText(/Чат не выбран/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   expect(savedConversations.has('chat-draft-a')).toBe(false)
   expect(archivedConversations.get('chat-draft-a')?.turns.length).toBeGreaterThan(0)
@@ -1655,9 +1652,11 @@ it('offers Rename and Delete for each saved chat and keeps the plan after deleti
     error: { error: { code: 'unavailable', message: 'Try again' } },
     response: { ok: false, status: 503 },
   })
-  await user.click(screen.getByRole('button', { name: 'Start chat for this plan' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not start a chat for this plan')
-  await user.click(screen.getByRole('button', { name: 'Start chat for this plan' }))
+  await user.click(screen.getByRole('button', { name: 'Начать чат для этого плана' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Не удалось начать чат для этого плана',
+  )
+  await user.click(screen.getByRole('button', { name: 'Начать чат для этого плана' }))
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Saved SDU plan' })).toHaveAttribute(
       'aria-current',
@@ -1673,8 +1672,8 @@ it('does not show deleted chats after reopening the workspace', async () => {
   setupSavedDraft()
   const page = await renderPage('sdu_platform')
   await screen.findByRole('button', { name: 'Saved SDU plan' })
-  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «Saved SDU plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить' }))
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: 'Saved SDU plan' })).not.toBeInTheDocument(),
   )
@@ -1683,7 +1682,7 @@ it('does not show deleted chats after reopening the workspace', async () => {
   expect(screen.queryByRole('region', { name: 'Deleted chats' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   expect(
-    await screen.findByRole('button', { name: 'Start chat for this plan' }),
+    await screen.findByRole('button', { name: 'Начать чат для этого плана' }),
   ).toBeInTheDocument()
 })
 
@@ -1701,8 +1700,8 @@ it('deletes an inactive saved chat without switching the active chat', async () 
   })
   await renderPage('sdu_platform')
   await user.click(screen.getByRole('button', { name: 'Saved SDU plan' }))
-  await user.click(screen.getByRole('button', { name: 'More options for Other plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «Other plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить' }))
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: 'Other plan' })).not.toBeInTheDocument(),
   )
@@ -1715,8 +1714,8 @@ it('deletes an inactive saved chat without switching the active chat', async () 
   })
   await waitFor(() =>
     expect(
-      within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
-        name: 'New chat',
+      within(screen.getByLabelText('История чатов и профиль')).getByRole('button', {
+        name: 'Новый чат',
       }),
     ).toHaveFocus(),
   )
@@ -1735,14 +1734,14 @@ it('refreshes a changed chat after rename conflict and saves on retry', async ()
       response: { ok: false, status: 409 },
     }
   })
-  await user.click(screen.getByRole('button', { name: 'More options for Saved SDU plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
-  const name = screen.getByRole('textbox', { name: 'Rename Saved SDU plan' })
+  await user.click(screen.getByRole('button', { name: 'Действия с «Saved SDU plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Переименовать' }))
+  const name = screen.getByRole('textbox', { name: 'Переименовать «Saved SDU plan»' })
   await user.clear(name)
   await user.type(name, 'New title')
-  await user.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('latest version is loaded')
-  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Загружена последняя версия')
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'New title' })).toBeInTheDocument())
   expect(updateAssistantConversation).toHaveBeenCalledTimes(2)
   const firstRevision = updateAssistantConversation.mock.calls[0]?.[0].body.revision
@@ -1754,23 +1753,23 @@ it('renames and deletes a mock chat through its own menu', async () => {
   const user = userEvent.setup()
   await renderPage()
   await user.click(
-    within(screen.getByLabelText('Chat history and profile')).getByRole('button', {
-      name: 'New chat',
+    within(screen.getByLabelText('История чатов и профиль')).getByRole('button', {
+      name: 'Новый чат',
     }),
   )
   const first = screen.getByRole('button', { name: 'Fall semester plan' })
-  await user.click(screen.getByRole('button', { name: 'More options for Fall semester plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
-  await user.clear(screen.getByRole('textbox', { name: 'Rename Fall semester plan' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «Fall semester plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Переименовать' }))
+  await user.clear(screen.getByRole('textbox', { name: 'Переименовать «Fall semester plan»' }))
   await user.type(
-    screen.getByRole('textbox', { name: 'Rename Fall semester plan' }),
+    screen.getByRole('textbox', { name: 'Переименовать «Fall semester plan»' }),
     'Earlier plan',
   )
-  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await user.click(screen.getByRole('button', { name: 'Сохранить' }))
   expect(screen.getByRole('button', { name: 'Earlier plan' })).toBeInTheDocument()
   expect(first).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'More options for Earlier plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «Earlier plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить' }))
   expect(screen.queryByRole('button', { name: 'Earlier plan' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Semester plan 2' })).toBeInTheDocument()
 })
@@ -1778,11 +1777,11 @@ it('renames and deletes a mock chat through its own menu', async () => {
 it('replaces the last mock chat with a clean active chat', async () => {
   const user = userEvent.setup()
   await renderPage()
-  await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Old message')
-  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Old message')
+  await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
   expect(screen.getByText('Old message')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'More options for Fall semester plan' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Действия с «Fall semester plan»' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить' }))
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Semester plan 2' })).toHaveAttribute(
       'aria-current',
@@ -1790,7 +1789,7 @@ it('replaces the last mock chat with a clean active chat', async () => {
     ),
   )
   expect(screen.queryByText('Old message')).not.toBeInTheDocument()
-  expect(screen.getByPlaceholderText('Ask BYTAN…')).toHaveValue('')
+  expect(screen.getByPlaceholderText('Спроси BYTAN…')).toHaveValue('')
 })
 
 it('isolates saved canvas and chat messages when the account changes', async () => {
@@ -1822,12 +1821,12 @@ it('isolates saved canvas and chat messages when the account changes', async () 
       profile_source: 'sdu_platform',
     }),
   )
-  await screen.findByText('Could not load or update chat history.')
+  await screen.findByText('Не удалось загрузить или обновить историю чатов.')
   expect(screen.queryByRole('button', { name: 'Remove CSS410-03N' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: /Semester schedule/ }))
+  expect(screen.queryByRole('region', { name: 'Секции CSS410' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /Расписание семестра/ }))
   expect(
-    screen.queryByRole('textbox', { name: 'Your comment on this draft' }),
+    screen.queryByRole('textbox', { name: 'Твой комментарий к плану' }),
   ).not.toBeInTheDocument()
 })
 
@@ -1836,8 +1835,8 @@ it('retries New chat with its already-created plan and preserves the current cha
   const store = setupSavedDraft()
   await renderPage('sdu_platform')
   await askForLiveSections(user)
-  const sidebar = screen.getByLabelText('Chat history and profile')
-  const composer = screen.getByPlaceholderText('Ask BYTAN…')
+  const sidebar = screen.getByLabelText('История чатов и профиль')
+  const composer = screen.getByPlaceholderText('Спроси BYTAN…')
   await user.type(composer, 'Unsent message')
   const next = {
     ...store.read(),
@@ -1857,23 +1856,23 @@ it('retries New chat with its already-created plan and preserves the current cha
     error: { error: { code: 'unavailable', message: 'Network interrupted' } },
     response: { ok: false, status: 503 },
   })
-  await user.click(within(sidebar).getByRole('button', { name: 'New chat' }))
-  await screen.findByRole('button', { name: 'Retry new chat' })
+  await user.click(within(sidebar).getByRole('button', { name: 'Новый чат' }))
+  await screen.findByRole('button', { name: 'Повторить создание чата' })
   expect(within(sidebar).getByRole('button', { name: 'Saved SDU plan' })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  expect(screen.getByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Секции CSS410' })).toBeInTheDocument()
   expect(composer).toHaveValue('Unsent message')
   expect(createAssistantDraft).toHaveBeenCalledTimes(1)
   chatWithAssistant.mockResolvedValueOnce({
     data: { intent: 'unsupported', status: 'ok', reply: 'Old chat still works.' },
     response: { ok: true, status: 200 },
   })
-  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
   expect(await screen.findByText('Old chat still works.')).toBeInTheDocument()
   expect(composer).toHaveValue('')
-  await user.click(screen.getByRole('button', { name: 'Retry new chat' }))
+  await user.click(screen.getByRole('button', { name: 'Повторить создание чата' }))
   await waitFor(() =>
     expect(within(sidebar).getByRole('button', { name: 'Fresh plan' })).toHaveAttribute(
       'aria-current',
@@ -1887,10 +1886,10 @@ it('retries New chat with its already-created plan and preserves the current cha
   expect(createAssistantConversation).toHaveBeenLastCalledWith({
     body: { draft_id: 'fresh-draft' },
   })
-  expect(screen.queryByRole('region', { name: 'CSS410 sections' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Секции CSS410' })).not.toBeInTheDocument()
   expect(composer).toHaveValue('')
   await user.click(within(sidebar).getByRole('button', { name: 'Saved SDU plan' }))
-  expect(await screen.findByRole('region', { name: 'CSS410 sections' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Секции CSS410' })).toBeInTheDocument()
 })
 
 describe('guided assistant flow', () => {
@@ -1982,13 +1981,15 @@ describe('guided assistant flow', () => {
     await user.click(screen.getByRole('checkbox', { name: /После 10:00/ }))
     expect(screen.getByRole('checkbox', { name: /Без предпочтений/ })).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Собрать расписание' }))
-    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    const canvas = screen.getByRole('region', { name: 'Расписание семестра' })
     expect(
       await within(canvas).findByRole('button', {
         name: /Download timetable|Скачать расписание|Кестені жүктеу/,
       }),
     ).toBeEnabled()
-    expect(within(canvas).getByText('Preview · Download or take a screenshot')).toBeInTheDocument()
+    expect(
+      within(canvas).getByText('Предпросмотр · Скачай или сделай скриншот'),
+    ).toBeInTheDocument()
     expect(within(canvas).getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
     expect(within(canvas).queryByRole('button', { name: 'Список' })).not.toBeInTheDocument()
     expect(store.read().section_ids).toEqual([])
@@ -2080,20 +2081,43 @@ describe('native assistant clarification', () => {
   }
 
   async function requestSchedule(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(
-      screen.getByPlaceholderText('Ask BYTAN…'),
-      'Собери расписание со свободной пятницей',
+    await user.type(screen.getByPlaceholderText(/BYTAN/), 'Собери расписание со свободной пятницей')
+    await user.click(
+      screen.getByRole('button', { name: /Отправить сообщение|Send message|Хабарлама жіберу/ }),
     )
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
     await screen.findByRole('radio', { name: 'Обязательно' })
   }
 
   it.each([
-    { language: 'en', continueLabel: 'Continue', buildLabel: 'Build schedule', backLabel: 'Back' },
-    { language: 'kk', continueLabel: 'Жалғастыру', buildLabel: 'Кесте құру', backLabel: 'Артқа' },
+    {
+      language: 'en',
+      continueLabel: 'Continue',
+      buildLabel: 'Build schedule',
+      backLabel: 'Back',
+      placeholder: 'Ask BYTAN…',
+      disclaimer: 'BYTAN can make mistakes. Review your schedule before registration.',
+      schedule: 'Semester schedule',
+    },
+    {
+      language: 'kk',
+      continueLabel: 'Жалғастыру',
+      buildLabel: 'Кесте құру',
+      backLabel: 'Артқа',
+      placeholder: 'BYTAN-нан сұра…',
+      disclaimer: 'BYTAN қателесуі мүмкін. Тіркелер алдында кестеңді тексер.',
+      schedule: 'Семестр кестесі',
+    },
   ] as const)(
     'restores and answers a $language clarification using its response language without guided flow',
-    async ({ language, continueLabel, buildLabel, backLabel }) => {
+    async ({
+      language,
+      continueLabel,
+      buildLabel,
+      backLabel,
+      placeholder,
+      disclaimer,
+      schedule,
+    }) => {
       stubViewport(1440)
       const user = userEvent.setup()
       setupSavedDraft()
@@ -2106,6 +2130,8 @@ describe('native assistant clarification', () => {
       await requestSchedule(user)
 
       const dock = composerDock()
+      expect(within(dock).getByPlaceholderText(placeholder)).toBeInTheDocument()
+      expect(screen.getByText(disclaimer)).toBeInTheDocument()
       expect(within(dock).getByRole('button', { name: continueLabel })).toBeDisabled()
       expect(within(dock).queryByRole('button', { name: buildLabel })).not.toBeInTheDocument()
       expect(within(dock).queryByRole('button', { name: backLabel })).not.toBeInTheDocument()
@@ -2116,7 +2142,7 @@ describe('native assistant clarification', () => {
 
       expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
       await user.click(within(composerDock()).getByRole('button', { name: continueLabel }))
-      const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+      const canvas = screen.getByRole('region', { name: schedule })
       await within(canvas).findByRole('button', {
         name: /Download timetable|Скачать расписание|Кестені жүктеу/,
       })
@@ -2141,14 +2167,11 @@ describe('native assistant clarification', () => {
     await requestSchedule(user)
 
     expect(
-      within(screen.getByRole('region', { name: 'Registration assistant' })).queryByRole(
-        'heading',
-        {
-          name: 'Draft preferences',
-        },
-      ),
+      within(screen.getByRole('region', { name: 'Ассистент регистрации' })).queryByRole('heading', {
+        name: 'Draft preferences',
+      }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Ask BYTAN' })).toHaveAttribute(
+    expect(screen.getByRole('textbox', { name: 'Спроси BYTAN' })).toHaveAttribute(
       'autocomplete',
       'off',
     )
@@ -2162,13 +2185,15 @@ describe('native assistant clarification', () => {
     await user.click(within(dock).getByRole('radio', { name: 'Обязательно' }))
     await user.click(submit)
 
-    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    const canvas = screen.getByRole('region', { name: 'Расписание семестра' })
     expect(
       await within(canvas).findByRole('button', {
         name: /Download timetable|Скачать расписание|Кестені жүктеу/,
       }),
     ).toBeEnabled()
-    expect(within(canvas).getByText('Preview · Download or take a screenshot')).toBeInTheDocument()
+    expect(
+      within(canvas).getByText('Предпросмотр · Скачай или сделай скриншот'),
+    ).toBeInTheDocument()
     const request = chatWithAssistant.mock.calls.at(-1)?.[0].body
     expect(request.answer).toEqual({ question_id: questionId, selected: ['required'] })
     expect(request.message).toBe('Обязательно')
@@ -2196,9 +2221,9 @@ describe('native assistant clarification', () => {
     expect(await screen.findByRole('radio', { name: 'Обязательно' })).toBeChecked()
     expect(within(composerDock()).getByRole('button', { name: 'Продолжить' })).toBeEnabled()
     expect(chatWithAssistant).toHaveBeenCalledTimes(1)
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Пятница обязательно свободная')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
-    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Пятница обязательно свободная')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+    const canvas = screen.getByRole('region', { name: 'Расписание семестра' })
     await within(canvas).findByRole('button', {
       name: /Download timetable|Скачать расписание|Кестені жүктеу/,
     })
@@ -2229,8 +2254,8 @@ describe('native assistant clarification', () => {
     let view = await renderPage('sdu_platform')
     await requestSchedule(user)
     await user.click(screen.getByRole('radio', { name: 'Обязательно' }))
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Отмени запрос')
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Отмени запрос')
+    await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     await screen.findByText('Запрос отменён. Сохранённый план не изменён.')
 
     expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.message).toBe('Отмени запрос')
@@ -2267,7 +2292,7 @@ describe('registration tools', () => {
     const user = userEvent.setup()
     setupSavedDraft()
     await renderPage('sdu_platform')
-    await user.type(screen.getByPlaceholderText('Ask BYTAN…'), 'Keep Friday free')
+    await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Keep Friday free')
     await user.click(screen.getByRole('radio', { name: /Собрать расписание/ }))
     const toggle = screen.getByRole('button', { name: 'Инструменты' })
     const restoreFocus = vi.spyOn(toggle, 'focus')
@@ -2285,7 +2310,7 @@ describe('registration tools', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('group', { name: 'Инструменты регистрации' })).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Собрать расписание/ })).toBeChecked()
-    expect(screen.getByPlaceholderText('Ask BYTAN…')).toHaveValue('Keep Friday free')
+    expect(screen.getByPlaceholderText('Спроси BYTAN…')).toHaveValue('Keep Friday free')
     expect(chatWithAssistant).not.toHaveBeenCalled()
   })
 
@@ -2302,7 +2327,7 @@ describe('registration tools', () => {
       setupSavedDraft()
       chatWithAssistant.mockResolvedValue({ data: toolResult })
       let view = await renderPage('sdu_platform')
-      const composer = screen.getByPlaceholderText('Ask BYTAN…')
+      const composer = screen.getByPlaceholderText('Спроси BYTAN…')
       await user.type(composer, 'My unsent question')
       const toggle = screen.getByRole('button', { name: 'Инструменты' })
       const restoreFocus = vi.spyOn(toggle, 'focus')
@@ -2353,7 +2378,7 @@ describe('registration tools', () => {
     const tools = screen.getByRole('group', { name: 'Инструменты регистрации' })
     for (const button of within(tools).getAllByRole('button')) expect(button).toBeDisabled()
     expect(
-      screen.getByText('Дождитесь завершения текущей операции, чтобы запустить инструмент.'),
+      screen.getByText('Дождись завершения текущей операции, чтобы запустить инструмент.'),
     ).toBeInTheDocument()
     await user.click(within(tools).getByRole('button', { name: 'Каталог курсов' }))
     expect(chatWithAssistant).toHaveBeenCalledTimes(1)
@@ -2364,7 +2389,7 @@ describe('registration tools', () => {
     )
   })
 
-  it.each(['Retry', 'Retry saved message'])(
+  it.each(['Повторить', 'Повторить сохранённое сообщение'])(
     'preserves the exact tool and request identity using %s',
     async (retryLabel) => {
       const user = userEvent.setup()
@@ -2377,7 +2402,7 @@ describe('registration tools', () => {
       await user.click(screen.getByRole('button', { name: 'Проверить контекст расписания' }))
       await screen.findByText('Temporary tool failure')
       const failed = chatWithAssistant.mock.calls.at(-1)?.[0].body
-      if (retryLabel === 'Retry saved message') {
+      if (retryLabel === 'Повторить сохранённое сообщение') {
         view.unmount()
         await renderPage('sdu_platform')
         expect(

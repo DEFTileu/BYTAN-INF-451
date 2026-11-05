@@ -37,7 +37,7 @@ import { AssistantToolActivity } from '@/features/assistant/AssistantToolActivit
 import { assistantToolsCopy, type AssistantTool } from '@/features/assistant/assistantToolsCopy'
 import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
 import { useQuestionDrafts } from '@/features/assistant/useQuestionDrafts'
-import { guidedCopy } from '@/features/assistant/guidedCopy'
+import { browserLanguage, guidedCopy } from '@/features/assistant/guidedCopy'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/QuestionCard'
 import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { LiveCanvasBody } from '@/features/schedule/LiveCanvasBody'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
@@ -262,9 +263,10 @@ function RegistrationAssistantWorkspace() {
   const canvasPreviewRevision = currentPreview
     ? latestTurn?.draft_revision
     : builtPreview?.draft.revision
-  const language = latestResponse?.language ?? latestResponse?.flow?.language ?? 'ru'
+  const language = latestResponse?.language ?? latestResponse?.flow?.language ?? browserLanguage()
   const copy = guidedCopy(language)
   const toolCopy = assistantToolsCopy(language)
+  const scheduleSteps = scheduleCopy(language).steps
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsButtonRef = useRef<HTMLButtonElement>(null)
   const [questionDrafts, setQuestionDrafts] = useQuestionDrafts(account?.id)
@@ -289,7 +291,7 @@ function RegistrationAssistantWorkspace() {
     onCreated: () => {
       setCanvasOpen(splitView)
       setComposerText('')
-      setLastAnnouncement('New chat created. Your previous chats and plans are saved.')
+      setLastAnnouncement(copy.chatCreated)
     },
   })
   const busy = workspaceBusy || creatingChat.isPending
@@ -327,7 +329,7 @@ function RegistrationAssistantWorkspace() {
     setStartPlanChatError(false)
     try {
       await conversations.create(liveDraft.draft)
-      setLastAnnouncement('Chat started.')
+      setLastAnnouncement(copy.chatStarted)
     } catch {
       setStartPlanChatError(true)
     }
@@ -337,7 +339,7 @@ function RegistrationAssistantWorkspace() {
     bootstrapping.current = true
     try {
       const draft = liveDraft.draft ?? (await liveDraft.ensureDraft())
-      await conversations.send('', draft, { action: 'start', language: 'ru' })
+      await conversations.send('', draft, { action: 'start', language: browserLanguage() })
     } catch {
       setLastAnnouncement(copy.failure)
     } finally {
@@ -366,7 +368,7 @@ function RegistrationAssistantWorkspace() {
       await conversations.send(summary.slice(0, 2000), liveDraft.draft, { answer, language })
       setLastAnnouncement(copy.labels.answered)
     } catch {
-      setLastAnnouncement('Your answer was not saved. Retry without changing it.')
+      setLastAnnouncement(copy.answerNotSaved)
     }
   }
   async function revisitGuidedStep(action: 'change_courses' | 'change_preferences') {
@@ -692,10 +694,10 @@ function RegistrationAssistantWorkspace() {
       await conversations.send(trimmed, draft)
       if (activeContext.current !== context && !context.endsWith(':new')) return false
       setComposerText((current) => (current.trim() === trimmed ? '' : current))
-      setLastAnnouncement('Assistant response received.')
+      setLastAnnouncement(copy.responseReceived)
       return true
     } catch {
-      setLastAnnouncement('Message could not be sent. The text is still available to retry.')
+      setLastAnnouncement(copy.messageNotSent)
       return false
     }
   }
@@ -707,7 +709,7 @@ function RegistrationAssistantWorkspace() {
   ) {
     if (busy) return
     if (previewRevision === undefined) {
-      setLastAnnouncement('Build alternatives again before applying this variant.')
+      setLastAnnouncement(copy.rebuildBeforeApply)
       return
     }
     try {
@@ -728,9 +730,9 @@ function RegistrationAssistantWorkspace() {
         },
       )
       showPane('schedule')
-      setLastAnnouncement('Variant applied and saved. Register manually in SDU.')
+      setLastAnnouncement(copy.variantApplied)
     } catch {
-      setLastAnnouncement('Variant was not applied. Your saved choices remain.')
+      setLastAnnouncement(copy.variantNotApplied)
     }
   }
 
@@ -751,18 +753,12 @@ function RegistrationAssistantWorkspace() {
           ? { course_codes: draft.course_codes.filter((code) => code !== section.course_code) }
           : {}),
       })
-      .then(({ draft: saved }) => {
+      .then(() => {
         if (activeContext.current !== context) return
-        setLastAnnouncement('Draft selection removed and saved.')
+        setLastAnnouncement(copy.selectionRemoved)
         requestAnimationFrame(() => {
           if (activeContext.current !== context) return
-          const canvas = document.getElementById('schedule-canvas')
-          const next = saved.sections[0]
-          const label = next ? `Remove ${next.id}` : 'Choose sections'
-          const action = Array.from(
-            canvas?.querySelectorAll<HTMLButtonElement>('button') ?? [],
-          ).find((button) => button.textContent === label)
-          action?.focus()
+          scheduleHeadingRef.current?.focus()
         })
       })
       .catch(() => undefined)
@@ -827,7 +823,7 @@ function RegistrationAssistantWorkspace() {
       {sidebarOpen ? (
         <button
           type="button"
-          aria-label="Close chat history"
+          aria-label={copy.closeHistory}
           onClick={() => setSidebarOpen(false)}
           className="fixed inset-0 z-20 animate-veil bg-[var(--color-fg)]/20 sm:hidden"
         />
@@ -850,7 +846,7 @@ function RegistrationAssistantWorkspace() {
           ref={historyRef}
           id="chat-history"
           className="workspace-island history-island max-sm:animate-drawer"
-          aria-label="Chat history and profile"
+          aria-label={copy.historyRegion}
         >
           <div className="flex items-center justify-between gap-2 p-3">
             {sidebarOpen && (
@@ -864,7 +860,7 @@ function RegistrationAssistantWorkspace() {
             <button
               type="button"
               className="workspace-icon rail-toggle"
-              aria-label={sidebarOpen ? 'Collapse history' : 'Open history'}
+              aria-label={sidebarOpen ? copy.collapseHistory : copy.openHistory}
               aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(!sidebarOpen)}
             >
@@ -891,42 +887,40 @@ function RegistrationAssistantWorkspace() {
             disabled={busy}
             aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
             className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--color-surface)]/75 px-2 text-sm"
-            aria-label="New chat"
+            aria-label={copy.newChat}
             data-bi-layer="1"
             data-bi-dx="-10"
           >
             <Plus size={18} />
-            {sidebarOpen && <span>New chat</span>}
+            {sidebarOpen && <span>{copy.newChat}</span>}
           </button>
           {creatingChat.isPending ? (
             <p role="status" className="px-3 py-2 text-xs text-[var(--color-fg-muted)]">
-              {sidebarOpen ? 'Creating new chat…' : 'Creating…'}
+              {sidebarOpen ? copy.creatingChat : copy.creating}
             </p>
           ) : null}
           {creatingChat.isError ? (
             <div role="alert" className="px-3 py-2 text-sm">
-              {sidebarOpen ? (
-                <p>Could not create a new chat. Your current chat is unchanged.</p>
-              ) : null}
+              {sidebarOpen ? <p>{copy.createChatFailed}</p> : null}
               <button
                 type="button"
                 disabled={busy}
                 className="min-h-11 underline"
                 onClick={creatingChat.start}
-                aria-label="Retry new chat"
+                aria-label={copy.retryNewChat}
               >
-                {sidebarOpen ? 'Retry new chat' : 'Retry'}
+                {sidebarOpen ? copy.retryNewChat : copy.retry}
               </button>
             </div>
           ) : null}
           <nav
-            aria-label="Conversations"
+            aria-label={copy.conversations}
             className="min-h-0 flex-1 overflow-y-auto px-3 py-6"
             data-bi-layer="1"
             data-bi-dx="-10"
           >
             {sidebarOpen && (
-              <p className="mb-3 px-2 text-xs text-[var(--color-fg-muted)]">Your chats</p>
+              <p className="mb-3 px-2 text-xs text-[var(--color-fg-muted)]">{copy.yourChats}</p>
             )}
             {(usesSavedWorkspace ? conversations.summaries : chats).map((chat) => (
               <ChatHistoryRow
@@ -939,6 +933,7 @@ function RegistrationAssistantWorkspace() {
                 collapsed={!sidebarOpen}
                 disabled={busy}
                 describedBy={assistantChat.isPending ? 'chat-switching-note' : undefined}
+                language={language}
                 onSelect={() => {
                   if (usesSavedWorkspace) {
                     const conversation = conversations.summaries.find((item) => item.id === chat.id)
@@ -956,7 +951,7 @@ function RegistrationAssistantWorkspace() {
                       items.map((item) => (item.id === chat.id ? { ...item, title } : item)),
                     )
                   }
-                  setLastAnnouncement(`Chat renamed to ${title}.`)
+                  setLastAnnouncement(copy.chatRenamed(title))
                 }}
                 onDelete={async () => {
                   if (usesSavedWorkspace) {
@@ -995,7 +990,7 @@ function RegistrationAssistantWorkspace() {
                     if (chats.length > 1)
                       setChats((items) => items.filter((item) => item.id !== chat.id))
                   }
-                  setLastAnnouncement(usesSavedWorkspace ? 'Chat deleted.' : 'Chat deleted.')
+                  setLastAnnouncement(copy.chatDeleted)
                   setFocusNewChat(true)
                 }}
               />
@@ -1006,7 +1001,7 @@ function RegistrationAssistantWorkspace() {
                 className="min-h-11 px-2 text-sm underline"
                 onClick={() => void conversations.loadMore()}
               >
-                More chats
+                {copy.moreChats}
               </button>
             ) : null}
           </nav>
@@ -1017,8 +1012,8 @@ function RegistrationAssistantWorkspace() {
           >
             <Link
               to="/courses"
-              aria-label="Courses"
-              title="Courses"
+              aria-label={copy.courses}
+              title={copy.courses}
               className={cn(
                 'courses-link mb-2 flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-[var(--color-surface)]/70',
                 !sidebarOpen && 'justify-center',
@@ -1027,7 +1022,7 @@ function RegistrationAssistantWorkspace() {
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
                 <BookOpen size={18} aria-hidden="true" />
               </span>
-              {sidebarOpen ? <span className="truncate">Courses</span> : null}
+              {sidebarOpen ? <span className="truncate">{copy.courses}</span> : null}
             </Link>
             {/* Was a direct `<Link to={PROFILE_PATH}>`. It is the account menu's trigger now
                 (docs/design/account-menu.md): the profile is one click further away, and in
@@ -1048,6 +1043,7 @@ function RegistrationAssistantWorkspace() {
                 isAdmin={account.is_admin}
                 onLogout={handleLogout}
                 isLoggingOut={logoutMutation.isPending}
+                language={language}
               />
             ) : null}
           </div>
@@ -1055,7 +1051,7 @@ function RegistrationAssistantWorkspace() {
         {sidebarOpen ? (
           // Sits in the 12px gap between the two islands, so it never covers either one.
           <ResizeHandle
-            label="Resize chat history"
+            label={copy.resizeHistory}
             controls="chat-history"
             value={sidebarWidth}
             // 18rem floor: the rail must still contain the account menu it opens (BYTAN-56).
@@ -1100,7 +1096,7 @@ function RegistrationAssistantWorkspace() {
                 stays the schedule's own. Only while both panes are side by side. */}
             {canvasOpen && !canvasExpanded ? (
               <ResizeHandle
-                label="Resize conversation and schedule"
+                label={copy.resizeChat}
                 controls="chat-pane"
                 value={chatWidth}
                 min={340}
@@ -1127,7 +1123,7 @@ function RegistrationAssistantWorkspace() {
               tabIndex={-1}
               className="sr-only focus-visible:not-sr-only focus-visible:pointer-events-none focus-visible:absolute focus-visible:top-2 focus-visible:left-1/2 focus-visible:z-10 focus-visible:-translate-x-1/2 focus-visible:rounded-[var(--radius-sm)] focus-visible:bg-[var(--color-surface)] focus-visible:px-2 focus-visible:py-1 focus-visible:text-sm focus-visible:font-semibold focus-visible:shadow-[var(--shadow-sm)]"
             >
-              Registration assistant
+              {copy.heading}
             </h1>
 
             {/* From `sm` up this bar carries the schedule toggle alone. Below it, the mobile header
@@ -1139,7 +1135,7 @@ function RegistrationAssistantWorkspace() {
             >
               <button
                 type="button"
-                aria-label={canvasOpen ? 'Hide schedule' : 'Open schedule'}
+                aria-label={canvasOpen ? copy.hideSchedule : copy.openSchedule}
                 aria-expanded={canvasOpen}
                 onClick={() => showPane(canvasOpen ? 'chat' : 'schedule')}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)]/70"
@@ -1154,7 +1150,7 @@ function RegistrationAssistantWorkspace() {
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                aria-label="Open chat history"
+                aria-label={copy.openChatHistory}
                 aria-expanded={sidebarOpen}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
                 data-bi-layer="0"
@@ -1175,7 +1171,7 @@ function RegistrationAssistantWorkspace() {
                 onClick={newChat}
                 disabled={busy}
                 aria-describedby={assistantChat.isPending ? 'chat-switching-note' : undefined}
-                aria-label="New chat"
+                aria-label={copy.newChat}
                 className="grid size-11 place-items-center rounded-full text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
                 data-bi-layer="0"
                 data-bi-dy="-6"
@@ -1206,17 +1202,19 @@ function RegistrationAssistantWorkspace() {
                   >
                     <CalendarDays className="text-[var(--color-primary)]" size={22} />
                     <span className="flex-1 text-sm">
-                      <strong className="block">Semester schedule</strong>
+                      <strong className="block">{copy.semesterSchedule}</strong>
                       <span className="text-xs text-[var(--color-fg-muted)]">
                         {usesSavedWorkspace
                           ? liveDraft.draft?.section_ids.length
-                            ? `${liveDraft.draft.section_ids.length} sections · Open preview`
+                            ? copy.sectionsOpenPreview(liveDraft.draft.section_ids.length)
                             : currentPreview
-                              ? 'Preview · Open canvas'
+                              ? copy.previewOpenCanvas
                               : latestResponse?.flow?.selected_course_codes?.length
-                                ? `${latestResponse.flow.selected_course_codes.length} courses selected · Open canvas`
+                                ? copy.coursesSelectedOpenCanvas(
+                                    latestResponse.flow.selected_course_codes.length,
+                                  )
                                 : copy.choose
-                          : `${activeSections.length} sections · Open canvas`}
+                          : copy.sectionsOpenCanvas(activeSections.length)}
                       </span>
                     </span>
                     <Maximize2 size={16} />
@@ -1235,9 +1233,7 @@ function RegistrationAssistantWorkspace() {
                             the sections you want and I’ll build the timetable on the right.
                           </>
                         ) : (
-                          <>
-                            Welcome to BYTAN. Open your semester schedule with the calendar button.
-                          </>
+                          copy.welcome
                         )}
                       </p>
                       {SHOW_MOCK_QUESTION_TOOL && requiredAnswer ? (
@@ -1300,9 +1296,7 @@ function RegistrationAssistantWorkspace() {
                 ))}
                 {usesSavedWorkspace && conversations.emptyWorkspace ? (
                   <div className="space-y-3 text-sm">
-                    <p role="status">
-                      No chat selected. Choose a chat or start a new conversation.
-                    </p>
+                    <p role="status">{copy.noChat}</p>
                     {liveDraft.draft ? (
                       <button
                         type="button"
@@ -1310,30 +1304,28 @@ function RegistrationAssistantWorkspace() {
                         className="min-h-11 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-medium hover:bg-[var(--color-surface-muted)]"
                         onClick={() => void startChatForPlan()}
                       >
-                        Start chat for this plan
+                        {copy.startPlanChat}
                       </button>
                     ) : null}
-                    {startPlanChatError ? (
-                      <p role="alert">Could not start a chat for this plan. Try again.</p>
-                    ) : null}
+                    {startPlanChatError ? <p role="alert">{copy.startPlanChatFailed}</p> : null}
                   </div>
                 ) : null}
                 {usesSavedWorkspace && conversations.loading ? (
-                  <div role="status" aria-label="Loading saved chat" className="space-y-3">
+                  <div role="status" aria-label={copy.loadingChat} className="space-y-3">
                     <Skeleton className="ml-auto h-12 w-2/3" />
                     <Skeleton className="h-24 w-4/5" />
-                    <span className="sr-only">Loading saved chat…</span>
+                    <span className="sr-only">{copy.loadingChat}…</span>
                   </div>
                 ) : null}
                 {usesSavedWorkspace && conversations.error ? (
                   <div role="alert">
-                    <p>Could not load or update chat history.</p>
+                    <p>{copy.historyFailed}</p>
                     <button
                       type="button"
                       className="min-h-11 px-3 underline"
                       onClick={conversations.retry}
                     >
-                      Reload chat history
+                      {copy.reloadHistory}
                     </button>
                   </div>
                 ) : null}
@@ -1343,7 +1335,7 @@ function RegistrationAssistantWorkspace() {
                     className="min-h-11 px-3 underline"
                     onClick={() => void conversations.loadOlder()}
                   >
-                    Earlier messages
+                    {copy.earlierMessages}
                   </button>
                 ) : null}
                 {(usesSavedWorkspace ? liveReplies : assistantReplies).map(
@@ -1359,10 +1351,10 @@ function RegistrationAssistantWorkspace() {
                           {status === 'sending'
                             ? assistantChat.progress || copy.loading
                             : status === 'pending'
-                              ? 'This message is still processing. History updates automatically.'
+                              ? copy.stillProcessing
                               : saved
-                                ? 'The response did not finish. Your message is saved.'
-                                : 'The response did not finish. Retry your message.'}
+                                ? copy.unfinishedSaved
+                                : copy.unfinishedRetry}
                         </p>
                         {status === 'sending' ? (
                           <div aria-hidden="true" className="space-y-2">
@@ -1391,7 +1383,7 @@ function RegistrationAssistantWorkspace() {
                                   .catch(() => undefined)
                             }}
                           >
-                            Retry saved message
+                            {copy.retrySaved}
                           </button>
                         ) : null}
                       </div>
@@ -1417,21 +1409,16 @@ function RegistrationAssistantWorkspace() {
                                 {response.student_context.source === 'sdu'
                                   ? 'SDU'
                                   : response.student_context.source === 'fixture'
-                                    ? 'Sample data'
+                                    ? copy.sampleData
                                     : 'BYTAN'}{' '}
                                 ·{' '}
                                 {response.student_context.program
                                   ? `${response.student_context.program} · `
                                   : ''}
                                 {response.student_context.year
-                                  ? `${response.student_context.year}${language === 'ru' ? '-й курс' : language === 'kk' ? '-курс' : ' year'} · `
+                                  ? `${copy.year(response.student_context.year)} · `
                                   : ''}
-                                {response.student_context.course_count}{' '}
-                                {language === 'ru'
-                                  ? 'курсов в каталоге'
-                                  : language === 'kk'
-                                    ? 'пән каталогта'
-                                    : 'courses in catalog'}
+                                {copy.catalogCount(response.student_context.course_count)}
                               </p>
                             ) : null}
                             {response.question &&
@@ -1457,17 +1444,18 @@ function RegistrationAssistantWorkspace() {
                             ) : null}
                             {response.eligible !== undefined && response.eligible !== null ? (
                               <p className="font-medium">
-                                Eligibility: {response.eligible ? 'Eligible' : 'Not eligible'}
+                                {response.eligible ? copy.eligible : copy.notEligible}
                               </p>
                             ) : null}
                             {response.course_codes?.length ? (
-                              <p>Courses: {response.course_codes.join(', ')}</p>
+                              <p>{copy.courseList(response.course_codes.join(', '))}</p>
                             ) : null}
                             {response.sections?.length || response.section_details?.length ? (
                               <AssistantSections
                                 response={response}
                                 selected={liveDraft.draft?.sections}
                                 busy={busy}
+                                language={language}
                                 onSelect={undefined}
                               />
                             ) : null}
@@ -1483,6 +1471,7 @@ function RegistrationAssistantWorkspace() {
                                 onApply={(timetable, preferences) =>
                                   void applyLiveVariant(timetable, draftRevision, preferences)
                                 }
+                                language={language}
                               />
                             ) : null}
                             {response.conflicts?.conflicts?.map((conflict, index) => (
@@ -1491,7 +1480,10 @@ function RegistrationAssistantWorkspace() {
                                 {conflict.description}
                               </p>
                             ))}
-                            <ConflictAlternatives items={response.conflicts?.alternatives} />
+                            <ConflictAlternatives
+                              items={response.conflicts?.alternatives}
+                              language={language}
+                            />
                             {response.reasons?.length ? (
                               <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
                                 {response.reasons.map((reason, reasonIndex) => (
@@ -1513,7 +1505,7 @@ function RegistrationAssistantWorkspace() {
                     role="alert"
                     className="rounded-xl border border-[var(--color-danger)]/30 bg-[var(--color-danger-bg)]/60 p-3 text-sm"
                   >
-                    <p>{assistantChat.error.message || 'Message could not be sent. Try again.'}</p>
+                    <p>{assistantChat.error.message || copy.sendFailed}</p>
                     <button
                       type="button"
                       disabled={busy}
@@ -1546,7 +1538,7 @@ function RegistrationAssistantWorkspace() {
                         } else void submitLiveMessage(composerText)
                       }}
                     >
-                      Retry
+                      {copy.retry}
                     </button>
                   </div>
                 ) : null}
@@ -1649,13 +1641,13 @@ function RegistrationAssistantWorkspace() {
                   </Button>
                 ) : null}
                 <label htmlFor="assistant-input" className="sr-only">
-                  Ask BYTAN
+                  {copy.ask}
                 </label>
                 <input
                   id="assistant-input"
                   name="assistant-input"
                   autoComplete="off"
-                  placeholder="Ask BYTAN…"
+                  placeholder={copy.askPlaceholder}
                   value={composerText}
                   onChange={(event) => setComposerText(event.currentTarget.value)}
                   disabled={assistantChat.isPending || conversations.emptyWorkspace}
@@ -1663,7 +1655,7 @@ function RegistrationAssistantWorkspace() {
                 />
                 <button
                   type="submit"
-                  aria-label="Send message"
+                  aria-label={copy.send}
                   disabled={busy || conversations.emptyWorkspace || !composerText.trim()}
                   className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)] transition-transform active:scale-95"
                 >
@@ -1676,19 +1668,14 @@ function RegistrationAssistantWorkspace() {
                   role="status"
                   className="mt-2 text-center text-xs text-[var(--color-fg-muted)]"
                 >
-                  {assistantChat.isPending
-                    ? 'Chat switching is disabled until the response arrives.'
-                    : 'Updating saved chat. Controls will be available shortly.'}
+                  {assistantChat.isPending ? copy.switchingDisabled : copy.updatingChat}
                 </p>
               ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--color-fg-subtle)]">
-                BYTAN can make mistakes. Review your schedule before registration.
+                {copy.disclaimer}
               </p>
               <p className="sr-only" aria-live="polite">
-                {lastAnnouncement ||
-                  (usesSavedWorkspace
-                    ? 'Ask for timetable variants, preview them and download an image. Register manually in SDU.'
-                    : '')}
+                {lastAnnouncement || (usesSavedWorkspace ? copy.liveIntro : '')}
               </p>
             </div>
           </section>
@@ -1700,9 +1687,9 @@ function RegistrationAssistantWorkspace() {
                 usesSavedWorkspace
                   ? []
                   : [
-                      { label: 'Required sections', done: allRequired },
-                      { label: 'One elective', done: electiveSelected },
-                      { label: 'Review timetable', done: allRequired && electiveSelected },
+                      { label: scheduleSteps.required, done: allRequired },
+                      { label: scheduleSteps.elective, done: electiveSelected },
+                      { label: scheduleSteps.review, done: allRequired && electiveSelected },
                     ]
               }
               expanded={canvasExpanded}
@@ -1716,6 +1703,7 @@ function RegistrationAssistantWorkspace() {
               source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
               liveSectionCount={liveDraft.draft?.section_ids.length}
               preview={usesSavedWorkspace && Boolean(canvasPreview)}
+              language={language}
             >
               {usesSavedWorkspace ? (
                 <LiveCanvasBody
@@ -1742,9 +1730,10 @@ function RegistrationAssistantWorkspace() {
                   }
                   onReplace={(section) => {
                     showPane('chat')
-                    void submitLiveMessage(`Show sections for ${section.course_code}`)
+                    void submitLiveMessage(copy.showSectionsFor(section.course_code))
                   }}
                   onRemove={removeLiveSection}
+                  language={language}
                   onPreferences={(preferences) => {
                     if (liveDraft.draft)
                       void liveDraft.save(liveDraft.draft, { preferences }).catch(() => undefined)

@@ -219,7 +219,7 @@ describe('/register route', () => {
     api.getCurrentAccount.mockResolvedValue(ok(ACCOUNT))
     renderWith('/register', <AppRoutes />)
 
-    expect(await screen.findByRole('button', { name: /^Your account/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Твой аккаунт/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument()
   })
 })

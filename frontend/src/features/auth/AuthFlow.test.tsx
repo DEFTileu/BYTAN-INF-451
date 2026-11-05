@@ -95,8 +95,8 @@ describe('session restore', () => {
     getCurrentAccount.mockResolvedValue(authenticated())
     renderApp('/')
 
-    expect(await screen.findByRole('button', { name: /Your account/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Your account/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Твой аккаунт/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Твой аккаунт/ })).toBeInTheDocument()
   })
 
   it('redirects to /login when the boot session check 401s', async () => {
@@ -104,7 +104,7 @@ describe('session restore', () => {
     renderApp('/')
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Your account/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Твой аккаунт/ })).not.toBeInTheDocument()
   })
 })
 
@@ -128,14 +128,14 @@ describe('protected route redirect-back', () => {
     await user.type(screen.getByLabelText(/^Password/), 'correct-horse')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByRole('button', { name: /Your account/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Твой аккаунт/ })).toBeInTheDocument()
   })
 })
 
 /** Logout is an item in the account menu now (docs/design/account-menu.md), so it is two steps. */
 async function logOut(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: /Your account/ }))
-  await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+  await user.click(screen.getByRole('button', { name: /Твой аккаунт/ }))
+  await user.click(screen.getByRole('menuitem', { name: 'Выйти' }))
 }
 
 describe('logout', () => {
@@ -145,7 +145,7 @@ describe('logout', () => {
     const user = userEvent.setup()
     renderApp('/')
 
-    await screen.findByRole('button', { name: /Your account/ })
+    await screen.findByRole('button', { name: /Твой аккаунт/ })
     await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()
@@ -158,7 +158,7 @@ describe('logout', () => {
     const user = userEvent.setup()
     renderApp('/')
 
-    await screen.findByRole('button', { name: /Your account/ })
+    await screen.findByRole('button', { name: /Твой аккаунт/ })
     await logOut(user)
 
     expect(await screen.findByRole('heading', { name: 'Log in to BYTAN' })).toBeInTheDocument()

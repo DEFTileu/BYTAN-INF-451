@@ -241,7 +241,7 @@ def test_provider_failure_has_safe_recovery_with_no_fabricated_answer():
     outcome = run(Failed())
     assert outcome.response.status == "insufficient_data"
     assert outcome.response.timetables is None
-    assert "Повторите" in outcome.response.reply
+    assert "Retry" in outcome.response.reply
 
 
 @pytest.mark.parametrize(
@@ -322,10 +322,18 @@ def test_build_snapshot_survives_later_read_and_same_turn_variant_focus():
     assert outcome.state.result_references[-1].turn_id == "a" * 32
 
 
-@pytest.mark.parametrize("language", ["en", "ru", "kk"])
-def test_native_language_is_public_without_guided_flow(language):
-    outcome = run(ScriptedProvider([ask()]), "Build with free Friday", language=language)
-    assert outcome.response.language == language
+@pytest.mark.parametrize(
+    ("message", "client", "expected"),
+    [
+        ("Build with free Friday", "ru", "en"),
+        ("Собери с свободной пятницей", "en", "ru"),
+        ("Жұманы бос қалдыр", "en", "kk"),
+        ("INF271", "kk", "kk"),
+    ],
+)
+def test_native_language_follows_the_message(message, client, expected):
+    outcome = run(ScriptedProvider([ask(), ModelResponse(text="Done")]), message, language=client)
+    assert outcome.response.language == expected
     assert outcome.response.flow is None
 
 

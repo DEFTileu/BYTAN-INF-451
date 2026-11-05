@@ -4,6 +4,7 @@ import { MessageSquare, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { Menu, MenuItem } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
 import { ApiError } from '@/api/client'
+import { guidedCopy } from './guidedCopy'
 
 export function ChatHistoryRow({
   id,
@@ -15,6 +16,7 @@ export function ChatHistoryRow({
   onSelect,
   onRename,
   onDelete,
+  language = 'en',
 }: {
   id: string
   title: string
@@ -25,7 +27,9 @@ export function ChatHistoryRow({
   onSelect: () => void
   onRename: (title: string) => Promise<void>
   onDelete: () => Promise<void>
+  language?: string
 }) {
+  const copy = guidedCopy(language)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(title)
   const [error, setError] = useState('')
@@ -45,7 +49,7 @@ export function ChatHistoryRow({
     event.preventDefault()
     const next = draft.trim()
     if (!next || next.length > 100) {
-      setError('Use 1 to 100 characters for the chat name.')
+      setError(copy.renameInvalid)
       return
     }
     if (next === title) {
@@ -58,9 +62,7 @@ export function ChatHistoryRow({
       setError('')
     } catch (cause) {
       setError(
-        cause instanceof ApiError && cause.status === 409
-          ? 'This chat changed elsewhere. The latest version is loaded; try saving again.'
-          : 'Could not rename this chat. Try again.',
+        cause instanceof ApiError && cause.status === 409 ? copy.renameConflict : copy.renameFailed,
       )
     }
   }
@@ -70,7 +72,7 @@ export function ChatHistoryRow({
       {editing ? (
         <form onSubmit={(event) => void submitRename(event)} className="space-y-1">
           <label className="sr-only" htmlFor={`rename-${id}`}>
-            Rename {title}
+            {copy.renameLabel(title)}
           </label>
           <input
             ref={inputRef}
@@ -78,8 +80,7 @@ export function ChatHistoryRow({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => {
-              if (!draft.trim() || draft.trim().length > 100)
-                setError('Use 1 to 100 characters for the chat name.')
+              if (!draft.trim() || draft.trim().length > 100) setError(copy.renameInvalid)
             }}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
@@ -93,7 +94,7 @@ export function ChatHistoryRow({
           />
           <div className="flex gap-2">
             <button type="submit" disabled={disabled} className="min-h-11 px-2 text-sm underline">
-              Save
+              {copy.save}
             </button>
             <button
               type="button"
@@ -103,7 +104,7 @@ export function ChatHistoryRow({
                 setError('')
               }}
             >
-              Cancel
+              {copy.cancel}
             </button>
           </div>
           {error ? (
@@ -138,7 +139,7 @@ export function ChatHistoryRow({
             >
               <MessageSquare size={16} className="shrink-0" aria-hidden="true" />
               {!collapsed && <span className="truncate">{title}</span>}
-              {active && <span className="sr-only">Current chat</span>}
+              {active && <span className="sr-only">{copy.currentChat}</span>}
             </button>
           ) : null}
           <Menu
@@ -148,8 +149,8 @@ export function ChatHistoryRow({
               <button
                 type="button"
                 {...props}
-                aria-label={collapsed ? title : `More options for ${title}`}
-                title={collapsed ? title : `More options for ${title}`}
+                aria-label={collapsed ? title : copy.moreOptions(title)}
+                title={collapsed ? title : copy.moreOptions(title)}
                 aria-current={collapsed && active ? 'page' : undefined}
                 aria-describedby={collapsed ? describedBy : undefined}
                 disabled={disabled}
@@ -164,14 +165,14 @@ export function ChatHistoryRow({
             )}
           >
             {collapsed ? (
-              <MenuItem icon={MessageSquare} label="Open chat" onSelect={onSelect} />
+              <MenuItem icon={MessageSquare} label={copy.openChat} onSelect={onSelect} />
             ) : null}
-            <MenuItem icon={Pencil} label="Rename" onSelect={startRename} />
+            <MenuItem icon={Pencil} label={copy.rename} onSelect={startRename} />
             <MenuItem
               icon={Trash2}
-              label="Delete"
+              label={copy.delete}
               onSelect={() => {
-                void onDelete().catch(() => setError('Could not delete this chat. Try again.'))
+                void onDelete().catch(() => setError(copy.deleteFailed))
               }}
             />
           </Menu>

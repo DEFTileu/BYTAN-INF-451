@@ -11,6 +11,7 @@ import {
 import { useState, type AnimationEventHandler, type RefObject, type ReactNode } from 'react'
 
 import { DayAgenda } from '@/features/schedule/DayAgenda'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { DAYS, type ScheduleSection } from '@/features/schedule/types'
 import { WeekCalendar } from '@/features/schedule/WeekCalendar'
 import { cn } from '@/lib/cn'
@@ -33,6 +34,7 @@ export function ScheduleCanvas({
   children,
   liveSectionCount,
   preview = false,
+  language = 'en',
 }: {
   sections: ScheduleSection[]
   steps: PlanStep[]
@@ -48,7 +50,9 @@ export function ScheduleCanvas({
   children?: ReactNode
   liveSectionCount?: number
   preview?: boolean
+  language?: string
 }) {
+  const copy = scheduleCopy(language)
   const [showGrid, setShowGrid] = useState(false)
   const periods = sections.reduce((sum, section) => sum + section.slots, 0)
   const daysWithClasses = DAYS.filter((day) => sections.some((section) => section.day === day))
@@ -76,19 +80,19 @@ export function ScheduleCanvas({
             tabIndex={-1}
             className="truncate text-sm font-semibold text-[var(--color-fg)]"
           >
-            Semester schedule
+            {copy.heading}
           </h2>
           <p className="text-xs text-[var(--color-fg-muted)]">
             {preview
-              ? 'Preview · Download or take a screenshot'
+              ? copy.subtitlePreview
               : source === 'sdu_platform'
-                ? 'Timetable preview · Register manually in SDU'
-                : `Sample draft · ${liveSectionCount ?? sections.length} selected sections · Not checked against live SDU data`}
+                ? copy.subtitleSdu
+                : copy.subtitleSample(liveSectionCount ?? sections.length)}
           </p>
         </div>
         <button
           type="button"
-          aria-label="Collapse schedule"
+          aria-label={copy.collapse}
           onClick={onCollapse}
           className={HEADER_BUTTON}
         >
@@ -96,7 +100,7 @@ export function ScheduleCanvas({
         </button>
         <button
           type="button"
-          aria-label={expanded ? 'Restore split view' : 'Expand schedule'}
+          aria-label={expanded ? copy.restore : copy.expand}
           onClick={onToggleExpand}
           className={HEADER_BUTTON}
         >
@@ -112,21 +116,17 @@ export function ScheduleCanvas({
         {children ?? (
           <>
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-              <p className="text-xs font-medium text-[var(--color-fg-muted)]">Draft at a glance</p>
+              <p className="text-xs font-medium text-[var(--color-fg-muted)]">{copy.glance}</p>
               <p className="mt-1 text-sm text-[var(--color-fg)]">
-                {sections.length} {sections.length === 1 ? 'section' : 'sections'} · {periods}{' '}
-                {periods === 1 ? 'class period' : 'class periods'} · {daysWithClasses.length}{' '}
-                {daysWithClasses.length === 1 ? 'day' : 'days'}
+                {copy.glanceSummary(sections.length, periods, daysWithClasses.length)}
               </p>
               <p className="mt-2 text-xs leading-5 text-[var(--color-fg-muted)]">
-                {source === 'sdu_platform'
-                  ? 'This is only a BYTAN draft preview. No saved SDU timetable or verified section selections are available here yet.'
-                  : 'Times and teachers below are sample data. Conflicts, prerequisites, seats and registration availability have not been verified.'}
+                {source === 'sdu_platform' ? copy.sduDisclaimer : copy.fixtureDisclaimer}
               </p>
               {nextStep ? (
                 <p className="mt-3 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-fg)]">
-                  <span className="font-semibold">Next step:</span> {nextStep.label}. Choose or
-                  change sections in the assistant.
+                  <span className="font-semibold">{copy.nextStep}</span> {nextStep.label}.{' '}
+                  {copy.nextStepHint}
                 </p>
               ) : sections.length ? (
                 <p className="mt-3 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-fg)]">
@@ -134,26 +134,25 @@ export function ScheduleCanvas({
                     className="mr-1 inline size-4 text-[var(--color-success)]"
                     aria-hidden="true"
                   />
-                  Draft selections are complete. Review them before making any registration
-                  decision.
+                  {copy.complete}
                 </p>
               ) : null}
             </div>
 
             {sections.length === 0 ? (
-              <EmptySchedule onCollapse={onCollapse} source={source} />
+              <EmptySchedule onCollapse={onCollapse} source={source} copy={copy} />
             ) : (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-[var(--color-fg)]">
-                    Selected sections
+                    {copy.selectedSections}
                   </h3>
                   <button
                     type="button"
                     onClick={onCollapse}
                     className="min-h-11 rounded-[var(--radius-md)] px-3 text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
                   >
-                    Change in assistant
+                    {copy.changeInAssistant}
                   </button>
                 </div>
                 <DayAgenda sections={sections} />
@@ -165,14 +164,13 @@ export function ScheduleCanvas({
                 htmlFor="schedule-draft-note"
                 className="block text-sm font-semibold text-[var(--color-fg)]"
               >
-                Your comment on this draft
+                {copy.noteLabel}
               </label>
               <p
                 id="schedule-draft-note-help"
                 className="mt-1 text-xs leading-5 text-[var(--color-fg-muted)]"
               >
-                Note what you want to change or ask about. This stays in this chat while the page is
-                open; it is not sent to SDU or the assistant.
+                {copy.noteHelp}
               </p>
               <textarea
                 id="schedule-draft-note"
@@ -181,7 +179,7 @@ export function ScheduleCanvas({
                 aria-describedby="schedule-draft-note-help"
                 maxLength={500}
                 rows={3}
-                placeholder="For example: I would prefer a free Friday."
+                placeholder={copy.notePlaceholder}
                 className="mt-3 w-full resize-y rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
               />
             </div>
@@ -194,7 +192,7 @@ export function ScheduleCanvas({
                   onClick={() => setShowGrid((current) => !current)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-md)] px-2 text-left text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface)]"
                 >
-                  <span>{showGrid ? 'Hide weekly grid' : 'Show weekly grid'}</span>
+                  <span>{showGrid ? copy.hideGrid : copy.showGrid}</span>
                   {showGrid ? (
                     <ChevronUp className="size-4" aria-hidden="true" />
                   ) : (
@@ -207,9 +205,7 @@ export function ScheduleCanvas({
                   </div>
                 ) : null}
                 <p className="mt-1 text-xs text-[var(--color-fg-muted)]">
-                  {showGrid
-                    ? 'The grid is available when this panel is wide enough; the day list above works at every size.'
-                    : 'Open the grid for a visual week overview; the day list above has the full details.'}
+                  {showGrid ? copy.gridOpenHint : copy.gridClosedHint}
                 </p>
               </div>
             ) : null}
@@ -226,22 +222,20 @@ const HEADER_BUTTON =
 function EmptySchedule({
   onCollapse,
   source,
+  copy,
 }: {
   onCollapse: () => void
   source: 'fixture' | 'sdu_platform'
+  copy: ReturnType<typeof scheduleCopy>
 }) {
   return (
     <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)] p-5">
       <span className="grid size-10 place-items-center rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
         <CalendarPlus className="size-5" aria-hidden="true" />
       </span>
-      <h3 className="mt-3 text-sm font-semibold text-[var(--color-fg)]">
-        No sections selected yet
-      </h3>
+      <h3 className="mt-3 text-sm font-semibold text-[var(--color-fg)]">{copy.emptyTitle}</h3>
       <p className="mt-1 text-xs leading-5 text-[var(--color-fg-muted)]">
-        {source === 'sdu_platform'
-          ? 'Live section selection is not connected yet. Chat can show course and section records, but cannot add them to this draft.'
-          : 'Choose sections in the assistant to see their days, times and teachers here.'}
+        {source === 'sdu_platform' ? copy.emptySdu : copy.emptyFixture}
       </p>
       {source === 'fixture' ? (
         <button
@@ -249,7 +243,7 @@ function EmptySchedule({
           onClick={onCollapse}
           className="mt-3 min-h-11 rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)]"
         >
-          Choose sections
+          {copy.chooseSections}
         </button>
       ) : null}
     </div>
