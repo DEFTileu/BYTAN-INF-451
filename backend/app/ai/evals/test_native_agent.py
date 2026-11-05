@@ -456,10 +456,38 @@ def test_small_talk_shows_the_model_reply():
 
 @pytest.mark.parametrize(
     "text",
-    ["", "   ", "You can take INF351 next term.", "Sure, you are eligible for it."],
+    [
+        "",
+        "   ",
+        "You can take INF351 next term.",
+        "Sure, you are eligible for it.",
+        "Да, ты можешь записаться на Машинное обучение.",
+        "Осталось 3 места.",
+        "Бұл курсқа тіркелуге болады.",
+        "Привет! " * 100,
+    ],
 )
 def test_empty_or_ungrounded_small_talk_falls_back_to_capabilities(text):
     outcome = run(ScriptedProvider([ModelResponse(text=text)]), "привет кто ты?", language="en")
     assert "Я BYTAN — помощник" in outcome.response.reply
     assert "INF351" not in outcome.response.reply
     assert outcome.response.tools_called == []
+
+
+def test_model_text_never_shown_after_a_tool_ran_without_a_visible_result():
+    provider = ScriptedProvider(
+        [
+            tool("update_preferences", {"required_free_days": ["friday"]}),
+            ModelResponse(text="Done! Your timetable has no Friday classes."),
+        ]
+    )
+    outcome = run(provider, "Friday must be free")
+    assert "Done!" not in outcome.response.reply
+
+
+def test_greeting_reaches_the_model_with_the_language():
+    provider = ScriptedProvider([ModelResponse(text="Привет! Чем помочь?")])
+    run(provider, "Привет, кто ты?", language="en")
+    request = json.loads(provider.calls[0].messages[-1]["content"])
+    assert request["request"] == "привет кто ты"
+    assert request["language"] == "ru"

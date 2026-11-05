@@ -34,6 +34,13 @@ TURN_SECONDS = 45.0
 MODEL_SECONDS = 15.0
 SYSTEM = (Path(__file__).parent.parent / "prompts" / "agent.md").read_text()
 
+# shortcut: keyword floor for ru/kk/en verdicts in small talk; grounding.py covers English only.
+ACADEMIC_CLAIM = re.compile(
+    r"\d|prerequisite|eligib|seat|registr|enrol|пререквизит|допуск|доступ|мест|запис|регистр|"
+    r"зачисл|тіркел|алуға|рұқсат|орын",
+    re.I,
+)
+
 COPY = {
     "en": {
         "recovery": "The assistant could not complete this request. Retry or use a manual tool.",
@@ -238,6 +245,7 @@ class NativeAgent:
                 "content": json.dumps(
                     {
                         "request": safe,
+                        "language": lang,
                         "task": task,
                         "selected_course_codes": bridge.selected_codes,
                         "read_target_course_codes": bridge.normalize_selection(target_codes)
@@ -301,7 +309,13 @@ class NativeAgent:
                 if latest is not None:
                     return finish(latest)
                 text = (model.text or "").strip()
-                if text and check_grounding(text, []).grounded:
+                if (
+                    not used
+                    and not (state and state.pending_question)
+                    and 0 < len(text) <= 500
+                    and check_grounding(text, []).grounded
+                    and not ACADEMIC_CLAIM.search(text)
+                ):
                     return finish(
                         AssistantChatResponse(
                             intent="unsupported",
