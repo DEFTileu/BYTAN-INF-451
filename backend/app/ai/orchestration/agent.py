@@ -11,7 +11,7 @@ from typing import Optional
 
 from app.ai.orchestration.agent_context import safe_agent_text
 from app.ai.orchestration.agent_reply import localized_reply
-from app.ai.orchestration.guided_assistant import message_language
+from app.ai.orchestration.guided_assistant import TEXT, message_language
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse, ProviderError
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.agent_state import (
@@ -38,8 +38,8 @@ COPY = {
         "recovery": "The assistant could not complete this request. Retry or use a manual tool.",
         "clarify": "Choose an option or clarify your answer to continue.",
         "cancelled": "Request cancelled. Your saved plan has not changed.",
+        "help": TEXT["en"]["about"],
         "limit": "This request reached the assistant's limit. Refine it or use a manual tool.",
-        "help": "Choose courses, build a timetable, inspect sections or check your draft.",
         "unsupported": "Fixed meetings and hard time cutoffs are not supported. Time preferences "
         "rank alternatives; required free days are supported. Your saved plan has not changed.",
     },
@@ -47,8 +47,8 @@ COPY = {
         "recovery": "Не удалось завершить запрос. Повторите его или выберите тул вручную.",
         "clarify": "Выберите вариант или уточните ответ, чтобы продолжить.",
         "cancelled": "Запрос отменён. Сохранённый план не изменился.",
+        "help": TEXT["ru"]["about"],
         "limit": "Достигнут лимит запроса. Уточните его или выберите тул вручную.",
-        "help": "Можно выбрать курсы, построить расписание, посмотреть секции или проверить план.",
         "unsupported": "Фиксация занятий и жёсткие ограничения времени пока не поддерживаются. "
         "Время влияет на рейтинг вариантов; обязательные свободные дни поддерживаются. "
         "Сохранённый план не изменился.",
@@ -57,8 +57,8 @@ COPY = {
         "recovery": "Сұрауды аяқтау мүмкін болмады. Қайталаңыз немесе құралды таңдаңыз.",
         "clarify": "Жалғастыру үшін нұсқаны таңдаңыз немесе жауабыңызды нақтылаңыз.",
         "cancelled": "Сұрау тоқтатылды. Сақталған жоспар өзгермеді.",
+        "help": TEXT["kk"]["about"],
         "limit": "Сұрау шегіне жетті. Нақтылаңыз немесе құралды таңдаңыз.",
-        "help": "Курстарды таңдау, кесте құру, секцияларды қарау немесе жоспарды тексеру мүмкін.",
         "unsupported": "Сабақтарды бекіту және уақыттың қатаң шектері әзірге қолдау таппайды. "
         "Уақыт нұсқаларды бағалайды; міндетті бос күндер қолдау табады. Жоспар өзгермеді.",
     },
