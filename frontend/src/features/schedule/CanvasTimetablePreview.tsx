@@ -3,6 +3,7 @@ import type { BuildTimetableResponse } from '@/api/generated'
 import { Button } from '@/components/ui/Button'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 
 export function CanvasTimetablePreview({
   result,
@@ -15,6 +16,7 @@ export function CanvasTimetablePreview({
   notices?: ReactNode
   downloadNotes?: string[]
 }) {
+  const copy = scheduleCopy(language)
   const [selected, setSelected] = useState(0)
   const timetables = result.timetables ?? []
   const index = selected < timetables.length ? selected : 0
@@ -23,7 +25,7 @@ export function CanvasTimetablePreview({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Choose timetable variant" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={copy.chooseVariant} className="flex flex-wrap gap-2">
           {timetables.map((_, i) => (
             <Button
               key={i}
@@ -31,19 +33,19 @@ export function CanvasTimetablePreview({
               aria-pressed={index === i}
               onClick={() => setSelected(i)}
             >
-              Variant {i + 1}
+              {copy.variant(i + 1)}
             </Button>
           ))}
         </div>
         <DownloadScheduleButton
           sections={timetable.sections}
           notes={downloadNotes}
-          title={`BYTAN · Variant ${index + 1}`}
+          title={`BYTAN · ${copy.variant(index + 1)}`}
           language={language}
         />
       </div>
       <div aria-live="polite" className="sr-only">
-        Preview · Variant {index + 1}
+        {copy.previewVariant(index + 1)}
       </div>
       <LiveScheduleView sections={timetable.sections} language={language} />
       <ul className="text-xs">

@@ -12,6 +12,7 @@ import {
 
 import { useLocation } from 'react-router-dom'
 
+import { accountMenuCopy } from '@/components/accountMenuCopy'
 import { Menu, MenuItem, MenuLabel, MenuSeparator, MenuSub } from '@/components/ui/Menu'
 import { useTheme } from '@/hooks/useTheme'
 import type { ThemePreference } from '@/lib/theme'
@@ -24,12 +25,11 @@ const CHEVRON = 'size-4 transition-transform duration-200 ease-fluid group-aria-
 /** Order matters: the two explicit choices first, then the one that defers to the device. */
 const THEME_CHOICES: ReadonlyArray<{
   value: ThemePreference
-  label: string
   icon: typeof Sun
 }> = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
+  { value: 'system', icon: Monitor },
 ]
 
 /**
@@ -56,6 +56,7 @@ export function AccountMenu({
   trigger,
   collapsed = false,
   isAdmin = false,
+  language = 'en',
 }: {
   email: string
   fullName?: string | null
@@ -66,13 +67,15 @@ export function AccountMenu({
   /** Workspace only: the sidebar is collapsed to its 68px rail, so the trigger is the avatar alone. */
   collapsed?: boolean
   isAdmin?: boolean
+  language?: string
 }) {
+  const copy = accountMenuCopy(language)
   const { preference, resolved, system, setPreference } = useTheme()
   // The screen's own query survives opening the profile dialog over it.
   const { search } = useLocation()
-  const created = formatAccountDate(createdAt)
+  const created = formatAccountDate(createdAt, copy.locale)
   const name = fullName?.trim() || email
-  const accountLabel = `Your account, ${name}${name !== email ? `, ${email}` : ''}`
+  const accountLabel = copy.account(name !== email ? `${name}, ${email}` : name)
 
   return (
     <Menu
@@ -149,40 +152,36 @@ export function AccountMenu({
           ) : null}
           {created ? (
             <span className="block text-xs text-[var(--color-fg-muted)]">
-              Account created {created}
+              {copy.created(created)}
             </span>
           ) : null}
         </span>
       </MenuLabel>
 
-      <MenuItem icon={UserRound} label="Profile" to={panelLink(search, 'profile')} />
+      <MenuItem icon={UserRound} label={copy.profile} to={panelLink(search, 'profile')} />
 
-      <MenuItem icon={Settings} label="Settings" to={panelLink(search, 'settings')} />
+      <MenuItem icon={Settings} label={copy.settings} to={panelLink(search, 'settings')} />
 
       {isAdmin ? (
-        <MenuItem icon={ShieldCheck} label="Admin" to={panelLink(search, 'admin')} />
+        <MenuItem icon={ShieldCheck} label={copy.admin} to={panelLink(search, 'admin')} />
       ) : null}
 
       {/* The icon is the theme on screen, not the preference: under `System` it has to track the
           device, or the trigger would claim a setting the page is not showing. */}
-      <MenuSub icon={resolved === 'dark' ? Moon : Sun} label="Theme">
+      <MenuSub icon={resolved === 'dark' ? Moon : Sun} label={copy.theme}>
         {THEME_CHOICES.map((choice) => (
           <MenuItem
             key={choice.value}
             role="menuitemradio"
             icon={choice.icon}
-            label={choice.label}
+            label={copy[choice.value]}
             checked={preference === choice.value}
             // Only `System` gets a second line, and only to say what picking it would give —
             // otherwise "System" tells the student nothing about what they are about to see. It
             // reports the *device*, not the screen: with Light chosen on a dark-set laptop the
             // screen is light while System would still mean dark, and describing the screen there
             // would misreport the option. It moves live if the OS theme flips with the menu open.
-            reason={
-              choice.value === 'system'
-                ? `Follows your device · currently ${system === 'dark' ? 'dark' : 'light'}`
-                : undefined
-            }
+            reason={choice.value === 'system' ? copy.followsDevice(system === 'dark') : undefined}
             // Never colour or a tick alone: `aria-checked` carries it for assistive tech, and the
             // label is right beside the mark for everyone else.
             trailing={
@@ -206,7 +205,7 @@ export function AccountMenu({
           The menu stays open while the request runs — closing it would leave no feedback at all. */}
       <MenuItem
         icon={LogOut}
-        label={isLoggingOut ? 'Logging out…' : 'Log out'}
+        label={isLoggingOut ? copy.loggingOut : copy.logOut}
         busy={isLoggingOut}
         onSelect={onLogout}
         closeOnSelect={false}
@@ -239,13 +238,13 @@ function Avatar({ className }: { className?: string }) {
 /**
  * `created_at` → a readable date, or `null` when the value is not a date we can render.
  *
- * Explicit `en-GB` rather than the browser locale: BYTAN's UI copy is English, and a date that
- * changes shape per visitor is one more thing a screenshot in a bug report cannot be trusted on.
+ * The locale follows the UI language rather than the browser, so a date never changes shape
+ * independently of the copy around it.
  */
-function formatAccountDate(value: string): string | null {
+function formatAccountDate(value: string, locale: string): string | null {
   const time = Date.parse(value)
   if (Number.isNaN(time)) return null
-  return new Date(time).toLocaleDateString('en-GB', {
+  return new Date(time).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',

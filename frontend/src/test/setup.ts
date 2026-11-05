@@ -86,3 +86,6 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = function scrollIntoView() {}
 }
+
+/** The assistant page defaults to the browser language; the page tests were written for Russian. */
+Object.defineProperty(navigator, 'languages', { configurable: true, value: ['ru-RU'] })

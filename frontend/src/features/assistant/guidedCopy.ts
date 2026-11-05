@@ -360,3 +360,11 @@ const KK: GuidedCopy = {
 export function guidedCopy(language: string = 'en'): GuidedCopy {
   return language === 'ru' ? RU : language === 'kk' ? KK : EN
 }
+
+export function browserLanguage(): 'en' | 'ru' | 'kk' {
+  for (const tag of [...(navigator.languages ?? []), navigator.language]) {
+    const code = tag?.slice(0, 2).toLowerCase()
+    if (code === 'en' || code === 'ru' || code === 'kk') return code
+  }
+  return 'ru'
+}

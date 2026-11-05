@@ -55,6 +55,7 @@ export function AssistantSections({
                             section={section}
                             groupLabel={copy.kinds[kind] ?? kind}
                             snapshot
+                            language={language}
                           />
                         </ul>
                         {onSelect ? (

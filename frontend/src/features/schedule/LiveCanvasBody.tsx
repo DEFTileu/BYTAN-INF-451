@@ -11,6 +11,7 @@ import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
 import { latestSeatsFetchedAt } from '@/lib/seats'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
 import type { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
 
@@ -18,7 +19,7 @@ export function LiveCanvasBody({
   state,
   alternatives,
   onChoose,
-  guided,
+  language = 'en',
 }: {
   state: ReturnType<typeof useAssistantDraft>
   note: string
@@ -35,73 +36,70 @@ export function LiveCanvasBody({
   onChangeCourses?: () => void
   onChangePreferences?: () => void
   previewPreferences?: PreferencesRequest
+  language?: string
 }) {
+  const copy = scheduleCopy(language)
   if (alternatives)
-    return <TimetableAlternatives result={alternatives} calendar language={guided?.language} />
+    return <TimetableAlternatives result={alternatives} calendar language={language} />
   const draft = state.draft
   return (
     <div className="space-y-4">
       {state.loading ? (
-        <div role="status" aria-label="Loading timetable">
+        <div role="status" aria-label={copy.loadingTimetable}>
           <Skeleton className="h-64" />
         </div>
       ) : null}
       {state.error ? (
         <Alert
           tone="danger"
-          title="Could not load timetable context"
+          title={copy.loadError}
           action={
             <Button variant="secondary" onClick={state.retry}>
-              Retry
+              {copy.retry}
             </Button>
           }
         />
       ) : null}
       {draft?.sections.length ? (
         <>
-          <SeatsAsOf at={latestSeatsFetchedAt(draft.sections)} />
+          <SeatsAsOf at={latestSeatsFetchedAt(draft.sections)} language={language} />
           <LiveScheduleView
             sections={draft.sections}
             conflicts={draft.validation.conflicts}
-            language={guided?.language}
+            language={language}
           />
           {draft.missing_section_ids?.length ||
           draft.validation.full_section_ids?.length ||
           draft.validation.unavailable_courses?.length ? (
-            <Alert title="Some timetable data needs review" quiet>
-              Some courses or sections are unavailable or were reported full. This is a preview, not
-              confirmation of registration.
+            <Alert title={copy.needsReview} quiet>
+              {copy.needsReviewBody}
             </Alert>
           ) : null}
           <DownloadScheduleButton
             sections={draft.sections}
             notes={[
-              'Existing conversation selections; prerequisites, current seats and section pairing are not confirmed.',
+              copy.noteExisting,
               ...(draft.validation.conflicts?.map((item) => item.description) ?? []),
-              ...(draft.missing_section_ids?.length
-                ? ['Some selected sections are unavailable.']
-                : []),
-              ...(draft.validation.full_section_ids?.length
-                ? ['Some sections were reported full.']
-                : []),
+              ...(draft.missing_section_ids?.length ? [copy.noteMissingSections] : []),
+              ...(draft.validation.full_section_ids?.length ? [copy.noteFullSections] : []),
               ...(draft.validation.unavailable_courses?.length
-                ? ['Some courses are unavailable.']
+                ? [copy.noteUnavailableCourses]
                 : []),
             ]}
-            language={guided?.language}
+            language={language}
           />
         </>
       ) : !state.loading ? (
         <Alert
-          title="No timetable yet"
+          title={copy.noTimetable}
           quiet
           action={
             <Button variant="secondary" onClick={onChoose}>
-              Ask the assistant
+              {copy.askAssistant}
             </Button>
           }
         >
-          Describe your courses and preferences in chat. The timetable will appear here.
+          {copy.noTimetableBody}
         </Alert>
       ) : null}
     </div>

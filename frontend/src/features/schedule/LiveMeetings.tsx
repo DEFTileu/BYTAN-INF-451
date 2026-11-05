@@ -2,6 +2,7 @@ import type { ConflictRead, SectionRead } from '@/api/generated'
 import { AlertTriangle } from 'lucide-react'
 import { formatSlot, formatWeekdayLong } from '@/lib/time'
 import { cn } from '@/lib/cn'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
@@ -9,19 +10,22 @@ export function LiveMeetings({
   sections,
   conflicts = [],
   grid = false,
+  language = 'en',
 }: {
   sections: SectionRead[]
   conflicts?: ConflictRead[]
   grid?: boolean
+  language?: string
 }) {
+  const copy = scheduleCopy(language)
   const days = DAYS.filter((day) =>
     sections.some((section) => section.slots?.some((slot) => slot.weekday === day)),
   )
   return (
     <div className={cn('space-y-3', grid && 'grid grid-cols-2 gap-3 space-y-0')}>
       {days.map((day) => (
-        <section key={day} aria-label={formatWeekdayLong(day)} className="min-w-0">
-          <h3 className="mb-2 text-sm font-semibold">{formatWeekdayLong(day)}</h3>
+        <section key={day} aria-label={formatWeekdayLong(day, language)} className="min-w-0">
+          <h3 className="mb-2 text-sm font-semibold">{formatWeekdayLong(day, language)}</h3>
           <ul className="space-y-2">
             {sections
               .flatMap((section) =>
@@ -47,15 +51,15 @@ export function LiveMeetings({
                       {section.course_code} · {section.id}
                     </p>
                     <p>
-                      {formatSlot(slot)} · {slot.room || 'Room not announced'}
+                      {formatSlot(slot, language)} · {slot.room || copy.room}
                     </p>
                     <p className="text-[var(--color-fg-muted)]">
-                      Instructor: {section.instructor || 'Not announced'}
+                      {copy.instructor}: {section.instructor || copy.unknownInstructor}
                     </p>
                     {conflict ? (
                       <p className="font-medium text-[var(--color-danger)]">
                         <AlertTriangle className="mr-1 inline size-4" aria-hidden="true" />
-                        Timetable conflict — see draft checks
+                        {copy.conflict}
                       </p>
                     ) : null}
                   </li>
@@ -65,14 +69,14 @@ export function LiveMeetings({
         </section>
       ))}
       {sections.some((section) => !section.slots?.length) ? (
-        <section aria-label="Time not announced">
-          <h3 className="text-sm font-semibold">Time not announced</h3>
+        <section aria-label={copy.timeNotAnnounced}>
+          <h3 className="text-sm font-semibold">{copy.timeNotAnnounced}</h3>
           <ul>
             {sections
               .filter((section) => !section.slots?.length)
               .map((section) => (
                 <li key={section.id}>
-                  {section.id} · Instructor: {section.instructor || 'Not announced'}
+                  {section.id} · {copy.instructor}: {section.instructor || copy.unknownInstructor}
                 </li>
               ))}
           </ul>

@@ -37,7 +37,7 @@ import { AssistantToolActivity } from '@/features/assistant/AssistantToolActivit
 import { assistantToolsCopy, type AssistantTool } from '@/features/assistant/assistantToolsCopy'
 import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
 import { useQuestionDrafts } from '@/features/assistant/useQuestionDrafts'
-import { guidedCopy } from '@/features/assistant/guidedCopy'
+import { browserLanguage, guidedCopy } from '@/features/assistant/guidedCopy'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStoredSize } from '@/hooks/useStoredSize'
 import { cn } from '@/lib/cn'
@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/QuestionCard'
 import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
 import { ScheduleCanvas } from '@/features/schedule/ScheduleCanvas'
+import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { LiveCanvasBody } from '@/features/schedule/LiveCanvasBody'
 import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
 import { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
@@ -262,9 +263,10 @@ function RegistrationAssistantWorkspace() {
   const canvasPreviewRevision = currentPreview
     ? latestTurn?.draft_revision
     : builtPreview?.draft.revision
-  const language = latestResponse?.language ?? latestResponse?.flow?.language ?? 'ru'
+  const language = latestResponse?.language ?? latestResponse?.flow?.language ?? browserLanguage()
   const copy = guidedCopy(language)
   const toolCopy = assistantToolsCopy(language)
+  const scheduleSteps = scheduleCopy(language).steps
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsButtonRef = useRef<HTMLButtonElement>(null)
   const [questionDrafts, setQuestionDrafts] = useQuestionDrafts(account?.id)
@@ -337,7 +339,7 @@ function RegistrationAssistantWorkspace() {
     bootstrapping.current = true
     try {
       const draft = liveDraft.draft ?? (await liveDraft.ensureDraft())
-      await conversations.send('', draft, { action: 'start', language: 'ru' })
+      await conversations.send('', draft, { action: 'start', language: browserLanguage() })
     } catch {
       setLastAnnouncement(copy.failure)
     } finally {
@@ -751,18 +753,12 @@ function RegistrationAssistantWorkspace() {
           ? { course_codes: draft.course_codes.filter((code) => code !== section.course_code) }
           : {}),
       })
-      .then(({ draft: saved }) => {
+      .then(() => {
         if (activeContext.current !== context) return
         setLastAnnouncement(copy.selectionRemoved)
         requestAnimationFrame(() => {
           if (activeContext.current !== context) return
-          const canvas = document.getElementById('schedule-canvas')
-          const next = saved.sections[0]
-          const label = next ? `Remove ${next.id}` : 'Choose sections'
-          const action = Array.from(
-            canvas?.querySelectorAll<HTMLButtonElement>('button') ?? [],
-          ).find((button) => button.textContent === label)
-          action?.focus()
+          scheduleHeadingRef.current?.focus()
         })
       })
       .catch(() => undefined)
@@ -1047,6 +1043,7 @@ function RegistrationAssistantWorkspace() {
                 isAdmin={account.is_admin}
                 onLogout={handleLogout}
                 isLoggingOut={logoutMutation.isPending}
+                language={language}
               />
             ) : null}
           </div>
@@ -1474,6 +1471,7 @@ function RegistrationAssistantWorkspace() {
                                 onApply={(timetable, preferences) =>
                                   void applyLiveVariant(timetable, draftRevision, preferences)
                                 }
+                                language={language}
                               />
                             ) : null}
                             {response.conflicts?.conflicts?.map((conflict, index) => (
@@ -1482,7 +1480,10 @@ function RegistrationAssistantWorkspace() {
                                 {conflict.description}
                               </p>
                             ))}
-                            <ConflictAlternatives items={response.conflicts?.alternatives} />
+                            <ConflictAlternatives
+                              items={response.conflicts?.alternatives}
+                              language={language}
+                            />
                             {response.reasons?.length ? (
                               <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
                                 {response.reasons.map((reason, reasonIndex) => (
@@ -1686,9 +1687,9 @@ function RegistrationAssistantWorkspace() {
                 usesSavedWorkspace
                   ? []
                   : [
-                      { label: 'Required sections', done: allRequired },
-                      { label: 'One elective', done: electiveSelected },
-                      { label: 'Review timetable', done: allRequired && electiveSelected },
+                      { label: scheduleSteps.required, done: allRequired },
+                      { label: scheduleSteps.elective, done: electiveSelected },
+                      { label: scheduleSteps.review, done: allRequired && electiveSelected },
                     ]
               }
               expanded={canvasExpanded}
@@ -1702,6 +1703,7 @@ function RegistrationAssistantWorkspace() {
               source={isLiveSduAccount ? 'sdu_platform' : 'fixture'}
               liveSectionCount={liveDraft.draft?.section_ids.length}
               preview={usesSavedWorkspace && Boolean(canvasPreview)}
+              language={language}
             >
               {usesSavedWorkspace ? (
                 <LiveCanvasBody
@@ -1731,6 +1733,7 @@ function RegistrationAssistantWorkspace() {
                     void submitLiveMessage(copy.showSectionsFor(section.course_code))
                   }}
                   onRemove={removeLiveSection}
+                  language={language}
                   onPreferences={(preferences) => {
                     if (liveDraft.draft)
                       void liveDraft.save(liveDraft.draft, { preferences }).catch(() => undefined)
