@@ -120,7 +120,7 @@ def test_sdu_account_without_a_session_row_never_falls_back_to_the_demo(client, 
 def test_unreachable_sdu_is_a_502(client, sdu, monkeypatch):
     import httpx
     sign_in(client, sdu)
-    sdu_live.session_data_cache.clear()
+    sdu_live.clear_caches()
 
     def down(request):
         raise httpx.ConnectError("down")

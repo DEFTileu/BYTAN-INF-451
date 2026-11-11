@@ -43,7 +43,11 @@ class Settings:
     sdu_client_secret: str = os.getenv("SDU_CLIENT_SECRET", "")
     sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL", "")
     sdu_base_url: str = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech")
-    sdu_cache_seconds: int = int(os.getenv("SDU_CACHE_SECONDS", "300"))
+    sdu_cache_seconds: int = int(os.getenv("SDU_CACHE_SECONDS", "300"))  # personal data, per SDU session
+    sdu_sections_fresh_seconds: int = int(os.getenv("SDU_SECTIONS_FRESH_SECONDS", "120"))  # seats move during registration
+    sdu_stale_seconds: int = int(os.getenv("SDU_STALE_SECONDS", "1800"))  # extra window served stale while refreshing
+    sdu_personal_cache_max: int = int(os.getenv("SDU_PERSONAL_CACHE_MAX", "1024"))  # sessions
+    sdu_sections_cache_max: int = int(os.getenv("SDU_SECTIONS_CACHE_MAX", "512"))  # courses
 
     openrouter_key: str = os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("OPENROUTER_MODEL", "anthropic/claude-haiku-4.5")

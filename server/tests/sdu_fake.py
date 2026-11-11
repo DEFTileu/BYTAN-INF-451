@@ -79,7 +79,7 @@ class FakeSdu:
 
 @pytest.fixture(autouse=True)
 def _fresh_cache():
-    sdu_live.session_data_cache.clear()
+    sdu_live.clear_caches()
 
 
 @pytest.fixture

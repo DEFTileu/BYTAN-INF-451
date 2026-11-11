@@ -11,8 +11,14 @@ A small FastAPI app that replaces `backend/`. Goals: fast, few layers, readable 
   stored only as a hash in `auth_sessions`. Logout revokes the session at once.
 - **SDU session, the old design.** PKCE verifier encrypted with Fernet in `sdu_oauth_states`,
   browser nonce stored only as a hash, the SDU token encrypted in `sdu_sessions` and bound to the
-  auth session. SDU students read their catalog, profile and transcript live through it, cached
-  per session; email accounts use the demo catalog in `bytan/data/demo.json`.
+  auth session. SDU students read their catalog, profile and transcript live through it. Cache
+  (`sdu_live.SwrCache`, process-local, stale-while-revalidate): personal data (course list, transcript,
+  profile) is keyed by SDU session and fresh for `SDU_CACHE_SECONDS` (300); sections are keyed by course
+  code and shared by all students (fetched with the requester's token, only shared fields cached), fresh
+  for `SDU_SECTIONS_FRESH_SECONDS` (120). After the fresh window an entry is served stale for
+  `SDU_STALE_SECONDS` (1800) more while one background refresh runs (a failed one keeps the stale value);
+  older than that it loads synchronously. Concurrent misses on a key share one SDU call. LRU caps:
+  `SDU_PERSONAL_CACHE_MAX` (1024 sessions), `SDU_SECTIONS_CACHE_MAX` (512 courses); email accounts use the demo catalog in `bytan/data/demo.json`.
 - **Rules decide, the LLM explains.** Eligibility, conflicts, timetables and recommendations are
   pure functions in `bytan/domain/` and are tested without a model. The assistant only calls them.
 - **Works offline.** Without `OPENROUTER_API_KEY` the assistant uses a keyword router

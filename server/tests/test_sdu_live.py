@@ -1,6 +1,6 @@
 import pytest
 
-from bytan.sdu_live import SessionDataCache, map_sections, parse_schedule
+from bytan.sdu_live import SwrCache, map_sections, parse_schedule
 
 
 def _slots(text):
@@ -36,17 +36,17 @@ def test_one_unreadable_section_is_skipped_not_fatal():
     assert [s.id for s in map_sections({"courses": [good, bad]})] == ["INF351-01N"]
 
 
-def test_cache_expires_by_ttl_and_drops_by_scope():
+def test_cache_expires_by_ttl_and_drops_by_key():
     now = [0.0]
-    cache, loads = SessionDataCache(clock=lambda: now[0]), []
+    cache, loads = SwrCache("t", 8, clock=lambda: now[0]), []
 
     def load():
         loads.append(1)
         return {"n": len(loads)}
 
-    assert cache.read("s", "r", 10, load) == {"n": 1} == cache.read("s", "r", 10, load)
+    assert cache.get("s", 10, 0, load) == {"n": 1} == cache.get("s", 10, 0, load)
     now[0] = 11
-    assert cache.read("s", "r", 10, load) == {"n": 2}
+    assert cache.get("s", 10, 0, load) == {"n": 2}
     cache.drop("s")
-    assert cache.read("s", "r", 10, load) == {"n": 3}
-    assert cache.read("s", "r", 0, load) == {"n": 4}  # ttl 0 disables the cache
+    assert cache.get("s", 10, 0, load) == {"n": 3}
+    assert cache.get("s", 0, 0, load) == {"n": 4}  # fresh 0 disables the cache

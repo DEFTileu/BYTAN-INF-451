@@ -11,10 +11,10 @@ from __future__ import annotations
 import logging
 import re
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
-from threading import RLock
+from threading import Lock
 from time import monotonic
 from typing import Any, Callable
 from urllib.parse import quote
@@ -54,49 +54,122 @@ class _Unavailable(Exception):
     """SDU is unreachable or answered something unreadable."""
 
 
-# ---------- cache (ported from cache.py) ----------
+# ---------- cache ----------
 
-class SessionDataCache:
-    """Bounded process-local cache, scoped to one SDU session row. Hits are copies."""
+_refresher = ThreadPoolExecutor(max_workers=4, thread_name_prefix="sdu-refresh")
 
-    def __init__(self, max_entries: int = 128, clock: Callable[[], float] = monotonic):
-        self._entries: OrderedDict[tuple[str, str], tuple[float, Any]] = OrderedDict()
-        self._lock = RLock()
-        self._loads = [RLock() for _ in range(16)]  # one load per key at a time, not one global lock
+
+class SwrCache:
+    """Bounded process-local stale-while-revalidate cache with single-flight loads. Hits are copies.
+
+    An entry is fresh for `fresh` seconds, then served stale for `stale` more seconds while one background
+    refresh runs; older than that it is loaded synchronously. Misses on one key share one load; other keys
+    never wait for it. Least recently used entries go first once `max_entries` is exceeded.
+    """
+
+    def __init__(self, kind: str, max_entries: int, clock: Callable[[], float] = monotonic,
+                 executor: Any = None, log_keys: bool = False, drop_on_reject: bool = False):
+        self._kind = kind
         self._max_entries = max_entries
         self._clock = clock
+        self._executor = executor or _refresher
+        self._log_keys = log_keys  # a personal key is a session id: never logged
+        self._drop_on_reject = drop_on_reject
+        self._entries: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+        self._flights: dict[str, Future] = {}
+        self._refreshing: set[str] = set()
+        self._generation = 0  # bumped by drop/clear so a load that began before it cannot resurrect the entry
+        self._lock = Lock()
 
-    def read(self, scope: str, resource: str, ttl: int, load: Callable[[], Any]) -> Any:
-        if ttl <= 0:
+    def get(self, key: str, fresh: float, stale: float, load: Callable[[], Any]) -> Any:
+        if fresh <= 0:
             return load()
-        key = (scope, resource)
-        with self._loads[hash(key) % len(self._loads)]:
+        while True:
+            refresh = False
             with self._lock:
-                for expired in [k for k, (end, _) in self._entries.items() if end <= self._clock()]:
-                    del self._entries[expired]
+                now_ = self._clock()
                 hit = self._entries.get(key)
+                if hit is not None and now_ - hit[0] >= fresh + stale:
+                    del self._entries[key]
+                    hit = None
+                gen = self._generation
                 if hit is not None:
                     self._entries.move_to_end(key)
+                    refresh = now_ - hit[0] >= fresh and key not in self._refreshing
+                    if refresh:
+                        self._refreshing.add(key)
+                else:
+                    flight = self._flights.get(key)
+                    leader = flight is None
+                    if leader:
+                        flight = self._flights[key] = Future()
             if hit is not None:
+                if refresh:
+                    self._executor.submit(self._refresh, key, load, gen)
                 return deepcopy(hit[1])
-            value = load()
-            with self._lock:
-                self._entries[key] = (self._clock() + ttl, deepcopy(value))
-                while len(self._entries) > self._max_entries:
-                    self._entries.popitem(last=False)
-            return value
+            if leader:
+                try:
+                    value = load()
+                    self._store(key, value, gen)
+                except BaseException as exc:
+                    self._end_flight(key)  # before waking waiters, so a retrying waiter becomes the next leader
+                    flight.set_exception(exc)
+                    raise
+                self._end_flight(key)
+                flight.set_result(value)
+                return deepcopy(value)
+            try:
+                return deepcopy(flight.result())
+            except _Rejected:
+                continue  # the leader's token was dead; this caller's own token may not be
 
-    def drop(self, scope: str) -> None:
+    def _end_flight(self, key: str) -> None:
         with self._lock:
-            for key in [k for k in self._entries if k[0] == scope]:
-                del self._entries[key]
+            self._flights.pop(key, None)
+
+    def _store(self, key: str, value: Any, gen: int) -> None:
+        with self._lock:
+            if gen != self._generation:
+                return
+            self._entries[key] = (self._clock(), value)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def _refresh(self, key: str, load: Callable[[], Any], gen: int) -> None:
+        try:
+            self._store(key, load(), gen)
+        except _Rejected:
+            # Not ours to end the session: the next synchronous request meets the 401 itself.
+            if self._drop_on_reject:
+                with self._lock:
+                    self._entries.pop(key, None)
+        except Exception as exc:  # the stale value stays; only the kind, the course code and the error class are logged
+            logger.warning("SDU %s refresh failed (%s): %s", self._kind, key if self._log_keys else "-",
+                           type(exc).__name__)
+        finally:
+            with self._lock:
+                self._refreshing.discard(key)
+
+    def drop(self, key: str) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+            self._generation += 1
 
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
+            self._generation += 1
 
 
-session_data_cache = SessionDataCache()
+# Personal data (course list, transcript, profile) per SDU session; sections per course code for everyone.
+personal_cache = SwrCache("personal", settings().sdu_personal_cache_max, drop_on_reject=True)
+sections_cache = SwrCache("sections", settings().sdu_sections_cache_max, log_keys=True)
+
+
+def clear_caches() -> None:
+    personal_cache.clear()
+    sections_cache.clear()
 
 
 # ---------- HTTP ----------
@@ -246,7 +319,20 @@ def _year(rows: list[dict]) -> int:
     return (max(graded) + 1) // 2 if graded else 1
 
 
-def _fetch(token: str) -> Loaded:
+@dataclass
+class _Personal:
+    """What SDU knows about one student, minus the sections (those are shared, see sections_cache)."""
+
+    courses: dict[str, Course]
+    raw_codes: dict[str, str]
+    program: str
+    year: int
+    study_plan: list[str]
+    transcript: list[dict]
+    in_progress: list[str]
+
+
+def _fetch_personal(token: str) -> _Personal:
     payload = _get("/api/student-courses", token)  # read first: a dead token fails here, before anything else
     rows = payload.get("courses") if isinstance(payload, dict) else None
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
@@ -287,20 +373,18 @@ def _fetch(token: str) -> Loaded:
 
     plan = [c for c in plan if c in courses]
 
-    def sections_of(code: str) -> list[Section]:
-        response = _get(f"/api/courses/sections/{quote(raw_codes[code], safe='')}", token, missing_ok=True)
-        if response is None:
-            return []
-        try:
-            return map_sections(response)
-        except (ValueError, TypeError):
-            raise _Unavailable("SDU Platform returned unreadable sections") from None
+    return _Personal(courses, raw_codes, program, _year(rows), plan, transcript, in_progress)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        batches = list(pool.map(sections_of, plan))
-    for code, sections in zip(plan, batches):
-        courses[code].sections = [s for s in sections if s.course_code == code]
-    return Loaded(Catalog(list(courses.values())), program, _year(rows), plan, transcript, in_progress)
+
+def _fetch_sections(raw_code: str, code: str, token: str) -> list[Section]:
+    """One course's sections. map_section copies only the whitelisted shared fields, so nothing student-specific is cached."""
+    response = _get(f"/api/courses/sections/{quote(raw_code, safe='')}", token, missing_ok=True)
+    if response is None:
+        return []
+    try:
+        return [s for s in map_sections(response) if s.course_code == code]
+    except (ValueError, TypeError):
+        raise _Unavailable("SDU Platform returned unreadable sections") from None
 
 
 # ---------- the per-request entry point ----------
@@ -308,14 +392,14 @@ def _fetch(token: str) -> Loaded:
 def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
     """The SDU token is dead, so the BYTAN session that only exists through it ends too, cookies included."""
     if row is not None:
-        session_data_cache.drop(row.id)
+        personal_cache.drop(row.id)
     revoke_session(db, auth.session.id)  # also deletes the sdu_sessions row
     fail(401, "sdu_session_expired", "Your SDU session ended. Sign in with SDU again",
          headers=cleared_cookie_headers())
 
 
 def load(db: Session, auth: AuthContext) -> Loaded:
-    """The signed-in SDU student's live data, cached per SDU session for `sdu_cache_seconds`.
+    """The signed-in SDU student's live data: personal data cached per SDU session, sections per course for all students.
 
     A missing, expired or rejected token deletes the SDU session row, revokes the BYTAN session and answers 401 sdu_session_expired.
     """
@@ -323,9 +407,22 @@ def load(db: Session, auth: AuthContext) -> Loaded:
     token = SessionCipher.from_settings().decrypt(row.encrypted_token) if row is not None else None
     if row is None or token is None or row.expires_at <= now():
         _ended(db, auth, row)
+    cfg = settings()
     try:
-        return session_data_cache.read(row.id, "live", settings().sdu_cache_seconds, lambda: _fetch(token))
+        personal = personal_cache.get(row.id, cfg.sdu_cache_seconds, cfg.sdu_stale_seconds,
+                                      lambda: _fetch_personal(token))
+
+        def sections_of(code: str) -> list[Section]:
+            return sections_cache.get(code, cfg.sdu_sections_fresh_seconds, cfg.sdu_stale_seconds,
+                                      lambda: _fetch_sections(personal.raw_codes[code], code, token))
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            batches = list(pool.map(sections_of, personal.study_plan))
     except _Rejected:
         _ended(db, auth, row)
     except _Unavailable as exc:
         fail(502, "sdu_unavailable", f"{exc} Try again in a moment.")
+    for code, sections in zip(personal.study_plan, batches):
+        personal.courses[code].sections = sections
+    return Loaded(Catalog(list(personal.courses.values())), personal.program, personal.year,
+                  personal.study_plan, personal.transcript, personal.in_progress)
