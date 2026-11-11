@@ -216,6 +216,28 @@ and previews; explicit revision-checked Apply saves a chosen variant. Manual/gui
 paths retain their compatibility behavior. See [implementation evidence](plans/agent-assistant/IMPLEMENTATION.md)
 for the enabled tool surface, privacy projection, limits, rollback requirements and checks.
 
+### Intent taxonomy and routes
+
+`AssistantPlan.intent` (`backend/app/ai/schemas/assistant_plan.py`) is **the** production
+taxonomy: a closed set of six values. The local keyword classifier
+(`app/ai/orchestration/local_intent.py`) picks one with no model call; the optional provider and
+the native agent can only choose from the same set. Anything else is `unsupported`.
+
+| Intent | Typical question | Deterministic target (`AssistantService`) |
+|---|---|---|
+| `list_courses` | "what courses are there", "список курсов" | course catalog list |
+| `list_sections` | "how many seats in INF451", "покажи квоты" | section snapshot / catalog sections |
+| `check_eligibility` | "can I take INF451", "why is INF451 locked", "tell me about INF451" | `EligibilityService.check_many`; its reasons name the missing prerequisite |
+| `build_timetable` | "build a timetable, free Friday" | `build_timetables` after the guided course and preference questions |
+| `check_draft` | "do my sections overlap", "есть ли пересечения" | `find_conflicts` + `suggest_alternative_sections` on the saved draft |
+| `unsupported` | small talk, "register me", a credit-limit question | capabilities text and a goal question; no tool runs |
+
+A message that matches two intents is reported as `multiple_intents` (low confidence) so the
+service can ask which one was meant; a negated request is never routed to the opposite action.
+The legacy 9-value `Intent` enum, the `Assistant` class and `prompts/system.md` predate this
+taxonomy. Only evals import `Assistant` today; the `/registration/tools` route uses
+`ToolRegistry` directly and does not depend on them. They do not decide production routing.
+
 No vector database for the catalog, prerequisites or timetable — those are structured data and
 belong behind tools. Retrieval is reconsidered only for genuinely large unstructured policy text;
 see `.claude/skills/ai-ml-engineering/rag.md`.

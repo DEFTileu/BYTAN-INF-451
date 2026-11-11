@@ -19,7 +19,7 @@ Live-model behaviour is a separate, opt-in suite. It is useful, it is not a gate
 
 | # | Case | File |
 |---|---|---|
-| 1 | correct intent and tool selection | `test_intent_and_tools.py` |
+| 1 | correct intent and tool selection (production path: `AssistantPlan`) | `test_local_first_intents.py`, `test_intent_accuracy.py` (per-language and per-intent accuracy gate), `test_guided_assistant.py`; `test_intent_and_tools.py` exercises the legacy `Assistant` path only |
 | 2 | correct preference extraction | `test_preferences.py` |
 | 3 | no fabricated course or section data | `test_grounding.py` |
 | 4 | correct behaviour when a tool returns `insufficient_data` | `test_missing_data.py` |
