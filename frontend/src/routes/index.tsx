@@ -25,8 +25,29 @@ function SignedOut({ children }: { children: React.ReactNode }) {
 
 export const routes: RouteObject[] = [
   { path: '/', element: <Home /> },
-  { path: '/chat/:chatId', element: <SignedIn><WorkspacePage /></SignedIn> },
-  { path: '/login', element: <SignedOut><AuthPage mode="login" /></SignedOut> },
-  { path: '/register', element: <SignedOut><AuthPage mode="register" /></SignedOut> },
+  {
+    path: '/chat/:chatId',
+    element: (
+      <SignedIn>
+        <WorkspacePage />
+      </SignedIn>
+    ),
+  },
+  {
+    path: '/login',
+    element: (
+      <SignedOut>
+        <AuthPage mode="login" />
+      </SignedOut>
+    ),
+  },
+  {
+    path: '/register',
+    element: (
+      <SignedOut>
+        <AuthPage mode="register" />
+      </SignedOut>
+    ),
+  },
   { path: '*', element: <Navigate to="/" replace /> },
 ]

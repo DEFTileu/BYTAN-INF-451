@@ -1,14 +1,23 @@
 import importlib
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from bytan.db import create_all
 
 ROUTERS = ["auth", "me", "courses", "plan", "chats", "sdu"]
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    create_all()
+    yield
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="BYTAN", version="2.0.0")
+    app = FastAPI(title="BYTAN", version="2.0.0", lifespan=lifespan)
     for name in ROUTERS:
         try:
             module = importlib.import_module(f"bytan.routes.{name}")
@@ -18,9 +27,18 @@ def create_app() -> FastAPI:
             continue
         app.include_router(module.router)
 
-    @app.on_event("startup")
-    def _startup() -> None:
-        create_all()
+    # Every error leaves as the flat ApiError shape the frontend reads: {"error", "message"}.
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        body = exc.detail if isinstance(exc.detail, dict) else {"error": "http_error", "message": str(exc.detail)}
+        return JSONResponse(body, status_code=exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
+        first = exc.errors()[0] if exc.errors() else {}
+        field = ".".join(str(p) for p in first.get("loc", [])[1:])
+        message = f"{field}: {first.get('msg', 'Invalid input')}" if field else first.get("msg", "Invalid input")
+        return JSONResponse({"error": "invalid", "message": message}, status_code=422)
 
     @app.get("/health")
     def health() -> dict:

@@ -5,7 +5,9 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { BootIntro } from '@/features/boot-intro/BootIntro'
 import { routes } from '@/routes'
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
 const router = createBrowserRouter(routes)
 
 export function App() {

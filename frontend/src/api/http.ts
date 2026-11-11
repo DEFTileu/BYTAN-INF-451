@@ -9,20 +9,28 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
   const response = await fetch(path, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
     headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
-  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => undefined))
+  if (!response.ok)
+    throw new ApiError(response.status, await response.json().catch(() => undefined))
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
 /** POSTs `body` and yields each server-sent event until the stream closes. */
-export async function* stream(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+export async function* stream(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',

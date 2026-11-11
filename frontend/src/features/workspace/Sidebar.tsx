@@ -1,0 +1,122 @@
+import { useState } from 'react'
+
+import { BrandMark } from '@/components/ui/BrandMark'
+import { Button, IconButton } from '@/components/ui/primitives'
+import { Icon } from '@/components/icons/Icon'
+import type { ChatSummary, Me } from '@/api/types'
+import { AvatarButton, ProfileChip } from './ProfileChip'
+import { ChatList } from './ChatList'
+
+interface SidebarProps {
+  collapsed: boolean
+  onToggle: () => void
+  chats: ChatSummary[]
+  activeId: string | undefined
+  me: Me | null | undefined
+  onNewChat: () => void
+  onOpenChat: (id: string) => void
+  onOpenProfile: () => void
+}
+
+/** Desktop sidebar: full (256px) or a 72px rail. The width animates; the contents fade in. */
+export function Sidebar({
+  collapsed,
+  onToggle,
+  chats,
+  activeId,
+  me,
+  onNewChat,
+  onOpenChat,
+  onOpenProfile,
+}: SidebarProps) {
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = q ? chats.filter((c) => `${c.title} ${c.meta}`.toLowerCase().includes(q)) : chats
+
+  return (
+    <aside
+      aria-label="Chats"
+      className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2"
+      style={{
+        flexBasis: collapsed ? 72 : 256,
+        padding: collapsed ? '16px 14px' : '20px 16px',
+        transition: 'flex-basis 250ms var(--ease-move), padding 250ms var(--ease-move)',
+      }}
+    >
+      {collapsed ? (
+        <div className="anim-fade flex min-h-0 flex-1 flex-col items-center gap-2">
+          <IconButton
+            label="Expand sidebar"
+            aria-expanded={false}
+            onClick={onToggle}
+            size={44}
+            className="rounded-xl"
+          >
+            <BrandMark data-bi="tMark" className="h-7" />
+          </IconButton>
+          <span aria-hidden="true" className="my-1 h-px w-8 bg-line" />
+          <IconButton
+            label="New chat"
+            onClick={onNewChat}
+            className="rounded-xl bg-ink text-ink-fg hover:bg-ink hover:opacity-90 hover:text-ink-fg"
+          >
+            <Icon name="newChat" size={18} />
+          </IconButton>
+          <IconButton label="Search chats" onClick={onToggle} className="rounded-xl">
+            <Icon name="search" size={18} />
+          </IconButton>
+          <IconButton label="Recent chats" onClick={onToggle} className="rounded-xl">
+            <Icon name="chats" size={18} />
+          </IconButton>
+          <IconButton
+            label="Expand sidebar"
+            aria-expanded={false}
+            onClick={onToggle}
+            className="mt-0 rounded-xl"
+          >
+            <Icon name="panelOpen" size={18} />
+          </IconButton>
+          <AvatarButton me={me} onOpen={onOpenProfile} />
+        </div>
+      ) : (
+        <div className="anim-fade flex min-h-0 flex-1 flex-col gap-5">
+          <div className="flex items-center justify-between gap-2 pl-1">
+            <span className="flex items-center gap-2">
+              <BrandMark data-bi="tMark" className="h-[22px]" />
+              <span data-bi="tWord" className="font-display text-xl font-medium">
+                BYTAN
+              </span>
+            </span>
+            <IconButton label="Collapse sidebar" size={36} aria-expanded={true} onClick={onToggle}>
+              <Icon name="panelClose" size={18} />
+            </IconButton>
+          </div>
+          <Button variant="ink" size="lg" onClick={onNewChat} className="w-full">
+            <Icon name="newChat" size={16} />
+            New chat
+          </Button>
+          <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
+            <Icon name="search" size={16} />
+            <span className="sr-only">Search chats</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search"
+              className="w-full bg-transparent text-fg outline-none placeholder:text-fg-subtle"
+            />
+          </label>
+          <ChatList
+            chats={shown}
+            activeId={activeId}
+            onOpen={onOpenChat}
+            emptyText={q ? 'No chats match' : 'No chats yet'}
+          />
+          <div className="mt-auto">
+            <ProfileChip me={me} onOpen={onOpenProfile} />
+          </div>
+        </div>
+      )}
+    </aside>
+  )
+}

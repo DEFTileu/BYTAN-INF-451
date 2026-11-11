@@ -26,4 +26,11 @@ export function periodSpan(start: string, end: string): { first: number; count: 
 }
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'] as const
-export const WEEKDAY_LABEL: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' }
+export const WEEKDAY_LABEL: Record<string, string> = {
+  mon: 'Mon',
+  tue: 'Tue',
+  wed: 'Wed',
+  thu: 'Thu',
+  fri: 'Fri',
+  sat: 'Sat',
+}

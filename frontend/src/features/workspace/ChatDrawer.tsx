@@ -1,0 +1,75 @@
+import { useEffect } from 'react'
+
+import { Button, IconButton } from '@/components/ui/primitives'
+import { BrandMark } from '@/components/ui/BrandMark'
+import { Icon } from '@/components/icons/Icon'
+import type { ChatSummary, Me } from '@/api/types'
+import { ChatList } from './ChatList'
+import { ProfileChip } from './ProfileChip'
+
+interface ChatDrawerProps {
+  open: boolean
+  onClose: () => void
+  chats: ChatSummary[]
+  activeId: string | undefined
+  me: Me | null | undefined
+  onNewChat: () => void
+  onOpenChat: (id: string) => void
+  onOpenProfile: () => void
+}
+
+/** Phone chat list: a left sheet over a veil. Escape and the veil close it. */
+export function ChatDrawer({
+  open,
+  onClose,
+  chats,
+  activeId,
+  me,
+  onNewChat,
+  onOpenChat,
+  onOpenProfile,
+}: ChatDrawerProps) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-40">
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="anim-fade absolute inset-0 bg-brand/25"
+      />
+      <nav
+        aria-label="Chats"
+        className="anim-drawer absolute inset-y-0 left-0 flex w-[min(312px,88vw)] flex-col gap-4 bg-surface-2 p-4 shadow-xl"
+      >
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <BrandMark data-bi="tMark" className="h-5" />
+            <span data-bi="tWord" className="font-display text-[19px] font-medium">
+              BYTAN
+            </span>
+          </span>
+          <IconButton label="Close chats" autoFocus onClick={onClose}>
+            <Icon name="close" size={18} />
+          </IconButton>
+        </div>
+        <Button variant="ink" size="lg" className="w-full" onClick={onNewChat}>
+          <Icon name="newChat" size={16} />
+          New chat
+        </Button>
+        <ChatList chats={chats} activeId={activeId} onOpen={onOpenChat} emptyText="No chats yet" />
+        <div className="mt-auto">
+          <ProfileChip me={me} onOpen={onOpenProfile} />
+        </div>
+      </nav>
+    </div>
+  )
+}

@@ -1,0 +1,181 @@
+"""One assistant turn. Persists the user message, runs tools (OpenRouter when keyed, the keyword
+router otherwise), streams events, persists the reply. Event order: tool running/final, card,
+variants, question per tool; then delta chunks; then done (or error)."""
+
+import asyncio
+import json
+import logging
+import re
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from typing import Any
+
+from bytan.assistant import fallback, llm
+from bytan.assistant.tools import TOOLS, Ctx, ToolResult, openai_tools
+from bytan.config import settings
+from bytan.db import ChatRow, MessageRow, now
+from bytan.schemas import ApiError, Card, Message, Question, ToolTrace, Variant
+
+log = logging.getLogger(__name__)
+HISTORY = 8
+MAX_ROUNDS = 4
+DELAY = 0.03  # seconds between delta chunks, so streaming is visible
+
+
+class Turn:
+    """What one turn collected: trace, cards, variants, question, and the final text."""
+
+    def __init__(self, ctx: Ctx):
+        self.ctx = ctx
+        self.tools: list[ToolTrace] = []
+        self.cards: list[Card] = []
+        self.variants: list[Variant] | None = None
+        self.question: Question | None = None
+        self.results: dict[str, ToolResult] = {}
+        self.last: ToolResult | None = None
+        self.text = ""
+
+    def run(self, name: str, args: dict[str, Any], call_id: str | None = None) -> Iterator[tuple[str, dict]]:
+        call_id = call_id or uuid.uuid4().hex[:8]
+        yield "tool", ToolTrace(id=call_id, name=name, status="running").model_dump(mode="json")
+        result = TOOLS[name].run(self.ctx, **args)
+        self.results[name] = self.last = result
+        trace = ToolTrace(id=call_id, name=name, status=result.status, note=result.note)
+        self.tools.append(trace)
+        yield "tool", trace.model_dump(mode="json")
+        if result.card:
+            self.cards.append(result.card)
+            yield "card", result.card.model_dump(mode="json")
+        if result.variants is not None:
+            self.variants = result.variants
+            yield "variants", {"variants": [v.model_dump(mode="json") for v in result.variants]}
+        if result.question:
+            self.question = result.question
+            yield "question", result.question.model_dump(mode="json")
+
+
+SYSTEM_PROMPT = llm.SYSTEM_PROMPT
+
+
+def message_of(row: MessageRow) -> Message:
+    p = row.payload or {}
+    return Message(
+        id=row.id, role=row.role, text=row.text,
+        tools=[ToolTrace(**t) for t in p.get("tools", [])],
+        cards=[Card(**c) for c in p.get("cards", [])],
+        question=Question(**p["question"]) if p.get("question") else None,
+        created_at=row.created_at,
+    )
+
+
+def _chunks(text: str) -> Iterator[str]:
+    """Three words per chunk; concatenated, the chunks give back the text."""
+    words = re.findall(r"\S+\s*", text)
+    for i in range(0, len(words), 3):
+        yield "".join(words[i:i + 3])
+
+
+def _args(raw: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _payload(result: ToolResult | None) -> dict[str, Any]:
+    if result is None:
+        return {"status": "error", "note": "no result"}
+    return {"status": result.status, "note": result.note, "data": result.data}
+
+
+def _fallback_turn(turn: Turn, text: str) -> Iterator[tuple[str, dict]]:
+    plan = fallback.route(text)
+    for name, args in plan.steps:
+        resolved = args(turn.results) if callable(args) else args
+        if resolved is None:
+            continue
+        yield from turn.run(name, resolved)
+    turn.text = fallback.answer(plan, turn.results)
+
+
+async def _llm_turn(turn: Turn, text: str, answer: dict | None,
+                    history: list[tuple[str, str]]) -> AsyncIterator[tuple[str, dict]]:
+    user = text if not answer else f"{text}\n(answered: {json.dumps(answer, ensure_ascii=False)})"
+    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT},
+                                      *({"role": r, "content": t} for r, t in history),
+                                      {"role": "user", "content": user}]
+    tools = openai_tools()
+    for _ in range(MAX_ROUNDS):
+        said, calls = "", []
+        async for part in llm.stream_chat(messages, tools):
+            if part["type"] == "text":
+                said += part["text"]
+            else:
+                calls = part["calls"]
+        if not calls:
+            turn.text = said.strip()
+            return
+        messages.append({"role": "assistant", "content": said or None, "tool_calls": [
+            {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
+            for c in calls]})
+        for call in calls:
+            if call["name"] in TOOLS:
+                for event in turn.run(call["name"], _args(call["arguments"]), call["id"]):
+                    yield event
+                payload = _payload(turn.last)
+            else:
+                payload = {"status": "error", "note": "unknown tool"}
+            messages.append({"role": "tool", "tool_call_id": call["id"],
+                             "content": json.dumps(payload, ensure_ascii=False)})
+    turn.text = "I could not finish that answer. Please try again."
+
+
+def _update_chat(chat: ChatRow, turn: Turn) -> None:
+    chat.updated_at = now()
+    if turn.variants:
+        first = turn.variants[0]
+        chat.variants = [v.model_dump(mode="json") for v in turn.variants]
+        chat.meta = f"Variant {first.id} · " + ("no conflicts" if not first.conflicts else f"{len(first.conflicts)} conflicts")
+    conflict = next((c for c in turn.cards if c.kind == "conflict"), None)
+    if any(c.kind == "missing_data" for c in turn.cards):
+        chat.meta = "Needs SDU data"
+    elif conflict:
+        n = len(conflict.data["conflicts"])
+        chat.meta = f"{n} conflict" + ("" if n == 1 else "s")
+
+
+async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
+                   answer: dict[str, list[str]] | None = None) -> AsyncIterator[tuple[str, dict]]:
+    history = [(m.role, m.text) for m in chat.messages][-HISTORY:]
+    if not chat.messages:
+        chat.title = text.strip()[:60]
+    ctx.db.add(MessageRow(chat_id=chat.id, role="user", text=text,
+                          payload={"answer": answer} if answer else {}))
+    chat.updated_at = now()
+    ctx.db.commit()
+
+    turn = Turn(ctx)
+    try:
+        if settings().openrouter_key:
+            async for event in _llm_turn(turn, text, answer, history):
+                yield event
+        else:
+            for event in _fallback_turn(turn, text):
+                yield event
+        for chunk in _chunks(turn.text.strip()):
+            yield "delta", {"text": chunk}
+            await asyncio.sleep(DELAY)
+        row = MessageRow(chat_id=chat.id, role="assistant", text=turn.text.strip(), payload={
+            "tools": [t.model_dump(mode="json") for t in turn.tools],
+            "cards": [c.model_dump(mode="json") for c in turn.cards],
+            "question": turn.question.model_dump(mode="json") if turn.question else None})
+        ctx.db.add(row)
+        _update_chat(chat, turn)
+        ctx.db.commit()
+        yield "done", message_of(row).model_dump(mode="json")
+    except Exception:
+        log.exception("assistant turn failed")
+        ctx.db.rollback()
+        yield "error", ApiError(error="assistant_failed",
+                                message="The assistant could not answer. Your message is saved; try again.").model_dump()

@@ -24,7 +24,9 @@ export interface Me {
   synced_at: string | null
 }
 
-export type MeUpdate = Partial<Pick<Me, 'first_name' | 'last_name' | 'program' | 'year' | 'language' | 'theme'>>
+export type MeUpdate = Partial<
+  Pick<Me, 'first_name' | 'last_name' | 'program' | 'year' | 'language' | 'theme'>
+>
 
 export interface SignInMethods {
   email: boolean
@@ -181,11 +183,39 @@ export interface Question {
 }
 
 export type Card =
-  | { kind: 'plan'; data: { courses: { code: string; title: string; credits: number; kind: 'mandatory' | 'elective'; retake: boolean }[]; credits: number; credit_limit: number } }
+  | {
+      kind: 'plan'
+      data: {
+        courses: {
+          code: string
+          title: string
+          credits: number
+          kind: 'mandatory' | 'elective'
+          retake: boolean
+        }[]
+        credits: number
+        credit_limit: number
+      }
+    }
   | { kind: 'course'; data: Course }
-  | { kind: 'locked'; data: { code: string; chain: { code: string; state: 'passed' | 'planned' | 'locked'; grade?: string }[] } }
-  | { kind: 'recommend'; data: { items: Recommendation[]; credits_after?: number; credit_limit: number } }
-  | { kind: 'conflict'; data: { conflicts: Conflict[]; suggestion?: { section_id: string; label: string; seats_left: number } } }
+  | {
+      kind: 'locked'
+      data: {
+        code: string
+        chain: { code: string; state: 'passed' | 'planned' | 'locked'; grade?: string }[]
+      }
+    }
+  | {
+      kind: 'recommend'
+      data: { items: Recommendation[]; credits_after?: number; credit_limit: number }
+    }
+  | {
+      kind: 'conflict'
+      data: {
+        conflicts: Conflict[]
+        suggestion?: { section_id: string; label: string; seats_left: number }
+      }
+    }
   | { kind: 'preferences'; data: Preferences }
   | { kind: 'variants'; data: { variants: Variant[] } }
   | { kind: 'saved'; data: { variant: Variant } }

@@ -1,0 +1,69 @@
+"""Email sign-up, sign-in and sign-out. The SDU sign-in routes live in routes/sdu.py."""
+
+import re
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from bytan.catalog import demo_student
+from bytan.config import settings
+from bytan.db import Account, get_db
+from bytan.routes.me import me_of
+from bytan.schemas import Credentials, Me, SignInMethods
+from bytan.security import current_account, end_session, fail, hash_password, start_session, verify_password
+
+router = APIRouter(prefix="/api/auth")
+SDU_EMAIL = re.compile(r"[^@\s]+@sdu\.edu\.kz")
+
+
+def _find(db: Session, email: str) -> Account | None:
+    return db.scalar(select(Account).where(Account.email == email))
+
+
+@router.get("/methods")
+def methods() -> SignInMethods:
+    return SignInMethods(email=True, sdu=bool(settings().sdu_client_id))
+
+
+@router.post("/register")
+def register(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
+    email = body.email.strip().lower()
+    if not SDU_EMAIL.fullmatch(email):
+        fail(422, "invalid_email", "Use your @sdu.edu.kz email")
+    if _find(db, email):
+        fail(409, "email_taken", "An account with this email already exists")
+    seed = demo_student()
+    account = Account(email=email, password_hash=hash_password(body.password), program=seed["program"],
+                      year=seed["year"], credit_limit=seed["credit_limit"], interests=seed["interests"],
+                      study_plan=seed["study_plan"], transcript=seed["transcript"])
+    db.add(account)
+    try:
+        db.commit()
+    except IntegrityError:  # two registrations for one email raced past the check above
+        db.rollback()
+        fail(409, "email_taken", "An account with this email already exists")
+    start_session(response, db, account)
+    return me_of(account)
+
+
+@router.post("/login")
+def login(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
+    account = _find(db, body.email.strip().lower())
+    if account is None or not verify_password(body.password, account.password_hash):
+        fail(401, "bad_credentials", "Email or password is wrong")
+    start_session(response, db, account)
+    return me_of(account)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, db: Session = Depends(get_db)) -> Response:
+    response = Response(status_code=204)
+    end_session(request, response, db)
+    return response
+
+
+@router.get("/me")
+def me(acc: Account = Depends(current_account)) -> Me:
+    return me_of(acc)

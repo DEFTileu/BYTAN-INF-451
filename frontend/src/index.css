@@ -134,64 +134,226 @@ body {
 }
 
 /* ---------- motion ---------- */
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-@keyframes land { from { opacity: 0; transform: scale(0.96); } }
-@keyframes fade { from { opacity: 0; } }
-@keyframes word { from { opacity: 0; filter: blur(2px); } }
-@keyframes blink { 50% { opacity: 0; } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@keyframes pulse-once { 40% { transform: scale(1.06); } }
-@keyframes dialog-in { from { opacity: 0; transform: scale(0.96); } }
-@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } }
-@keyframes drawer-in { from { opacity: 0; transform: translateX(-24px); } }
-@keyframes swap-in { from { opacity: 0; transform: scale(0.8); filter: blur(4px); } }
-@keyframes seed-in { from { opacity: 0; transform: scale(0); } }
-@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes pulse-once {
+  40% {
+    transform: scale(1.06);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+    filter: blur(4px);
+  }
+}
+@keyframes seed-in {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
 
-.anim-rise { animation: rise 250ms var(--ease-out) both; }
-.anim-land { animation: land 200ms var(--ease-out) both; transform-origin: top center; }
-.anim-fade { animation: fade 200ms var(--ease-out) both; }
-.anim-word { animation: word 180ms var(--ease-out) both; }
-.anim-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em; background: var(--color-accent); animation: blink 1s step-end infinite; }
-.anim-spin { animation: spin 800ms linear infinite; }
-.anim-shimmer { background: linear-gradient(90deg, var(--color-muted) 25%, var(--color-line-2) 50%, var(--color-muted) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
-.anim-pulse-once { animation: pulse-once 350ms var(--ease-out) 200ms both; }
-.anim-dialog { animation: dialog-in 250ms var(--ease-out) both; transform-origin: left bottom; }
-.anim-sheet { animation: sheet-in 280ms var(--ease-out) both; }
-.anim-drawer { animation: drawer-in 250ms var(--ease-out) both; }
-.anim-swap { animation: swap-in 180ms var(--ease-out) backwards; }
+.anim-rise {
+  animation: rise 250ms var(--ease-out) both;
+}
+.anim-land {
+  animation: land 200ms var(--ease-out) both;
+  transform-origin: top center;
+}
+.anim-fade {
+  animation: fade 200ms var(--ease-out) both;
+}
+.anim-word {
+  animation: word 180ms var(--ease-out) both;
+}
+.anim-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--color-accent);
+  animation: blink 1s step-end infinite;
+}
+.anim-spin {
+  animation: spin 800ms linear infinite;
+}
+.anim-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-muted) 25%,
+    var(--color-line-2) 50%,
+    var(--color-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.anim-pulse-once {
+  animation: pulse-once 350ms var(--ease-out) 200ms both;
+}
+.anim-dialog {
+  animation: dialog-in 250ms var(--ease-out) both;
+  transform-origin: left bottom;
+}
+.anim-sheet {
+  animation: sheet-in 280ms var(--ease-out) both;
+}
+.anim-drawer {
+  animation: drawer-in 250ms var(--ease-out) both;
+}
+.anim-swap {
+  animation: swap-in 180ms var(--ease-out) backwards;
+}
 /* Sliding highlight of a segmented control or a tab rail. */
-.slide { transition: transform 250ms var(--ease-move); }
+.slide {
+  transition: transform 250ms var(--ease-move);
+}
 /* Press feedback for anything clickable. */
-.press { transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out); }
-.press:active:not(:disabled) { transform: scale(0.97); }
-.press-soft:active:not(:disabled) { transform: scale(0.98); }
+.press {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.press-soft:active:not(:disabled) {
+  transform: scale(0.98);
+}
 
 /* ---------- icons (components/icons) ---------- */
-.ic .st { transition: transform 200ms var(--ease-out); }
-.ic .seed { transform-box: fill-box; transform-origin: center; animation: seed-in 240ms var(--ease-out) 60ms backwards; transition: transform 150ms var(--ease-out); }
-.ic-check .st { stroke-dasharray: 1; animation: draw 320ms var(--ease-out) backwards; }
-.ic-close .st, .ic-retry .st { transform-box: fill-box; transform-origin: center; }
-:is(button, a):hover .ic-send .seed { transform: translateY(-1.5px); }
-:is(button, a):hover :is(.ic-arrow, .ic-panelOpen) .seed { transform: translateX(1.5px); }
-:is(button, a):hover :is(.ic-back, .ic-panelClose, .ic-tune) .seed { transform: translateX(-1.5px); }
-:is(button, a):hover .ic-newChat .seed { transform: translate(1px, -1px); }
-:is(button, a):hover .ic-search .seed { transform: translate(1px, 1px); }
-:is(button, a):hover .ic-menu .seed { transform: translateX(-2px); }
-:is(button, a):hover .ic-cap .seed { transform: translateY(1.5px); }
-:is(button, a):hover .ic-chats .seed { transform: scale(1.4); }
-:is(button, a):hover .ic-close .st { transform: rotate(90deg); }
-:is(button, a):hover .ic-retry .st { transform: rotate(-40deg); }
-:is(button, a):hover .ic-signOut .st { transform: translateX(1.5px); }
-:is(button, a):active .ic-newChat .st { transform: scale(0.9); }
+.ic .st {
+  transition: transform 200ms var(--ease-out);
+}
+.ic .seed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: seed-in 240ms var(--ease-out) 60ms backwards;
+  transition: transform 150ms var(--ease-out);
+}
+.ic-check .st {
+  stroke-dasharray: 1;
+  animation: draw 320ms var(--ease-out) backwards;
+}
+.ic-close .st,
+.ic-retry .st {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+:is(button, a):hover .ic-send .seed {
+  transform: translateY(-1.5px);
+}
+:is(button, a):hover :is(.ic-arrow, .ic-panelOpen) .seed {
+  transform: translateX(1.5px);
+}
+:is(button, a):hover :is(.ic-back, .ic-panelClose, .ic-tune) .seed {
+  transform: translateX(-1.5px);
+}
+:is(button, a):hover .ic-newChat .seed {
+  transform: translate(1px, -1px);
+}
+:is(button, a):hover .ic-search .seed {
+  transform: translate(1px, 1px);
+}
+:is(button, a):hover .ic-menu .seed {
+  transform: translateX(-2px);
+}
+:is(button, a):hover .ic-cap .seed {
+  transform: translateY(1.5px);
+}
+:is(button, a):hover .ic-chats .seed {
+  transform: scale(1.4);
+}
+:is(button, a):hover .ic-close .st {
+  transform: rotate(90deg);
+}
+:is(button, a):hover .ic-retry .st {
+  transform: rotate(-40deg);
+}
+:is(button, a):hover .ic-signOut .st {
+  transform: translateX(1.5px);
+}
+:is(button, a):active .ic-newChat .st {
+  transform: scale(0.9);
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
-  .press:active, .press-soft:active { transform: none; }
+  .press:active,
+  .press-soft:active {
+    transform: none;
+  }
 }

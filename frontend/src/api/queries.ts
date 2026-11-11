@@ -23,18 +23,32 @@ export const keys = {
 }
 
 export const useSignInMethods = () =>
-  useQuery({ queryKey: keys.methods, queryFn: () => api<SignInMethods>('/api/auth/methods'), staleTime: Infinity })
+  useQuery({
+    queryKey: keys.methods,
+    queryFn: () => api<SignInMethods>('/api/auth/methods'),
+    staleTime: Infinity,
+  })
 
-export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: () => api<Profile>('/api/me/profile') })
+export const useProfile = () =>
+  useQuery({ queryKey: keys.profile, queryFn: () => api<Profile>('/api/me/profile') })
 
 /** The whole catalog, loaded once; the timetable reads titles and seats from it. */
 export const useCourses = () =>
-  useQuery({ queryKey: keys.courses, queryFn: () => api<Course[]>('/api/courses'), staleTime: 5 * 60_000 })
+  useQuery({
+    queryKey: keys.courses,
+    queryFn: () => api<Course[]>('/api/courses'),
+    staleTime: 5 * 60_000,
+  })
 
-export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: () => api<ChatSummary[]>('/api/chats') })
+export const useChats = () =>
+  useQuery({ queryKey: keys.chats, queryFn: () => api<ChatSummary[]>('/api/chats') })
 
 export const useChat = (id: string | undefined) =>
-  useQuery({ queryKey: keys.chat(id ?? ''), queryFn: () => api<Chat>(`/api/chats/${id}`), enabled: !!id })
+  useQuery({
+    queryKey: keys.chat(id ?? ''),
+    queryFn: () => api<Chat>(`/api/chats/${id}`),
+    enabled: !!id,
+  })
 
 export function useSignIn(mode: 'login' | 'register') {
   const qc = useQueryClient()
@@ -70,7 +84,8 @@ export function useUpdateMe() {
 export function useUpdatePreferences() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: Preferences) => api<Preferences>('/api/me/preferences', { method: 'PUT', body }),
+    mutationFn: (body: Preferences) =>
+      api<Preferences>('/api/me/preferences', { method: 'PUT', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.profile }),
   })
 }
@@ -107,7 +122,10 @@ export function useSavePlan(chatId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (variantId: string) =>
-      api<SavedPlan>(`/api/chats/${chatId}/plan`, { method: 'PUT', body: { variant_id: variantId } }),
+      api<SavedPlan>(`/api/chats/${chatId}/plan`, {
+        method: 'PUT',
+        body: { variant_id: variantId },
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.chat(chatId) })
       void qc.invalidateQueries({ queryKey: keys.chats })

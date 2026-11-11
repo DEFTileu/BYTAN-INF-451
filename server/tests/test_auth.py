@@ -1,0 +1,82 @@
+import hashlib
+from datetime import datetime
+
+from sqlalchemy import select, update
+
+from bytan.db import SessionLocal, SessionToken
+from bytan.security import hash_password, verify_password
+from tests.conftest import EMAIL, PASSWORD
+
+
+def test_password_hash_round_trip():
+    stored = hash_password(PASSWORD)
+    assert stored.startswith("scrypt$")
+    assert verify_password(PASSWORD, stored)
+    assert not verify_password("wrong-password", stored)
+    assert not verify_password(PASSWORD, "")
+
+
+def test_methods_offers_email_and_no_sdu_without_config(client):
+    assert client.get("/api/auth/methods").json() == {"email": True, "sdu": False}
+
+
+def test_register_normalizes_email_seeds_demo_student_and_signs_in(client):
+    response = client.post("/api/auth/register", json={"email": "  Student@SDU.edu.kz ", "password": PASSWORD})
+    assert response.status_code == 200
+    me = response.json()
+    assert me["email"] == "student@sdu.edu.kz"
+    assert (me["program"], me["year"], me["credit_limit"]) == ("Information Systems", 3, 21)
+    assert client.get("/api/auth/me").json()["email"] == "student@sdu.edu.kz"
+
+
+def test_register_rejects_non_sdu_email(client):
+    response = client.post("/api/auth/register", json={"email": "someone@gmail.com", "password": PASSWORD})
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_email"
+
+
+def test_register_rejects_duplicate_email_in_any_case(signed_in):
+    response = signed_in.post("/api/auth/register", json={"email": EMAIL.upper(), "password": PASSWORD})
+    assert response.status_code == 409
+    assert response.json()["error"] == "email_taken"
+
+
+def test_login_with_correct_password_signs_in_again(signed_in):
+    assert signed_in.post("/api/auth/logout").status_code == 204
+    response = signed_in.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 200
+    assert response.json()["email"] == EMAIL
+    assert signed_in.get("/api/auth/me").status_code == 200
+
+
+def test_login_rejects_wrong_password_and_unknown_email_the_same_way(signed_in):
+    wrong = signed_in.post("/api/auth/login", json={"email": EMAIL, "password": "not-the-password"})
+    unknown = signed_in.post("/api/auth/login", json={"email": "nobody@sdu.edu.kz", "password": PASSWORD})
+    for response in (wrong, unknown):
+        assert response.status_code == 401
+        assert response.json()["error"] == "bad_credentials"
+
+
+def test_me_requires_a_session(client):
+    response = client.get("/api/auth/me")
+    assert response.status_code == 401
+    assert response.json() == {"error": "unauthenticated", "message": "Sign in to continue"}
+
+
+def test_logout_ends_the_session(signed_in):
+    assert signed_in.post("/api/auth/logout").status_code == 204
+    assert signed_in.get("/api/auth/me").status_code == 401
+
+
+def test_expired_session_is_rejected(signed_in):
+    with SessionLocal() as db:
+        db.execute(update(SessionToken).values(expires_at=datetime(2000, 1, 1)))
+        db.commit()
+    assert signed_in.get("/api/auth/me").status_code == 401
+
+
+def test_session_token_is_stored_only_as_its_hash(signed_in):
+    token = signed_in.cookies["bytan_session"]
+    with SessionLocal() as db:
+        rows = db.scalars(select(SessionToken)).all()
+    assert [row.token_hash for row in rows] == [hashlib.sha256(token.encode()).hexdigest()]

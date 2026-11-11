@@ -1,3 +1,245 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+
+import {
+  useChat,
+  useChats,
+  useCourses,
+  useCreateChat,
+  useProfile,
+  useSavePlan,
+} from '@/api/queries'
+import type { SendMessage } from '@/api/types'
+import { Icon } from '@/components/icons/Icon'
+import { IconButton, Segmented } from '@/components/ui/primitives'
+import { useAuth } from '@/features/auth/useAuth'
+import { ChatView } from '@/features/chat/ChatView'
+import { useChatStream } from '@/features/chat/useChatStream'
+import { ProfileDialog } from '@/features/profile/ProfileDialog'
+import { TimetablePane } from '@/features/timetable/TimetablePane'
+import type { TimetableStatus } from '@/features/timetable/types'
+import { cn } from '@/lib/cn'
+import { chatPath } from '@/routes/paths'
+import { ChatDrawer } from './ChatDrawer'
+import { ConversationHeader } from './ConversationHeader'
+import { creditsOf, latestCards, paneStatus, variantCodes } from './paneState'
+import { Sidebar } from './Sidebar'
+import { useMediaQuery } from './useMediaQuery'
+import { useSidebarCollapsed } from './useSidebarCollapsed'
+
+type MobileTab = 'chat' | 'timetable'
+
+const STATUS_DOT: Record<TimetableStatus, string> = {
+  building: 'bg-accent',
+  conflict: 'bg-danger',
+  missing_data: 'bg-warning',
+  ready: 'bg-success',
+  empty: '',
+}
+
 export function WorkspacePage() {
-  return <main>Workspace — owned by the workspace agent</main>
+  const { chatId } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const desktop = useMediaQuery('(min-width: 1024px)')
+  const { account } = useAuth()
+  const profile = useProfile()
+  const catalog = useCourses()
+  const chats = useChats()
+  const chat = useChat(chatId)
+  const { live, streaming, send, retry, stop } = useChatStream(chatId)
+  const createChat = useCreateChat()
+  const savePlan = useSavePlan(chatId ?? '')
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
+  const [picked, setPicked] = useState<string | null>(null)
+
+  // The empty state creates a chat, then lands on it with the first message in router state.
+  // Sent once: StrictMode runs this effect twice.
+  const sentFirst = useRef(false)
+  useEffect(() => {
+    const first = (location.state as { firstMessage?: string } | null)?.firstMessage
+    if (!first || !chatId || sentFirst.current) return
+    sentFirst.current = true
+    send({ text: first })
+    navigate(location.pathname, { replace: true, state: null })
+  }, [chatId, location.state, location.pathname, navigate, send])
+
+  const me = account ?? profile.data?.me
+  const plan = profile.data?.study_plan ?? []
+  const courses = catalog.data ?? []
+  const limit = me?.credit_limit ?? 0
+  const messages = chat.data?.messages ?? []
+  const variants = live?.variants ?? chat.data?.variants ?? []
+  const saved = chat.data?.saved ?? null
+  const shown = variants.find((v) => v.id === picked) ?? saved?.variant ?? variants[0] ?? null
+  const shownCredits = shown ? creditsOf(variantCodes(shown), courses) : 0
+  const cards = latestCards(messages, live ? live.cards : null)
+  const status = paneStatus({
+    building:
+      live?.tools.some((t) => t.name === 'build_timetable' && t.status === 'running') ?? false,
+    conflicts: shown?.conflicts.length ?? 0,
+    missingData: cards.some((c) => c.kind === 'missing_data'),
+    variants: variants.length,
+  })
+  const planCredits = creditsOf(plan, courses)
+
+  const title = chatId ? (chat.data?.title ?? 'New chat') : 'New chat'
+  const subtitle = !chatId
+    ? [me?.program, me?.year ? `year ${me.year}` : ''].filter(Boolean).join(' · ')
+    : streaming
+      ? 'Answering…'
+      : saved
+        ? 'Variant saved'
+        : variants.length
+          ? `${variants.length} variants`
+          : 'Ask about your plan'
+
+  const startChat = (text: string) =>
+    createChat.mutate(undefined, {
+      onSuccess: (c) => navigate(chatPath(c.id), { state: { firstMessage: text } }),
+    })
+  const sendOrStart = (payload: SendMessage) => {
+    if (chatId) send(payload)
+    else startChat(payload.text)
+  }
+  const goNew = () => navigate('/')
+  const openChat = (id: string) => {
+    setDrawerOpen(false)
+    navigate(chatPath(id))
+  }
+
+  const pane = (
+    <TimetablePane
+      compact={!desktop}
+      status={status}
+      variants={variants}
+      saved={saved}
+      activeVariantId={shown?.id ?? null}
+      onSelectVariant={setPicked}
+      onSave={(id) => savePlan.mutate(id)}
+      saving={savePlan.isPending}
+      courses={courses}
+      plan={plan}
+    />
+  )
+  const conversation = (
+    <ChatView
+      messages={messages}
+      live={live}
+      streaming={streaming}
+      plan={plan}
+      limit={limit}
+      courses={plan.length}
+      credits={planCredits}
+      onSuggest={(text) => sendOrStart({ text })}
+      onSend={sendOrStart}
+      onStop={stop}
+      onRetry={retry}
+    />
+  )
+
+  const profileDialog = <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+  const openProfile = () => setProfileOpen(true)
+
+  if (desktop) {
+    return (
+      <div className="flex h-dvh min-w-0 bg-surface-2 text-fg">
+        <Sidebar
+          collapsed={collapsed}
+          onToggle={toggleCollapsed}
+          chats={chats.data ?? []}
+          activeId={chatId}
+          me={me}
+          onNewChat={goNew}
+          onOpenChat={openChat}
+          onOpenProfile={openProfile}
+        />
+        <main className="flex min-w-0 flex-col bg-surface" style={{ flex: '999 1 520px' }}>
+          <ConversationHeader
+            title={title}
+            subtitle={subtitle}
+            credits={shownCredits}
+            limit={limit}
+          />
+          {conversation}
+        </main>
+        <div
+          className="flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
+          style={{ flex: '0 1 580px' }}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
+        </div>
+        {profileDialog}
+      </div>
+    )
+  }
+
+  const over = limit > 0 && shownCredits > limit
+  return (
+    <div className="flex h-dvh flex-col bg-surface text-fg">
+      <header className="flex items-center gap-2 px-2 pt-2 pb-1">
+        <IconButton label="Open chats" onClick={() => setDrawerOpen(true)}>
+          <Icon name="menu" size={20} />
+        </IconButton>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h1 className="truncate font-display text-[17px] leading-snug font-medium">{title}</h1>
+          <span className={cn('text-xs', over ? 'text-danger' : 'text-fg-muted')}>
+            {shownCredits} / {limit} credits
+          </span>
+        </div>
+        <IconButton label="New chat" onClick={goNew}>
+          <Icon name="newChat" size={20} />
+        </IconButton>
+      </header>
+      <div className="px-4 pt-1 pb-2">
+        <Segmented<MobileTab>
+          role="tablist"
+          label="View"
+          height={36}
+          value={mobileTab}
+          onChange={setMobileTab}
+          items={[
+            { id: 'chat', label: 'Chat' },
+            {
+              id: 'timetable',
+              label: (
+                <span className="flex items-center gap-1.5">
+                  Timetable
+                  <span
+                    aria-hidden="true"
+                    className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[status])}
+                  />
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
+      {mobileTab === 'chat' ? (
+        conversation
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
+      )}
+      <ChatDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        chats={chats.data ?? []}
+        activeId={chatId}
+        me={me}
+        onNewChat={() => {
+          setDrawerOpen(false)
+          goNew()
+        }}
+        onOpenChat={openChat}
+        onOpenProfile={() => {
+          setDrawerOpen(false)
+          openProfile()
+        }}
+      />
+      {profileDialog}
+    </div>
+  )
 }

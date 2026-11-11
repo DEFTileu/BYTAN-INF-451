@@ -65,7 +65,12 @@ export function IconButton({
 
 export function Tag({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs text-fg-2', className)}>
+    <span
+      className={cn(
+        'inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs text-fg-2',
+        className,
+      )}
+    >
       {children}
     </span>
   )
@@ -92,13 +97,23 @@ export function Segmented<T extends string>({
   height?: number
   className?: string
 }) {
-  const index = Math.max(0, items.findIndex((i) => i.id === value))
+  const index = Math.max(
+    0,
+    items.findIndex((i) => i.id === value),
+  )
   return (
-    <div role={role} aria-label={label} className={cn('relative flex rounded-xl bg-muted p-1', className)}>
+    <div
+      role={role}
+      aria-label={label}
+      className={cn('relative flex rounded-xl bg-muted p-1', className)}
+    >
       <span
         aria-hidden="true"
         className="slide absolute top-1 bottom-1 left-1 rounded-lg bg-surface shadow-[0_1px_2px_rgba(23,20,31,0.08)]"
-        style={{ width: `calc((100% - 8px) / ${items.length})`, transform: `translateX(${index * 100}%)` }}
+        style={{
+          width: `calc((100% - 8px) / ${items.length})`,
+          transform: `translateX(${index * 100}%)`,
+        }}
       />
       {items.map((item) => {
         const on = item.id === value
