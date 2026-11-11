@@ -33,6 +33,21 @@ TURN_SECONDS = 45.0
 MODEL_SECONDS = 15.0
 SYSTEM = (Path(__file__).parent.parent / "prompts" / "agent.md").read_text()
 
+# A free-text reply to a pending question ("any group is fine") can contain a keyword family
+# without being a new request. Only text that names a course, asks a question or asks for
+# something supersedes. It is matched on the raw message: the privacy filter drops "?" and verbs.
+REQUEST_SIGNAL = re.compile(
+    r"\?|\b(?:show|list|see|view|build|make|create|generate|check|find|what|can i|give|display|"
+    r"look|verify|how many|are there|left)\b|"
+    r"\bwhich\s+(?:sections?|courses?|seats?|groups?|conflicts?|classes)\s+"
+    r"(?:have|has|are|is|do|does|can|left|available)\b|"
+    r"(?<!\w)(?:покажи\w*|выведи\w*|собери|составь|построй|проверь\w*|проверить|проверим|"
+    r"проверк\w*|посмотреть|увидеть|узнать|найди|какие|можно|могу|давай\w*|хочу|нужно|"
+    r"сколько|есть\s+ли|список|осталось)(?!\w)|"
+    r"(?<!\w)(?:көрсет\w*|құрастыр\w*|құр|тексер\w*|тап|қандай|қанша|бар\s+ма)(?!\w)",
+    re.IGNORECASE,
+)
+
 COPY = {
     "en": {
         "recovery": "The assistant could not complete this request. Retry or use a manual tool.",
@@ -165,6 +180,10 @@ class NativeAgent:
             )
 
         new_goal = self.assistant._offline_plan(safe).intent
+        if new_goal != "unsupported" and not (
+            REQUEST_SIGNAL.search(request.message) or self.assistant._course_codes(request.message)
+        ):
+            new_goal = "unsupported"
         cancelling = bool(
             re.search(
                 r"\b(cancel|stop|отмена|отмени|отменить|стоп|передумал|передумала|тоқтат)\b", safe

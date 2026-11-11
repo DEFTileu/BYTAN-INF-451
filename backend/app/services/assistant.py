@@ -121,7 +121,10 @@ class AssistantService:
         target_codes: Optional[list[str]] = None,
         plan: Optional[AssistantPlan] = None,
     ) -> AssistantChatResponse:
-        plan = plan or self.interpret(request.message)
+        if plan is None:
+            plan, _, goals = self._interpret(request.message)
+            if goals:
+                return self._ask_which(request.message, goals)
         result = self._execute_plan(request, account=account, target_codes=target_codes, plan=plan)
         return result.model_copy(
             update={"tools_called": [plan.intent] if plan.intent != "unsupported" else []}
@@ -208,6 +211,8 @@ class AssistantService:
                 ],
                 sections_fetched_at=fetched_at,
             )
+        if plan.intent == "unsupported":
+            return self._capabilities(request.message)
         if plan.intent != "check_eligibility" or not canonical:
             return self._missing("unsupported", "Name a course code to check eligibility.")
 
@@ -237,14 +242,36 @@ class AssistantService:
         return self.interpret_with_route(message)[0]
 
     def interpret_with_route(self, message: str) -> tuple[AssistantPlan, str]:
+        plan, route, _ = self._interpret(message)
+        return plan, route
+
+    def _interpret(self, message: str) -> tuple[AssistantPlan, str, tuple[str, ...]]:
         """Pick a tool locally when that is unambiguous; ask the optional provider otherwise.
 
         Routes: ``local`` (no provider call), ``provider``, ``fallback_no_provider``,
         ``fallback_provider_error`` and ``fallback_provider_unsupported``. A negated request never
         falls back to its un-negated intent, because that would act on the opposite of the ask.
         Usage-guard rejections are not provider failures and propagate to the caller.
+
+        The third value is non-empty when the message asks for several things and no provider
+        chose one: the intents to ask the student about, instead of acting on the first.
         """
         local = classify_locally(message)
+        plan, route = self._route(message, local)
+        goals: tuple[str, ...] = ()
+        if route.startswith("fallback") and local.reason == "multiple_intents":
+            from app.ai.orchestration.guided_assistant import GOALS
+
+            goals = tuple(local.matched) or GOALS
+        logger.info(
+            "assistant_route route=%s intent=%s reason=%s",
+            route,
+            "clarify" if goals else plan.intent,
+            local.reason,
+        )
+        return plan, route, goals
+
+    def _route(self, message: str, local) -> tuple[AssistantPlan, str]:
         if local.confidence == "high":
             return local.plan, "local"
         fallback = local.plan
@@ -271,7 +298,11 @@ class AssistantService:
         target_codes=None,
         tool=None,
     ):
-        from app.ai.orchestration.guided_assistant import GuidedAssistant
+        from app.ai.orchestration.guided_assistant import (
+            GuidedAssistant,
+            localize_result,
+            message_language,
+        )
 
         plan = None
         if (
@@ -281,9 +312,20 @@ class AssistantService:
             and tool is None
             and (previous is None or previous.flow is None)
         ):
-            plan = self.interpret(request.message)
+            plan, _, goals = self._interpret(request.message)
+            if goals:
+                return GuidedAssistant(self, account).run(
+                    request,
+                    previous=previous,
+                    language=language,
+                    target_codes=target_codes,
+                    goals=goals,
+                )
             if plan.intent not in {"unsupported", "build_timetable"}:
-                return self.chat(request, account=account, target_codes=target_codes, plan=plan)
+                result = self.chat(request, account=account, target_codes=target_codes, plan=plan)
+                return localize_result(
+                    result, message_language(request.message) or language or "en"
+                )
         return GuidedAssistant(self, account).run(
             request,
             previous=previous,
@@ -434,9 +476,35 @@ class AssistantService:
         )
 
     @staticmethod
+    def _ask_which(message: str, goals: tuple[str, ...]) -> AssistantChatResponse:
+        from app.ai.orchestration.guided_assistant import TEXT, message_language
+
+        language = message_language(message) or "en"
+        words = TEXT[language]
+        options = " / ".join(words[goal] for goal in goals)
+        return AssistantService._missing(
+            "unsupported", f"{words['ambiguous']} {options}"
+        ).model_copy(update={"language": language})
+
+    @staticmethod
+    def _capabilities(message: str) -> AssistantChatResponse:
+        from app.ai.orchestration.guided_assistant import TEXT, message_language
+
+        language = message_language(message) or "en"
+        return AssistantService._missing("unsupported", TEXT[language]["about"]).model_copy(
+            update={"language": language}
+        )
+
+    @staticmethod
     def _offline_plan(message: str) -> AssistantPlan:
         # Keyword match only: the native agent supplies its own pending-flow context.
-        return classify_locally(message).candidate
+        local = classify_locally(message)
+        # Two requests in one message: the first family must not stand in for the student's choice.
+        return (
+            AssistantPlan(intent="unsupported")
+            if local.reason == "multiple_intents"
+            else local.candidate
+        )
 
     @staticmethod
     def _course_codes(message: str) -> list[str]:

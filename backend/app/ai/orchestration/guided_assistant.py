@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Optional
 
+from app.ai.orchestration.agent_reply import localized_reply
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.conversation import ConversationState, PreferencesDelta, StoredPreferences
@@ -39,6 +40,7 @@ TEXT = {
             "the SDU portal — the final decision is yours."
         ),
         "goal": "What would you like to do?",
+        "ambiguous": "That is more than one request. Which one should I start with?",
         "build_timetable": "Build a timetable",
         "list_courses": "Explore courses",
         "list_sections": "See sections and seats",
@@ -111,6 +113,7 @@ TEXT = {
             "решение за тобой."
         ),
         "goal": "Что хочешь сделать?",
+        "ambiguous": "Это сразу несколько просьб. С какой начать?",
         "build_timetable": "Собрать расписание",
         "list_courses": "Посмотреть курсы",
         "list_sections": "Посмотреть группы и места",
@@ -186,6 +189,7 @@ TEXT = {
             "шешім сенікі."
         ),
         "goal": "Не істегің келеді?",
+        "ambiguous": "Бұл бірнеше өтініш. Қайсысынан бастайын?",
         "build_timetable": "Кесте құрастыру",
         "list_courses": "Курстарды қарау",
         "list_sections": "Топтар мен орындарды қарау",
@@ -241,13 +245,50 @@ TEXT = {
 }
 
 
+KAZAKH_WORDS = frozenset(
+    {
+        "ма", "ме", "ба", "бе", "па", "пе",
+        "бер", "кесте", "кестені", "жасап", "керек", "бола", "болады", "болмайды",
+        "бос", "орын", "аламын", "жазыла", "курсына",
+    }
+)  # fmt: skip
+
+
 def message_language(text: str) -> Optional[str]:
     if re.search(r"[әғқңөұүһі]", text, re.I):
         return "kk"
     if re.search(r"[а-яё]", text, re.I):
-        return "ru"
+        # Plain Cyrillic is Russian unless a Kazakh function word gives it away.
+        words = re.findall(r"\w+", text.lower())
+        return "kk" if KAZAKH_WORDS.intersection(words) else "ru"
     without_codes = re.sub(r"\b[A-Z]{2,4}\s*-?\s*\d{2,4}\b", "", text, flags=re.I)
     return "en" if re.search(r"[a-z]", without_codes, re.I) else None
+
+
+GOALS = ("build_timetable", "list_courses", "list_sections", "check_draft", "check_eligibility")
+
+
+def completed_reply(result: AssistantChatResponse, words: dict) -> Optional[str]:
+    if result.intent == "list_sections":
+        return words["sections_result" if result.status == "ok" else "sections_missing"]
+    if result.intent == "check_eligibility":
+        return words["eligibility_result" if result.status == "ok" else "eligibility_missing"]
+    if result.intent == "check_draft" and result.status == "ok":
+        return words["checked" if result.conflicts.has_conflict else "no_conflicts"]
+    return None
+
+
+def localize_result(result: AssistantChatResponse, language: str) -> AssistantChatResponse:
+    """Put a deterministic result's reply in the student's language; the facts do not change."""
+    if language == "en":
+        return result.model_copy(update={"language": "en"})
+    words = TEXT[language]
+    needs_course = {"unsupported", "list_sections", "check_eligibility"}
+    if result.status != "ok" and not result.course_codes and result.intent in needs_course:
+        reply = words["one_course"]
+    else:
+        reply = completed_reply(result, words) or localized_reply(result, language)
+    return result.model_copy(update={"reply": reply, "language": language})
 
 
 class GuidedAssistant:
@@ -268,6 +309,7 @@ class GuidedAssistant:
         target_codes: Optional[list[str]] = None,
         plan: Optional[AssistantPlan] = None,
         tool: Optional[AssistantToolName] = None,
+        goals: Optional[tuple[str, ...]] = None,
     ) -> AssistantChatResponse:
         prior = previous.flow if previous is not None else None
         text = (answer.other or "") if answer is not None else request.message
@@ -305,6 +347,8 @@ class GuidedAssistant:
                 return previous.model_copy(update={"is_greeting": True})
             greeting = f"{self.words['greeting']} {self.words[self.context.source]}"
             return self._question("goal", reply=greeting, greeting=True)
+        if goals:
+            return self._question("goal", reply=self.words["ambiguous"], goals=goals)
 
         if tool is not None:
             self.state.goal = tool
@@ -345,7 +389,10 @@ class GuidedAssistant:
         if answer is not None and pending is not None:
             stage = pending.stage
         else:
-            plan = plan or self.assistant.interpret(request.message)
+            if plan is None:
+                plan, asked = self._classify(request.message, pending)
+                if asked is not None:
+                    return asked
             if plan.intent != "unsupported":
                 self.state.goal = plan.intent
                 if plan.intent == "list_courses":
@@ -393,11 +440,14 @@ class GuidedAssistant:
                 stage = pending.stage if pending else "goal"
 
         if stage == "goal":
-            goal = (
-                answer.selected[0]
-                if answer and answer.selected
-                else (plan or self.assistant.interpret(text)).intent
-            )
+            if answer and answer.selected:
+                goal = answer.selected[0]
+            else:
+                if plan is None:
+                    plan, asked = self._classify(text, pending)
+                    if asked is not None:
+                        return asked
+                goal = plan.intent
             if goal == "unsupported":
                 return self._question("goal", reply=self.words["about"] if text.strip() else None)
             self.state.goal = goal
@@ -490,12 +540,20 @@ class GuidedAssistant:
         self.request = request.model_copy(update={"preferences": preferences, "message": ""})
         return self._build()
 
+    def _classify(self, text, pending):
+        """The plan for free text; or the goal question when it asks for several things."""
+        plan, _, goals = self.assistant._interpret(text)
+        if goals and (pending is None or pending.stage == "goal"):
+            self.state.goal = None
+            return plan, self._question("goal", reply=self.words["ambiguous"], goals=goals)
+        return plan, None
+
     def _hint(self, key, answer, plan):
         if answer is None and plan is not None and plan.intent == "unsupported":
             return f"{self.words['about']} {self.words[key]}"
         return self.words[key]
 
-    def _question(self, stage, *, reply=None, result=None, greeting=False):
+    def _question(self, stage, *, reply=None, result=None, greeting=False, goals=None):
         self.state.stage = stage
         if result is not None:
             self.called.extend(result.tools_called)
@@ -510,13 +568,7 @@ class GuidedAssistant:
                         else None
                     ),
                 )
-                for goal in (
-                    "build_timetable",
-                    "list_courses",
-                    "list_sections",
-                    "check_draft",
-                    "check_eligibility",
-                )
+                for goal in goals or GOALS
             ]
             prompt, mode, optional = self.words["goal"], "single", False
         elif stage == "courses":
@@ -570,6 +622,7 @@ class GuidedAssistant:
                 "student_context": self.context,
                 "tools_called": list(dict.fromkeys(self.called)),
                 "is_greeting": greeting,
+                "language": self.state.language,
                 "preferences": result.preferences or self.request.preferences,
             }
         )
@@ -607,23 +660,13 @@ class GuidedAssistant:
         )
 
     def _complete(self, result):
-        if result.intent == "list_sections":
-            result.reply = self.words[
-                "sections_result" if result.status == "ok" else "sections_missing"
-            ]
-        elif result.intent == "check_eligibility":
-            result.reply = self.words[
-                "eligibility_result" if result.status == "ok" else "eligibility_missing"
-            ]
-        elif result.intent == "check_draft" and result.status == "ok":
-            result.reply = self.words[
-                "checked" if result.conflicts.has_conflict else "no_conflicts"
-            ]
+        result.reply = completed_reply(result, self.words) or result.reply
         self.state.stage = "complete"
         return result.model_copy(
             update={
                 "flow": self.state,
                 "student_context": self.context,
+                "language": self.state.language,
                 "tools_called": list(dict.fromkeys([*self.called, *result.tools_called])),
             }
         )
