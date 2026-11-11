@@ -39,3 +39,22 @@ At the repo owner’s request, credit limits and the credit-budget fit signal ar
 Ranking remains a deterministic weighted sum of the other named signals. Course credits
 and earned transcript credits remain informational. The original decision above records
 the earlier policy; current behavior is documented in `docs/registration-foundation.md`.
+The credit-budget fit signal was later restored as an advisory signal; see the 2026-11-12 update.
+
+## Product policy update — 2026-11-12
+
+At the request of the team member implementing BYTAN-28 (Alpamys Naukan) the credit-budget fit
+signal (`fits_credit_budget`, weight 4.0, the value it had before the 2026-10-07 removal) is
+restored as an **advisory** signal, because the story sentence asks for a fit to the credit budget.
+This supersedes the 2026-10-07 update for that signal only; credit limits are still not enforced.
+Product Owner and repo owner confirmation: pending. Weights are a Product Owner decision.
+
+- It is earned when the optional `remaining_credits` input is known and the course's credits do not
+  exceed it. It reorders the list and never excludes a course. With no budget it is silent: no
+  signal and no reason.
+- A study-plan course is always ranked above every course outside the plan. This is a sort key
+  (plan first, then score, then course code), not a larger weight: with additive weights, six
+  dependents (12.0) already beat a plain plan course (10.0), and restoring the credit signal widens
+  the gap. Scores stay honest sums of the signals that fired.
+- The response says when it could not know something (`complete`, `missing_data`) instead of
+  returning a silent empty list.
