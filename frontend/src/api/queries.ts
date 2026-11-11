@@ -64,7 +64,8 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => api<void>('/api/auth/logout', { method: 'POST' }),
     onSuccess: () => {
-      qc.clear()
+      // Not qc.clear(): it detaches the ['me'] observer and the signed-out screen never renders.
+      qc.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] })
       qc.setQueryData(ME_KEY, null)
     },
   })

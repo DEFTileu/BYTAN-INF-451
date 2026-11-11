@@ -3,7 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import select, update
 
-from bytan.db import SessionLocal, SessionToken
+from bytan.db import AuthSession, SessionLocal
 from bytan.security import hash_password, verify_password
 from tests.conftest import EMAIL, PASSWORD
 
@@ -70,13 +70,13 @@ def test_logout_ends_the_session(signed_in):
 
 def test_expired_session_is_rejected(signed_in):
     with SessionLocal() as db:
-        db.execute(update(SessionToken).values(expires_at=datetime(2000, 1, 1)))
+        db.execute(update(AuthSession).values(expires_at=datetime(2000, 1, 1)))
         db.commit()
     assert signed_in.get("/api/auth/me").status_code == 401
 
 
-def test_session_token_is_stored_only_as_its_hash(signed_in):
-    token = signed_in.cookies["bytan_session"]
+def test_refresh_token_is_stored_only_as_its_hash(signed_in):
+    token = signed_in.cookies["bytan_refresh"]
     with SessionLocal() as db:
-        rows = db.scalars(select(SessionToken)).all()
-    assert [row.token_hash for row in rows] == [hashlib.sha256(token.encode()).hexdigest()]
+        rows = db.scalars(select(AuthSession)).all()
+    assert [row.refresh_hash for row in rows] == [hashlib.sha256(token.encode()).hexdigest()]

@@ -80,6 +80,7 @@ export interface Course {
   department: string
   requires: string[]
   corequires: string[]
+  prerequisites_known: boolean
   sections: Section[]
 }
 

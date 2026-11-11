@@ -4,7 +4,8 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from bytan.catalog import Student, catalog
+from bytan.catalog import Catalog, Student
+from bytan.data_source import get_catalog, get_student
 from bytan.db import Account, get_db
 from bytan.schemas import Me, MeUpdate, Preferences, Profile
 from bytan.security import current_account
@@ -17,11 +18,12 @@ def me_of(acc: Account) -> Me:
 
 
 @router.get("/profile")
-def profile(acc: Account = Depends(current_account)) -> Profile:
+def profile(acc: Account = Depends(current_account), student: Student = Depends(get_student),
+            cat: Catalog = Depends(get_catalog)) -> Profile:
     return Profile(
         me=me_of(acc),
-        transcript=Student.of(acc).transcript_rows(catalog()),
-        study_plan=acc.study_plan or [],
+        transcript=student.transcript_rows(cat),
+        study_plan=student.study_plan,
         preferences=Preferences(**(acc.preferences or {})),
     )
 

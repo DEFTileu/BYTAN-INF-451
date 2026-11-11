@@ -5,14 +5,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from bytan.db import create_all
+from bytan.config import settings
 
 ROUTERS = ["auth", "me", "courses", "plan", "chats", "sdu"]
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    create_all()
+    settings().check()
     yield
 
 

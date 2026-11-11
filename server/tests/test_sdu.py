@@ -1,78 +1,23 @@
-from dataclasses import replace
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
-import httpx
 import pytest
 from sqlalchemy import select
 
 from bytan import config, sdu_platform
-from bytan.db import Account, SessionLocal
+from bytan.db import Account, AuthSession, SduOAuthState, SduSession, SessionLocal, now
 from bytan.routes import sdu as sdu_route
+from bytan.sdu_crypto import SessionCipher, SduSessionKeyMissingError
+from bytan.security import decode_access_token
+from tests.sdu_fake import SDU_EMAIL, TOKEN, TOKEN_EXP, callback, sdu, sign_in, start, _fresh_cache  # noqa: F401
 
-SDU_EMAIL = "210101001@stu.sdu.edu.kz"
-_challenge: dict[str, str] = {}  # set by the authorize redirect, checked against the token request
-_email_now = {"value": SDU_EMAIL.upper()}
-
-
-def _sdu_handler(request: httpx.Request) -> httpx.Response:
-    path = request.url.path
-    if path == "/oauth/token":
-        form = parse_qs(request.content.decode())
-        assert form["code"] == ["sdu-code"]
-        assert sdu_platform.challenge_for(form["code_verifier"][0]) == _challenge["value"]
-        return httpx.Response(200, json={"access_token": "token-123"})
-    if path == "/auth/me":
-        assert request.headers["Authorization"] == "Bearer token-123"
-        return httpx.Response(
-            200,
-            json={"student_id": "210101001", "fullname": "Aigerim Test Student", "email": _email_now["value"]},
-        )
-    if path == "/api/sdu/profile":
-        return httpx.Response(200, json={"program": "Information Systems"})
-    if path == "/api/integrations/v1/transcript":
-        return httpx.Response(
-            200,
-            json={
-                "courses": [
-                    {"course_code": "MAT161", "course_name": "Calculus", "letter_grade": "B",
-                     "passed": True, "credits": 5},
-                    {"course_code": "INF271", "course_name": "PMIS", "letter_grade": "F",
-                     "passed": False, "credits": 5},
-                ]
-            },
-        )
-    return httpx.Response(404)
-
-
-@pytest.fixture
-def sdu_on(monkeypatch):
-    _challenge.clear()
-    _email_now["value"] = SDU_EMAIL.upper()
-    fake = replace(
-        config.settings(),
-        sdu_client_id="bytan-client",
-        sdu_client_secret="shh",
-        sdu_redirect_url="https://bytan.test/api/auth/sdu/callback",
-    )
-    monkeypatch.setattr(sdu_platform, "settings", lambda: fake)
-    monkeypatch.setattr(sdu_route, "settings", lambda: fake)
-    monkeypatch.setattr(sdu_platform, "transport", httpx.MockTransport(_sdu_handler))
-    return fake
+FAILED = "/login?error=sdu"
 
 
 @pytest.fixture
 def sdu_off(monkeypatch):
-    fake = replace(config.settings(), sdu_client_id="")
-    monkeypatch.setattr(sdu_route, "settings", lambda: fake)
-
-
-def _start(client):
-    response = client.get("/api/auth/sdu/start", follow_redirects=False)
-    assert response.status_code == 302
-    query = parse_qs(urlparse(response.headers["location"]).query)
-    assert query["code_challenge_method"] == ["S256"]
-    _challenge["value"] = query["code_challenge"][0]
-    return response, query["state"][0]
+    from dataclasses import replace
+    monkeypatch.setattr(sdu_route, "settings", lambda: replace(config.settings(), sdu_client_id=""))
 
 
 def test_start_is_404_when_not_configured(client, sdu_off):
@@ -81,106 +26,148 @@ def test_start_is_404_when_not_configured(client, sdu_off):
     assert response.json()["error"] == "not_configured"
 
 
-def test_start_redirects_to_sdu_with_state_cookie(client, sdu_on):
-    response, state = _start(client)
+def test_start_redirects_to_sdu_with_pkce_and_stores_the_verifier_encrypted(client, sdu):
+    response, state = start(client, sdu)
     location = urlparse(response.headers["location"])
-    assert location.netloc == urlparse(sdu_platform.BASE_URL).netloc
-    assert location.path == "/oauth/authorize"
     query = parse_qs(location.query)
-    assert query["client_id"] == ["bytan-client"]
-    assert query["scope"] == ["data:read"]
-    assert query["response_type"] == ["code"]
-    cookie = response.headers["set-cookie"]
-    assert f"bytan_sdu_state={state}" in cookie
-    assert "httponly" in cookie.lower()
+    assert location.path == "/oauth/authorize"
+    assert (query["client_id"], query["scope"], query["response_type"]) == (["bytan-client"], ["data:read"], ["code"])
+    assert query["code_challenge_method"] == ["S256"] and "=" not in query["code_challenge"][0]
     assert len(state) >= 32
-    verifier_cookie = next(c for c in response.headers.get_list("set-cookie") if "bytan_sdu_verifier=" in c)
-    assert "httponly" in verifier_cookie.lower()
-    assert "path=/api/auth/sdu" in verifier_cookie.lower()
-    verifier = verifier_cookie.split("bytan_sdu_verifier=")[1].split(";")[0]
-    assert len(verifier) >= 43
-    assert sdu_platform.challenge_for(verifier) == query["code_challenge"][0]
-    assert "=" not in query["code_challenge"][0]
 
-
-def test_callback_with_wrong_state_goes_back_to_login(client, sdu_on):
-    _start(client)
-    response = client.get(
-        "/api/auth/sdu/callback", params={"code": "sdu-code", "state": "not-the-state"}, follow_redirects=False
-    )
-    assert response.status_code == 302
-    assert response.headers["location"] == "/login?error=sdu"
-
-
-def test_callback_after_access_denied_goes_back_to_login(client, sdu_on):
-    _, state = _start(client)
-    response = client.get(
-        "/api/auth/sdu/callback", params={"error": "access_denied", "state": state}, follow_redirects=False
-    )
-    assert response.headers["location"] == "/login?error=sdu"
-
-
-def test_callback_imports_sdu_account_and_signs_in(client, sdu_on):
-    _, state = _start(client)
-    response = client.get(
-        "/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False
-    )
-    assert response.status_code == 302
-    assert response.headers["location"] == "/"
-
-    me = client.get("/api/auth/me")
-    assert me.status_code == 200
-    body = me.json()
-    assert body["email"] == SDU_EMAIL
-    assert body["source"] == "sdu"
-    assert (body["first_name"], body["last_name"]) == ("Aigerim", "Test Student")
-    assert body["program"] == "Information Systems"
-    assert body["synced_at"] is not None
+    nonce = client.cookies.get("bytan_sdu_nonce")
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "path=/api/auth/sdu" in cookie and "max-age=600" in cookie
 
     with SessionLocal() as db:
-        account = db.scalar(select(Account).where(Account.email == SDU_EMAIL))
-        assert [row["code"] for row in account.transcript] == ["MAT161", "INF271"]
-        assert account.transcript[1]["passed"] is False
-        assert account.study_plan  # seeded from the demo student
+        row = db.get(SduOAuthState, state)
+        verifier = SessionCipher.from_settings().decrypt(row.encrypted_verifier)
+        assert verifier and row.encrypted_verifier != verifier
+        assert sdu_platform.challenge_for(verifier) == query["code_challenge"][0]
+        assert nonce and nonce not in (row.nonce_hash, row.encrypted_verifier) and row.nonce_hash != nonce
+        assert 590 < (row.expires_at - now()).total_seconds() <= 600
 
 
-def test_callback_refuses_a_password_account_on_the_same_address(client, sdu_on):
+def test_start_deletes_expired_states(client, sdu):
     with SessionLocal() as db:
-        db.add(Account(email=SDU_EMAIL, source="email"))
+        db.add(SduOAuthState(state="old", encrypted_verifier="x", nonce_hash="y", expires_at=now() - timedelta(minutes=1)))
         db.commit()
-    _, state = _start(client)
-    response = client.get(
-        "/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False
-    )
-    assert response.headers["location"] == "/login?error=sdu"
+    start(client, sdu)
+    with SessionLocal() as db:
+        assert db.get(SduOAuthState, "old") is None
+
+
+def test_missing_session_key_is_a_clear_error():
+    with pytest.raises(SduSessionKeyMissingError, match="BYTAN_SDU_SESSION_KEY"):
+        SessionCipher("")
+
+
+def test_callback_rejects_a_missing_nonce(client, sdu):
+    _, state = start(client, sdu)
+    client.cookies.clear()
+    assert callback(client, state).headers["location"] == FAILED
+
+
+def test_callback_rejects_a_wrong_nonce_and_keeps_the_state_for_its_owner(client, sdu):
+    _, state = start(client, sdu)
+    nonce = client.cookies.get("bytan_sdu_nonce")
+    client.cookies.clear()
+    stolen = callback(client, state, headers={"cookie": "bytan_sdu_nonce=not-the-nonce"})
+    assert stolen.headers["location"] == FAILED
+    owner = callback(client, state, headers={"cookie": f"bytan_sdu_nonce={nonce}"})
+    assert owner.headers["location"] == "/"
+
+
+def test_callback_rejects_an_unknown_state(client, sdu):
+    start(client, sdu)
+    assert callback(client, "not-the-state").headers["location"] == FAILED
+
+
+def test_state_is_single_use(client, sdu):
+    _, state = start(client, sdu)
+    nonce = client.cookies.get("bytan_sdu_nonce")
+    assert callback(client, state).headers["location"] == "/"
+    again = callback(client, state, headers={"cookie": f"bytan_sdu_nonce={nonce}"})
+    assert again.headers["location"] == FAILED
+
+
+def test_expired_state_is_refused(client, sdu):
+    _, state = start(client, sdu)
+    with SessionLocal() as db:
+        db.get(SduOAuthState, state).expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    assert callback(client, state).headers["location"] == FAILED
     assert client.get("/api/auth/me").status_code == 401
 
 
-def test_same_student_number_signs_into_the_same_account_after_an_email_change(client, sdu_on):
+def test_pkce_mismatch_is_refused(client, sdu):
+    _, state = start(client, sdu)
+    with SessionLocal() as db:
+        db.get(SduOAuthState, state).encrypted_verifier = SessionCipher.from_settings().encrypt("another-verifier")
+        db.commit()
+    assert callback(client, state).headers["location"] == FAILED
+    assert client.get("/api/auth/me").status_code == 401
+    with SessionLocal() as db:
+        assert db.scalar(select(SduSession.id)) is None
+
+
+def test_callback_after_access_denied_goes_back_to_login(client, sdu):
+    _, state = start(client, sdu)
+    assert callback(client, state, params={"error": "access_denied", "code": ""}).headers["location"] == FAILED
+
+
+def test_callback_imports_the_account_and_stores_an_encrypted_token_bound_to_the_new_session(client, sdu):
+    sign_in(client, sdu)
+
+    body = client.get("/api/auth/me").json()
+    assert (body["email"], body["source"], body["program"]) == (SDU_EMAIL, "sdu", "Information Systems")
+    assert (body["first_name"], body["last_name"]) == ("Aigerim", "Test Student")
+
+    with SessionLocal() as db:
+        account = db.scalar(select(Account).where(Account.email == SDU_EMAIL))
+        assert [r["code"] for r in account.transcript] == ["MAT161", "INF271"]
+        sid = decode_access_token(client.cookies.get("bytan_access"))["sid"]
+        row = db.scalar(select(SduSession))
+        assert row.auth_session_id == sid == db.scalar(select(AuthSession.id).where(AuthSession.account_id == account.id))
+        assert row.encrypted_token != TOKEN and TOKEN not in row.encrypted_token
+        assert SessionCipher.from_settings().decrypt(row.encrypted_token) == TOKEN
+        assert abs(row.expires_at.timestamp() - TOKEN_EXP) < 1  # the token's own exp
+        assert db.scalar(select(SduOAuthState.state)) is None
+
+
+def test_callback_refuses_a_password_account_on_the_same_address(client, sdu):
+    with SessionLocal() as db:
+        db.add(Account(email=SDU_EMAIL, source="email"))
+        db.commit()
+    _, state = start(client, sdu)
+    assert callback(client, state).headers["location"] == FAILED
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_same_student_number_signs_into_the_same_account_after_an_email_change(client, sdu):
     for _ in range(2):
-        _, state = _start(client)
-        response = client.get(
-            "/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False
-        )
-        assert response.headers["location"] == "/"
-        _email_now["value"] = "new.address@stu.sdu.edu.kz"
+        sign_in(client, sdu)
+        sdu.email = "new.address@stu.sdu.edu.kz"
     with SessionLocal() as db:
         accounts = db.scalars(select(Account).where(Account.sdu_id == "210101001")).all()
-        assert len(accounts) == 1
-        assert accounts[0].email == SDU_EMAIL
+        assert len(accounts) == 1 and accounts[0].email == SDU_EMAIL
+        assert len(db.scalars(select(SduSession)).all()) == 2  # one per signed-in device
 
 
-def test_second_sign_in_refreshes_transcript_and_keeps_study_plan(client, sdu_on):
-    _, state = _start(client)
-    client.get("/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False)
+def test_second_sign_in_refreshes_the_transcript_and_keeps_the_study_plan(client, sdu):
+    sign_in(client, sdu)
     with SessionLocal() as db:
         account = db.scalar(select(Account).where(Account.sdu_id == "210101001"))
-        account.transcript = []
-        account.study_plan = ["MY-PLAN"]
+        account.transcript, account.study_plan = [], ["MY-PLAN"]
         db.commit()
-    _, state = _start(client)
-    client.get("/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False)
+    sign_in(client, sdu)
     with SessionLocal() as db:
         account = db.scalar(select(Account).where(Account.sdu_id == "210101001"))
-        assert len(account.transcript) == 2
-        assert account.study_plan == ["MY-PLAN"]
+        assert len(account.transcript) == 2 and account.study_plan == ["MY-PLAN"]
+
+
+def test_logout_removes_the_stored_sdu_token(client, sdu):
+    sign_in(client, sdu)
+    assert client.post("/api/auth/logout").status_code == 204
+    with SessionLocal() as db:
+        assert db.scalar(select(SduSession.id)) is None

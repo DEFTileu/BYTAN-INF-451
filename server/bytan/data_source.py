@@ -1,0 +1,25 @@
+"""Which data a request reads: the demo catalog for email accounts, the student's own SDU data for SDU accounts.
+
+An SDU account never falls back to the demo: no live session means 401 sdu_session_expired.
+"""
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from bytan import sdu_live
+from bytan.catalog import Catalog, Student, catalog
+from bytan.db import get_db
+from bytan.security import AuthContext, current_auth
+
+
+def live_data(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> sdu_live.Loaded | None:
+    # One dependency shared by get_catalog and get_student, so a request reads the live data once.
+    return sdu_live.load(db, auth) if auth.account.source == "sdu" else None
+
+
+def get_catalog(live: sdu_live.Loaded | None = Depends(live_data)) -> Catalog:
+    return live.catalog if live else catalog()
+
+
+def get_student(auth: AuthContext = Depends(current_auth), live: sdu_live.Loaded | None = Depends(live_data)) -> Student:
+    return live.student(auth.account) if live else Student.of(auth.account)

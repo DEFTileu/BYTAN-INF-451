@@ -3,6 +3,7 @@
 import re
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,7 +13,10 @@ from bytan.config import settings
 from bytan.db import Account, get_db
 from bytan.routes.me import me_of
 from bytan.schemas import Credentials, Me, SignInMethods
-from bytan.security import current_account, end_session, fail, hash_password, start_session, verify_password
+from bytan.security import (
+    DUMMY_HASH, AuthContext, clear_cookies, current_account, current_auth, end_all_sessions, end_session, fail,
+    hash_password, refresh_session, start_session, verify_password,
+)
 
 router = APIRouter(prefix="/api/auth")
 SDU_EMAIL = re.compile(r"[^@\s]+@sdu\.edu\.kz")
@@ -51,7 +55,8 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
 @router.post("/login")
 def login(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
     account = _find(db, body.email.strip().lower())
-    if account is None or not verify_password(body.password, account.password_hash):
+    stored = account.password_hash if account and account.password_hash else DUMMY_HASH
+    if not verify_password(body.password, stored) or account is None:
         fail(401, "bad_credentials", "Email or password is wrong")
     start_session(response, db, account)
     return me_of(account)
@@ -61,6 +66,22 @@ def login(body: Credentials, response: Response, db: Session = Depends(get_db)) 
 def logout(request: Request, db: Session = Depends(get_db)) -> Response:
     response = Response(status_code=204)
     end_session(request, response, db)
+    return response
+
+
+@router.post("/refresh", status_code=204)
+def refresh(request: Request, db: Session = Depends(get_db)) -> Response:
+    response = Response(status_code=204)
+    if refresh_session(request, response, db) is None:
+        response = JSONResponse({"error": "refresh_invalid", "message": "Sign in again"}, status_code=401)
+        clear_cookies(response)
+    return response
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> Response:
+    response = Response(status_code=204)
+    end_all_sessions(response, db, auth.account)
     return response
 
 

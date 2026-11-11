@@ -157,6 +157,14 @@ describe('AuthPage', () => {
     )
   })
 
+  it('asks the user to sign in with SDU again when the SDU session ended', async () => {
+    renderAuth('/login?error=sdu_expired')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your SDU session ended. Sign in with SDU again',
+    )
+  })
+
   it('switches between create account and sign in', async () => {
     const user = userEvent.setup()
     renderAuth('/register')

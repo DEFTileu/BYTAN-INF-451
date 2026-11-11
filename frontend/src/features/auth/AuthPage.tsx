@@ -18,6 +18,7 @@ const SDU_EMAIL = /^[^\s@]+@sdu\.edu\.kz$/i
 const MIN_PASSWORD = 8
 const FALLBACK_ERROR = 'Something went wrong. Try again.'
 const SDU_FAILED = 'SDU sign-in failed. Try again or use email'
+const SDU_EXPIRED = 'Your SDU session ended. Sign in with SDU again'
 
 const TABS: { id: Mode; label: string }[] = [
   { id: 'register', label: 'Create account' },
@@ -116,7 +117,8 @@ function AuthForm({ mode }: { mode: Mode }) {
   const message =
     problem ??
     (signIn.error ? messageOf(signIn.error) : null) ??
-    (params.get('error') === 'sdu' ? SDU_FAILED : null)
+    (params.get('error') === 'sdu' ? SDU_FAILED : null) ??
+    (params.get('error') === 'sdu_expired' ? SDU_EXPIRED : null)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

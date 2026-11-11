@@ -43,6 +43,7 @@ export const COURSES: Course[] = [
     department: 'INF',
     requires: [],
     corequires: [],
+    prerequisites_known: true,
     sections: [
       section('INF351-01N', 'INF351', 'lecture', 19),
       section('INF351-02P', 'INF351', 'practice', 11),
@@ -56,6 +57,7 @@ export const COURSES: Course[] = [
     department: 'MAT',
     requires: [],
     corequires: [],
+    prerequisites_known: true,
     sections: [
       section('MAT271-01N', 'MAT271', 'lecture', 29),
       section('MAT271-01P', 'MAT271', 'practice', 1),
@@ -69,6 +71,7 @@ export const COURSES: Course[] = [
     department: 'INF',
     requires: [],
     corequires: [],
+    prerequisites_known: true,
     sections: [section('INF271-01N', 'INF271', 'lecture', 48)],
   },
   {
@@ -79,6 +82,7 @@ export const COURSES: Course[] = [
     department: 'INF',
     requires: [],
     corequires: [],
+    prerequisites_known: true,
     sections: [section('INF372-01L', 'INF372', 'lab', 11)],
   },
 ]

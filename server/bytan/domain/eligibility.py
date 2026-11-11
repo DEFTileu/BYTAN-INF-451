@@ -21,6 +21,8 @@ def check_course(course: Course, student: Student, planned: set[str]) -> CourseC
         reason = f"Needs {_join(missing_co)} alongside it, which isn't in your plan"
     elif retake:
         reason = "Retake: you can register again"
+    elif not course.prerequisites_known:
+        reason = "SDU doesn't publish prerequisites for this course. Check them in the SDU portal"
     else:
         reason = "Open to you"
     return CourseCheck(code=code, eligible=not missing and not missing_co, retake=retake,

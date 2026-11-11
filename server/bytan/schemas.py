@@ -97,6 +97,7 @@ class Course(BaseModel):
     department: str
     requires: list[str] = Field(default_factory=list)
     corequires: list[str] = Field(default_factory=list)
+    prerequisites_known: bool = Field(default=True, description="False when the data source does not publish them (live SDU)")
     sections: list[Section] = Field(default_factory=list)
 
 

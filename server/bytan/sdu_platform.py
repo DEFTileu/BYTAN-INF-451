@@ -1,17 +1,20 @@
 """SDU Platform sign-in: OAuth authorization code, read-only (scope data:read).
 
 Ported from backend/app/services/sdu_platform_auth.py and backend/app/repositories/sdu_platform/.
-This module is the only place that knows SDU's response shapes. Tokens stay in local variables
-for one sign-in and are never stored or logged. Only GET requests and the token exchange are made.
+With sdu_live this is the only code that knows SDU's response shapes. Tokens are never logged; the
+route stores one encrypted (sdu_crypto) per BYTAN session. Only GET requests and the token exchange are made.
 """
 
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
+import json
 import os
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import httpx
@@ -25,11 +28,32 @@ _STUDENT_NUMBER = re.compile(r"^[a-z0-9._-]{1,32}$")
 _SDU_EMAIL = re.compile(r"^[^@\s]+@(stu\.)?sdu\.edu\.kz$")
 
 # Tests swap in an httpx.MockTransport here.
-transport: httpx.AsyncBaseTransport | None = None
+# A MockTransport serves both the async sign-in calls here and the sync reads in sdu_live.
+transport: httpx.AsyncBaseTransport | httpx.BaseTransport | None = None
+
+# SDU Platform issues 30-day tokens; used when the JWT carries no readable `exp`.
+DEFAULT_TOKEN_LIFETIME = timedelta(days=30)
 
 
 class SduPlatformError(Exception):
     """Any failure talking to SDU Platform. The message never contains a token."""
+
+
+def token_expiry(token: str) -> datetime:
+    """The token's own `exp`, read without verifying the signature: BYTAN only needs to know when to
+    stop using it, and SDU Platform is the one that validates it."""
+    now = datetime.now(timezone.utc)
+    fallback = now + DEFAULT_TOKEN_LIFETIME
+    parts = token.split(".")
+    if len(parts) != 3:
+        return fallback
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(padded)).get("exp")
+        expires_at = datetime.fromtimestamp(exp, tz=timezone.utc)
+    except (binascii.Error, ValueError, AttributeError, TypeError, OverflowError, OSError):
+        return fallback
+    return expires_at if expires_at > now else fallback
 
 
 def new_verifier() -> str:

@@ -179,7 +179,14 @@ async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
         ctx.db.add(MessageRow(chat_id=chat.id, role="user", text=text,
                               payload={"answer": answer} if answer else {}))
     chat.updated_at = now()
-    ctx.db.commit()
+    try:
+        ctx.db.commit()
+    except Exception:
+        log.exception("saving the user message failed")
+        ctx.db.rollback()
+        yield "error", ApiError(error="message_not_saved",
+                                message="Your message could not be saved. Try again.").model_dump()
+        return
 
     turn = Turn(ctx)
     chosen = _chosen_variant(chat, answer)

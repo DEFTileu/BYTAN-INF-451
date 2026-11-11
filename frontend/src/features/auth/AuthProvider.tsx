@@ -1,13 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
-import { ApiError, api } from '@/api/http'
+import { ApiError, api, onSessionEnded } from '@/api/http'
 import type { Me } from '@/api/types'
 import { AuthContext } from '@/features/auth/authContext'
 
 export const ME_KEY = ['me'] as const
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ME_KEY,
     queryFn: async () => {
@@ -21,6 +23,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: Infinity,
     retry: false,
   })
+
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        // Keeps the ['me'] observer attached, so the tree re-renders into the signed-out screens.
+        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] })
+        qc.setQueryData(ME_KEY, null)
+      }),
+    [qc],
+  )
+
   return (
     <AuthContext.Provider value={{ account: data, isLoading, isAuthenticated: !!data }}>
       {children}

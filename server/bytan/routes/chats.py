@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from bytan.assistant.agent import message_of, run_turn, save_variant
 from bytan.assistant.tools import Ctx
-from bytan.catalog import Student, catalog
+from bytan.catalog import Catalog, Student
+from bytan.data_source import get_catalog, get_student
 from bytan.db import Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
@@ -78,16 +79,18 @@ def delete_chat(chat_id: str, account: Account = Depends(current_account), db: S
 
 @router.post("/{chat_id}/messages")
 def send_message(chat_id: str, body: SendMessage, account: Account = Depends(current_account),
+                 student: Student = Depends(get_student), cat: Catalog = Depends(get_catalog),
                  db: Session = Depends(get_db)) -> StreamingResponse:
     _owned(db, account, chat_id)
     account_id = account.id
 
     async def events():
-        # Own session: the request session may close before the stream ends.
+        # Own session, reloaded by id: the request session closes before the stream ends.
+        # The `with` commits nothing itself; run_turn commits on success and rolls back on error.
         with SessionLocal() as session:
             acc = session.get(Account, account_id)
             chat = session.get(ChatRow, chat_id)
-            ctx = Ctx(account=acc, student=Student.of(acc), cat=catalog(), db=session, chat=chat)
+            ctx = Ctx(account=acc, student=student, cat=cat, db=session, chat=chat)
             async for name, data in run_turn(ctx, chat, body.text, body.answer):
                 yield f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
