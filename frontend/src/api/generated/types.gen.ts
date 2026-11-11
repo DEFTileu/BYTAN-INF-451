@@ -1169,6 +1169,24 @@ export type CourseRead = {
 }
 
 /**
+ * CreditBudgetRead
+ */
+export type CreditBudgetRead = {
+  /**
+   * Applied
+   *
+   * True when a remaining-credits budget was supplied and used for ranking.
+   */
+  applied: boolean
+  /**
+   * Remaining Credits
+   *
+   * The remaining credits used; null when no budget was applied.
+   */
+  remaining_credits?: number | null
+}
+
+/**
  * DataGapRead
  */
 export type DataGapRead = {
@@ -1551,9 +1569,25 @@ export type RecommendationRead = {
  */
 export type RecommendationResponse = {
   /**
+   * Complete
+   *
+   * False when data the ranking needs is missing; see missing_data.
+   */
+  complete: boolean
+  /**
+   * Whether the advisory credit-fit signal was applied. It never removes a course.
+   */
+  credit_budget: CreditBudgetRead
+  /**
    * Items
    */
   items: Array<RecommendationRead>
+  /**
+   * Missing Data
+   *
+   * What the ranking could not know, e.g. prerequisite rules. Empty if complete.
+   */
+  missing_data?: Array<DataGapRead>
 }
 
 /**
@@ -3429,9 +3463,7 @@ export type RecommendCoursesData = {
     /**
      * Remaining Credits
      *
-     * Ignored for compatibility. BYTAN does not enforce credit limits.
-     *
-     * @deprecated
+     * Credits the student can still add. Courses that fit rank higher; none is removed. Omit it and credits do not affect the order.
      */
     remaining_credits?: number | null
     /**

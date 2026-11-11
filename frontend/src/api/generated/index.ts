@@ -134,6 +134,7 @@ export type {
   CreateAssistantDraftErrors,
   CreateAssistantDraftResponse,
   CreateAssistantDraftResponses,
+  CreditBudgetRead,
   DataGapRead,
   DeleteAssistantConversationData,
   DeleteAssistantConversationError,

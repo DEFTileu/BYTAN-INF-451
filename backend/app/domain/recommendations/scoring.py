@@ -22,6 +22,8 @@ SIGNAL_WEIGHTS: Dict[str, float] = {
     "retake_needed": 9.0,
     # A bottleneck course taken early opens more of next semester.
     "unlocks_courses": 2.0,
+    # Advisory: it reorders, it never excludes a course that does not fit.
+    "fits_credit_budget": 4.0,
     # The student's stated preference — real, but it does not outrank the study plan.
     "matches_interest": 3.0,
     # Mandatory-but-not-planned still beats a free elective.
@@ -80,8 +82,14 @@ def score_course(
     course_code: str,
     student: Student,
     catalog: Catalog,
+    *,
+    remaining_credits: Optional[int] = None,
 ) -> Recommendation:
-    """Score one course for one student. Deterministic."""
+    """Score one course for one student. Deterministic.
+
+    ``remaining_credits`` is the student's remaining credit budget when it is known. Without it the
+    credit signal stays silent; a course that does not fit simply does not earn it.
+    """
 
     course = catalog.course(course_code)
     if course is None:
@@ -119,6 +127,16 @@ def score_course(
                 reason=_dependents_reason(
                     unlocks, unlocked_by(course_code, student, catalog), catalog
                 ),
+            )
+        )
+
+    if remaining_credits is not None and course.credits <= remaining_credits:
+        signals.append(
+            SignalContribution(
+                signal="fits_credit_budget",
+                weight=SIGNAL_WEIGHTS["fits_credit_budget"],
+                value=1.0,
+                reason=f"Its {course.credits} credits fit your remaining {remaining_credits}.",
             )
         )
 
@@ -163,13 +181,16 @@ def recommend_courses(
     catalog: Catalog,
     *,
     candidates: Optional[Sequence[str]] = None,
+    remaining_credits: Optional[int] = None,
     include_ineligible: bool = False,
     limit: int = 10,
 ) -> Tuple[Recommendation, ...]:
     """Rank courses for this student, best first.
 
     Ineligible courses are excluded by default; ``include_ineligible`` is for the
-    "what should I work towards?" view.
+    "what should I work towards?" view. A study-plan course is always ranked above every course
+    outside the plan, whatever the other signals add up to; inside each group the order is by score,
+    then course code. ``remaining_credits`` only reorders; it never removes a course.
     """
 
     pool = build_candidate_pool(student, catalog) if candidates is None else None
@@ -180,7 +201,9 @@ def recommend_courses(
         if include_ineligible
         else list(pool.candidate_codes)
     )
-    scored = [score_course(code, student, catalog) for code in codes]
+    scored = [
+        score_course(code, student, catalog, remaining_credits=remaining_credits) for code in codes
+    ]
     if pool is not None:
         eligibility = {
             candidate.course_code: candidate.eligibility for candidate in pool.candidates
@@ -203,6 +226,6 @@ def recommend_courses(
     if not include_ineligible:
         scored = [r for r in scored if r.eligible]
 
-    # Stable order for tests and the demo.
-    scored.sort(key=lambda r: (-r.score, r.course_code))
+    # The plan flag is a sort key, not a weight: no sum of other signals can outrank the plan.
+    scored.sort(key=lambda r: (r.course_code not in student.study_plan, -r.score, r.course_code))
     return tuple(scored[:limit])

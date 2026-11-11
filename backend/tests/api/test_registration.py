@@ -160,6 +160,19 @@ class UnknownAcademicRepository(FixtureRepository):
         return replace(super().default_student(), credit_limit=None, credit_limit_known=False)
 
 
+def test_recommendations_report_missing_prerequisite_data_instead_of_a_silent_empty_list(client):
+    app.dependency_overrides[get_data_repository] = lambda: UnknownAcademicRepository()
+    try:
+        body = client.get("/api/v1/recommendations").json()
+    finally:
+        app.dependency_overrides.pop(get_data_repository, None)
+
+    assert body["items"] == []
+    assert body["complete"] is False
+    assert [gap["field"] for gap in body["missing_data"]] == ["prerequisites"]
+    assert body["credit_budget"] == {"applied": False, "remaining_credits": None}
+
+
 def test_unknown_inputs_remain_unknown_across_tools(client):
     app.dependency_overrides[get_data_repository] = lambda: UnknownAcademicRepository()
     try:
@@ -241,12 +254,15 @@ def test_credit_metadata_does_not_block_tools_or_api(client, credit_limit, known
         assert call(client, "get_recommendation_candidates")["data"]["candidates"]
         assert call(client, "recommend_courses")["data"]["recommendations"]
         assert client.get("/api/v1/recommendations").json() == expected
-        for legacy_budget in (0, 1, -1, 10000):
-            response = client.get(
-                "/api/v1/recommendations", params={"remaining_credits": legacy_budget}
-            )
+        # An explicit budget only reorders: the same courses come back whatever it is.
+        for budget in (0, 1, 10000):
+            response = client.get("/api/v1/recommendations", params={"remaining_credits": budget})
             assert response.status_code == 200
-            assert response.json() == expected
+            body = response.json()
+            assert body["credit_budget"] == {"applied": True, "remaining_credits": budget}
+            assert {i["course_code"] for i in body["items"]} == {
+                i["course_code"] for i in expected["items"]
+            }
         assert call(client, "check_eligibility", course_code="INF451")["data"]["eligible"] is False
     finally:
         app.dependency_overrides.pop(get_data_repository, None)

@@ -66,7 +66,9 @@ def test_ineligible_courses_can_be_requested_for_forward_planning(student, catal
     assert "INF451" in codes
 
 
-def test_credit_limit_does_not_change_scores_or_reasons(simple_student, simple_catalog):
+def test_student_credit_limit_does_not_change_scores_or_reasons(simple_student, simple_catalog):
+    """The stored limit is not a budget: only an explicit remaining_credits feeds the signal."""
+
     generous = score_course("B200", replace(simple_student, credit_limit=30), simple_catalog)
     zero = score_course("B200", replace(simple_student, credit_limit=0), simple_catalog)
 
@@ -80,6 +82,150 @@ def test_unknown_credit_limit_has_no_effect_on_ranking(student, catalog):
     unknown = replace(student, credit_limit=None, credit_limit_known=False)
 
     assert recommend_courses(unknown, catalog) == recommend_courses(student, catalog)
+
+
+def test_credit_budget_signal_is_silent_without_a_budget(student, catalog):
+    for item in recommend_courses(student, catalog, limit=20):
+        assert not any(s.signal == "fits_credit_budget" for s in item.signals)
+    assert recommend_courses(student, catalog) == recommend_courses(
+        student, catalog, remaining_credits=None
+    )
+
+
+def test_course_that_fits_the_budget_gets_the_signal_and_a_reason(simple_student, simple_catalog):
+    item = score_course("B200", simple_student, simple_catalog, remaining_credits=6)
+
+    signal = next(s for s in item.signals if s.signal == "fits_credit_budget")
+    assert signal.weight == SIGNAL_WEIGHTS["fits_credit_budget"]
+    assert signal.reason == "Its 6 credits fit your remaining 6."
+    assert signal.reason in item.reasons
+
+
+def test_course_over_the_budget_gets_no_signal_but_stays_eligible(simple_student, simple_catalog):
+    item = score_course("B200", simple_student, simple_catalog, remaining_credits=5)
+
+    assert not any(s.signal == "fits_credit_budget" for s in item.signals)
+    assert item.eligible
+
+
+def test_credit_budget_reorders_but_never_excludes():
+    courses = {
+        "BIG": Course("BIG", "Big", 10),
+        "MID": Course("MID", "Mid", 6),
+        "SML": Course("SML", "Small", 3),
+    }
+    catalog = Catalog(courses=courses, sections={})
+    student = Student("s", None, 1, 30)
+    codes = list(courses)
+
+    without = recommend_courses(student, catalog, candidates=codes)
+    with_budget = recommend_courses(student, catalog, candidates=codes, remaining_credits=6)
+
+    assert [r.course_code for r in without] == ["BIG", "MID", "SML"]
+    assert [r.course_code for r in with_budget] == ["MID", "SML", "BIG"]
+    assert {r.course_code for r in with_budget} == set(codes)
+
+
+def test_zero_remaining_credits_keeps_every_course(student, catalog):
+    unbudgeted = recommend_courses(student, catalog, limit=50)
+    budgeted = recommend_courses(student, catalog, limit=50, remaining_credits=0)
+
+    assert {r.course_code for r in budgeted} == {r.course_code for r in unbudgeted}
+    assert not any(s.signal == "fits_credit_budget" for r in budgeted for s in r.signals)
+
+
+def test_study_plan_course_outranks_a_non_plan_course_with_a_higher_score():
+    """Six dependents = 12.0 from unlocking alone; the plan course only has the 10.0 plan signal."""
+
+    courses = {
+        code: Course(code, code, 5) for code in ("HUB", "PLAN", *[f"D{i}" for i in range(6)])
+    }
+    catalog = Catalog(
+        courses=courses,
+        sections={},
+        prerequisites={
+            f"D{i}": PrerequisiteRule(course_code=f"D{i}", requires=("HUB",)) for i in range(6)
+        },
+    )
+    student = Student("s", None, 1, 30, study_plan=("PLAN",))
+
+    hub = score_course("HUB", student, catalog)
+    plan = score_course("PLAN", student, catalog)
+    ranked = recommend_courses(student, catalog, candidates=["HUB", "PLAN"])
+
+    assert hub.score == 12.0 and plan.score == 10.0
+    assert [r.course_code for r in ranked] == ["PLAN", "HUB"]
+    assert ranked[0].score < ranked[1].score  # the order is the rule, the score stays honest
+
+
+def test_study_plan_course_outranks_a_non_plan_course_even_with_the_credit_signal():
+    courses = {
+        "HUB": Course("HUB", "Hub", 3, kind=CourseKind.MANDATORY),
+        "PLAN": Course("PLAN", "Plan", 30),
+        **{f"D{i}": Course(f"D{i}", f"D{i}", 5) for i in range(6)},
+    }
+    catalog = Catalog(
+        courses=courses,
+        sections={},
+        prerequisites={
+            f"D{i}": PrerequisiteRule(course_code=f"D{i}", requires=("HUB",)) for i in range(6)
+        },
+    )
+    student = Student("s", None, 1, 30, study_plan=("PLAN",), interests=())
+
+    ranked = recommend_courses(student, catalog, candidates=["HUB", "PLAN"], remaining_credits=3)
+
+    assert [r.course_code for r in ranked] == ["PLAN", "HUB"]
+    assert ranked[1].score > ranked[0].score
+
+
+def test_non_plan_courses_keep_score_order():
+    courses = {
+        "LOW": Course("LOW", "Low", 5),
+        "HIGH": Course("HIGH", "High", 5, kind=CourseKind.MANDATORY),
+    }
+    catalog = Catalog(courses=courses, sections={})
+    student = Student("s", None, 1, 30)
+
+    ranked = recommend_courses(student, catalog, candidates=["LOW", "HIGH"])
+
+    assert [r.course_code for r in ranked] == ["HIGH", "LOW"]
+
+
+def test_equal_scores_are_ordered_by_course_code():
+    courses = {code: Course(code, code, 5) for code in ("C1", "A1", "B1")}
+    catalog = Catalog(courses=courses, sections={})
+    student = Student("s", None, 1, 30)
+
+    ranked = recommend_courses(student, catalog, candidates=["C1", "A1", "B1"])
+
+    assert [r.course_code for r in ranked] == ["A1", "B1", "C1"]
+    assert len({r.score for r in ranked}) == 1
+
+
+def test_limit_keeps_the_best_courses_after_plan_ordering():
+    courses = {code: Course(code, code, 5) for code in ("A1", "B1", "C1")}
+    catalog = Catalog(courses=courses, sections={})
+    student = Student("s", None, 1, 30, study_plan=("C1",))
+
+    ranked = recommend_courses(student, catalog, candidates=["A1", "B1", "C1"], limit=2)
+
+    assert [r.course_code for r in ranked] == ["C1", "A1"]
+
+
+def test_empty_pool_when_everything_is_passed():
+    courses = {code: Course(code, code, 5) for code in ("A1", "B1")}
+    sections = [section(code + "-1N", code, SectionKind.LECTURE) for code in courses]
+    catalog = Catalog(courses=courses, sections={s.id: s for s in sections})
+    student = Student(
+        "s",
+        None,
+        1,
+        30,
+        completed=tuple(CompletedCourse(code=code, grade="A", passed=True) for code in courses),
+    )
+
+    assert recommend_courses(student, catalog, remaining_credits=30) == ()
 
 
 def test_unlocking_power_rewards_a_bottleneck_course():
@@ -287,3 +433,29 @@ def test_course_without_dependents_has_no_unlock_signal():
     rec = score_course("D400", student, _unlock_catalog())
 
     assert not any(s.signal == "unlocks_courses" for s in rec.signals)
+
+
+def test_locked_study_plan_course_still_ranks_above_eligible_non_plan_courses():
+    courses = {
+        "LOCK": Course("LOCK", "Locked", 5),
+        "PRE": Course("PRE", "Prerequisite", 5),
+        "HUB": Course("HUB", "Hub", 5, kind=CourseKind.MANDATORY),
+        **{f"D{i}": Course(f"D{i}", f"D{i}", 5) for i in range(6)},
+    }
+    sections = [section(code + "-1N", code, SectionKind.LECTURE) for code in courses]
+    catalog = Catalog(
+        courses=courses,
+        sections={s.id: s for s in sections},
+        prerequisites={
+            "LOCK": PrerequisiteRule(course_code="LOCK", requires=("PRE",)),
+            **{f"D{i}": PrerequisiteRule(course_code=f"D{i}", requires=("HUB",)) for i in range(6)},
+        },
+    )
+    student = Student("s", None, 1, 30, study_plan=("LOCK",))
+
+    ranked = recommend_courses(student, catalog, include_ineligible=True, limit=50)
+    by_code = {r.course_code: r for r in ranked}
+
+    assert not by_code["LOCK"].eligible
+    assert by_code["HUB"].eligible and by_code["HUB"].score > by_code["LOCK"].score
+    assert ranked[0].course_code == "LOCK"
