@@ -1,0 +1,515 @@
+{
+ "courses": [
+  {
+   "code": "MAT161",
+   "title": "Calculus I",
+   "credits": 6,
+   "kind": "mandatory",
+   "department": "Mathematics",
+   "requires": [],
+   "corequires": [],
+   "sections": []
+  },
+  {
+   "code": "MAT271",
+   "title": "Probability and Statistics",
+   "credits": 5,
+   "kind": "mandatory",
+   "department": "Mathematics",
+   "requires": [
+    "MAT161"
+   ],
+   "corequires": [],
+   "sections": [
+    {
+     "id": "MAT271-01N",
+     "course_code": "MAT271",
+     "kind": "lecture",
+     "number": "01",
+     "instructor": "S. Nurlan",
+     "capacity": 90,
+     "enrolled": 61,
+     "slots": [
+      {
+       "weekday": "tue",
+       "start": "10:30",
+       "end": "12:20",
+       "room": "A-105"
+      }
+     ]
+    },
+    {
+     "id": "MAT271-01P",
+     "course_code": "MAT271",
+     "kind": "practice",
+     "number": "01",
+     "instructor": "S. Nurlan",
+     "capacity": 30,
+     "enrolled": 29,
+     "slots": [
+      {
+       "weekday": "wed",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "A-108"
+      }
+     ]
+    },
+    {
+     "id": "MAT271-02P",
+     "course_code": "MAT271",
+     "kind": "practice",
+     "number": "02",
+     "instructor": "G. Aida",
+     "capacity": 30,
+     "enrolled": 11,
+     "slots": [
+      {
+       "weekday": "fri",
+       "start": "08:30",
+       "end": "10:20",
+       "room": "A-108"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "INF151",
+   "title": "Programming I",
+   "credits": 6,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [],
+   "corequires": [],
+   "sections": []
+  },
+  {
+   "code": "INF161",
+   "title": "Discrete Mathematics",
+   "credits": 5,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [],
+   "corequires": [],
+   "sections": []
+  },
+  {
+   "code": "INF251",
+   "title": "Data Structures and Algorithms",
+   "credits": 6,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [
+    "INF151"
+   ],
+   "corequires": [],
+   "sections": []
+  },
+  {
+   "code": "INF264",
+   "title": "Databases",
+   "credits": 5,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [
+    "INF151"
+   ],
+   "corequires": [],
+   "sections": []
+  },
+  {
+   "code": "INF271",
+   "title": "Operating Systems",
+   "credits": 5,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [
+    "INF251"
+   ],
+   "corequires": [],
+   "sections": [
+    {
+     "id": "INF271-01N",
+     "course_code": "INF271",
+     "kind": "lecture",
+     "number": "01",
+     "instructor": "A. Serik",
+     "capacity": 60,
+     "enrolled": 41,
+     "slots": [
+      {
+       "weekday": "mon",
+       "start": "08:30",
+       "end": "10:20",
+       "room": "C-201"
+      },
+      {
+       "weekday": "wed",
+       "start": "08:30",
+       "end": "09:20",
+       "room": "C-201"
+      }
+     ]
+    },
+    {
+     "id": "INF271-02N",
+     "course_code": "INF271",
+     "kind": "lecture",
+     "number": "02",
+     "instructor": "A. Serik",
+     "capacity": 60,
+     "enrolled": 12,
+     "slots": [
+      {
+       "weekday": "tue",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "C-201"
+      }
+     ]
+    },
+    {
+     "id": "INF271-01P",
+     "course_code": "INF271",
+     "kind": "practice",
+     "number": "01",
+     "instructor": "D. Kanat",
+     "capacity": 30,
+     "enrolled": 18,
+     "slots": [
+      {
+       "weekday": "thu",
+       "start": "08:30",
+       "end": "10:20",
+       "room": "B-115"
+      }
+     ]
+    },
+    {
+     "id": "INF271-02P",
+     "course_code": "INF271",
+     "kind": "practice",
+     "number": "02",
+     "instructor": "D. Kanat",
+     "capacity": 30,
+     "enrolled": 27,
+     "slots": [
+      {
+       "weekday": "fri",
+       "start": "10:30",
+       "end": "12:20",
+       "room": "B-115"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "INF351",
+   "title": "Software Engineering",
+   "credits": 6,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [
+    "INF251",
+    "INF264"
+   ],
+   "corequires": [],
+   "sections": [
+    {
+     "id": "INF351-01N",
+     "course_code": "INF351",
+     "kind": "lecture",
+     "number": "01",
+     "instructor": "M. Aliyeva",
+     "capacity": 80,
+     "enrolled": 55,
+     "slots": [
+      {
+       "weekday": "mon",
+       "start": "10:30",
+       "end": "12:20",
+       "room": "A-301"
+      }
+     ]
+    },
+    {
+     "id": "INF351-02N",
+     "course_code": "INF351",
+     "kind": "lecture",
+     "number": "02",
+     "instructor": "M. Aliyeva",
+     "capacity": 80,
+     "enrolled": 33,
+     "slots": [
+      {
+       "weekday": "wed",
+       "start": "10:30",
+       "end": "12:20",
+       "room": "A-301"
+      }
+     ]
+    },
+    {
+     "id": "INF351-01P",
+     "course_code": "INF351",
+     "kind": "practice",
+     "number": "01",
+     "instructor": "R. Zhaksy",
+     "capacity": 25,
+     "enrolled": 25,
+     "slots": [
+      {
+       "weekday": "tue",
+       "start": "08:30",
+       "end": "10:20",
+       "room": "B-204"
+      }
+     ]
+    },
+    {
+     "id": "INF351-02P",
+     "course_code": "INF351",
+     "kind": "practice",
+     "number": "02",
+     "instructor": "R. Zhaksy",
+     "capacity": 25,
+     "enrolled": 14,
+     "slots": [
+      {
+       "weekday": "thu",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "B-204"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "INF361",
+   "title": "Machine Learning",
+   "credits": 6,
+   "kind": "elective",
+   "department": "Computer Science",
+   "requires": [
+    "INF251",
+    "MAT161"
+   ],
+   "corequires": [
+    "MAT271"
+   ],
+   "sections": [
+    {
+     "id": "INF361-01N",
+     "course_code": "INF361",
+     "kind": "lecture",
+     "number": "01",
+     "instructor": "T. Bekzat",
+     "capacity": 50,
+     "enrolled": 44,
+     "slots": [
+      {
+       "weekday": "mon",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "C-310"
+      }
+     ]
+    },
+    {
+     "id": "INF361-01P",
+     "course_code": "INF361",
+     "kind": "practice",
+     "number": "01",
+     "instructor": "T. Bekzat",
+     "capacity": 25,
+     "enrolled": 25,
+     "slots": [
+      {
+       "weekday": "fri",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "C-311"
+      }
+     ]
+    },
+    {
+     "id": "INF361-02P",
+     "course_code": "INF361",
+     "kind": "practice",
+     "number": "02",
+     "instructor": "T. Bekzat",
+     "capacity": 25,
+     "enrolled": 9,
+     "slots": [
+      {
+       "weekday": "tue",
+       "start": "15:30",
+       "end": "17:20",
+       "room": "C-311"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "INF372",
+   "title": "Web Development",
+   "credits": 5,
+   "kind": "elective",
+   "department": "Computer Science",
+   "requires": [
+    "INF264"
+   ],
+   "corequires": [],
+   "sections": [
+    {
+     "id": "INF372-01N",
+     "course_code": "INF372",
+     "kind": "lecture",
+     "number": "01",
+     "instructor": "K. Dana",
+     "capacity": 45,
+     "enrolled": 30,
+     "slots": [
+      {
+       "weekday": "wed",
+       "start": "15:30",
+       "end": "17:20",
+       "room": "C-105"
+      }
+     ]
+    },
+    {
+     "id": "INF372-01P",
+     "course_code": "INF372",
+     "kind": "practice",
+     "number": "01",
+     "instructor": "K. Dana",
+     "capacity": 22,
+     "enrolled": 16,
+     "slots": [
+      {
+       "weekday": "thu",
+       "start": "15:30",
+       "end": "17:20",
+       "room": "C-106"
+      }
+     ]
+    },
+    {
+     "id": "INF372-01L",
+     "course_code": "INF372",
+     "kind": "lab",
+     "number": "01",
+     "instructor": "K. Dana",
+     "capacity": 20,
+     "enrolled": 9,
+     "slots": [
+      {
+       "weekday": "fri",
+       "start": "13:30",
+       "end": "15:20",
+       "room": "C-107"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "INF451",
+   "title": "Project Management Information System",
+   "credits": 5,
+   "kind": "mandatory",
+   "department": "Computer Science",
+   "requires": [
+    "INF351"
+   ],
+   "corequires": [],
+   "sections": [
+    {
+     "id": "INF451-01N",
+     "course_code": "INF451",
+     "kind": "lecture",
+     "number": "04",
+     "instructor": "E. Sultan",
+     "capacity": 70,
+     "enrolled": 52,
+     "slots": [
+      {
+       "weekday": "mon",
+       "start": "08:30",
+       "end": "10:20",
+       "room": "A-202"
+      }
+     ]
+    },
+    {
+     "id": "INF451-01P",
+     "course_code": "INF451",
+     "kind": "practice",
+     "number": "15",
+     "instructor": "E. Sultan",
+     "capacity": 25,
+     "enrolled": 21,
+     "slots": [
+      {
+       "weekday": "thu",
+       "start": "10:30",
+       "end": "12:20",
+       "room": "B-301"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "student": {
+  "program": "Information Systems",
+  "year": 3,
+  "credit_limit": 21,
+  "interests": [
+   "Computer Science"
+  ],
+  "study_plan": [
+   "INF271",
+   "INF351",
+   "MAT271",
+   "INF372"
+  ],
+  "transcript": [
+   {
+    "code": "MAT161",
+    "grade": "B",
+    "passed": true
+   },
+   {
+    "code": "INF151",
+    "grade": "A",
+    "passed": true
+   },
+   {
+    "code": "INF161",
+    "grade": "B+",
+    "passed": true
+   },
+   {
+    "code": "INF251",
+    "grade": "B",
+    "passed": true
+   },
+   {
+    "code": "INF264",
+    "grade": "A-",
+    "passed": true
+   },
+   {
+    "code": "INF271",
+    "grade": "F",
+    "passed": false
+   }
+  ]
+ }
+}

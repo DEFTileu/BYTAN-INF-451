@@ -1,25 +1,29 @@
-import { useMemo, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 
-import { AuthContext, type AuthContextValue } from '@/features/auth/authContext'
-import { useAccountQuery } from '@/features/auth/session'
+import { ApiError, api } from '@/api/http'
+import type { Me } from '@/api/types'
+import { AuthContext } from '@/features/auth/authContext'
 
-/**
- * Resolves the session once, at the root of the app, and makes it available everywhere that
- * needs it — the protected-route guard (`routes/ProtectedRoute.tsx`), the assistant's account
- * menu, and `LoginForm`'s redirect-on-success target all read from here (via `useAuth`) rather than each
- * issuing their own `getCurrentAccount` call.
- */
+export const ME_KEY = ['me'] as const
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const accountQuery = useAccountQuery()
-
-  const value = useMemo<AuthContextValue>(
-    () => ({
-      account: accountQuery.data,
-      isLoading: accountQuery.isLoading,
-      isAuthenticated: Boolean(accountQuery.data),
-    }),
-    [accountQuery.data, accountQuery.isLoading],
+  const { data, isLoading } = useQuery({
+    queryKey: ME_KEY,
+    queryFn: async () => {
+      try {
+        return await api<Me>('/api/auth/me')
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null
+        throw error
+      }
+    },
+    staleTime: Infinity,
+    retry: false,
+  })
+  return (
+    <AuthContext.Provider value={{ account: data, isLoading, isAuthenticated: !!data }}>
+      {children}
+    </AuthContext.Provider>
   )
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BYTAN workspace — desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F6F9}
+a{color:#5B24C2}a:hover{color:#3B1A78}
+button{font-family:inherit}
+:root{--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-move:cubic-bezier(0.77,0,0.175,1)}
+b{font-weight:600}
+code,.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+button,a{transition:transform 150ms var(--ease-out),background-color 150ms var(--ease-out),border-color 150ms var(--ease-out),color 150ms var(--ease-out),opacity 150ms var(--ease-out)}
+button:active:not(:disabled){transform:scale(0.97)}
+.chat:hover{background:#F1F0F5}
+.ghostbtn:hover{background:#F1F0F5}
+.chip:hover{border-color:#B9A2EE;background:#FFFFFF}
+.card{border:1px solid #E4E2EC;border-radius:16px;background:#FFFFFF}
+.trace{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:12px;background:#F6F6F9}
+.tr{display:flex;align-items:center;gap:8px;font-size:12px;color:#5F5B6B;min-height:24px}
+.tr code{color:#17141F}
+.um{align-self:flex-end;max-width:72%;padding:12px 16px;border-radius:16px 16px 4px 16px;background:#F1F0F5}
+.av{flex:0 0 32px;height:32px;border-radius:10px;background:#18042F;display:flex;align-items:center;justify-content:center}
+.turn{display:flex;gap:16px}
+.body{display:flex;flex-direction:column;gap:12px;min-width:0;flex:1}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #EEEDF3}
+.row:last-child{border-bottom:0}
+.btnp{height:40px;padding:0 16px;border-radius:10px;border:0;background:#773AE2;color:#FFFFFF;font-weight:500;font-size:14px;cursor:pointer}
+.btnp:hover{background:#5B24C2}
+.btni{height:40px;padding:0 16px;border-radius:10px;border:0;background:#17141F;color:#FFFFFF;font-weight:500;font-size:14px;cursor:pointer}
+.btns{height:40px;padding:0 16px;border-radius:10px;border:1px solid #DCDAE5;background:#FFFFFF;color:#17141F;font-size:14px;cursor:pointer}
+.btns:hover{border-color:#B9A2EE}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:#F1F0F5;color:#4A4657}
+.blk{position:absolute;box-sizing:border-box;border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.35;overflow:hidden}
+.blk b{display:block;font-size:12px}
+.ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.col{position:relative;height:592px;background:repeating-linear-gradient(#F6F6F9 0 40px,#FFFFFF 40px 46px);border-radius:6px}
+@keyframes land{from{opacity:0;transform:scale(0.96)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes word{from{opacity:0;filter:blur(2px)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes pulse1{40%{transform:scale(1.06)}}
+@keyframes dlg{from{opacity:0;transform:scale(0.96)}}
+@keyframes veil{from{opacity:0}}
+.land{animation:land 200ms var(--ease-out) both;transform-origin:top center}
+.rise{animation:rise 250ms var(--ease-out) both}
+.w{animation:word 180ms var(--ease-out) both}
+.caret{display:inline-block;width:2px;height:16px;margin-left:2px;vertical-align:-3px;background:#773AE2;animation:blink 1s step-end infinite}
+.spin{animation:spin 800ms linear infinite}
+.sk{background:linear-gradient(90deg,#F1F0F5 25%,#E7E5EE 50%,#F1F0F5 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite;border:1px dashed #DCDAE5}
+.ok1{animation:pulse1 350ms var(--ease-out) 200ms both}
+.dlg{animation:dlg 250ms var(--ease-out) both;transform-origin:left bottom}
+.veil{animation:veil 200ms var(--ease-out) both}
+.pill{transition:transform 250ms var(--ease-move)}
+@keyframes fade{from{opacity:0}}
+.fade{animation:fade 200ms var(--ease-out) 60ms both}
+aside{transition:flex-basis 250ms var(--ease-move),padding 250ms var(--ease-move)}
+.ic .st{transition:transform 200ms var(--ease-out)}
+.ic .seed{transform-box:fill-box;transform-origin:center;animation:seed 240ms var(--ease-out) 60ms backwards;transition:transform 150ms var(--ease-out)}
+@keyframes seed{from{transform:scale(0);opacity:0}}
+.ic-check .st{stroke-dasharray:1;animation:draw 320ms var(--ease-out) backwards}
+@keyframes draw{from{stroke-dashoffset:1}}
+.swapin{animation:swapin 180ms var(--ease-out) backwards}
+@keyframes swapin{from{opacity:0;transform:scale(0.8);filter:blur(4px)}}
+button:hover .ic-send .seed{transform:translateY(-1.5px)}
+button:hover .ic-arrow .seed,button:hover .ic-panelOpen .seed{transform:translateX(1.5px)}
+button:hover .ic-back .seed,button:hover .ic-panelClose .seed,button:hover .ic-tune .seed{transform:translateX(-1.5px)}
+button:hover .ic-newChat .seed{transform:translate(1px,-1px)}
+button:hover .ic-search .seed{transform:translate(1px,1px)}
+button:hover .ic-menu .seed{transform:translateX(-2px)}
+button:hover .ic-cap .seed{transform:translateY(1.5px)}
+button:hover .ic-close .st{transform:rotate(90deg)}
+.ic-close .st,.ic-retry .st{transform-box:fill-box;transform-origin:center}
+button:hover .ic-retry .st{transform:rotate(-40deg)}
+button:hover .ic-signOut .st{transform:translateX(1.5px)}
+button:hover .ic-chats .seed{transform:scale(1.4)}
+button:active .ic-newChat .st{transform:scale(0.9)}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms !important;animation-delay:0ms !important;animation-iteration-count:1 !important;transition-duration:1ms !important}button:active{transform:none}}
+</style>
+</helmet>
+<div style="min-height: 900px; position: relative; background: #F6F6F9; font-family: Inter, system-ui, sans-serif; color: #17141F; display: flex; flex-wrap: wrap; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums">
+
+  <!-- Sidebar -->
+  <aside aria-label="Chats" style="{{asideStyle}}">
+   <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+   <div class="fade" style="display: flex; flex-direction: column; gap: 20px; flex: 1; min-height: 0">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px">
+      <span style="display: flex; align-items: center; gap: 8px"><img src="/brand/bytan-mark.svg" alt="" style="height: 22px; width: auto"><span style="font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 20px">BYTAN</span></span>
+      <button type="button" class="ghostbtn" aria-label="Collapse sidebar" title="Collapse sidebar" aria-expanded="true" onClick="{{toggleSide}}" style="width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: #5F5B6B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-panelClose" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.panelClose.d}}"></path><path class="seed" d="{{I.panelClose.dot}}" stroke-width="3"></path></svg></button>
+    </div>
+    <button type="button" onClick="{{goEmpty}}" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 10px; border: 0; background: #17141F; color: #FFFFFF; font-size: 14px; font-weight: 500; cursor: pointer">
+      <svg class="ic ic-newChat" width="16" height="16" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.newChat.d}}"></path><path class="seed" d="{{I.newChat.dot}}" stroke-width="3"></path></svg>
+      New chat
+    </button>
+    <label style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #E4E2EC; background: #FFFFFF; color: #6B6778">
+      <svg class="ic ic-search" width="16" height="16" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.search.d}}"></path><path class="seed" d="{{I.search.dot}}" stroke-width="3"></path></svg>
+      <span style="position: absolute; left: -9999px">Search chats</span>
+      <input type="search" placeholder="Search" style="border: 0; outline: 0; background: transparent; font: inherit; color: #17141F; width: 100%">
+    </label>
+    <nav aria-label="Recent chats" style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 13px; font-weight: 500; color: #6B6778; padding: 0 12px 4px">Recent</div>
+      <sc-for list="{{chats}}" as="c" hint-placeholder-count="4">
+        <button type="button" class="chat" onClick="{{c.go}}" aria-current="{{c.current}}" style="{{c.style}}">
+          <span style="font-weight: 500">{{c.title}}</span>
+          <span style="font-size: 12px; color: #5F5B6B">{{c.meta}}</span>
+        </button>
+      </sc-for>
+    </nav>
+    <button type="button" onClick="{{goProfile}}" class="chat" style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; border: 1px solid #E4E2EC; background: #FFFFFF; cursor: pointer; text-align: left; font: inherit; color: #17141F">
+      <span aria-hidden="true" style="flex: 0 0 32px; height: 32px; border-radius: 50%; background: #18042F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">DS</span>
+      <span style="display: flex; flex-direction: column; min-width: 0; flex: 1">
+        <span style="font-weight: 500; font-size: 13px">Dana S.</span>
+        <span style="font-size: 12px; color: #5F5B6B">Information Systems · year 3</span>
+      </span>
+      <svg class="ic ic-tune" width="16" height="16" stroke="#6B6778" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.tune.d}}"></path><path class="seed" d="{{I.tune.dot}}" stroke-width="3"></path></svg>
+    </button>
+   </div>
+   </sc-if>
+   <sc-if value="{{collapsed}}" hint-placeholder-val="{{ false }}">
+    <div class="fade" style="display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 1">
+      <button type="button" class="ghostbtn" aria-label="Expand sidebar" title="Expand sidebar" aria-expanded="false" onClick="{{toggleSide}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative">
+        <img src="/brand/bytan-mark.svg" alt="" style="width: 28px; height: auto">
+      </button>
+      <div style="width: 32px; height: 1px; background: #E4E2EC; margin: 4px 0"></div>
+      <button type="button" aria-label="New chat" title="New chat" onClick="{{goEmpty}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #17141F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-newChat" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.newChat.d}}"></path><path class="seed" d="{{I.newChat.dot}}" stroke-width="3"></path></svg></button>
+      <button type="button" class="ghostbtn" aria-label="Search chats" title="Search chats" onClick="{{toggleSide}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: #5F5B6B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-search" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.search.d}}"></path><path class="seed" d="{{I.search.dot}}" stroke-width="3"></path></svg></button>
+      <button type="button" class="ghostbtn" aria-label="Recent chats" title="Recent chats" onClick="{{toggleSide}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: #5F5B6B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-chats" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.chats.d}}"></path><path class="seed" d="{{I.chats.dot}}" stroke-width="3"></path></svg></button>
+      <button type="button" class="ghostbtn" aria-label="Expand sidebar" title="Expand sidebar" onClick="{{toggleSide}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: #5F5B6B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-panelOpen" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.panelOpen.d}}"></path><path class="seed" d="{{I.panelOpen.dot}}" stroke-width="3"></path></svg></button>
+      <button type="button" aria-label="Profile and settings" title="Profile and settings" onClick="{{goProfile}}" style="margin-top: auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: #18042F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">DS</span></button>
+    </div>
+   </sc-if>
+  </aside>
+
+  <!-- Conversation -->
+  <main style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; background: #FFFFFF">
+    <header style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 32px; border-bottom: 1px solid #EEEDF3">
+      <div style="display: flex; flex-direction: column">
+        <h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.3">{{title}}</h1>
+        <span style="font-size: 13px; color: #5F5B6B">{{subtitle}}</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 160px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5F5B6B"><span>Credits</span><span style="{{creditText}}">{{credits}}</span></div>
+        <div aria-hidden="true" style="height: 6px; border-radius: 3px; background: #EEEDF3; overflow: hidden"><div style="{{creditBar}}"></div></div>
+      </div>
+    </header>
+
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 28px; padding: 32px; max-width: 800px; width: 100%; box-sizing: border-box; margin: 0 auto">
+
+      <!-- ===== EMPTY ===== -->
+      <sc-if value="{{s.empty}}" hint-placeholder-val="{{ false }}">
+        <div class="rise" style="flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding-bottom: 48px">
+          <div aria-hidden="true" style="width: 48px; height: 48px; border-radius: 14px; background: #18042F; display: flex; align-items: center; justify-content: center"><img src="/brand/bytan-mark.svg" alt="" style="width: 32px; height: auto"></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 32px; line-height: 1.2">What should we plan?</h2>
+            <p style="margin: 0; color: #5F5B6B">Your study plan has 4 courses for 21 credits. Ask anything about them</p>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{suggestions}}" as="g" hint-placeholder-count="4">
+              <button type="button" class="chip" onClick="{{goStream}}" style="{{g.style}}">
+                <span style="font-weight: 500">{{g.t}}</span>
+                <span style="font-size: 12px; color: #5F5B6B">{{g.d}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== STREAMING ===== -->
+      <sc-if value="{{s.stream}}" hint-placeholder-val="{{ false }}">
+        <div class="um">Build a conflict-free timetable from my study plan. Keep Friday free if you can</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body" aria-live="polite">
+            <div class="trace" aria-label="Checked by rules">
+              <sc-for list="{{liveTrace}}" as="t" hint-placeholder-count="5">
+                <div class="tr rise" style="{{t.delay}}">
+                  <sc-if value="{{t.done}}" hint-placeholder-val="{{ true }}"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" role="img" aria-label="Done" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg></sc-if>
+                  <sc-if value="{{t.run}}" hint-placeholder-val="{{ false }}"><svg class="spin ic ic-spin" width="16" height="16" stroke="#773AE2" role="img" aria-label="Running" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.spin.d}}"></path><path class="seed" d="{{I.spin.dot}}" stroke-width="3"></path></svg></sc-if>
+                  <sc-if value="{{t.wait}}" hint-placeholder-val="{{ false }}"><svg class="ic ic-wait" width="16" height="16" stroke="#9A96A8" role="img" aria-label="Waiting" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.wait.d}}"></path><path class="seed" d="{{I.wait.dot}}" stroke-width="3"></path></svg></sc-if>
+                  <code style="{{t.codeStyle}}">{{t.name}}</code><span>{{t.note}}</span>
+                </div>
+              </sc-for>
+            </div>
+            <p style="margin: 0"><sc-for list="{{streamWords}}" as="w" hint-placeholder-count="12"><span class="w" style="{{w.d}}">{{w.t}} </span></sc-for><span class="caret" aria-hidden="true"></span></p>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== TOOLS ===== -->
+      <sc-if value="{{s.tools}}" hint-placeholder-val="{{ true }}">
+        <!-- get_student_context + get_available_courses -->
+        <div class="um">What's left in my study plan?</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>get_student_context</code><span>year 3 · limit 21 credits</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>get_available_courses</code><span>4 in your plan</span></div></div>
+            <p style="margin: 0">Four courses, exactly your credit limit. One of them is a retake.</p>
+            <div class="card" style="overflow: hidden">
+              <div class="row"><span style="width: 8px; height: 8px; border-radius: 2px; background: #773AE2"></span><b style="width: 64px">INF271</b><span style="flex: 1">Operating Systems</span><span class="tag">Retake</span><span class="mono" style="color: #5F5B6B; width: 40px; text-align: right">5 cr</span></div>
+              <div class="row"><span style="width: 8px; height: 8px; border-radius: 2px; background: #1593C6"></span><b style="width: 64px">INF351</b><span style="flex: 1">Software Engineering</span><span class="mono" style="color: #5F5B6B; width: 40px; text-align: right">6 cr</span></div>
+              <div class="row"><span style="width: 8px; height: 8px; border-radius: 2px; background: #C77A0A"></span><b style="width: 64px">MAT271</b><span style="flex: 1">Probability and Statistics</span><span class="mono" style="color: #5F5B6B; width: 40px; text-align: right">5 cr</span></div>
+              <div class="row"><span style="width: 8px; height: 8px; border-radius: 2px; background: #2F7D3A"></span><b style="width: 64px">INF372</b><span style="flex: 1">Web Development</span><span class="tag">Elective</span><span class="mono" style="color: #5F5B6B; width: 40px; text-align: right">5 cr</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- get_course_details -->
+        <div class="um">Tell me about INF372</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>get_course_details</code><span>INF372 · 3 sections</span></div></div>
+            <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+              <div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline">
+                <div><div style="font-size: 12px; color: #5F5B6B">INF372 · Computer Science</div><div style="font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 20px">Web Development</div></div>
+                <span class="tag">Elective · 5 credits</span>
+              </div>
+              <div style="display: grid; grid-template-columns: 64px 1fr 96px 80px; gap: 8px 12px; font-size: 13px">
+                <span style="color: #6B6778">Section</span><span style="color: #6B6778">When</span><span style="color: #6B6778">Room</span><span style="color: #6B6778; text-align: right">Seats</span>
+                <code>01N</code><span>Wed 15:30–17:20</span><span>C-105</span><span style="text-align: right">15 left</span>
+                <code>01P</code><span>Thu 15:30–17:20</span><span>C-106</span><span style="text-align: right">6 left</span>
+                <code>01L</code><span>Fri 13:30–15:20</span><span>C-107</span><span style="text-align: right">11 left</span>
+              </div>
+              <span style="font-size: 13px; color: #5F5B6B">Prerequisite INF264 Databases · passed with A-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- explain_locked_course + get_prerequisites -->
+        <div class="um">Why can't I take INF451?</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>explain_locked_course</code><span>INF451 · locked</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>get_prerequisites</code><span>2 levels</span></div></div>
+            <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+              <div style="display: flex; align-items: center; gap: 8px"><svg class="ic ic-lock" width="16" height="16" stroke="#8A5300" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.lock.d}}"></path><path class="seed" d="{{I.lock.dot}}" stroke-width="3"></path></svg><b>INF451 needs INF351, which you haven't passed yet</b></div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px">
+                <span style="padding: 8px 12px; border-radius: 10px; border: 1px solid #E4E2EC; background: #FFFFFF"><b style="display: inline">INF251</b> passed · B</span>
+                <span style="padding: 8px 12px; border-radius: 10px; border: 1px solid #E4E2EC; background: #FFFFFF"><b style="display: inline">INF264</b> passed · A-</span>
+                <svg class="ic ic-arrow" width="16" height="16" stroke="#9A96A8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.arrow.d}}"></path><path class="seed" d="{{I.arrow.dot}}" stroke-width="3"></path></svg>
+                <span style="padding: 8px 12px; border-radius: 10px; border: 1.5px dashed #1593C6; color: #0B4A66"><b style="display: inline">INF351</b> in this plan</span>
+                <svg class="ic ic-arrow" width="16" height="16" stroke="#9A96A8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.arrow.d}}"></path><path class="seed" d="{{I.arrow.dot}}" stroke-width="3"></path></svg>
+                <span style="padding: 8px 12px; border-radius: 10px; background: #F1F0F5; color: #5F5B6B"><b style="display: inline">INF451</b> next semester</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- recommend + check_selection -->
+        <div class="um">Suggest an elective I'd like</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>get_recommendation_candidates</code><span>2 electives open to you</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>recommend_courses</code><span>ranked by interests</span></div><div class="tr"><svg class="ic ic-alert" width="16" height="16" stroke="#8A5300" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.alert.d}}"></path><path class="seed" d="{{I.alert.dot}}" stroke-width="3"></path></svg><code>check_selection</code><span>27 of 21 credits</span></div></div>
+            <ol class="card" style="list-style: none; margin: 0; padding: 0; overflow: hidden">
+              <li class="row" style="align-items: flex-start"><span class="mono" style="color: #6B6778; width: 16px; padding-top: 2px">1</span><div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><span><b style="display: inline">INF361</b> Machine Learning · 6 cr</span><span style="font-size: 13px; color: #5F5B6B">Matches your interest in Computer Science. INF251 and MAT161 passed, MAT271 is taken alongside</span></div><button type="button" class="btns" style="height: 32px; font-size: 13px">Add</button></li>
+              <li class="row" style="align-items: flex-start"><span class="mono" style="color: #6B6778; width: 16px; padding-top: 2px">2</span><div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><span><b style="display: inline">INF372</b> Web Development · 5 cr</span><span style="font-size: 13px; color: #5F5B6B">Already in your plan</span></div></li>
+            </ol>
+            <p style="margin: 0; font-size: 13px; color: #8A5300; background: #FBF0D8; border-radius: 12px; padding: 12px 16px">Adding INF361 puts you at 27 of 21 credits. Drop a course first, or ask your advisor about an overload</p>
+          </div>
+        </div>
+
+        <!-- update_preferences + ask_question -->
+        <div class="um">No classes before 10, and keep Friday free</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>update_preferences</code><span>2 saved</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>build_timetable</code><span>3 variants</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>ask_question</code><span>a trade-off</span></div></div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="tag">Starts after 10:00</span><span class="tag">Free Friday · preferred</span></div>
+            <p style="margin: 0">Friday can't be fully free: INF372's only lab is Friday 13:30. Variant C keeps 4 of 5 mornings free.</p>
+            <section aria-label="Question" class="card" style="background: #FAFAFC; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+              <span style="font-size: 13px; font-weight: 500; color: #5F5B6B">Question 1 of 1</span>
+              <h2 style="margin: 0; font-size: 15px; font-weight: 600">The INF271 practice at 08:30 Thursday is the only early class left. Keep it?</h2>
+              <div role="radiogroup" aria-label="INF271 practice" style="display: flex; flex-direction: column; gap: 8px">
+                <sc-for list="{{options}}" as="o" hint-placeholder-count="2">
+                  <button type="button" role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="{{o.style}}">
+                    <span aria-hidden="true" style="{{o.dot}}"><span style="{{o.inner}}"></span></span>
+                    <span style="display: flex; flex-direction: column; flex: 1; text-align: left"><span style="font-weight: 500">{{o.label}}</span><span style="font-size: 12px; color: #5F5B6B">{{o.meta}}</span></span>
+                  </button>
+                </sc-for>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button" class="ghostbtn" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: #5F5B6B; cursor: pointer">Skip</button><button type="button" class="btnp">Continue</button></div>
+            </section>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== VARIANTS ===== -->
+      <sc-if value="{{s.variants}}" hint-placeholder-val="{{ false }}">
+        <div class="um">Show me other options</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>build_timetable</code><span>3 variants</span></div><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>detect_conflicts</code><span>0 in all three</span></div></div>
+            <p style="margin: 0">Three conflict-free timetables. They differ in early starts and how full the sections are. I'd pick C if 1 seat in MAT271-01P doesn't worry you.</p>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== CONFLICT ===== -->
+      <sc-if value="{{s.conflict}}" hint-placeholder-val="{{ false }}">
+        <div class="um">Add Machine Learning with practice 01P</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-check" width="16" height="16" stroke="#2F7D3A" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg><code>check_selection</code><span>INF361-01N, INF361-01P</span></div><div class="tr"><svg class="ic ic-alert" width="16" height="16" stroke="#B42318" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.alert.d}}"></path><path class="seed" d="{{I.alert.dot}}" stroke-width="3"></path></svg><code>detect_conflicts</code><span>1 conflict</span></div></div>
+            <div class="card rise" style="border-color: #F3C6C2; overflow: hidden">
+              <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid #F8DEDB; background: #FFF7F6">
+                <b style="color: #8C1D13">Friday 13:30–15:20 is taken twice</b>
+                <span style="font-size: 13px; color: #5F5B6B">INF361-01P is also full, 25 of 25</span>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))">
+                <div style="padding: 16px 20px; border-right: 1px solid #EEEDF3"><code>INF361-01P</code><div>Machine Learning · practice</div><div style="font-size: 13px; color: #5F5B6B">C-311 · T. Bekzat</div></div>
+                <div style="padding: 16px 20px"><code>INF372-01L</code><div>Web Development · lab</div><div style="font-size: 13px; color: #5F5B6B">C-107 · K. Dana</div></div>
+              </div>
+            </div>
+            <p style="margin: 0">INF361-02P on Tuesday 15:30–17:20 has 16 seats and fits. You'd still be at 27 of 21 credits.</p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btnp">Use INF361-02P</button><button type="button" class="btns">Keep my plan</button></div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== SAVED ===== -->
+      <sc-if value="{{s.saved}}" hint-placeholder-val="{{ false }}">
+        <div class="um">Save variant C</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div style="display: flex; align-items: center; gap: 8px"><span class="ok1" style="width: 24px; height: 24px; border-radius: 50%; background: #EBF6E7; display: flex; align-items: center; justify-content: center"><svg class="ic ic-check" width="14" height="14" stroke="#2F7D20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" pathLength="1" d="{{I.check.d}}"></path><path class="seed" d="{{I.check.dot}}" stroke-width="3"></path></svg></span><b>Variant C saved</b></div>
+            <p style="margin: 0">BYTAN doesn't register you. Enroll in these 9 sections in the SDU portal yourself. Start with MAT271-01P: it has 1 seat left.</p>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== ERRORS ===== -->
+      <sc-if value="{{s.error}}" hint-placeholder-val="{{ false }}">
+        <div class="um">Am I eligible for INF351?</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true"><img src="/brand/bytan-mark.svg" alt="" style="width: 22px; height: auto"></div>
+          <div class="body">
+            <div class="trace"><div class="tr"><svg class="ic ic-alert" width="16" height="16" stroke="#8A5300" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.alert.d}}"></path><path class="seed" d="{{I.alert.dot}}" stroke-width="3"></path></svg><code>check_eligibility</code><span>insufficient data</span></div></div>
+            <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+              <b>I can't see your transcript yet</b>
+              <span style="color: #5F5B6B">Eligibility needs your passed courses. Connect SDU and I'll check INF351 right away. I won't guess.</span>
+              <div style="display: flex; gap: 8px"><button type="button" class="btni">Connect SDU Platform</button><button type="button" class="btns">Use demo data</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="um">Try again</div>
+        <div class="turn">
+          <div class="av" aria-hidden="true" style="background: #F1F0F5"><svg class="ic ic-alert" width="16" height="16" stroke="#B42318" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.alert.d}}"></path><path class="seed" d="{{I.alert.dot}}" stroke-width="3"></path></svg></div>
+          <div class="body" role="alert">
+            <span style="color: #8C1D13">The assistant didn't answer. Your message is kept</span>
+            <div><button type="button" class="btns" style="display: inline-flex; align-items: center; gap: 8px"><svg class="ic ic-retry" width="16" height="16" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.retry.d}}"></path><path class="seed" d="{{I.retry.dot}}" stroke-width="3"></path></svg>Retry</button></div>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+
+    <!-- composer -->
+    <div style="padding: 0 32px 24px; max-width: 800px; width: 100%; box-sizing: border-box; margin: 0 auto">
+      <form style="display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 14px; border: 1px solid #DCDAE5; background: #FFFFFF; box-shadow: 0 1px 2px rgba(23,20,31,0.04)">
+        <label for="ask" style="position: absolute; left: -9999px">Message BYTAN</label>
+        <input id="ask" placeholder="{{placeholder}}" style="flex: 1; border: 0; outline: 0; font: inherit; color: #17141F; height: 40px; background: transparent">
+        <sc-if value="{{s.stream}}" hint-placeholder-val="{{ false }}">
+          <button type="button" aria-label="Stop answer" class="swapin" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCDAE5; background: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 12px; height: 12px; border-radius: 3px; background: #17141F"></span></button>
+        </sc-if>
+        <sc-if value="{{notStream}}" hint-placeholder-val="{{ true }}">
+          <button type="submit" aria-label="Send message" class="swapin" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #17141F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer">
+            <svg class="ic ic-send" width="18" height="18" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.send.d}}"></path><path class="seed" d="{{I.send.dot}}" stroke-width="3"></path></svg>
+          </button>
+        </sc-if>
+      </form>
+      <p style="margin: 8px 0 0; text-align: center; font-size: 12px; color: #6B6778">BYTAN never registers for you. Rules decide eligibility, the assistant explains</p>
+    </div>
+  </main>
+
+  <!-- Timetable pane -->
+  <section aria-label="Timetable" style="flex: 1 1 520px; max-width: 600px; min-width: 0; box-sizing: border-box; padding: 20px 24px; border-left: 1px solid #E4E2EC; background: #FBFBFD; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column">
+        <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 18px">Timetable</h2>
+        <span style="{{statusStyle}}">
+          <sc-if value="{{s.stream}}" hint-placeholder-val="{{ false }}"><svg class="spin ic ic-spin" width="14" height="14" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.spin.d}}"></path><path class="seed" d="{{I.spin.dot}}" stroke-width="3"></path></svg></sc-if>
+          {{status}}
+        </span>
+      </div>
+      <sc-if value="{{showTabs}}" hint-placeholder-val="{{ true }}">
+        <div role="tablist" aria-label="Variants" style="position: relative; display: flex; padding: 4px; border-radius: 10px; background: #EEEDF3">
+          <span aria-hidden="true" class="pill" style="{{vpill}}"></span>
+          <sc-for list="{{vtabs}}" as="v" hint-placeholder-count="3">
+            <button type="button" role="tab" aria-selected="{{v.sel}}" onClick="{{v.pick}}" style="{{v.style}}">{{v.label}}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{showGrid}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 12px; color: #5F5B6B; margin-top: -4px">
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 12px; border-radius: 3px; background: #E6F4EA; border-left: 3px solid #2F7D3A"></span>Lecture</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 12px; box-sizing: border-box; border-radius: 3px; background: #FFFFFF; border: 1.5px solid #2F7D3A; border-left-width: 3px"></span>Practice</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 12px; border-radius: 3px; background: repeating-linear-gradient(135deg, #CFE8D6 0 3px, #FFFFFF 3px 5px); border-left: 3px solid #2F7D3A"></span>Lab</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 4px; height: 12px; background: linear-gradient(transparent 0 6px, rgba(23,20,31,0.25) 6px 12px)"></span>10-min break</span>
+      </div>
+    </sc-if>
+    <sc-if value="{{s.conflict}}" hint-placeholder-val="{{ false }}">
+      <p class="rise" role="alert" style="margin: 0; font-size: 13px; color: #8C1D13; background: #FDECEC; border-radius: 12px; padding: 12px 16px">1 conflict · Friday 13:30–15:20</p>
+    </sc-if>
+
+    <!-- week grid -->
+    <sc-if value="{{showGrid}}" hint-placeholder-val="{{ true }}">
+      <div style="overflow-x: auto; border: 1px solid #E4E2EC; border-radius: 16px; background: #FFFFFF">
+        <div style="min-width: 480px; padding: 12px 12px 12px 0; display: grid; grid-template-columns: 44px repeat(5, minmax(0, 1fr)); column-gap: 6px">
+          <div></div>
+          <sc-for list="{{dayNames}}" as="dn" hint-placeholder-count="5"><div style="font-size: 12px; font-weight: 600; color: #5F5B6B; text-align: center; padding-bottom: 8px">{{dn.n}}</div></sc-for>
+          <div class="mono" style="position: relative; height: 592px; font-size: 11px; color: #6B6778">
+            <sc-for list="{{periods}}" as="p" hint-placeholder-count="13"><span style="{{p.style}}"><span style="color: #17141F">{{p.start}}</span><span>{{p.n}}</span></span></sc-for>
+          </div>
+          <sc-for list="{{grid}}" as="d" hint-placeholder-count="5">
+            <div class="col">
+              <sc-for list="{{d.blocks}}" as="b" hint-placeholder-count="2">
+                <div class="{{b.cls}}" style="{{b.style}}"><b>{{b.code}}</b><span class="ln">{{b.l1}}</span><span class="ln">{{b.l2}}</span></div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- variants compare -->
+    <sc-if value="{{s.variants}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{variants}}" as="v" hint-placeholder-count="3">
+          <button type="button" onClick="{{v.pick}}" class="rise" style="{{v.style}}">
+            <div style="display: flex; flex-direction: column; gap: 8px; flex: 1; text-align: left">
+              <div style="display: flex; align-items: center; gap: 8px"><b>Variant {{v.label}}</b><sc-if value="{{v.best}}" hint-placeholder-val="{{ false }}"><span class="tag">Fewest early starts</span></sc-if></div>
+              <div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 16px; font-size: 12px; color: #5F5B6B">
+                <span>Before 10:00</span><span>Friday</span><span>Tightest section</span>
+                <b style="color: #17141F; font-size: 13px">{{v.early}}</b><b style="color: #17141F; font-size: 13px">{{v.fri}}</b><b style="{{v.seatStyle}}">{{v.seat}}</b>
+              </div>
+            </div>
+            <div aria-hidden="true" style="display: grid; grid-template-columns: repeat(5, 20px); gap: 3px">
+              <sc-for list="{{v.days}}" as="md" hint-placeholder-count="5">
+                <div style="position: relative; height: 130px; background: #F6F6F9; border-radius: 3px">
+                  <sc-for list="{{md.blocks}}" as="mb" hint-placeholder-count="2"><div style="{{mb.style}}"></div></sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <!-- empty -->
+    <sc-if value="{{s.empty}}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1; min-height: 468px; border: 1.5px dashed #DCDAE5; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 24px">
+        <svg class="ic ic-calendar" width="24" height="24" stroke="#9A96A8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.calendar.d}}"></path><path class="seed" d="{{I.calendar.dot}}" stroke-width="3"></path></svg>
+        <b>No sections placed yet</b>
+        <span style="font-size: 13px; color: #5F5B6B; max-width: 260px">Ask BYTAN to build a timetable and it appears here</span>
+      </div>
+    </sc-if>
+
+    <!-- error -->
+    <sc-if value="{{s.error}}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1; min-height: 468px; border: 1.5px dashed #DCDAE5; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 24px">
+        <svg class="ic ic-doc" width="24" height="24" stroke="#9A96A8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.doc.d}}"></path><path class="seed" d="{{I.doc.dot}}" stroke-width="3"></path></svg>
+        <b>Waiting for your transcript</b>
+        <span style="font-size: 13px; color: #5F5B6B; max-width: 260px">Timetables are built from courses you're eligible for</span>
+      </div>
+    </sc-if>
+
+    <!-- saved checklist -->
+    <sc-if value="{{s.saved}}" hint-placeholder-val="{{ false }}">
+      <div class="card rise" style="overflow: hidden">
+        <div style="padding: 12px 16px; border-bottom: 1px solid #EEEDF3; display: flex; justify-content: space-between; align-items: center"><b>Enroll in SDU yourself</b><span style="font-size: 12px; color: #5F5B6B">0 of 9 done</span></div>
+        <sc-for list="{{checklist}}" as="k" hint-placeholder-count="4">
+          <label style="display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #F1F0F5; font-size: 13px">
+            <input type="checkbox" style="width: 16px; height: 16px; accent-color: #773AE2">
+            <code style="width: 96px">{{k.id}}</code><span style="flex: 1; color: #5F5B6B">{{k.when}}</span><span style="{{k.seatStyle}}">{{k.seat}}</span>
+          </label>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{showActions}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto">
+        <button type="button" class="btni" onClick="{{goSaved}}" style="flex: 1; height: 44px">{{primary}}</button>
+        <button type="button" class="btns" onClick="{{goVariants}}" style="height: 44px">Compare</button>
+      </div>
+    </sc-if>
+  </section>
+
+  <!-- ===== PROFILE DIALOG ===== -->
+  <sc-if value="{{s.profile}}" hint-placeholder-val="{{ false }}">
+    <div class="veil" aria-hidden="true" style="position: absolute; inset: 0; background: rgba(23,20,31,0.32)"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="pd-title" class="dlg" style="position: absolute; left: 50%; top: 80px; margin-left: -380px; width: 760px; height: 620px; display: flex; background: #FFFFFF; border-radius: 20px; box-shadow: 0 24px 64px rgba(23,20,31,0.18); overflow: hidden">
+      <nav aria-label="Profile sections" style="flex: 0 0 200px; padding: 20px 12px; background: #FBFBFD; border-right: 1px solid #EEEDF3; display: flex; flex-direction: column; gap: 4px">
+        <h2 id="pd-title" style="margin: 0 0 12px; padding: 0 12px; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 18px">Your profile</h2>
+        <div role="tablist" aria-orientation="vertical" style="position: relative; display: flex; flex-direction: column; gap: 4px">
+          <span aria-hidden="true" class="pill" style="{{ppill}}"></span>
+          <sc-for list="{{ptabs}}" as="p" hint-placeholder-count="4">
+            <button type="button" role="tab" aria-selected="{{p.sel}}" onClick="{{p.pick}}" style="{{p.style}}">{{p.label}}</button>
+          </sc-for>
+        </div>
+        <button type="button" class="ghostbtn" style="margin-top: auto; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: #8C1D13; font-size: 14px; cursor: pointer">
+          <svg class="ic ic-signOut" width="16" height="16" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.signOut.d}}"></path><path class="seed" d="{{I.signOut.dot}}" stroke-width="3"></path></svg>Sign out
+        </button>
+      </nav>
+      <div style="flex: 1; min-width: 0; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; overflow: auto">
+        <div style="display: flex; justify-content: flex-end; margin: -8px -12px -12px 0"><button type="button" aria-label="Close" onClick="{{closeProfile}}" class="ghostbtn" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg class="ic ic-close" width="18" height="18" stroke="#5F5B6B" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path class="st" d="{{I.close.d}}"></path><path class="seed" d="{{I.close.dot}}" stroke-width="3"></path></svg></button></div>
+
+        <sc-if value="{{pt.profile}}" hint-placeholder-val="{{ true }}">
+          <div class="rise" style="display: flex; flex-direction: column; gap: 20px">
+            <div style="display: flex; align-items: center; gap: 16px">
+              <span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 50%; background: #18042F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600">DS</span>
+              <div><div style="font-size: 18px; font-weight: 600">Dana S.</div><div style="color: #5F5B6B">name@sdu.edu.kz</div></div>
+            </div>
+            <dl style="margin: 0; display: grid; grid-template-columns: 160px 1fr; gap: 12px 16px">
+              <dt style="color: #5F5B6B">Program</dt><dd style="margin: 0">Information Systems</dd>
+              <dt style="color: #5F5B6B">Year</dt><dd style="margin: 0">3</dd>
+              <dt style="color: #5F5B6B">Credit limit</dt><dd style="margin: 0">21 per semester</dd>
+              <dt style="color: #5F5B6B">Passed courses</dt><dd style="margin: 0">5 of 6 taken</dd>
+              <dt style="color: #5F5B6B">Data source</dt><dd style="margin: 0; display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2F7D3A"></span>SDU Platform · synced today</dd>
+            </dl>
+            <div style="padding: 12px 16px; border-radius: 12px; background: #F6F6F9; font-size: 13px; color: #5F5B6B">BYTAN reads your SDU data. It never changes your registration</div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{pt.transcript}}" hint-placeholder-val="{{ false }}">
+          <div class="rise" style="display: flex; flex-direction: column; gap: 12px">
+            <b style="font-size: 16px">Transcript</b>
+            <div class="card" style="overflow: hidden">
+              <sc-for list="{{transcript}}" as="r" hint-placeholder-count="6">
+                <div class="row"><code style="width: 64px">{{r.code}}</code><span style="flex: 1">{{r.title}}</span><span class="mono" style="{{r.gradeStyle}}">{{r.grade}}</span></div>
+              </sc-for>
+            </div>
+            <span style="font-size: 13px; color: #5F5B6B">INF271 is in your plan as a retake</span>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{pt.account}}" hint-placeholder-val="{{ false }}">
+          <div class="rise" style="display: flex; flex-direction: column; gap: 20px">
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+              <div style="display: flex; flex-direction: column; gap: 4px"><label for="fn" style="font-size: 13px; font-weight: 500">First name</label><input id="fn" value="Dana" style="height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit"></div>
+              <div style="display: flex; flex-direction: column; gap: 4px"><label for="ln" style="font-size: 13px; font-weight: 500">Last name</label><input id="ln" value="S." style="height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit"></div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 13px; font-weight: 500">Theme</span>
+              <div role="radiogroup" aria-label="Theme" style="position: relative; display: flex; padding: 4px; border-radius: 10px; background: #EEEDF3; max-width: 320px">
+                <span aria-hidden="true" class="pill" style="{{tpill}}"></span>
+                <sc-for list="{{themes}}" as="t" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 13px; font-weight: 500">Assistant language</span>
+              <div role="radiogroup" aria-label="Language" style="position: relative; display: flex; padding: 4px; border-radius: 10px; background: #EEEDF3; max-width: 320px">
+                <span aria-hidden="true" class="pill" style="{{lpill}}"></span>
+                <sc-for list="{{langs}}" as="t" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end"><button type="button" class="btni">Save changes</button></div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{pt.studies}}" hint-placeholder-val="{{ false }}">
+          <div class="rise" style="display: flex; flex-direction: column; gap: 16px">
+            <b style="font-size: 16px">Studies</b>
+            <div style="display: flex; flex-direction: column; gap: 4px"><label for="pg" style="font-size: 13px; font-weight: 500">Program</label><select id="pg" style="height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit; background: #FFFFFF"><option>Information Systems</option></select></div>
+            <div style="display: flex; flex-direction: column; gap: 4px"><label for="yr" style="font-size: 13px; font-weight: 500">Year of study</label><select id="yr" style="height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit; background: #FFFFFF"><option>3</option></select></div>
+            <span style="font-size: 13px; color: #5F5B6B">BYTAN treats these as your own statement, not as verified records</span>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene":{"editor":"enum","options":["tools","stream","empty","variants","conflict","saved","error","profile"],"default":"tools"},"tab":{"editor":"enum","options":["profile","transcript","account","studies"],"default":"profile"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  lib() {
+    var TONE = {
+      INF271: ['#EFE7FD', '#773AE2', '#3B1A78'],
+      INF351: ['#E3F6FE', '#1593C6', '#0B4A66'],
+      MAT271: ['#FDF1DE', '#C77A0A', '#6B3F00'],
+      INF372: ['#E6F4EA', '#2F7D3A', '#1C4D24'],
+      INF361: ['#F1F0F5', '#6B6778', '#17141F']
+    };
+    var A = [[0,'08:30','10:20','INF271','Lecture','C-201'],[2,'08:30','09:20','INF271','Lecture','C-201'],[3,'08:30','10:20','INF271','Practice','B-115'],[0,'10:30','12:20','INF351','Lecture','A-301'],[3,'13:30','15:20','INF351','Practice','B-204'],[1,'10:30','12:20','MAT271','Lecture','A-105'],[4,'08:30','10:20','MAT271','Practice','A-108'],[2,'15:30','17:20','INF372','Lecture','C-105'],[3,'15:30','17:20','INF372','Practice','C-106'],[4,'13:30','15:20','INF372','Lab','C-107']];
+    var B = A.slice(0, 6).concat([[2,'13:30','15:20','MAT271','Practice','A-108']], A.slice(7));
+    var C = [[1,'13:30','15:20','INF271','Lecture','C-201'],[3,'08:30','10:20','INF271','Practice','B-115'],[0,'10:30','12:20','INF351','Lecture','A-301'],[3,'13:30','15:20','INF351','Practice','B-204'],[1,'10:30','12:20','MAT271','Lecture','A-105'],[2,'13:30','15:20','MAT271','Practice','A-108'],[2,'15:30','17:20','INF372','Lecture','C-105'],[3,'15:30','17:20','INF372','Practice','C-106'],[4,'13:30','15:20','INF372','Lab','C-107']];
+    function mins(t) { var p = t.split(':'); return +p[0] * 60 + +p[1]; }
+    function week(list, opts) {
+      opts = opts || {};
+      var days = [0,1,2,3,4].map(function () { return { blocks: [] }; });
+      list.forEach(function (s, i) {
+        var p0 = (mins(s[1]) - 510) / 60, n = Math.round((mins(s[2]) - mins(s[1]) + 10) / 60), top = p0 * 46, h = n * 46 - 6;
+        var t = TONE[s[3]], bad = s[6] === 'x';
+        var skel = opts.skelFrom != null && i >= opts.skelFrom;
+        var lr = bad ? (s[3] === 'INF361' ? 'left: 50%; right: 0;' : 'left: 0; right: 50%;') : 'left: 0; right: 0;';
+        var tick = 'repeating-linear-gradient(transparent 0 40px, rgba(23,20,31,0.25) 40px 46px)';
+        var style = 'top: ' + top + 'px; height: ' + h + 'px; ' + lr + (bad ? ' padding: 6px;' : '');
+        if (skel) style += ' color: transparent;';
+        else if (bad) style += ' background-color: #FDECEC; background-image: ' + tick + '; background-size: 4px 100%; background-position: right top; background-repeat: no-repeat; border: 1.5px solid #B42318; color: #8C1D13;';
+        else if (s[4] === 'Lab') style += ' background-color: #FFFFFF; background-image: ' + tick + ', repeating-linear-gradient(135deg, ' + t[0] + ' 0 6px, #FFFFFF 6px 9px); background-size: 4px 100%, auto; background-position: right top, 0 0; background-repeat: no-repeat, repeat; border-left: 3px solid ' + t[1] + '; color: ' + t[2] + ';';
+        else if (s[4] === 'Practice') style += ' background-color: #FFFFFF; background-image: ' + tick + '; background-size: 4px 100%; background-position: right top; background-repeat: no-repeat; border: 1.5px solid ' + t[1] + '; border-left-width: 3px; color: ' + t[2] + ';';
+        else style += ' background-color: ' + t[0] + '; background-image: ' + tick + '; background-size: 4px 100%; background-position: right top; background-repeat: no-repeat; border-left: 3px solid ' + t[1] + '; color: ' + t[2] + ';';
+        if (opts.stagger && !skel) style += ' animation-delay: ' + (i * 40) + 'ms;';
+        days[s[0]].blocks.push({ code: s[3], l1: s[4], l2: n > 1 ? s[5] : '', style: style, cls: 'blk ' + (skel ? 'sk' : 'land') });
+      });
+      return days;
+    }
+    function mini(list) {
+      var days = [0,1,2,3,4].map(function () { return { blocks: [] }; });
+      list.forEach(function (s) {
+        var top = (mins(s[1]) - 510) / 60 * 10, h = Math.round((mins(s[2]) - mins(s[1]) + 10) / 60) * 10 - 2;
+        days[s[0]].blocks.push({ style: 'position: absolute; left: 2px; right: 2px; top: ' + top + 'px; height: ' + h + 'px; border-radius: 2px; background: ' + TONE[s[3]][1] + ';' });
+      });
+      return days;
+    }
+    return { TONE: TONE, A: A, B: B, C: C, week: week, mini: mini };
+  }
+  constructor(props) { super(props); this.state = { side: null, scene: null, tab: null, pick: 'keep', variant: 'C', theme: 'system', lang: 'en' }; }
+  icons() {
+    var raw = {"newChat": ["M13 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5V11M12 9v6M9 12h6", "M19.5 4.5h0"], "search": ["M10 4.5h.5a5 5 0 0 1 5 5v.5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5v-.5a5 5 0 0 1 5-5zM15 15l4.5 4.5", "M8.6 8.4h0"], "tune": ["M4 7h9M17 7h3M4 12h3M11 12h9M4 17h12M15 5v4M9 10v4", "M20 17h0"], "check": ["M3.5 12.5c1-1.2 1.9-1.2 2.9 0L10 17 20.5 6.5", ""], "spin": ["M12 4a8 8 0 1 0 8 8", "M20 12h0"], "wait": ["M12 5a7 7 0 1 1 0 14a7 7 0 1 1 0-14z", ""], "lock": ["M8 10.5V8a4 4 0 0 1 8 0v2.5M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2z", "M12 15.3h0"], "arrow": ["M8.5 12H19M14.5 7.5 19 12l-4.5 4.5", "M4.8 12h0"], "alert": ["M8.5 4h7A4.5 4.5 0 0 1 20 8.5v7a4.5 4.5 0 0 1-4.5 4.5h-7A4.5 4.5 0 0 1 4 15.5v-7A4.5 4.5 0 0 1 8.5 4zM12 8v4.5", "M12 16h0"], "retry": ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4", "M12 12h0"], "send": ["M12 17.5V5.5M7 10.5l5-5 5 5", "M12 20.5h0"], "calendar": ["M7 5h10a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 17 20H7a2.5 2.5 0 0 1-2.5-2.5v-10A2.5 2.5 0 0 1 7 5zM4.5 10h15M9 3v4M15 3v4", "M15.5 15.5h0"], "doc": ["M7 3.5h6.5l5 5V18a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 18V6A2.5 2.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.5 13h7M8.5 16.5h4", ""], "signOut": ["M10 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h3M14 8l4 4-4 4M18 12H9.5", ""], "close": ["M7 7l10 10M17 7 7 17", ""], "menu": ["M4 7h16M4 12h11M4 17h6", "M19.5 17h0"], "chevron": ["M9.5 6l6 6-6 6", ""], "back": ["M14.5 6l-6 6 6 6", "M19 12h0"], "panelClose": ["M7 4.5h10A2.5 2.5 0 0 1 19.5 7v10a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17V7A2.5 2.5 0 0 1 7 4.5zM9.5 4.5v15M15.5 10l-2 2 2 2", "M7 8h0"], "panelOpen": ["M7 4.5h10A2.5 2.5 0 0 1 19.5 7v10a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17V7A2.5 2.5 0 0 1 7 4.5zM9.5 4.5v15M13.5 10l2 2-2 2", "M7 8h0"], "chats": ["M7.5 4.5h9A2.5 2.5 0 0 1 19 7v6.5a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 5 13.5V7a2.5 2.5 0 0 1 2.5-2.5z", "M15.5 10.2h0"], "cap": ["M3 9.5 12 5l9 4.5-9 4.5zM7 11.5V16c3 2.2 7 2.2 10 0v-4.5", "M21 14.5h0"]};
+    var o = {}; Object.keys(raw).forEach(function (k) { o[k] = { d: raw[k][0], dot: raw[k][1] || 'M0 0' }; }); return o;
+  }
+  go(scene) { var self = this; return function () { self.setState({ scene: scene }); }; }
+  seg(list, cur, key, h) {
+    var self = this, n = list.length, idx = 0;
+    var items = list.map(function (x, i) {
+      var on = x.id === cur; if (on) idx = i;
+      return { label: x.label, sel: on ? 'true' : 'false', pick: function () { var o = {}; o[key] = x.id; self.setState(o); },
+        style: 'position: relative; flex: 1; height: ' + h + 'px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 500; cursor: pointer; padding: 0 12px; color: ' + (on ? '#17141F' : '#5F5B6B') + ';' };
+    });
+    var pill = 'position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / ' + n + '); border-radius: 8px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(23,20,31,0.08); transform: translateX(' + (idx * 100) + '%);';
+    return { items: items, pill: pill };
+  }
+  renderVals() {
+    var L = this.lib(), A = L.A, B = L.B, C = L.C, week = L.week, mini = L.mini;
+    var self = this;
+    var scene = this.state.scene || this.props.scene || 'tools';
+    var tab = this.state.tab || this.props.tab || 'profile';
+    var s = {}; ['tools','stream','empty','variants','conflict','saved','error','profile'].forEach(function (k) { s[k] = k === scene; });
+    if (s.profile) s.tools = true;
+    var base = s.profile ? 'tools' : scene;
+    var side = this.state.side != null ? this.state.side : (this.props.collapsed === true || this.props.collapsed === 'true');
+
+    var chatsDef = [
+      { id: 'tools', title: 'Spring plan', meta: 'Variant C · no conflicts', on: ['tools','stream','saved','profile'] },
+      { id: 'variants', title: 'Compare timetables', meta: '3 variants', on: ['variants'] },
+      { id: 'conflict', title: 'Add Machine Learning?', meta: '1 conflict', on: ['conflict'] },
+      { id: 'error', title: 'Am I eligible for INF351?', meta: 'Needs SDU data', on: ['error'] }
+    ];
+    var chats = chatsDef.map(function (c) {
+      var on = c.on.indexOf(scene) >= 0;
+      return { title: c.title, meta: c.meta, go: self.go(c.id), current: on ? 'page' : 'false',
+        style: 'display: flex; flex-direction: column; align-items: flex-start; padding: 8px 12px; border: 0; border-radius: 10px; font: inherit; color: #17141F; text-align: left; cursor: pointer; background: ' + (on ? '#EEEDF3' : 'transparent') + ';' };
+    });
+
+    var head = {
+      tools: ['Spring plan', '4 courses from your study plan', '21 / 21', 100, false],
+      stream: ['Spring plan', 'Answering…', '21 / 21', 100, false],
+      empty: ['New chat', 'Information Systems · year 3', '0 / 21', 0, false],
+      variants: ['Compare timetables', '3 conflict-free variants', '21 / 21', 100, false],
+      conflict: ['Add Machine Learning?', 'INF361 · 6 credits', '27 / 21', 100, true],
+      saved: ['Spring plan', 'Variant C saved', '21 / 21', 100, false],
+      error: ['Am I eligible for INF351?', 'Transcript not loaded', '— / 21', 0, false]
+    }[base];
+
+    var status = { tools: ['No conflicts', '#2F7D3A'], stream: ['Building…', '#5B24C2'], empty: ['Empty', '#5F5B6B'], variants: ['3 variants · no conflicts', '#2F7D3A'], conflict: ['1 conflict', '#B42318'], saved: ['Saved · variant C', '#2F7D3A'], error: ['Needs your data', '#8A5300'] }[base];
+
+    var gridList = { tools: C, stream: A, saved: C, conflict: A.slice(0, 9).concat([[0,'13:30','15:20','INF361','Lecture','C-310'],[4,'13:30','15:20','INF372','Lab','C-107','x'],[4,'13:30','15:20','INF361','Practice','C-311','x']]) }[base];
+    var vt = this.seg([{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }, { id: 'C', label: 'C' }], this.state.variant, 'variant', 32);
+
+    var trace = [
+      ['get_student_context', 'year 3 · limit 21 credits', 'done'],
+      ['get_available_courses', '4 in your plan', 'done'],
+      ['check_eligibility', '4 of 4 eligible', 'done'],
+      ['build_timetable', 'placing 10 sections', 'run'],
+      ['detect_conflicts', '', 'wait']
+    ].map(function (t, i) {
+      return { name: t[0], note: t[1], done: t[2] === 'done', run: t[2] === 'run', wait: t[2] === 'wait', delay: 'animation-delay: ' + (i * 30) + 'ms;', codeStyle: t[2] === 'wait' ? 'color: #9A96A8;' : '' };
+    });
+    var words = "All four courses are open to you. I'm placing the sections now and trying to keep Friday free, but INF372 has".split(' ').map(function (w, i) { return { t: w, d: 'animation-delay: ' + (120 + i * 40) + 'ms;' }; });
+
+    var ob = 'display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; border-radius: 10px; font: inherit; color: #17141F; cursor: pointer; background: #FFFFFF; ';
+    var options = [
+      { id: 'keep', label: 'Keep Thursday 08:30', meta: 'INF271-01P · 12 seats left' },
+      { id: 'move', label: 'Move to Friday 10:30', meta: 'INF271-02P · 3 seats left · Friday gets busier' }
+    ].map(function (o) {
+      var on = o.id === self.state.pick;
+      return Object.assign({}, o, { checked: on ? 'true' : 'false', pick: function () { self.setState({ pick: o.id }); },
+        style: ob + (on ? 'border: 1.5px solid #773AE2;' : 'border: 1px solid #E4E2EC;'),
+        dot: 'flex: 0 0 16px; height: 16px; border-radius: 50%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1.5px solid ' + (on ? '#773AE2;' : '#9A96A8;'),
+        inner: 'width: 8px; height: 8px; border-radius: 50%; background: #773AE2; transition: transform 200ms cubic-bezier(0.23,1,0.32,1), opacity 150ms; ' + (on ? 'transform: scale(1); opacity: 1;' : 'transform: scale(0.4); opacity: 0;') });
+    });
+
+    var variants = [['A', A, '4 days', '2 classes', 'MAT271-02P · 19 left', false], ['B', B, '3 days', '1 class', 'MAT271-01P · 1 left', false], ['C', C, '1 day', '1 class', 'MAT271-01P · 1 left', true]].map(function (v) {
+      var on = v[0] === self.state.variant;
+      return { label: v[0], days: mini(v[1]), early: v[2], fri: v[3], seat: v[4], best: v[5], pick: function () { self.setState({ variant: v[0] }); },
+        seatStyle: 'font-size: 13px; color: ' + (v[4].indexOf('1 left') >= 0 ? '#8A5300' : '#17141F') + ';',
+        style: 'display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 16px; background: #FFFFFF; font: inherit; color: #17141F; cursor: pointer; ' + (on ? 'border: 1.5px solid #773AE2;' : 'border: 1px solid #E4E2EC;') };
+    });
+
+    var checklist = [['MAT271-01P','Wed 13:30','1 seat'],['INF271-02N','Tue 13:30','48 seats'],['INF271-01P','Thu 08:30','12 seats'],['INF351-01N','Mon 10:30','25 seats'],['INF351-02P','Thu 13:30','11 seats'],['MAT271-01N','Tue 10:30','29 seats'],['INF372-01N','Wed 15:30','15 seats'],['INF372-01P','Thu 15:30','6 seats'],['INF372-01L','Fri 13:30','11 seats']].map(function (k) {
+      return { id: k[0], when: k[1], seat: k[2], seatStyle: 'font-size: 12px; color: ' + (k[2] === '1 seat' ? '#8A5300; font-weight: 600' : '#5F5B6B') + ';' };
+    });
+
+    var ptDef = [{ id: 'profile', label: 'Profile' }, { id: 'transcript', label: 'Transcript' }, { id: 'account', label: 'Account' }, { id: 'studies', label: 'Studies' }];
+    var pIdx = 0;
+    var ptabs = ptDef.map(function (p, i) {
+      var on = p.id === tab; if (on) pIdx = i;
+      return { label: p.label, sel: on ? 'true' : 'false', pick: function () { self.setState({ tab: p.id }); },
+        style: 'position: relative; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font-size: 14px; cursor: pointer; color: ' + (on ? '#17141F; font-weight: 500' : '#5F5B6B') + ';' };
+    });
+    var pt = {}; ptDef.forEach(function (p) { pt[p.id] = p.id === tab; });
+    var th = this.seg([{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }], this.state.theme, 'theme', 36);
+    var lg = this.seg([{ id: 'en', label: 'English' }, { id: 'ru', label: 'Русский' }, { id: 'kk', label: 'Қазақша' }], this.state.lang, 'lang', 36);
+
+    return {
+      I: this.icons(),
+      expanded: !side, collapsed: side,
+      toggleSide: function () { self.setState({ side: !side }); },
+      asideStyle: 'flex: 0 0 ' + (side ? 72 : 256) + 'px; box-sizing: border-box; padding: ' + (side ? '16px 14px' : '20px 16px') + '; display: flex; flex-direction: column; border-right: 1px solid #E4E2EC; background: #FBFBFD; overflow: hidden;',
+      s: s, notStream: !s.stream,
+      chats: chats,
+      goEmpty: this.go('empty'), goStream: this.go('stream'), goProfile: this.go('profile'), goSaved: this.go('saved'), goVariants: this.go('variants'), closeProfile: this.go('tools'),
+      title: head[0], subtitle: head[1], credits: head[2],
+      creditText: 'font-weight: 600; color: ' + (head[4] ? '#B42318' : '#17141F') + ';',
+      creditBar: 'height: 6px; border-radius: 3px; transition: transform 400ms cubic-bezier(0.23,1,0.32,1); transform-origin: left; transform: scaleX(' + head[3] / 100 + '); background: ' + (head[4] ? '#B42318' : '#17141F') + ';',
+      placeholder: s.stream ? 'BYTAN is answering…' : 'Ask about a course, a prerequisite or your timetable',
+      status: status[0], statusStyle: 'display: flex; align-items: center; gap: 6px; font-size: 13px; color: ' + status[1] + ';',
+      showTabs: ['tools','saved','stream'].indexOf(base) >= 0,
+      vtabs: vt.items, vpill: vt.pill,
+      showGrid: !!gridList,
+      periods: [0,1,2,3,4,5,6,7,8,9,10,11,12].map(function (i) { var h = 8 + i, st = (h < 10 ? '0' : '') + h + ':30'; return { start: st, n: 'P' + (i + 1), style: 'position: absolute; right: 8px; top: ' + (i * 46 + 1) + 'px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3;' }; }),
+      dayNames: [{ n: 'Mon' }, { n: 'Tue' }, { n: 'Wed' }, { n: 'Thu' }, { n: 'Fri' }],
+      grid: gridList ? week(gridList, { stagger: true, skelFrom: s.stream ? 6 : null }) : [],
+      showActions: ['tools','variants','stream'].indexOf(base) >= 0,
+      primary: s.variants ? 'Use variant ' + this.state.variant : 'Save variant C',
+      liveTrace: trace, streamWords: words,
+      suggestions: [['Build my timetable', 'Conflict-free, from your plan'], ['Why is INF451 locked?', 'See the missing prerequisite'], ['Suggest an elective', 'Ranked by your interests'], ['Check my credits', 'Against your 21 limit']].map(function (g) {
+        return { t: g[0], d: g[1], style: 'display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; border-radius: 12px; border: 1px solid #E4E2EC; background: #FAFAFC; font: inherit; color: #17141F; text-align: left; cursor: pointer;' };
+      }),
+      options: options, variants: variants, checklist: checklist,
+      ptabs: ptabs, pt: pt,
+      ppill: 'position: absolute; left: 0; right: 0; top: 0; height: 40px; border-radius: 10px; background: #EEEDF3; transform: translateY(' + (pIdx * 44) + 'px);',
+      themes: th.items, tpill: th.pill, langs: lg.items, lpill: lg.pill,
+      transcript: [['MAT161','Calculus I','B'],['INF151','Programming I','A'],['INF161','Discrete Mathematics','B+'],['INF251','Data Structures and Algorithms','B'],['INF264','Databases','A-'],['INF271','Operating Systems','F']].map(function (r) {
+        return { code: r[0], title: r[1], grade: r[2], gradeStyle: 'width: 32px; text-align: right; color: ' + (r[2] === 'F' ? '#B42318' : '#17141F') + ';' };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -9,7 +9,19 @@ import { BootIntro } from '@/features/boot-intro/BootIntro'
 const CHECKING: AuthContextValue = { account: undefined, isLoading: true, isAuthenticated: false }
 const ANONYMOUS: AuthContextValue = { account: null, isLoading: false, isAuthenticated: false }
 const SIGNED_IN: AuthContextValue = {
-  account: { id: '1', email: 'student@example.test', created_at: '2026-01-01T00:00:00Z' },
+  account: {
+    id: '1',
+    email: 'student@example.test',
+    first_name: '',
+    last_name: '',
+    program: '',
+    year: null,
+    credit_limit: 21,
+    source: 'email',
+    language: 'en',
+    theme: 'system',
+    synced_at: null,
+  },
   isLoading: false,
   isAuthenticated: true,
 }

@@ -1,10 +1,5 @@
 @import 'tailwindcss';
 
-/* Fraunces — headings only, self-hosted, latin subset (67 KB variable, opsz + wght).
-   Chosen on 2026-09-22 over a CDN link so first paint makes no third-party request; body text and
-   every input stay on the system stack, which is why `swap` costs nothing here — no form control
-   reflows when the face lands. Cyrillic is not in this subset: headings are English (CLAUDE.md
-   §10), and anything else falls back to the system serif. */
 @font-face {
   font-family: 'Fraunces';
   font-style: normal;
@@ -16,228 +11,62 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* BYTAN design tokens — docs/design-system.md.
-   Semantic names only. A component never writes a hex value and never branches on theme.
-
-   Palette agreed by the team on 2026-09-22: Catppuccin Latte in light, a violet dark theme in
-   dark. The source palette is shadcn-named (--background, --card, --primary…); the mapping onto
-   these semantic names is documented in docs/design-system.md. Values marked "derived" are not in
-   the source palette: it carries no success/warning/info pair, and two of its own colours fail the
-   4.5:1 body-text floor, so those were darkened for text and kept pure as fills and chart series. */
-
+/* Design tokens. Components use these names only (bg-surface, text-fg-muted, border-line …),
+   never a hex value, so the dark theme is one override block below. */
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  /* Headings, the auth brand panel and the "BYTAN" wordmark in a brand lockup. Never a label,
-     never an input, never body copy. */
-  --font-display: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', ui-serif, Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  /* Outer shell of a nested (bezel) surface. The inner core subtracts the shell's own padding. */
-  --radius-lg: 1rem;
-
-  /* Motion. One curve for the whole app: heavy at the start, long settle — it reads as mass
-     rather than as a computer easing. `ease-in-out` and `linear` are not used. */
-  --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
-
-  /* Overshoot curve. Light elements only — a check mark, a badge — and only under 150ms, where a
-     tiny bounce reads as responsiveness. Never on a panel, a card or anything carrying text. */
-  --ease-back: cubic-bezier(0.175, 0.885, 0.32, 1.275);
-
-  /* ── Public surfaces ──────────────────────────────────────────────────────────────────
-     Entrance for above-the-fold content. `both` holds the from-state until the delay elapses, so
-     a staggered group does not flash in at full opacity first. */
-  --animate-rise: rise 700ms var(--ease-fluid) both;
-
-  /* Ambient layer: the auth panel's glow breathes so the surface is not dead between
-     interactions. Background decoration only, never beside text someone is reading. */
-  --animate-drift: drift 22s ease-in-out infinite;
-
-  /* ── Product surfaces ─────────────────────────────────────────────────────────────────
-     Each one answers "what changed?". None exceeds 300ms, none loops, none delays input.
-
-     ask    — the assistant just asked something; the card arrives above the composer
-     land   — an answer became a section; it lands in the timetable
-     pop    — a choice registered; the check mark confirms the press
-     drawer — history came in from the left edge it is anchored to
-     veil   — the backdrop behind that drawer
-     menu   — an overlay menu opened, anchored to the control that opened it
-     option — a question's choices arrive, staggered in reading order (the delay is inline)
-     pane   — below 1024px the conversation and the schedule replace each other; the arriving one
-              comes from the side it occupies when both fit */
-  --animate-ask: ask 280ms var(--ease-fluid) both;
-  --animate-land: land 260ms var(--ease-fluid) both;
-  --animate-pop: pop 140ms var(--ease-back) both;
-  --animate-drawer: drawer 240ms var(--ease-fluid) both;
-  --animate-veil: veil 200ms var(--ease-fluid) both;
-  --animate-menu: menu 140ms var(--ease-fluid) both;
-  --animate-pane: pane 220ms var(--ease-fluid) both;
-  /* `backwards`, not `both`: it holds the from-state through the stagger delay, then lets go — a
-     held `transform: none` would override the row's own press scale for as long as it is mounted. */
-  --animate-option: option 200ms var(--ease-fluid) backwards;
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 1.25rem, 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  @keyframes drift {
-    0%,
-    100% {
-      transform: translate3d(0, 0, 0) scale(1);
-    }
-    50% {
-      transform: translate3d(2%, -1.5%, 0) scale(1.08);
-    }
-  }
-
-  /* Rises a short way and settles the last 1% of scale — the card reads as arriving rather than
-     as appearing, without the drop looking like it fell. */
-  @keyframes ask {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 0.75rem, 0) scale(0.99);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* A few pixels only: a row that travels further reads as sliding into place, not arriving.
-     No `to`: it animates to the element's own computed values, so a disabled row fades up to its
-     60% rather than to full opacity and then dropping — which would show a locked option as
-     available for 200ms. */
-  @keyframes option {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 0.25rem, 0);
-    }
-  }
-
-  @keyframes land {
-    from {
-      opacity: 0;
-      transform: scale(0.96);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  @keyframes pop {
-    from {
-      transform: scale(0.5);
-    }
-    to {
-      transform: scale(1);
-    }
-  }
-
-  /* Which side the pane comes from is the one thing this keyframe cannot know — the same reason
-     `menu` takes an offset — so each pane sets it in RegistrationAssistantPage.css. 1.25rem rather
-     than the drawer's 2rem: the pane is as wide as the island, and a longer travel would open a
-     visible gutter beside it. */
-  @keyframes pane {
-    from {
-      opacity: 0;
-      transform: translate3d(var(--pane-enter-offset, 1.25rem), 0, 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  @keyframes drawer {
-    from {
-      opacity: 0;
-      transform: translate3d(-2rem, 0, 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  @keyframes veil {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  /* Travels 4px out of the edge it is anchored to, so the panel reads as belonging to the control
-     that opened it. The direction is the one thing the menu knows and this keyframe does not — a
-     panel that flipped above its trigger has to come from below — so the offset is a variable the
-     menu sets (`--menu-enter-offset`), not two near-identical tokens. Nothing animates on close. */
-  @keyframes menu {
-    from {
-      opacity: 0;
-      transform: translate3d(0, var(--menu-enter-offset, -0.25rem), 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-}
-
-/* Light is the default token set. Dark is the `[data-theme='dark']` layer below, and
-   `src/lib/theme.ts` sets that attribute on <html> before first paint — including when the stored
-   preference is "system", which it resolves against `prefers-color-scheme` and keeps in step.
-
-   There is deliberately no `@media (prefers-color-scheme: dark)` fallback: BYTAN is a React SPA, so
-   with scripting off there is no app to theme, and a second copy of the dark palette would be one
-   more place for the two to drift apart. */
-:root {
-  color-scheme: light;
-
-  /* surfaces */
-  --color-bg: #eff1f5;
+  --color-bg: #f6f6f9;
   --color-surface: #ffffff;
-  --color-surface-muted: #e6e9ef;
+  --color-surface-2: #fbfbfd;
+  --color-muted: #f1f0f5;
+  --color-line: #e4e2ec;
+  --color-line-2: #eeedf3;
+  --color-line-strong: #dcdae5;
 
-  /* lines */
-  --color-border: #ccd0da;
-  --color-border-strong: #7c7f93; /* darkened from the palette's overlay0 to clear the 3:1 non-text floor */
+  --color-fg: #17141f;
+  --color-fg-2: #4a4657;
+  --color-fg-muted: #5f5b6b;
+  --color-fg-subtle: #6b6778;
+  --color-fg-faint: #9a96a8;
 
-  /* text — #5c5f77 and #67697f are the palette's text ramp darkened to clear 4.5:1 on --color-bg */
-  --color-fg: #4c4f69;
-  --color-fg-muted: #5c5f77;
-  --color-fg-subtle: #67697f;
+  --color-accent: #773ae2;
+  --color-accent-hover: #5b24c2;
+  --color-accent-ink: #5b24c2;
+  --color-accent-soft: #b9a2ee;
+  --color-ink: #17141f;
+  --color-ink-fg: #ffffff;
+  --color-brand: #18042f;
 
-  /* actions */
-  --color-primary: #8839ef;
-  --color-primary-fg: #ffffff;
+  --color-success: #2f7d3a;
+  --color-success-bg: #ebf6e7;
+  --color-warning: #8a5300;
+  --color-warning-bg: #fbf0d8;
+  --color-danger: #b42318;
+  --color-danger-ink: #8c1d13;
+  --color-danger-bg: #fdecec;
+  --color-danger-line: #f3c6c2;
 
-  /* accent — fills, charts and highlights only: 2.8:1, never text or an icon that carries meaning */
-  --color-accent: #04a5e5;
-  --color-accent-fg: #ffffff;
+  /* Course tones: fill, stripe, text. Assigned by the order a course appears in the plan. */
+  --color-c1-bg: #efe7fd;
+  --color-c1: #773ae2;
+  --color-c1-ink: #3b1a78;
+  --color-c2-bg: #e3f6fe;
+  --color-c2: #1593c6;
+  --color-c2-ink: #0b4a66;
+  --color-c3-bg: #fdf1de;
+  --color-c3: #c77a0a;
+  --color-c3-ink: #6b3f00;
+  --color-c4-bg: #e6f4ea;
+  --color-c4: #2f7d3a;
+  --color-c4-ink: #1c4d24;
+  --color-c5-bg: #f1f0f5;
+  --color-c5: #6b6778;
+  --color-c5-ink: #17141f;
 
-  /* brand panel — public surfaces only (landing, auth, onboarding), never behind auth.
-     Deliberately theme-stable ink rather than --color-primary as a fill: the primary is a light
-     violet in dark mode, and a bright violet half-screen would fight the form beside it. */
-  --color-brand-panel: #1b1230;
-  --color-brand-panel-fg: #f6f3fc;
-  --color-brand-panel-muted: #c7bbe2;
-  --color-brand-panel-line: #3a2b5c;
-  --color-brand-glow: #8839ef;
-
-  /* boot intro — the overlay the app opens under (features/boot-intro). Declared here only and
-     never redefined for dark: the overlay is the same dark plate in both themes, then cross-fades
-     into whichever theme is underneath. The mark and check inks are the ones in
-     public/brand/bytan-mark.svg, so the drawn mark and the asset it lands on are the same colour. */
+  /* Boot intro (features/boot-intro) — unchanged from the previous design. */
   --color-intro-bg: #18042f;
   --color-intro-fg: #f6f3fc;
   --color-intro-line: #c7bbe2;
@@ -247,166 +76,122 @@
   --color-intro-tip: #f1e9ff;
   --color-intro-tip-mid: #b78cff;
 
-  /* status — each pairs a foreground with a tinted background.
-     success and warning are darkened hues: the palette's #40a02b and #df8e1d are 3.3:1 and 2.6:1. */
-  --color-success: #2f7d20;
-  --color-success-bg: #ebf6e7;
-  --color-warning: #8a5300;
-  --color-warning-bg: #fbf0d8;
-  --color-danger: #d20f39;
-  --color-danger-bg: #fdebee;
-  --color-info: #1b5ce0;
-  --color-info-bg: #edf2ff;
-
-  /* chart series — the palette's five, in order */
-  --color-chart-1: #8839ef;
-  --color-chart-2: #04a5e5;
-  --color-chart-3: #40a02b;
-  --color-chart-4: #fe640b;
-  --color-chart-5: #dc8a78;
-
-  --shadow-sm: 0 1px 3px hsl(240 30% 25% / 0.1);
-  --shadow-md: 0 4px 6px hsl(240 30% 25% / 0.12);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 :root[data-theme='dark'] {
-  color-scheme: dark;
-
-  --color-bg: #0f0f1a;
-  --color-surface: #1a1a2e;
-  --color-surface-muted: #222244;
-
-  --color-border: #303052;
-  --color-border-strong: #65659c; /* lightened to clear the 3:1 non-text floor against --color-surface */
-
-  --color-fg: #e2e2f5;
-  --color-fg-muted: #a0a0c0;
-  --color-fg-subtle: #8585a8; /* derived: the palette has one muted foreground */
-
-  --color-primary: #a48fff;
-  --color-primary-fg: #0f0f1a;
-
-  --color-accent: #303060;
-  --color-accent-fg: #e2e2f5;
-
-  /* derived: the panel sits just *under* --color-surface so the card still reads as raised */
-  --color-brand-panel: #13131f;
-  --color-brand-panel-fg: #e2e2f5;
-  --color-brand-panel-muted: #a0a0c0;
-  --color-brand-panel-line: #2b2b4d;
-  --color-brand-glow: #a48fff;
-
-  /* derived: the dark palette carries no green, amber or blue status pair */
-  --color-success: #5fd39a;
-  --color-success-bg: #142b25;
-  --color-warning: #e3b467;
-  --color-warning-bg: #2b2316;
-  --color-danger: #ff5470;
-  --color-danger-bg: #301620;
-  --color-info: #64b5f6;
-  --color-info-bg: #14243a;
-
-  --color-chart-1: #a48fff;
-  --color-chart-2: #7986cb;
-  --color-chart-3: #64b5f6;
-  --color-chart-4: #4db6ac;
-  --color-chart-5: #ff79c6;
-
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 4px 6px rgb(0 0 0 / 0.5);
+  --color-bg: #0f0e14;
+  --color-surface: #17151f;
+  --color-surface-2: #13121a;
+  --color-muted: #1f1c2a;
+  --color-line: #2a2638;
+  --color-line-2: #24212f;
+  --color-line-strong: #3a3550;
+  --color-fg: #eceaf3;
+  --color-fg-2: #c9c5d6;
+  --color-fg-muted: #a8a3b8;
+  --color-fg-subtle: #938da6;
+  --color-fg-faint: #6e6884;
+  --color-accent: #a98bff;
+  --color-accent-hover: #c2aeff;
+  --color-accent-ink: #c2aeff;
+  --color-accent-soft: #6b55b0;
+  --color-ink: #eceaf3;
+  --color-ink-fg: #17141f;
+  --color-success: #6fcf8a;
+  --color-success-bg: #16281c;
+  --color-warning: #e6b45c;
+  --color-warning-bg: #2c2210;
+  --color-danger: #ff7a6e;
+  --color-danger-ink: #ff9d94;
+  --color-danger-bg: #2e1517;
+  --color-danger-line: #5a2a2a;
+  --color-c1-bg: #2a1f45;
+  --color-c1: #a98bff;
+  --color-c1-ink: #dccfff;
+  --color-c2-bg: #10303d;
+  --color-c2: #4cc3f0;
+  --color-c2-ink: #bdebfb;
+  --color-c3-bg: #3a2a10;
+  --color-c3: #e0a040;
+  --color-c3-ink: #f6ddb0;
+  --color-c4-bg: #15301e;
+  --color-c4: #5fc27a;
+  --color-c4-ink: #c4edd0;
+  --color-c5-bg: #24212f;
+  --color-c5: #938da6;
+  --color-c5-ink: #eceaf3;
 }
 
+html,
 body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Set by `ResizeHandle` for the length of a drag: the resize cursor everywhere the pointer goes,
-   and no text selection as it sweeps across the panes. */
-:root[data-resizing] {
-  cursor: col-resize;
-  user-select: none;
-}
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes land { from { opacity: 0; transform: scale(0.96); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes word { from { opacity: 0; filter: blur(2px); } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes pulse-once { 40% { transform: scale(1.06); } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes swap-in { from { opacity: 0; transform: scale(0.8); filter: blur(4px); } }
+@keyframes seed-in { from { opacity: 0; transform: scale(0); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
 
-/* Optical sizing is the reason Fraunces is here: the same face draws a finer, more editorial
-   letterform at display sizes and thickens up at small ones. Browsers apply it from the opsz
-   axis automatically; this is only an explicit opt-in so it survives a reset. */
-.font-display {
-  font-optical-sizing: auto;
-}
+.anim-rise { animation: rise 250ms var(--ease-out) both; }
+.anim-land { animation: land 200ms var(--ease-out) both; transform-origin: top center; }
+.anim-fade { animation: fade 200ms var(--ease-out) both; }
+.anim-word { animation: word 180ms var(--ease-out) both; }
+.anim-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em; background: var(--color-accent); animation: blink 1s step-end infinite; }
+.anim-spin { animation: spin 800ms linear infinite; }
+.anim-shimmer { background: linear-gradient(90deg, var(--color-muted) 25%, var(--color-line-2) 50%, var(--color-muted) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.anim-pulse-once { animation: pulse-once 350ms var(--ease-out) 200ms both; }
+.anim-dialog { animation: dialog-in 250ms var(--ease-out) both; transform-origin: left bottom; }
+.anim-sheet { animation: sheet-in 280ms var(--ease-out) both; }
+.anim-drawer { animation: drawer-in 250ms var(--ease-out) both; }
+.anim-swap { animation: swap-in 180ms var(--ease-out) backwards; }
+/* Sliding highlight of a segmented control or a tab rail. */
+.slide { transition: transform 250ms var(--ease-move); }
+/* Press feedback for anything clickable. */
+.press { transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.press:active:not(:disabled) { transform: scale(0.97); }
+.press-soft:active:not(:disabled) { transform: scale(0.98); }
 
-/* The "BYTAN" beside the mark in a brand lockup: the assistant's rail and phone header, and the auth
-   panel. The boot intro's wordmark lands on it (features/boot-intro), so the face, the size, the
-   tracking and the 1em line box have to stay what `.boot-intro-word` scales down to — any drift
-   shows as a jump when the two swap. */
-.brand-wordmark {
-  font-family: var(--font-display);
-  font-size: 1.125rem;
-  font-weight: 400;
-  font-optical-sizing: auto;
-  line-height: 1;
-  letter-spacing: 0.14em;
-}
-
-/* A theme switch cross-fades the whole page (`withThemeTransition`, src/lib/theme.ts). The browser's
-   default is a 250ms linear-ish fade; this puts it on the app's one curve. Reduced motion never
-   gets here — the transition is not started at all. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 250ms;
-  animation-timing-function: var(--ease-fluid);
-}
-
-/* Never remove a focus ring without replacing it — keyboard users lose their place entirely. */
-:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-/* The composer shows keyboard focus around the whole control, keeping the input uncluttered. */
-.assistant-composer #assistant-input:focus-visible {
-  outline: none;
-}
-
-.assistant-composer:has(#assistant-input:focus-visible) {
-  outline: 1px solid var(--color-fg-muted);
-  outline-offset: 2px;
-}
-
-/* A menu opened by pointer puts focus on its first item for the keyboard's sake; until a key is
-   pressed that focus is not something the student did, so it draws neither the ring nor the focus
-   highlight (hover still highlights). `Menu` removes the attribute on the first key press. */
-[role='menu'][data-pointer-opened] :focus-visible {
-  outline: none;
-}
-/* Items only: anything else that someday carries its own background keeps it while focused. */
-[role='menu'][data-pointer-opened] [role^='menuitem']:focus-visible:not(:hover) {
-  background-color: transparent;
-}
-
-/* Film grain for the auth brand panel. Fixed to its (non-scrolling) parent and pointer-events-none
-   so it never repaints on scroll and never eats a click — see the performance note in
-   docs/design-system.md. */
-.grain::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.28;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-}
+/* ---------- icons (components/icons) ---------- */
+.ic .st { transition: transform 200ms var(--ease-out); }
+.ic .seed { transform-box: fill-box; transform-origin: center; animation: seed-in 240ms var(--ease-out) 60ms backwards; transition: transform 150ms var(--ease-out); }
+.ic-check .st { stroke-dasharray: 1; animation: draw 320ms var(--ease-out) backwards; }
+.ic-close .st, .ic-retry .st { transform-box: fill-box; transform-origin: center; }
+:is(button, a):hover .ic-send .seed { transform: translateY(-1.5px); }
+:is(button, a):hover :is(.ic-arrow, .ic-panelOpen) .seed { transform: translateX(1.5px); }
+:is(button, a):hover :is(.ic-back, .ic-panelClose, .ic-tune) .seed { transform: translateX(-1.5px); }
+:is(button, a):hover .ic-newChat .seed { transform: translate(1px, -1px); }
+:is(button, a):hover .ic-search .seed { transform: translate(1px, 1px); }
+:is(button, a):hover .ic-menu .seed { transform: translateX(-2px); }
+:is(button, a):hover .ic-cap .seed { transform: translateY(1.5px); }
+:is(button, a):hover .ic-chats .seed { transform: scale(1.4); }
+:is(button, a):hover .ic-close .st { transform: rotate(90deg); }
+:is(button, a):hover .ic-retry .st { transform: rotate(-40deg); }
+:is(button, a):hover .ic-signOut .st { transform: translateX(1.5px); }
+:is(button, a):active .ic-newChat .st { transform: scale(0.9); }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    /* Staggers are inline delays; with a `backwards` fill they would still hold content invisible. */
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 1ms !important;
   }
+  .press:active, .press-soft:active { transform: none; }
 }

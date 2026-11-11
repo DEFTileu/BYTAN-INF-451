@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BYTAN — sign up and sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#5B24C2}a:hover{color:#3B1A78}
+button{font-family:inherit}
+.field:focus{outline:2px solid #B9A2EE;outline-offset:1px;border-color:#773AE2 !important}
+.cta:hover{background:#5B24C2 !important}
+.sdu:hover{background:#2A0E4A !important}
+:root{--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-move:cubic-bezier(0.77,0,0.175,1)}
+button,a,.field{transition:transform 150ms var(--ease-out),background-color 150ms var(--ease-out),border-color 150ms var(--ease-out),color 150ms var(--ease-out)}
+button:active:not(:disabled),a.cta:active,a.sdu:active{transform:scale(0.97)}
+.pill{transition:transform 250ms var(--ease-move)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.rise{animation:rise 250ms var(--ease-out) both}
+.rise2{animation:rise 250ms var(--ease-out) 50ms both}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms !important;transition-duration:1ms !important}button:active,a:active{transform:none !important}}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #17141F; font-size: 15px; line-height: 1.5; background: #FFFFFF">
+
+  <!-- Brand panel -->
+  <aside style="flex: 1 1 480px; min-width: 0; box-sizing: border-box; background: #18042F; color: #F6F3FC; padding: 40px 56px; display: flex; flex-direction: column; justify-content: space-between; gap: 48px">
+    <a href="Landing.dc.html" style="display: flex; align-items: center; gap: 10px; color: #F6F3FC; text-decoration: none">
+      <img src="/brand/bytan-mark.svg" alt="" style="height: 24px; width: auto">
+      <span style="font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 21px">BYTAN</span>
+    </a>
+    <div style="display: flex; flex-direction: column; gap: 28px; max-width: 460px">
+      <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 44px; line-height: 1.1">Your semester, without the clashes.</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: #24103F; border: 1px solid #3A2B5C; font-size: 14px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#26C2FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>
+          <span>INF351 · prerequisites met</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#26C2FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>
+          <span>4 courses · 21 of 21 credits</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#26C2FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>
+          <span>Timetable · no conflicts</span>
+        </div>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #C7BBE2">BYTAN never registers for you. You enroll in the SDU portal yourself.</p>
+  </aside>
+
+  <!-- Form -->
+  <main style="flex: 1 1 480px; min-width: 0; box-sizing: border-box; padding: 40px 24px; display: flex; align-items: center; justify-content: center">
+    <div class="rise" style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 32px; line-height: 1.2">{{title}}</h1>
+        <p style="margin: 0; color: #5F5B6B">{{subtitle}}</p>
+      </div>
+
+      <div role="tablist" aria-label="Account" style="position: relative; display: flex; padding: 4px; border-radius: 12px; background: #F1F0F5">
+        <span aria-hidden="true" class="pill" style="{{pill}}"></span>
+        <button type="button" role="tab" aria-selected="{{upSel}}" onClick="{{toUp}}" style="{{upTab}}">Create account</button>
+        <button type="button" role="tab" aria-selected="{{inSel}}" onClick="{{toIn}}" style="{{inTab}}">Sign in</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <a href="Main.dc.html" class="sdu" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 12px; background: #18042F; color: #FFFFFF; text-decoration: none; font-weight: 500">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5z"></path><path d="M6 12v5c3 2 9 2 12 0v-5"></path></svg>
+          Continue with SDU Platform
+        </a>
+        <p style="margin: 0; font-size: 13px; color: #5F5B6B; text-align: center">Recommended. Imports your study plan and transcript.</p>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; font-size: 13px; color: #6B6778">
+        <div style="flex: 1; height: 1px; background: #E4E2EC"></div>or with email<div style="flex: 1; height: 1px; background: #E4E2EC"></div>
+      </div>
+
+      <form style="display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="email" style="font-size: 14px; font-weight: 500">SDU email</label>
+          <input id="email" class="field" type="email" autocomplete="email" placeholder="name@sdu.edu.kz" style="height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit; color: #17141F">
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <label for="password" style="font-size: 14px; font-weight: 500">Password</label>
+            <sc-if value="{{isIn}}" hint-placeholder-val="{{ false }}"><a href="#" style="font-size: 13px">Forgot password?</a></sc-if>
+          </div>
+          <input id="password" class="field" type="password" placeholder="••••••••" aria-describedby="pw-hint" style="height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #DCDAE5; font: inherit; color: #17141F">
+          <sc-if value="{{isUp}}" hint-placeholder-val="{{ true }}"><span id="pw-hint" style="font-size: 13px; color: #5F5B6B">At least 8 characters</span></sc-if>
+        </div>
+        <a href="Main.dc.html" class="cta" style="display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 12px; background: #773AE2; color: #FFFFFF; text-decoration: none; font-weight: 500">{{submit}}</a>
+      </form>
+
+      <p style="margin: 0; font-size: 14px; color: #5F5B6B; text-align: center">{{switchText}} <button type="button" onClick="{{flip}}" style="border: 0; background: transparent; color: #5B24C2; font: inherit; font-weight: 500; cursor: pointer; padding: 4px">{{switchCta}}</button></p>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { mode: 'up' }; }
+  renderVals() {
+    var self = this;
+    var up = this.state.mode === 'up';
+    var tab = 'position: relative; flex: 1; height: 40px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; background: transparent; ';
+    var on = tab + 'color: #17141F;';
+    var off = tab + 'color: #5F5B6B;';
+    return {
+      pill: 'position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 8px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(23,20,31,0.08); transform: translateX(' + (up ? '0' : '100%') + ');',
+      isUp: up, isIn: !up,
+      upSel: up ? 'true' : 'false', inSel: up ? 'false' : 'true',
+      upTab: up ? on : off, inTab: up ? off : on,
+      toUp: function () { self.setState({ mode: 'up' }); },
+      toIn: function () { self.setState({ mode: 'in' }); },
+      flip: function () { self.setState({ mode: up ? 'in' : 'up' }); },
+      title: up ? 'Create your account' : 'Welcome back',
+      subtitle: up ? 'Start planning your semester in a minute.' : 'Pick up your plan where you left it.',
+      submit: up ? 'Create account' : 'Sign in',
+      switchText: up ? 'Already have an account?' : 'New to BYTAN?',
+      switchCta: up ? 'Sign in' : 'Create one'
+    };
+  }
+}
+</script>
+</body>
+</html>
