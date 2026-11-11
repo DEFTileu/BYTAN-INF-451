@@ -10,7 +10,9 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { SeatsAsOf } from '@/features/courses/SeatsAsOf'
 import { latestSeatsFetchedAt } from '@/lib/seats'
 import { LiveScheduleView } from '@/features/schedule/LiveScheduleView'
-import { TimetableAlternatives } from '@/features/schedule/TimetableAlternatives'
+import { BuildCanvasView } from '@/features/schedule/BuildCanvasView'
+import { BuildingStatus } from '@/features/schedule/BuildingStatus'
+import type { IncompleteBuildData } from '@/features/schedule/IncompleteBuild'
 import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 import { DownloadScheduleButton } from './DownloadScheduleButton'
 import type { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
@@ -18,6 +20,11 @@ import type { useAssistantDraft } from '@/features/schedule/useAssistantDraft'
 export function LiveCanvasBody({
   state,
   alternatives,
+  chatBusy,
+  incompleteBuild,
+  previewPreferences,
+  onChangeCourses,
+  onChangePreferences,
   onChoose,
   language = 'en',
 }: {
@@ -36,14 +43,26 @@ export function LiveCanvasBody({
   onChangeCourses?: () => void
   onChangePreferences?: () => void
   previewPreferences?: PreferencesRequest
+  incompleteBuild?: IncompleteBuildData
   language?: string
 }) {
   const copy = scheduleCopy(language)
-  if (alternatives)
-    return <TimetableAlternatives result={alternatives} calendar language={language} />
   const draft = state.draft
+  if (alternatives || incompleteBuild || (chatBusy && !draft?.sections.length))
+    return (
+      <BuildCanvasView
+        result={alternatives}
+        incompleteBuild={incompleteBuild}
+        chatBusy={chatBusy}
+        language={language}
+        preferences={previewPreferences}
+        onChangeCourses={onChangeCourses}
+        onChangePreferences={onChangePreferences}
+      />
+    )
   return (
     <div className="space-y-4">
+      {chatBusy && draft?.sections.length ? <BuildingStatus language={language} /> : null}
       {state.loading ? (
         <div role="status" aria-label={copy.loadingTimetable}>
           <Skeleton className="h-64" />

@@ -4,6 +4,9 @@ import { formatSlot, formatWeekdayLong } from '@/lib/time'
 import { cn } from '@/lib/cn'
 import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 
+const sectionLabel = (section: SectionRead) =>
+  `${section.course_code} · ${section.kind}-${section.number}`
+
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
 export function LiveMeetings({
@@ -48,7 +51,10 @@ export function LiveMeetings({
                     )}
                   >
                     <p className="font-semibold">
-                      {section.course_code} · {section.id}
+                      {sectionLabel(section)}{' '}
+                      <span className="font-normal text-[var(--color-fg-muted)]">
+                        {copy.kinds[section.kind] ?? ''}
+                      </span>
                     </p>
                     <p>
                       {formatSlot(slot, language)} · {slot.room || copy.room}
@@ -76,7 +82,8 @@ export function LiveMeetings({
               .filter((section) => !section.slots?.length)
               .map((section) => (
                 <li key={section.id}>
-                  {section.id} · {copy.instructor}: {section.instructor || copy.unknownInstructor}
+                  {sectionLabel(section)} · {copy.instructor}:{' '}
+                  {section.instructor || copy.unknownInstructor}
                 </li>
               ))}
           </ul>
