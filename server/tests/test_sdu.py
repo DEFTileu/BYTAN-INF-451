@@ -10,18 +10,22 @@ from bytan.db import Account, SessionLocal
 from bytan.routes import sdu as sdu_route
 
 SDU_EMAIL = "210101001@stu.sdu.edu.kz"
+_challenge: dict[str, str] = {}  # set by the authorize redirect, checked against the token request
+_email_now = {"value": SDU_EMAIL.upper()}
 
 
 def _sdu_handler(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path == "/oauth/token":
-        assert b"code=sdu-code" in request.content
+        form = parse_qs(request.content.decode())
+        assert form["code"] == ["sdu-code"]
+        assert sdu_platform.challenge_for(form["code_verifier"][0]) == _challenge["value"]
         return httpx.Response(200, json={"access_token": "token-123"})
     if path == "/auth/me":
         assert request.headers["Authorization"] == "Bearer token-123"
         return httpx.Response(
             200,
-            json={"student_id": "210101001", "fullname": "Aigerim Test Student", "email": SDU_EMAIL.upper()},
+            json={"student_id": "210101001", "fullname": "Aigerim Test Student", "email": _email_now["value"]},
         )
     if path == "/api/sdu/profile":
         return httpx.Response(200, json={"program": "Information Systems"})
@@ -42,6 +46,8 @@ def _sdu_handler(request: httpx.Request) -> httpx.Response:
 
 @pytest.fixture
 def sdu_on(monkeypatch):
+    _challenge.clear()
+    _email_now["value"] = SDU_EMAIL.upper()
     fake = replace(
         config.settings(),
         sdu_client_id="bytan-client",
@@ -63,7 +69,10 @@ def sdu_off(monkeypatch):
 def _start(client):
     response = client.get("/api/auth/sdu/start", follow_redirects=False)
     assert response.status_code == 302
-    return response, parse_qs(urlparse(response.headers["location"]).query)["state"][0]
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    assert query["code_challenge_method"] == ["S256"]
+    _challenge["value"] = query["code_challenge"][0]
+    return response, query["state"][0]
 
 
 def test_start_is_404_when_not_configured(client, sdu_off):
@@ -85,6 +94,13 @@ def test_start_redirects_to_sdu_with_state_cookie(client, sdu_on):
     assert f"bytan_sdu_state={state}" in cookie
     assert "httponly" in cookie.lower()
     assert len(state) >= 32
+    verifier_cookie = next(c for c in response.headers.get_list("set-cookie") if "bytan_sdu_verifier=" in c)
+    assert "httponly" in verifier_cookie.lower()
+    assert "path=/api/auth/sdu" in verifier_cookie.lower()
+    verifier = verifier_cookie.split("bytan_sdu_verifier=")[1].split(";")[0]
+    assert len(verifier) >= 43
+    assert sdu_platform.challenge_for(verifier) == query["code_challenge"][0]
+    assert "=" not in query["code_challenge"][0]
 
 
 def test_callback_with_wrong_state_goes_back_to_login(client, sdu_on):
@@ -138,3 +154,33 @@ def test_callback_refuses_a_password_account_on_the_same_address(client, sdu_on)
     )
     assert response.headers["location"] == "/login?error=sdu"
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_same_student_number_signs_into_the_same_account_after_an_email_change(client, sdu_on):
+    for _ in range(2):
+        _, state = _start(client)
+        response = client.get(
+            "/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False
+        )
+        assert response.headers["location"] == "/"
+        _email_now["value"] = "new.address@stu.sdu.edu.kz"
+    with SessionLocal() as db:
+        accounts = db.scalars(select(Account).where(Account.sdu_id == "210101001")).all()
+        assert len(accounts) == 1
+        assert accounts[0].email == SDU_EMAIL
+
+
+def test_second_sign_in_refreshes_transcript_and_keeps_study_plan(client, sdu_on):
+    _, state = _start(client)
+    client.get("/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False)
+    with SessionLocal() as db:
+        account = db.scalar(select(Account).where(Account.sdu_id == "210101001"))
+        account.transcript = []
+        account.study_plan = ["MY-PLAN"]
+        db.commit()
+    _, state = _start(client)
+    client.get("/api/auth/sdu/callback", params={"code": "sdu-code", "state": state}, follow_redirects=False)
+    with SessionLocal() as db:
+        account = db.scalar(select(Account).where(Account.sdu_id == "210101001"))
+        assert len(account.transcript) == 2
+        assert account.study_plan == ["MY-PLAN"]

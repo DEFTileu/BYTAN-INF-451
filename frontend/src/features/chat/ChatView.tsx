@@ -37,6 +37,9 @@ export function ChatView({
   const bottom = useRef<HTMLDivElement>(null)
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.id
   const actions = { plan, limit, onSend: (text: string) => onSend({ text }) }
+  // After a failed stream the chat is refetched, so the persisted user message is already shown.
+  const last = messages[messages.length - 1]
+  const echoed = last?.role === 'user' && last.text === live?.payload.text
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' })
@@ -77,9 +80,11 @@ export function ChatView({
           )}
           {live && (
             <>
-              <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-sm bg-muted px-4 py-3 whitespace-pre-wrap md:max-w-[72%]">
-                {live.payload.text}
-              </div>
+              {!echoed && (
+                <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-sm bg-muted px-4 py-3 whitespace-pre-wrap md:max-w-[72%]">
+                  {live.payload.text}
+                </div>
+              )}
               <AssistantTurn
                 text={live.text}
                 tools={live.tools}

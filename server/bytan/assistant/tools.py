@@ -9,8 +9,9 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, get_args
+from typing import Any, get_args, get_type_hints
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from bytan.catalog import Catalog, Student
@@ -57,6 +58,7 @@ class Tool:
     parameters: dict[str, Any]
     fn: Callable[..., ToolResult]
     needs_transcript: bool = False
+    checks: dict[str, TypeAdapter] = field(default_factory=dict)
 
     def run(self, ctx: Ctx, **args: Any) -> ToolResult:
         if self.needs_transcript and not ctx.student.has_transcript:
@@ -64,7 +66,9 @@ class Tool:
                               Card(kind="missing_data", data={"what": "transcript"}))
         try:
             inspect.signature(self.fn).bind(ctx, **args)
-        except TypeError:
+            for name, value in args.items():
+                self.checks[name].validate_python(value, strict=True)  # the model may send "5" for 5
+        except (TypeError, ValidationError):
             return ToolResult("error", "bad arguments")
         try:
             return self.fn(ctx, **args)
@@ -84,7 +88,8 @@ def _schema(properties: dict[str, Any] | None = None, required: tuple[str, ...] 
 
 def tool(description: str, params: dict[str, Any], *, transcript: bool = False):
     def register(fn: Callable[..., ToolResult]) -> Callable[..., ToolResult]:
-        TOOLS[fn.__name__] = Tool(fn.__name__, description, params, fn, transcript)
+        checks = {k: TypeAdapter(v) for k, v in get_type_hints(fn).items() if k not in ("ctx", "return")}
+        TOOLS[fn.__name__] = Tool(fn.__name__, description, params, fn, transcript, checks)
         return fn
 
     return register
@@ -105,7 +110,7 @@ DAY = {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat"]}
 def _course(ctx: Ctx, code: str) -> Course:
     course = ctx.cat.get(code)
     if course is None:
-        raise ToolInputError(f"unknown course {code}")
+        raise ToolInputError(f"I don't know a course called {code}")
     return course
 
 
@@ -261,6 +266,8 @@ def check_eligibility(ctx: Ctx, code: str) -> ToolResult:
       _schema({"code": CODE}, ("code",)), transcript=True)
 def explain_locked_course(ctx: Ctx, code: str) -> ToolResult:
     course = _course(ctx, code)
+    if course.code in ctx.student.passed:
+        return ToolResult("ok", "already passed", data={"grade": ctx.student.passed[course.code]})
     check = _check(ctx, course)
     data = {"check": check.model_dump(mode="json")}
     if check.eligible:
@@ -346,7 +353,7 @@ def build_timetable(ctx: Ctx, course_codes: list[str] | None = None) -> ToolResu
       _schema({"earliest_start": {"type": "string", "description": "HH:MM, e.g. 10:30"},
                "free_days": {"type": "array", "items": DAY}}))
 def update_preferences(ctx: Ctx, earliest_start: str | None = None, free_days: list[str] | None = None) -> ToolResult:
-    if earliest_start is not None and not re.fullmatch(r"\d{2}:\d{2}", earliest_start):
+    if earliest_start is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", earliest_start):
         raise ToolInputError("earliest_start must be HH:MM")
     current = _prefs(ctx).model_dump(mode="json")
     if earliest_start is not None:

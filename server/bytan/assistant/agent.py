@@ -14,7 +14,7 @@ from bytan.assistant import fallback, llm
 from bytan.assistant.tools import TOOLS, Ctx, ToolResult, openai_tools
 from bytan.config import settings
 from bytan.db import ChatRow, MessageRow, now
-from bytan.schemas import ApiError, Card, Message, Question, ToolTrace, Variant
+from bytan.schemas import ApiError, Card, Message, Question, SavedPlan, ToolTrace, Variant
 
 log = logging.getLogger(__name__)
 HISTORY = 8
@@ -145,19 +145,53 @@ def _update_chat(chat: ChatRow, turn: Turn) -> None:
         chat.meta = f"{n} conflict" + ("" if n == 1 else "s")
 
 
+def save_variant(chat: ChatRow, variant_id: str) -> SavedPlan | None:
+    """Store one of the chat's variants as its saved plan. None when the chat has no such variant."""
+    match = next((v for v in chat.variants or [] if v["id"] == variant_id), None)
+    if match is None:
+        return None
+    saved = SavedPlan(variant=Variant.model_validate(match), saved_at=now())
+    chat.saved = saved.model_dump(mode="json")
+    return saved
+
+
+def _chosen_variant(chat: ChatRow, answer: dict[str, list[str]] | None) -> str | None:
+    """The variant picked on the save question: the last question asked, answered with variant ids."""
+    if not answer:
+        return None
+    last = next((m for m in reversed(chat.messages) if m.role == "assistant"), None)
+    question = (last.payload or {}).get("question") if last else None
+    if not question or question["id"] not in answer:
+        return None
+    ids = {v["id"] for v in chat.variants or []}
+    return next((v for v in answer[question["id"]] if v in ids), None)
+
+
 async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
                    answer: dict[str, list[str]] | None = None) -> AsyncIterator[tuple[str, dict]]:
-    history = [(m.role, m.text) for m in chat.messages][-HISTORY:]
-    if not chat.messages:
-        chat.title = text.strip()[:60]
-    ctx.db.add(MessageRow(chat_id=chat.id, role="user", text=text,
-                          payload={"answer": answer} if answer else {}))
+    messages = list(chat.messages)
+    # A retry after an error: the last message is this same user text with no reply, so reuse it.
+    retry = bool(messages) and messages[-1].role == "user" and messages[-1].text == text
+    history = [(m.role, m.text) for m in (messages[:-1] if retry else messages)][-HISTORY:]
+    if not retry:
+        if not messages:
+            chat.title = text.strip()[:60]
+        ctx.db.add(MessageRow(chat_id=chat.id, role="user", text=text,
+                              payload={"answer": answer} if answer else {}))
     chat.updated_at = now()
     ctx.db.commit()
 
     turn = Turn(ctx)
+    chosen = _chosen_variant(chat, answer)
     try:
-        if settings().openrouter_key:
+        if chosen:
+            saved = save_variant(chat, chosen)
+            card = Card(kind="saved", data={"variant": saved.variant.model_dump(mode="json")})
+            turn.cards.append(card)
+            turn.text = f"Saved variant {chosen}. Enroll in these sections in the SDU portal yourself."
+            chat.meta = f"Saved variant {chosen}"
+            yield "card", card.model_dump(mode="json")
+        elif settings().openrouter_key:
             async for event in _llm_turn(turn, text, answer, history):
                 yield event
         else:

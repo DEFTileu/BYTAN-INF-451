@@ -12,6 +12,8 @@ export interface TimetablePaneProps {
   onSelectVariant: (id: string) => void
   onSave: (variantId: string) => void
   saving?: boolean
+  /** Save is unavailable without being in progress, e.g. while a turn streams. */
+  saveDisabled?: boolean
   /** Catalog, for course titles, credits and seats. */
   courses: Course[]
   /** The student's study plan, in order; decides each course's colour (lib/tone.ts). */

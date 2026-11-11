@@ -1,12 +1,38 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '@/features/auth/authContext'
-import { ASSISTANT_REPLY, ME, PROFILE, chatFixture } from '@/features/chat/fixtures'
+import type { Chat, Message, Variant } from '@/api/types'
+import { ASSISTANT_REPLY, ME, PROFILE, VARIANT, chatFixture } from '@/features/chat/fixtures'
 import { WorkspacePage } from './WorkspacePage'
+
+const encoder = new TextEncoder()
+
+/** A response whose body the test writes to event by event, like a live SSE connection. */
+function liveStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
+  return {
+    response: new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    emit: (event: string, data: unknown) =>
+      controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+    close: () => controller.close(),
+  }
+}
+
+const withId = (id: string): Variant => ({ ...VARIANT, id })
+const userMsg = (text: string): Message => ({
+  id: 'u-1',
+  role: 'user',
+  text,
+  tools: [],
+  cards: [],
+  question: null,
+  created_at: '2026-11-12T09:00:00Z',
+})
 
 const SUGGESTED = 'Build a conflict-free timetable from my study plan'
 
@@ -118,5 +144,102 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(requests('/api/chats/new1/messages', 'POST')).toHaveLength(1))
     const body = (requests('/api/chats/new1/messages', 'POST')[0]?.[1] as RequestInit).body
     expect(JSON.parse(body as string)).toEqual({ text: SUGGESTED })
+  })
+
+  it('disables Save while a turn streams and after it fails, showing only persisted variants', async () => {
+    const user = userEvent.setup()
+    const stream = liveStream()
+    let chat: Chat = { ...chatFixture('c1'), variants: [withId('v-saved')] }
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/me/profile') return json(PROFILE)
+      if (url === '/api/courses') return json([])
+      if (url === '/api/chats') return json([])
+      if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
+      if (url === '/api/chats/c1/messages') return stream.response
+      throw new Error(`unexpected ${method(init)} ${url}`)
+    })
+    renderAt('/chat/c1')
+    await screen.findByText('1 variants')
+
+    await user.type(screen.getByRole('textbox'), 'Compare the plans')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    stream.emit('variants', { variants: [withId('v-live-1'), withId('v-live-2')] })
+    await screen.findByText('Answering…')
+    expect(screen.getByRole('button', { name: 'Save this variant' })).toBeDisabled()
+
+    chat = { ...chat, messages: [userMsg('Compare the plans')] }
+    stream.emit('error', { error: 'llm_unavailable', message: 'down' })
+    stream.close()
+    await screen.findByText('1 variants')
+    expect(screen.getByRole('button', { name: 'Save this variant' })).toBeDisabled()
+    expect(screen.getAllByText('Compare the plans')).toHaveLength(1)
+  })
+
+  it('shows the saved variant after a turn that saved a plan finishes', async () => {
+    const user = userEvent.setup()
+    const stream = liveStream()
+    const saved = withId('v-saved')
+    let chat: Chat = { ...chatFixture('c1'), variants: [saved] }
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
+      if (url === '/api/chats/c1/messages') return stream.response
+      throw new Error(`unexpected ${url}`)
+    })
+    renderAt('/chat/c1')
+    await screen.findByText('1 variants')
+
+    await user.type(screen.getByRole('textbox'), 'Save it')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    chat = {
+      ...chat,
+      messages: [userMsg('Save it'), ASSISTANT_REPLY],
+      saved: { variant: saved, saved_at: '2026-11-12T09:01:00Z' },
+    }
+    stream.emit('done', {
+      ...ASSISTANT_REPLY,
+      cards: [{ kind: 'saved', data: { variant: saved } }],
+    })
+    stream.close()
+
+    expect(await screen.findByText('Saved · variant A')).toBeInTheDocument()
+  })
+
+  it('resets the picked variant when the chat changes', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/chats')
+        return json([
+          { id: 'c1', title: 'Spring plan', meta: '', updated_at: '2026-11-12T09:00:00Z' },
+          { id: 'c2', title: 'Other plan', meta: '', updated_at: '2026-11-11T09:00:00Z' },
+        ])
+      if (url === '/api/chats/c1')
+        return json({ ...chatFixture('c1'), variants: [withId('v-a'), withId('v-b')] })
+      // Same variant id as c1's second variant, but listed first here.
+      if (url === '/api/chats/c2')
+        return json({
+          ...chatFixture('c2'),
+          title: 'Other plan',
+          variants: [withId('v-c'), withId('v-b')],
+        })
+      if (url === '/api/me/profile') return json(PROFILE)
+      if (url === '/api/courses') return json([])
+      throw new Error(`unexpected ${method(init)} ${url}`)
+    })
+    renderAt('/chat/c1')
+    const switcher = await screen.findByRole('radiogroup', { name: 'Variants' })
+    await user.click(within(switcher).getByRole('radio', { name: 'B' }))
+    expect(within(switcher).getByRole('radio', { name: 'B' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    await user.click(screen.getByText('Other plan'))
+    const next = await screen.findByRole('radiogroup', { name: 'Variants' })
+    await waitFor(() =>
+      expect(within(next).getByRole('radio', { name: 'A' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      ),
+    )
   })
 })

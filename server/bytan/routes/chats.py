@@ -7,10 +7,10 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from bytan.assistant.agent import message_of, run_turn
+from bytan.assistant.agent import message_of, run_turn, save_variant
 from bytan.assistant.tools import Ctx
 from bytan.catalog import Student, catalog
-from bytan.db import Account, ChatRow, SessionLocal, get_db, now
+from bytan.db import Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
 )
@@ -91,17 +91,16 @@ def send_message(chat_id: str, body: SendMessage, account: Account = Depends(cur
             async for name, data in run_turn(ctx, chat, body.text, body.answer):
                 yield f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(events(), media_type="text/event-stream")
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @router.put("/{chat_id}/plan", response_model=SavedPlan)
 def save_plan(chat_id: str, body: SavePlan, account: Account = Depends(current_account),
               db: Session = Depends(get_db)) -> SavedPlan:
     row = _owned(db, account, chat_id)
-    match = next((v for v in row.variants or [] if v["id"] == body.variant_id), None)
-    if match is None:
+    saved = save_variant(row, body.variant_id)
+    if saved is None:
         raise HTTPException(404, {"error": "not_found", "message": "That variant is not in this chat."})
-    saved = SavedPlan(variant=Variant.model_validate(match), saved_at=now())
-    row.saved = saved.model_dump(mode="json")
     db.commit()
     return saved

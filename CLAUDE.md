@@ -75,10 +75,10 @@ apply. Jira-linked tasks and requests to manage the board follow the Jira workfl
    `.claude/skills/code-review/SKILL.md` and resolve its Blocker and Required findings.
 3. **Deterministic services decide; the LLM explains.** Eligibility, prerequisites,
    timetable conflicts, timetable construction and recommendation scoring live in
-   `backend/app/domain/` and are testable without a model call. Never move a domain rule into a
+   `server/bytan/domain/` and are testable without a model call. Never move a domain rule into a
    prompt.
-4. **Generated code is never hand-edited.** `frontend/src/api/generated/` comes from the backend's
-   OpenAPI schema. Contract changes start in `backend/app/schemas/` and `backend/app/api/routes/`.
+4. **One contract, two mirrors.** `server/bytan/schemas.py` and `server/README.md` define the HTTP
+   and SSE contract; `frontend/src/api/types.ts` mirrors it field for field. Change both together.
 5. **Only the SDU adapter knows what SDU responses look like.** Everything else reads normalized
    internal models or fixtures.
 6. **BYTAN never auto-registers a student in the live SDU portal.**
@@ -90,9 +90,9 @@ apply. Jira-linked tasks and requests to manage the board follow the Jira workfl
 | Layer | Choice |
 |---|---|
 | Frontend | React 19 + TypeScript, Vite, React Router, TanStack Query, Tailwind CSS, shadcn/ui-style components, Lucide icons |
-| Backend | Python + FastAPI + Pydantic v2, SQLAlchemy 2.x, Alembic, pytest |
-| Database | PostgreSQL (Docker Compose locally); SQLite for tests |
-| API contract | FastAPI OpenAPI → `@hey-api/openapi-ts` → `frontend/src/api/generated/` |
+| Backend | `server/`: Python + FastAPI + Pydantic v2, SQLAlchemy 2.x, pytest. No Alembic: tables are created at startup |
+| Database | SQLite through `BYTAN_DB_URL` (never `DATABASE_URL`, which points at production) |
+| API contract | `server/bytan/schemas.py` ↔ `frontend/src/api/types.ts` (hand-mirrored) |
 
 No Redux. No vector database unless a real retrieval need is demonstrated
 (see `.claude/skills/ai-ml-engineering/rag.md`).
@@ -129,7 +129,7 @@ Detailed rules live in `.claude/skills/`, not here. Do not duplicate them into t
 | `react-frontend` | anything under `frontend/` |
 | `fastapi-backend` | anything under `backend/` except `app/ai/` |
 | `api-contract` | changing or consuming the HTTP contract |
-| `ai-ml-engineering` | anything under `backend/app/ai/` |
+| `ai-ml-engineering` | anything under `server/bytan/assistant/` |
 | `design-system` | UI/UX decisions, new screens |
 | `code-review` | independent review before creating any PR (including Draft), and after relevant changes before handover |
 | `qa-gate` | before marking anything ready for review or done |

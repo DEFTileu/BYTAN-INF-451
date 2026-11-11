@@ -22,6 +22,7 @@ export function TimetablePane({
   onSelectVariant,
   onSave,
   saving = false,
+  saveDisabled = false,
   courses,
   plan,
   compact = false,
@@ -140,7 +141,7 @@ export function TimetablePane({
             variant="ink"
             size="lg"
             className="flex-1"
-            disabled={!active || saving}
+            disabled={!active || saving || saveDisabled}
             onClick={() => active && onSave(active.id)}
           >
             {saving ? 'Saving…' : 'Save this variant'}

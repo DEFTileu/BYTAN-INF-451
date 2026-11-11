@@ -7,8 +7,11 @@ for one sign-in and are never stored or logged. Only GET requests and the token 
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import os
 import re
+import secrets
 from urllib.parse import urlencode
 
 import httpx
@@ -29,7 +32,16 @@ class SduPlatformError(Exception):
     """Any failure talking to SDU Platform. The message never contains a token."""
 
 
-def authorize_url(state: str) -> str:
+def new_verifier() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def challenge_for(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def authorize_url(state: str, verifier: str) -> str:
     cfg = settings()
     query = urlencode(
         {
@@ -38,6 +50,8 @@ def authorize_url(state: str) -> str:
             "redirect_uri": cfg.sdu_redirect_url,
             "scope": SCOPE,
             "state": state,
+            "code_challenge": challenge_for(verifier),
+            "code_challenge_method": "S256",
         }
     )
     return f"{BASE_URL}/oauth/authorize?{query}"
@@ -65,7 +79,7 @@ def _clean(value: object, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
-async def exchange_code(code: str) -> str:
+async def exchange_code(code: str, verifier: str) -> str:
     cfg = settings()
     body = await _call(
         "POST",
@@ -76,6 +90,7 @@ async def exchange_code(code: str) -> str:
             "redirect_uri": cfg.sdu_redirect_url,
             "client_id": cfg.sdu_client_id,
             "client_secret": cfg.sdu_client_secret,
+            "code_verifier": verifier,
         },
     )
     token = body.get("access_token")
@@ -98,6 +113,7 @@ async def fetch_profile(token: str) -> dict:
     except SduPlatformError:
         program = ""  # the portal profile is optional; the transcript must still import
     return {
+        "sdu_id": number,
         "email": email,
         "first_name": first[:80],
         "last_name": last[:80],

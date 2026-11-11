@@ -34,9 +34,9 @@ class Me(BaseModel):
 
 
 class MeUpdate(BaseModel):
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    program: Optional[str] = None
+    first_name: Optional[str] = Field(default=None, max_length=80)
+    last_name: Optional[str] = Field(default=None, max_length=80)
+    program: Optional[str] = Field(default=None, max_length=120)
     year: Optional[int] = Field(default=None, ge=1, le=6)
     language: Optional[Literal["en", "ru", "kk"]] = None
     theme: Optional[Literal["system", "light", "dark"]] = None
@@ -56,7 +56,8 @@ class TranscriptRow(BaseModel):
 
 
 class Preferences(BaseModel):
-    earliest_start: Optional[str] = Field(default=None, description="HH:MM, e.g. 10:30")
+    earliest_start: Optional[str] = Field(default=None, description="HH:MM, e.g. 10:30",
+                                          pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     free_days: list[Weekday] = Field(default_factory=list, description="Preferred, not required")
 
 
@@ -242,7 +243,7 @@ class Chat(BaseModel):
 
 
 class ChatCreate(BaseModel):
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, max_length=80)
 
 
 class ChatRename(BaseModel):

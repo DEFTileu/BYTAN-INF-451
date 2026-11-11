@@ -31,7 +31,7 @@ def test_preferences_round_trip_into_the_profile(signed_in):
 def test_preferences_reject_a_bad_clock_time(signed_in):
     response = signed_in.put("/api/me/preferences", json={"earliest_start": "25:99", "free_days": []})
     assert response.status_code == 422
-    assert response.json()["error"] == "invalid_time"
+    assert response.json()["error"] == "invalid"
 
 
 def test_course_list_and_search(signed_in):

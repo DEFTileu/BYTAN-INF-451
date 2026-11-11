@@ -26,6 +26,7 @@ class Account(Base):
     __tablename__ = "accounts"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    sdu_id: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     first_name: Mapped[str] = mapped_column(String(80), default="")
     last_name: Mapped[str] = mapped_column(String(80), default="")

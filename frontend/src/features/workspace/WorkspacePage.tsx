@@ -54,7 +54,8 @@ export function WorkspacePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
-  const [picked, setPicked] = useState<string | null>(null)
+  // A pick belongs to one chat: variant ids are not unique across chats.
+  const [picked, setPicked] = useState<{ chatId: string | undefined; id: string } | null>(null)
 
   // The empty state creates a chat, then lands on it with the first message in router state.
   // Sent once: StrictMode runs this effect twice.
@@ -72,14 +73,18 @@ export function WorkspacePage() {
   const courses = catalog.data ?? []
   const limit = me?.credit_limit ?? 0
   const messages = chat.data?.messages ?? []
-  const variants = live?.variants ?? chat.data?.variants ?? []
+  // Only a turn still streaming shows its own variants and cards; after an error the pane shows
+  // what is persisted, since the live ones were never saved.
+  const current = live?.status === 'streaming' ? live : null
+  const variants = current?.variants ?? chat.data?.variants ?? []
   const saved = chat.data?.saved ?? null
-  const shown = variants.find((v) => v.id === picked) ?? saved?.variant ?? variants[0] ?? null
+  const pickedId = picked && picked.chatId === chatId ? picked.id : null
+  const shown = variants.find((v) => v.id === pickedId) ?? saved?.variant ?? variants[0] ?? null
   const shownCredits = shown ? creditsOf(variantCodes(shown), courses) : 0
-  const cards = latestCards(messages, live ? live.cards : null)
+  const cards = latestCards(messages, current?.cards ?? null)
   const status = paneStatus({
     building:
-      live?.tools.some((t) => t.name === 'build_timetable' && t.status === 'running') ?? false,
+      current?.tools.some((t) => t.name === 'build_timetable' && t.status === 'running') ?? false,
     conflicts: shown?.conflicts.length ?? 0,
     missingData: cards.some((c) => c.kind === 'missing_data'),
     variants: variants.length,
@@ -118,9 +123,11 @@ export function WorkspacePage() {
       variants={variants}
       saved={saved}
       activeVariantId={shown?.id ?? null}
-      onSelectVariant={setPicked}
+      onSelectVariant={(id) => setPicked({ chatId, id })}
       onSave={(id) => savePlan.mutate(id)}
+      // A streaming or failed turn may show variants that are not persisted, so no save then.
       saving={savePlan.isPending}
+      saveDisabled={streaming || live?.status === 'error'}
       courses={courses}
       plan={plan}
     />

@@ -97,14 +97,21 @@ def answer(plan: Plan, results: dict[str, ToolResult]) -> str:
         return "I need your transcript for that. Sign in with SDU to import it, then ask again."
 
     if plan.intent == "explain":
-        check = results["explain_locked_course"].data.get("check", {})
-        if results["explain_locked_course"].card and results["explain_locked_course"].card.kind == "locked":
+        explain = results["explain_locked_course"]
+        if explain.status != "ok":
+            return explain.note
+        if "grade" in explain.data:
+            return f"You already passed {plan.code} with {explain.data['grade']}."
+        check = explain.data.get("check", {})
+        if explain.card and explain.card.kind == "locked":
             return f"{plan.code} is locked for you. {check.get('reason', '')}".strip()
         return f"{plan.code} is open for you. {check.get('reason', '')}".strip()
 
     if plan.intent == "eligibility":
-        check = results["check_eligibility"].data.get("check", {})
-        return f"{plan.code}: {check.get('reason', results['check_eligibility'].note)}"
+        eligible = results["check_eligibility"]
+        if eligible.status != "ok":
+            return eligible.note
+        return f"{plan.code}: {eligible.data.get('check', {}).get('reason', eligible.note)}"
 
     if plan.intent == "preferences":
         saved = results.get("update_preferences")

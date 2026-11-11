@@ -19,16 +19,21 @@ from bytan.security import start_session
 
 router = APIRouter(prefix="/api/auth/sdu")
 STATE_COOKIE = "bytan_sdu_state"
+VERIFIER_COOKIE = "bytan_sdu_verifier"
 _COOKIE_PATH = "/api/auth/sdu"
 _STATE_TTL_SECONDS = 600
 _FAILED = "/login?error=sdu"
 logger = logging.getLogger(__name__)
 
 
-def _failed() -> RedirectResponse:
-    response = RedirectResponse(_FAILED, status_code=302)
-    response.delete_cookie(STATE_COOKIE, path=_COOKIE_PATH)
+def _clear_cookies(response: RedirectResponse) -> RedirectResponse:
+    for name in (STATE_COOKIE, VERIFIER_COOKIE):
+        response.delete_cookie(name, path=_COOKIE_PATH)
     return response
+
+
+def _failed() -> RedirectResponse:
+    return _clear_cookies(RedirectResponse(_FAILED, status_code=302))
 
 
 @router.get("/start")
@@ -39,16 +44,18 @@ def start():
             content={"error": "not_configured", "message": "Sign in with SDU Platform is not set up here."},
         )
     state = secrets.token_urlsafe(32)
-    response = RedirectResponse(sdu_platform.authorize_url(state), status_code=302)
-    response.set_cookie(
-        STATE_COOKIE,
-        state,
-        max_age=_STATE_TTL_SECONDS,
-        path=_COOKIE_PATH,
-        httponly=True,
-        samesite="lax",
-        secure=settings().cookie_secure,
-    )
+    verifier = sdu_platform.new_verifier()
+    response = RedirectResponse(sdu_platform.authorize_url(state, verifier), status_code=302)
+    for name, value in ((STATE_COOKIE, state), (VERIFIER_COOKIE, verifier)):
+        response.set_cookie(
+            name,
+            value,
+            max_age=_STATE_TTL_SECONDS,
+            path=_COOKIE_PATH,
+            httponly=True,
+            samesite="lax",
+            secure=settings().cookie_secure,
+        )
     return response
 
 
@@ -61,22 +68,23 @@ async def callback(
     db: Session = Depends(get_db),
 ):
     expected = request.cookies.get(STATE_COOKIE)
-    if error or not code or not state or not expected or not hmac.compare_digest(state, expected):
+    verifier = request.cookies.get(VERIFIER_COOKIE)
+    if error or not code or not state or not expected or not verifier or not hmac.compare_digest(state, expected):
         return _failed()
     try:
-        token = await sdu_platform.exchange_code(code)
+        token = await sdu_platform.exchange_code(code, verifier)
         profile = await sdu_platform.fetch_profile(token)
         transcript = await sdu_platform.fetch_transcript(token)
     except sdu_platform.SduPlatformError as exc:
         logger.warning("sdu sign-in failed: %s", exc)
         return _failed()
 
-    account = db.scalar(select(Account).where(Account.email == profile["email"]))
-    if account is not None and account.source != "sdu":
-        # Same rule as the old backend: a password account on this address is never merged.
-        return _failed()
+    account = db.scalar(select(Account).where(Account.sdu_id == profile["sdu_id"]))
     if account is None:
-        account = Account(email=profile["email"], source="sdu")
+        # No silent merge: an account (password or SDU) already on this address is never taken over.
+        if db.scalar(select(Account.id).where(Account.email == profile["email"])) is not None:
+            return _failed()
+        account = Account(email=profile["email"], source="sdu", sdu_id=profile["sdu_id"])
         db.add(account)
     account.first_name = profile["first_name"]
     account.last_name = profile["last_name"]
@@ -88,7 +96,6 @@ async def callback(
         account.study_plan = list(demo_student()["study_plan"])
     db.commit()
 
-    response = RedirectResponse("/", status_code=302)
-    response.delete_cookie(STATE_COOKIE, path=_COOKIE_PATH)
+    response = _clear_cookies(RedirectResponse("/", status_code=302))
     start_session(response, db, account)
     return response
