@@ -1509,6 +1509,28 @@
         "title": "AssistantTurnRequest",
         "type": "object"
       },
+      "BlockingCourseSetRead": {
+        "properties": {
+          "courses": {
+            "description": "Course codes, sorted. Together they cannot be scheduled; every smaller group of them can.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Courses",
+            "type": "array"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "courses",
+          "explanation"
+        ],
+        "title": "BlockingCourseSetRead",
+        "type": "object"
+      },
       "BlockingPairRead": {
         "properties": {
           "explanation": {
@@ -1577,8 +1599,16 @@
         "type": "object"
       },
       "BuildTimetableResponse": {
-        "description": "Zero timetables is a successful answer; read ``blocking_pairs``.",
+        "description": "Zero timetables is a successful answer; read the blocking pairs and course sets.",
         "properties": {
+          "blocking_course_sets": {
+            "description": "Why no timetable exists when no single pair explains it: the smallest groups of requested courses that cannot be scheduled together (ties listed in course-code order). Also filled for the remaining courses when some course is unavailable. May be empty even though no timetable exists when naming the set needs more search than the budget allows; that never changes search_complete.",
+            "items": {
+              "$ref": "#/components/schemas/BlockingCourseSetRead"
+            },
+            "title": "Blocking Course Sets",
+            "type": "array"
+          },
           "blocking_pairs": {
             "description": "Why no timetable exists: section groups where every option of one clashes with every option of the other.",
             "items": {
@@ -1588,6 +1618,7 @@
             "type": "array"
           },
           "combinations_examined": {
+            "description": "Section extensions tried by the timetable search itself. The search that names blocking_course_sets has its own budget and is not counted here.",
             "title": "Combinations Examined",
             "type": "integer"
           },
@@ -1633,7 +1664,7 @@
             "type": "array"
           },
           "unavailable_courses": {
-            "description": "Requested courses with no open section this semester.",
+            "description": "Requested courses with no open section this semester. No timetable is built while any is listed.",
             "items": {
               "type": "string"
             },

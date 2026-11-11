@@ -83,9 +83,22 @@ class BlockingPair:
 
 
 @dataclass(frozen=True)
+class BlockingCourseSet:
+    """A smallest group of requested courses that cannot be scheduled together.
+
+    Every smaller group of these courses can be. It is how a joint clash of three or more courses
+    is named when no single pair always clashes.
+    """
+
+    courses: Tuple[str, ...]
+    explanation: str
+
+
+@dataclass(frozen=True)
 class TimetableSearchResult:
     timetables: Tuple[ScoredTimetable, ...] = ()
     blocking_pairs: Tuple[BlockingPair, ...] = ()
+    blocking_course_sets: Tuple[BlockingCourseSet, ...] = ()
     unavailable_courses: Tuple[str, ...] = field(default_factory=tuple)
     combinations_examined: int = 0
     search_complete: bool = True
@@ -212,10 +225,18 @@ def build_timetables(
         course_codes, catalog, frozenset(preferences.required_free_days)
     )
 
-    if unavailable or not groups:
+    if not groups:
         return TimetableSearchResult(unavailable_courses=tuple(unavailable))
 
     masks = _occupancy_masks(groups)
+    if unavailable:
+        # No partial timetable, but the remaining courses' own clashes are still worth naming.
+        sets, _ = _find_blocking_course_sets(groups, masks, max_combinations, False)
+        return TimetableSearchResult(
+            blocking_pairs=_find_blocking_pairs(groups),
+            blocking_course_sets=sets,
+            unavailable_courses=tuple(unavailable),
+        )
     penalties, weights = _preference_penalties(groups, preferences)
     theoretical_maximum = sum(weights) + PREFERENCE_WEIGHTS["compactness"]
     wanted = set(preferences.preferred_instructors)
@@ -278,15 +299,95 @@ def build_timetables(
 
     backtrack(0, [], 0, 0, False)
 
+    course_sets: Tuple[BlockingCourseSet, ...] = ()
+    if not best and not search_limit_reached:
+        # Infeasibility is already proven, so the set search has its own budget and running out
+        # of it only means no set is named; it never makes the proof incomplete.
+        course_sets, _ = _find_blocking_course_sets(groups, masks, max_combinations, True)
+
     return TimetableSearchResult(
         timetables=tuple(best),
         blocking_pairs=_find_blocking_pairs(groups)
         if not best and not search_limit_reached
         else (),
+        blocking_course_sets=course_sets,
         unavailable_courses=tuple(unavailable),
         combinations_examined=examined,
         search_complete=not search_limit_reached,
         search_limit_reached=search_limit_reached,
+    )
+
+
+def _has_fitting_selection(
+    groups: Sequence[Tuple[str, SectionKind, Tuple[Section, ...]]],
+    masks: Dict[str, int],
+    budget: int,
+) -> Tuple[Optional[bool], int]:
+    """Whether one section per group fits without overlap.
+
+    Returns ``(None, spent)`` when ``budget`` ran out before the answer was known.
+    """
+
+    spent = 0
+
+    def search(index: int, occupied: int) -> Optional[bool]:
+        nonlocal spent
+        if index == len(groups):
+            return True
+        for option in groups[index][2]:
+            if spent >= budget:
+                return None
+            spent += 1
+            if occupied & masks[option.id]:
+                continue
+            outcome = search(index + 1, occupied | masks[option.id])
+            if outcome is not False:
+                return outcome
+        return False
+
+    return search(0, 0), spent
+
+
+def _find_blocking_course_sets(
+    groups: Sequence[Tuple[str, SectionKind, Tuple[Section, ...]]],
+    masks: Dict[str, int],
+    budget: int,
+    whole_set_infeasible: bool,
+) -> Tuple[Tuple[BlockingCourseSet, ...], bool]:
+    """The smallest groups of courses that cannot be scheduled together, ties by course code.
+
+    Subsets grow from one course upward, so the first size with an infeasible subset is the
+    smallest. ``whole_set_infeasible`` skips re-searching the full set when the caller already
+    proved it. Returns ``(sets, budget exhausted)``; an exhausted budget returns no sets rather
+    than a set that is not proven smallest.
+    """
+
+    codes = sorted({group[0] for group in groups})
+    spent = 0
+    for size in range(1, len(codes) + 1):
+        found: List[BlockingCourseSet] = []
+        for subset in combinations(codes, size):
+            if size == len(codes) and whole_set_infeasible:
+                fits: Optional[bool] = False
+            else:
+                chosen = [group for group in groups if group[0] in subset]
+                fits, used = _has_fitting_selection(chosen, masks, budget - spent)
+                spent += used
+                if fits is None:
+                    return (), True
+            if fits is False:
+                found.append(BlockingCourseSet(courses=subset, explanation=_explain(subset)))
+        if found:
+            return tuple(found), False
+    return (), False
+
+
+def _explain(courses: Tuple[str, ...]) -> str:
+    if len(courses) == 1:
+        return f"{courses[0]} has no combination of its own sections that avoids overlap"
+    return (
+        f"{', '.join(courses)} cannot all be scheduled together, "
+        "although every smaller group of them can"
     )
 
 
