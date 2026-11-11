@@ -301,3 +301,97 @@ def test_turn_contract_rejects_forged_client_context(client):
     payload["message"] = " "
     assert client.post(path, json=payload).status_code == 422
     assert client.get(f"{BASE}/{chat['id']}?limit=1000").status_code == 422
+
+
+def _save_profile(client, **values):
+    response = client.put("/api/v1/account/preferences", json=values)
+    assert response.status_code == 200, response.text
+
+
+def _first_result(client, chat, message):
+    _, events = send(client, chat, message)
+    return events[-1]["result"]
+
+
+def test_saved_profile_is_the_chat_default_when_nothing_else_carries_preferences(client):
+    chat, draft = create_chat(
+        client, "conversation-profile-default@example.com", course_codes=["INF271"]
+    )
+    _save_profile(
+        client,
+        earliest_start="10:00",
+        latest_end="17:00",
+        preferred_free_days=["friday"],
+        preferred_instructors=["A. Serik"],
+    )
+
+    result = _first_result(client, chat, "Build timetable")
+
+    assert result["preferences"]["earliest_start"] == "10:00:00"
+    assert result["preferences"]["latest_end"] == "17:00:00"
+    assert result["preferences"]["preferred_free_days"] == ["friday"]
+    assert result["preferences"]["preferred_instructors"] == ["A. Serik"]
+    assert result["preferences"]["required_free_days"] == []
+    # The profile is a default for the chat; it is never copied onto the saved plan.
+    assert (
+        client.get(f"/api/v1/assistant/drafts/{draft['id']}").json()["preferences"][
+            "earliest_start"
+        ]
+        is None
+    )
+
+
+def test_preferences_said_in_the_chat_override_the_saved_profile(client):
+    chat, _ = create_chat(
+        client, "conversation-profile-override@example.com", course_codes=["INF271"]
+    )
+    _save_profile(client, earliest_start="10:00", preferred_free_days=["friday"])
+
+    result = _first_result(client, chat, "Build timetable, no classes before 11:00")
+
+    assert result["preferences"]["earliest_start"] == "11:00:00"
+    # Whatever the chat did not mention keeps the profile value.
+    assert result["preferences"]["preferred_free_days"] == ["friday"]
+
+
+def test_draft_preferences_win_over_the_saved_profile(client):
+    chat, draft = create_chat(
+        client, "conversation-profile-draft@example.com", course_codes=["INF271"]
+    )
+    _save_profile(client, earliest_start="10:00", preferred_free_days=["friday"])
+    saved = client.patch(
+        f"/api/v1/assistant/drafts/{draft['id']}",
+        json={"revision": draft["revision"], "preferences": {"latest_end": "16:00"}},
+    )
+    assert saved.status_code == 200
+
+    result = _first_result(client, client.get(f"{BASE}/{chat['id']}").json(), "Build timetable")
+
+    assert result["preferences"]["latest_end"] == "16:00:00"
+    assert result["preferences"].get("earliest_start") is None
+    assert result["preferences"]["preferred_free_days"] == []
+
+
+def test_without_a_saved_profile_the_chat_preferences_are_unchanged(client):
+    chat, _ = create_chat(client, "conversation-profile-none@example.com", course_codes=["INF271"])
+
+    result = _first_result(client, chat, "Build timetable")
+
+    assert result["preferences"].get("earliest_start") is None
+    assert result["preferences"].get("latest_end") is None
+    assert result["preferences"]["preferred_free_days"] == []
+    assert result["preferences"]["preferred_instructors"] == []
+
+
+def test_profile_default_is_fixed_for_the_chat_after_its_first_turn(client):
+    chat, _ = create_chat(
+        client, "conversation-profile-sticky@example.com", course_codes=["INF271"]
+    )
+    _save_profile(client, earliest_start="10:00")
+    first = _first_result(client, chat, "Build timetable")
+    _save_profile(client, earliest_start="08:00")
+
+    second = _first_result(client, client.get(f"{BASE}/{chat['id']}").json(), "Build timetable")
+
+    assert first["preferences"]["earliest_start"] == "10:00:00"
+    assert second["preferences"]["earliest_start"] == "10:00:00"
