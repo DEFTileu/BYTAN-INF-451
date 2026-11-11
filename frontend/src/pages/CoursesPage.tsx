@@ -2,7 +2,7 @@ import { ArrowLeft, Search } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import type { CourseListItemRead } from '@/api/generated'
+import type { CourseDetailRead, CourseListItemRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
 import { Badge } from '@/components/ui/Badge'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -22,6 +22,7 @@ import { SelectionPanel } from '@/features/courses/SelectionPanel'
 import { useCatalogFilters } from '@/features/courses/useCatalogFilters'
 import { useCourseCatalog, useCourses } from '@/features/courses/useCourses'
 import { useSelectionCredits } from '@/features/courses/useSelectionCredits'
+import { RecommendationList } from '@/features/recommendations/RecommendationList'
 import { DEFAULT_AUTHENTICATED_PATH } from '@/routes/paths'
 
 function courseCount(value: number): string {
@@ -66,6 +67,23 @@ export function CoursesPage() {
   const creditCheck = useSelectionCredits(selected.map((course) => course.code))
   const removeCourse = (code: string) =>
     setSelected((courses) => courses.filter((course) => course.code !== code))
+  const addCourse = (course: CourseListItemRead) =>
+    setSelected((courses) =>
+      courses.some((item) => item.code === course.code) ? courses : [...courses, course],
+    )
+
+  // Only a complete check with a known limit yields a figure; anything else leaves the ranking
+  // without a budget instead of guessing one. The query is keyed by the selection, so `data` is
+  // always this selection's: a background refetch keeps it rather than unmounting the offer.
+  const summary = creditCheck.data?.credit_summary
+  const remainingCredits =
+    summary &&
+    !creditCheck.isError &&
+    summary.limit_known &&
+    summary.complete &&
+    summary.credit_limit != null
+      ? Math.max(0, summary.credit_limit - summary.selected_credits)
+      : undefined
 
   // Option lists come from a second, unfiltered query rather than from the filtered response:
   // derived from the filtered list, the selected option would vanish from its own dropdown and the
@@ -165,6 +183,26 @@ export function CoursesPage() {
           </p>
         </header>
 
+        <RecommendationList
+          selectedCodes={new Set(selected.map((course) => course.code))}
+          remainingCredits={remainingCredits}
+          creditsPending={selected.length > 0 && (creditCheck.isPending || creditCheck.isError)}
+          onAdd={(course: CourseDetailRead) =>
+            addCourse({ ...course, sections: course.sections ?? [] })
+          }
+          onRemove={removeCourse}
+        />
+
+        <SelectionPanel
+          courses={selected}
+          summary={summary}
+          isChecking={creditCheck.isFetching || creditCheck.isPending}
+          error={creditCheck.error}
+          onRemove={removeCourse}
+          onClear={() => setSelected([])}
+          onRetry={() => void creditCheck.refetch()}
+        />
+
         <div className="space-y-4">
           {ignoredParams.length > 0 ? (
             <Alert tone="warning" title="Part of that link was ignored">
@@ -227,16 +265,6 @@ export function CoursesPage() {
           {announcement}
         </p>
 
-        <SelectionPanel
-          courses={selected}
-          summary={creditCheck.data?.credit_summary}
-          isChecking={creditCheck.isFetching || creditCheck.isPending}
-          error={creditCheck.error}
-          onRemove={removeCourse}
-          onClear={() => setSelected([])}
-          onRetry={() => void creditCheck.refetch()}
-        />
-
         <CourseList
           showEligibility
           courses={items}
@@ -252,15 +280,7 @@ export function CoursesPage() {
                 <Button
                   variant="secondary"
                   aria-label={`${isSelected ? 'Remove' : 'Add'} ${course.code} ${isSelected ? 'from' : 'to'} selection`}
-                  onClick={() =>
-                    isSelected
-                      ? removeCourse(course.code)
-                      : setSelected((courses) =>
-                          courses.some((item) => item.code === course.code)
-                            ? courses
-                            : [...courses, course],
-                        )
-                  }
+                  onClick={() => (isSelected ? removeCourse(course.code) : addCourse(course))}
                 >
                   {isSelected ? 'Remove from selection' : 'Add to selection'}
                 </Button>

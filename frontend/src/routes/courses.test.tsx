@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   getStudentProfile: vi.fn(),
   listCourses: vi.fn(),
   checkEligibility: vi.fn(),
+  recommendCourses: vi.fn(),
   login: vi.fn(),
 }))
 
@@ -63,6 +64,14 @@ beforeEach(() => {
   api.listCourses.mockImplementation(() => ok({ items: [COURSE], total: 1, limit: 100, offset: 0 }))
   api.checkEligibility.mockImplementation(() =>
     ok({ course_code: 'INF271', eligible: true, reasons: [] }),
+  )
+  api.recommendCourses.mockImplementation(() =>
+    ok({
+      complete: true,
+      items: [],
+      missing_data: [],
+      credit_budget: { applied: false, remaining_credits: null },
+    }),
   )
 })
 
