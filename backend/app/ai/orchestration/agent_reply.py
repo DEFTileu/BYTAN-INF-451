@@ -1,5 +1,6 @@
 """Localized factual summaries selected from authoritative response metadata."""
 
+from app.ai.orchestration.infeasible_cause import infeasible_cause
 from app.schemas.assistant import AssistantChatResponse
 
 
@@ -30,6 +31,9 @@ def localized_reply(response: AssistantChatResponse, language: str) -> str:
                 else "Осы шарттарда нұсқалар табылмады."
             )
         )
+        cause = infeasible_cause(result, language)
+        if cause:
+            text += " " + cause
         if not result.search_complete:
             text += (
                 " Поиск ограничен и не завершён; результат не доказывает "

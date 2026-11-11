@@ -5,6 +5,7 @@ import re
 from time import monotonic
 from typing import Iterator, Optional
 
+from app.ai.orchestration.infeasible_cause import infeasible_cause
 from app.ai.orchestration.local_intent import classify_locally
 from app.ai.orchestration.openrouter import PlanExtractor
 from app.ai.orchestration.provider import ModelProvider
@@ -418,11 +419,14 @@ class AssistantService:
                 "academic eligibility and current seats remain unverified."
                 if result.found
                 else "The search found no timetable for these courses and constraints. "
-                "Review unavailable courses and blocking pairs."
+                + (
+                    infeasible_cause(response, "en")
+                    or "Review unavailable courses and blocking pairs."
+                )
                 if result.search_complete
                 else "The search limit was reached before finding a timetable; "
-                "feasibility is not proven."
-            )
+                "feasibility is not proven. " + infeasible_cause(response, "en")
+            ).strip()
             + (
                 " This result assumes one section per offered kind; "
                 "SDU requirements and permitted pairings are unverified."
