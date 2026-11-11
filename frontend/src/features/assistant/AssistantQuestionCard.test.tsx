@@ -48,4 +48,39 @@ describe('AssistantQuestionCard', () => {
     expect(screen.getByRole('button', { name: 'Saving your answer…' })).toBeDisabled()
     expect(screen.getByRole('radio', { name: 'Обязательно' })).toBeDisabled()
   })
+
+  it('shows exactly the two intents the server narrowed a two-request message to, and continues with the picked one', async () => {
+    const user = userEvent.setup()
+    const onAnswer = vi.fn()
+    const twoIntents: AssistantQuestion = {
+      id: 'c'.repeat(32),
+      stage: 'goal',
+      purpose: 'clarification',
+      prompt: 'Что сделать сначала?',
+      options: [
+        { id: 'list_sections', title: 'Показать места' },
+        { id: 'build_timetable', title: 'Собрать расписание' },
+      ],
+      mode: 'single',
+      allow_other: false,
+    }
+    render(
+      <AssistantQuestionCard
+        question={twoIntents}
+        language="ru"
+        busy={false}
+        onAnswer={onAnswer}
+      />,
+    )
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.getByRole('radio', { name: 'Показать места' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Собрать расписание' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Показать места' }))
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    expect(onAnswer).toHaveBeenCalledWith(
+      { question_id: twoIntents.id, selected: ['list_sections'] },
+      'Показать места',
+    )
+  })
 })
