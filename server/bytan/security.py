@@ -19,6 +19,7 @@ ACCESS_COOKIE = "bytan_access"
 REFRESH_COOKIE = "bytan_refresh"
 REFRESH_PATH = "/api/auth"
 LEEWAY_SECONDS = 10
+REFRESH_GRACE = timedelta(seconds=30)  # a second tab refreshing with the token the first one just rotated
 
 
 @dataclass
@@ -27,8 +28,12 @@ class AuthContext:
     session: AuthSession
 
 
-def fail(status: int, error: str, message: str) -> NoReturn:
-    raise HTTPException(status, detail={"error": error, "message": message})
+def fail(status: int, error: str, message: str, headers: dict[str, str] | None = None) -> NoReturn:
+    raise HTTPException(status, detail={"error": error, "message": message}, headers=headers)
+
+
+class RefreshRaced(Exception):
+    """The presented refresh token was rotated moments ago by another request; the session is intact."""
 
 
 def _scrypt(password: str, salt: bytes) -> bytes:
@@ -77,7 +82,9 @@ def decode_access_token(token: str, *, verify_exp: bool = True) -> dict:
 
 def _set_cookies(response: Response, session: AuthSession, refresh_token: str) -> None:
     cfg = settings()
-    response.set_cookie(ACCESS_COOKIE, make_access_token(session), max_age=cfg.access_minutes * 60, path="/",
+    # The cookie outlives the JWT on purpose: the JWT's own exp answers token_expired, which is what
+    # tells the client to refresh. A cookie that vanished at expiry would look like a signed-out user.
+    response.set_cookie(ACCESS_COOKIE, make_access_token(session), max_age=cfg.refresh_days * 86400, path="/",
                         httponly=True, samesite="lax", secure=cfg.cookie_secure)
     response.set_cookie(REFRESH_COOKIE, refresh_token, max_age=cfg.refresh_days * 86400, path=REFRESH_PATH,
                         httponly=True, samesite="lax", secure=cfg.cookie_secure)
@@ -88,6 +95,18 @@ def clear_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, path="/", httponly=True, samesite="lax", secure=cfg.cookie_secure)
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_PATH, httponly=True, samesite="lax",
                            secure=cfg.cookie_secure)
+
+
+def cleared_cookie_headers() -> dict[str, str]:
+    """Both Set-Cookie deletions as headers for an HTTPException (distinct key casing keeps both in the dict)."""
+    carrier = Response()
+    clear_cookies(carrier)
+    access, refresh = carrier.headers.getlist("set-cookie")
+    return {"Set-Cookie": access, "set-cookie": refresh}
+
+
+def revoke_session(db: Session, session_id: str) -> None:
+    _revoke(db, AuthSession.id == session_id)
 
 
 def start_session(response: Response, db: Session, account: Account) -> AuthSession:
@@ -109,14 +128,20 @@ def _revoke(db: Session, *where) -> None:
 
 
 def refresh_session(request: Request, response: Response, db: Session) -> AuthSession | None:
-    """Rotate the refresh token. None means invalid; the caller answers 401 refresh_invalid."""
+    """Rotate the refresh token. None means invalid; the caller answers 401 refresh_invalid.
+
+    Raises RefreshRaced for a token rotated less than REFRESH_GRACE ago: another tab already holds the new one.
+    """
     token = request.cookies.get(REFRESH_COOKIE)
     if not token:
         return None
     digest = _digest(token)
     session = db.scalar(select(AuthSession).where(AuthSession.refresh_hash == digest).with_for_update())
     if session is None:
-        # An already-rotated token coming back means it leaked: kill the whole session.
+        rotated = db.scalar(select(AuthSession).where(AuthSession.previous_hash == digest))
+        if rotated is not None and rotated.revoked_at is None and now() - rotated.last_used_at < REFRESH_GRACE:
+            raise RefreshRaced
+        # An already-rotated token coming back after the grace window means it leaked: kill the whole session.
         _revoke(db, AuthSession.previous_hash == digest)
         return None
     if session.revoked_at is not None or session.expires_at <= now():
@@ -158,6 +183,8 @@ def _bearer(request: Request) -> str | None:
 def current_auth(request: Request, db: Session = Depends(get_db)) -> AuthContext:
     token = _bearer(request) or request.cookies.get(ACCESS_COOKIE)
     if not token:
+        if request.cookies.get(REFRESH_COOKIE):  # only sent to /api/auth/*, where the client can refresh
+            fail(401, "token_expired", "Access token expired")
         fail(401, "unauthenticated", "Sign in to continue")
     try:
         claims = decode_access_token(token)

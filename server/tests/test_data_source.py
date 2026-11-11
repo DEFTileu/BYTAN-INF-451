@@ -7,7 +7,7 @@ from sqlalchemy import select
 from bytan import sdu_live
 from bytan.catalog import Catalog, Student, catalog
 from bytan.data_source import get_catalog, get_student
-from bytan.db import SduSession, SessionLocal, now
+from bytan.db import AuthSession, SduSession, SessionLocal, now
 from bytan.main import create_app
 from tests.sdu_fake import sdu, sign_in, _fresh_cache  # noqa: F401  (fixtures)
 
@@ -24,6 +24,7 @@ def _probe():
             "plan": student.study_plan,
             "passed": sorted(student.passed),
             "failed": sorted(student.failed),
+            "in_progress": student.in_progress,
             "program": student.program,
             "year": student.year,
             "credit_limit": student.credit_limit,
@@ -54,6 +55,7 @@ def test_sdu_account_reads_live_sections_and_its_own_student(client, sdu):
     assert body["courses"] == ["CSC201", "INF271", "INF281", "INF351", "MAT161"]
     assert body["plan"] == ["INF351", "CSC201"]
     assert body["passed"] == ["MAT161"] and body["failed"] == ["INF271"]  # in-progress INF281 is neither
+    assert body["in_progress"] == ["INF281"]
     assert (body["program"], body["year"], body["credit_limit"]) == ("Information Systems", 2, 21)
 
 
@@ -85,8 +87,13 @@ def test_rejected_sdu_token_ends_the_sdu_session(client, sdu):
     assert response.json()["error"] == "sdu_session_expired"
     with SessionLocal() as db:
         assert db.scalar(select(SduSession.id)) is None
-    # the BYTAN session itself is still valid; only the SDU data is gone
-    assert client.get("/api/auth/me").status_code == 200
+    # the BYTAN session ended with it, so the frontend's redirect to /login does not loop
+    assert client.get("/api/auth/me").status_code == 401
+    cleared = response.headers.get_list("set-cookie")
+    assert any(h.startswith("bytan_access=") and "Max-Age=0" in h for h in cleared)
+    assert any(h.startswith("bytan_refresh=") and "Max-Age=0" in h for h in cleared)
+    with SessionLocal() as db:
+        assert db.scalar(select(AuthSession.revoked_at)) is not None
 
 
 def test_expired_sdu_row_ends_the_sdu_session_without_calling_sdu(client, sdu):

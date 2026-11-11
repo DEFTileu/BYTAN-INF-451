@@ -8,7 +8,7 @@ from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Tex
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
-from bytan.config import settings
+from bytan.config import assert_local_db, settings
 
 Json = JSON().with_variant(JSONB(), "postgresql")
 
@@ -109,6 +109,7 @@ class MessageRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+assert_local_db(settings().db_url, test=settings().env == "test")
 engine = create_engine(settings().db_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 

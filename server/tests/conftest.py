@@ -19,6 +19,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from bytan.config import assert_local_db  # noqa: E402
 from bytan.db import Base, engine  # noqa: E402
 from bytan.main import app  # noqa: E402
 
@@ -29,6 +30,7 @@ HERE = os.path.dirname(os.path.dirname(__file__))
 
 @pytest.fixture(scope="session", autouse=True)
 def migrated():
+    assert_local_db(engine.url, test=True)
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
     cfg = Config(os.path.join(HERE, "alembic.ini"))

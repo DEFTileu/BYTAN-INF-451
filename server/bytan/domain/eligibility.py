@@ -15,14 +15,18 @@ def check_course(course: Course, student: Student, planned: set[str]) -> CourseC
     # A corequisite is met by a pass or by being in the same plan.
     missing_co = [c for c in course.corequires if c not in student.passed and c not in planned]
     retake = code in student.failed
+    if code in student.in_progress:
+        return CourseCheck(code=code, eligible=False, reason="You're taking it this semester")
     if missing:
         reason = f"Needs {_join(missing)}, which you haven't passed yet"
     elif missing_co:
         reason = f"Needs {_join(missing_co)} alongside it, which isn't in your plan"
+    elif not course.prerequisites_known:
+        # Unknown stays unknown: the rules cannot say it is open.
+        return CourseCheck(code=code, eligible=None, retake=retake,
+                           reason="SDU doesn't publish prerequisites for this course. Check them in the SDU portal")
     elif retake:
         reason = "Retake: you can register again"
-    elif not course.prerequisites_known:
-        reason = "SDU doesn't publish prerequisites for this course. Check them in the SDU portal"
     else:
         reason = "Open to you"
     return CourseCheck(code=code, eligible=not missing and not missing_co, retake=retake,

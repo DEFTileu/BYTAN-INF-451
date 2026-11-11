@@ -2,10 +2,17 @@
 
 A small FastAPI app that replaces `backend/`. Goals: fast, few layers, readable in one sitting.
 
-- **No Alembic, no migrations.** Tables are created with `Base.metadata.create_all` at startup.
-- **Own database.** `BYTAN_DB_URL`, default `sqlite:///./bytan.db`. It never reads `DATABASE_URL`
+- **PostgreSQL, own schema.** `BYTAN_DB_URL`, default the local container `bytan-v2-db`
+  (`postgresql+psycopg://bytan:bytan@127.0.0.1:55440/bytan_v2`). Schema changes go through
+  Alembic (`migrations/`), run only against that local database. It never reads `DATABASE_URL`
   (in this repo that points at an SSH tunnel to the production database).
-- **Catalog in memory.** Courses and sections load once from `bytan/data/demo.json` into dicts.
+- **JWT sessions.** A 15-minute HS256 access token in the `bytan_access` cookie (`sub`, `sid`,
+  `jti`, `iss`, `typ`) and a rotating opaque refresh token in `bytan_refresh` (path `/api/auth`),
+  stored only as a hash in `auth_sessions`. Logout revokes the session at once.
+- **SDU session, the old design.** PKCE verifier encrypted with Fernet in `sdu_oauth_states`,
+  browser nonce stored only as a hash, the SDU token encrypted in `sdu_sessions` and bound to the
+  auth session. SDU students read their catalog, profile and transcript live through it, cached
+  per session; email accounts use the demo catalog in `bytan/data/demo.json`.
 - **Rules decide, the LLM explains.** Eligibility, conflicts, timetables and recommendations are
   pure functions in `bytan/domain/` and are tested without a model. The assistant only calls them.
 - **Works offline.** Without `OPENROUTER_API_KEY` the assistant uses a keyword router
@@ -17,11 +24,14 @@ A small FastAPI app that replaces `backend/`. Goals: fast, few layers, readable 
 server/
   requirements.txt
   bytan/
-    main.py            create_app(): routers, CORS off (same origin), startup create_all
+    main.py            create_app(): routers, flat error shape, startup settings check
     config.py          Settings from env (BYTAN_DB_URL, OPENROUTER_API_KEY, OPENROUTER_MODEL,
                        SDU_CLIENT_ID, SDU_CLIENT_SECRET, SDU_REDIRECT_URL, COOKIE_SECURE)
-    db.py              SQLAlchemy 2 engine, Session dependency, ORM tables
-    security.py        scrypt password hashing, session tokens (sha256 stored), current_account dep
+    db.py              SQLAlchemy 2 engine (Postgres), Session dependency, ORM tables
+    security.py        scrypt passwords, JWT access + rotating refresh sessions, current_auth dep
+    sdu_crypto.py      Fernet cipher for SDU tokens and PKCE verifiers
+    sdu_live.py        live SDU catalog, profile, transcript through the student's token, cached
+    data_source.py     get_catalog / get_student: live for SDU sessions, demo for email accounts
     catalog.py         load demo.json -> Course/Section objects; get_course, list_courses, section index
     schemas.py         THE CONTRACT (done; do not rename fields)
     domain/
@@ -40,7 +50,7 @@ server/
   tests/
 ```
 
-## Endpoints (all JSON, prefix `/api`; session cookie `bytan_session`, httpOnly, SameSite=Lax)
+## Endpoints (all JSON, prefix `/api`; cookies `bytan_access` + `bytan_refresh`, or `Authorization: Bearer`)
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
@@ -48,7 +58,9 @@ server/
 | GET | /api/auth/methods | | SignInMethods |
 | POST | /api/auth/register | Credentials | Me (sets cookie). 409 if email taken, 422 if not @sdu.edu.kz |
 | POST | /api/auth/login | Credentials | Me (sets cookie). 401 on bad credentials |
-| POST | /api/auth/logout | | 204 (clears cookie, deletes session) |
+| POST | /api/auth/refresh | | 204, rotates the refresh token. 401 `refresh_invalid` |
+| POST | /api/auth/logout | | 204, revokes this session |
+| POST | /api/auth/logout-all | | 204, revokes every session of the account |
 | GET | /api/auth/me | | Me, 401 when signed out |
 | GET | /api/auth/sdu/start | | 302 to SDU Platform (404 when not configured) |
 | GET | /api/auth/sdu/callback | | 302 to `/` after importing profile + transcript |
@@ -68,7 +80,9 @@ server/
 | POST | /api/chats/{id}/messages | SendMessage | **text/event-stream**, see below |
 | PUT | /api/chats/{id}/plan | SavePlan | SavedPlan |
 
-Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status.
+Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status. Auth codes:
+`unauthenticated`, `token_expired` (refresh, then retry once), `refresh_invalid`,
+`sdu_session_expired` (sign in with SDU again), `sdu_unavailable`.
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.
@@ -102,6 +116,14 @@ Card `data` shapes (keys the frontend reads):
 ## Run
 
 ```
-cd server && ../backend/.venv/bin/python -m uvicorn bytan.main:app --reload --port 8000
-../backend/.venv/bin/python -m pytest -q -o addopts=""
+docker run -d --name bytan-v2-db -e POSTGRES_USER=bytan -e POSTGRES_PASSWORD=bytan \
+  -e POSTGRES_DB=bytan_v2 -p 127.0.0.1:55440:5432 postgres:16-alpine
+docker exec bytan-v2-db psql -U bytan -d bytan_v2 -c "CREATE DATABASE bytan_v2_test"
+cd server
+env -u DATABASE_URL <venv>/bin/python -m alembic upgrade head
+env -u DATABASE_URL <venv>/bin/python -m uvicorn bytan.main:app --reload --port 8010
+env -u DATABASE_URL <venv>/bin/python -m pytest -q -o addopts=""
 ```
+
+Settings: `server/.env.example`. In production `BYTAN_ENV=production` refuses to start with a
+development JWT secret, or with SDU configured and no `BYTAN_SDU_SESSION_KEY`.

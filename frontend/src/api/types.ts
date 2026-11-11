@@ -86,7 +86,7 @@ export interface Course {
 
 export interface CourseCheck {
   code: string
-  eligible: boolean
+  eligible: boolean | null
   retake: boolean
   missing: string[]
   reason: string

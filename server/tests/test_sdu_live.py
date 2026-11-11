@@ -29,6 +29,13 @@ def test_conflicting_duplicate_sections_are_refused():
         map_sections({"courses": [node, {**node, "quota": 11}]})
 
 
+def test_one_unreadable_section_is_skipped_not_fatal():
+    good = {"id": "1", "code": "INF 351", "section": "01", "type": "N", "quota": 10, "stud_count": 1, "schedule": "-"}
+    bad = {"id": "2", "code": "INF 351", "section": "02", "type": "N", "quota": 10, "stud_count": 1,
+           "schedule": "9.99:99"}
+    assert [s.id for s in map_sections({"courses": [good, bad]})] == ["INF351-01N"]
+
+
 def test_cache_expires_by_ttl_and_drops_by_scope():
     now = [0.0]
     cache, loads = SessionDataCache(clock=lambda: now[0]), []

@@ -105,7 +105,7 @@ class Course(BaseModel):
 
 class CourseCheck(BaseModel):
     code: str
-    eligible: bool
+    eligible: bool | None = Field(description="None when SDU does not publish prerequisites (unknown, not open)")
     retake: bool = False
     missing: list[str] = Field(default_factory=list, description="Prerequisites not passed")
     reason: str = Field(description="One plain sentence for the UI")

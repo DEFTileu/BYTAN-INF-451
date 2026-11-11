@@ -2,10 +2,27 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
+from sqlalchemy.engine import URL, make_url
+
 # Local Postgres for this branch (docker container bytan-v2-db). Never DATABASE_URL: in this repo
 # that variable points at the SSH tunnel to the production database.
 DEFAULT_DB_URL = "postgresql+psycopg://bytan:bytan@127.0.0.1:55440/bytan_v2"
 DEV_SECRET = "dev-only-change-me"
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+LOCAL_PORT = 55440
+FORBIDDEN_PORTS = (5433, 55432)  # production tunnel and the restored copy: never, in any environment
+
+
+def assert_local_db(url: str | URL, *, test: bool = False) -> None:
+    """Refuse a database URL that is not this branch's local container (or any URL but the forbidden
+    ports in production). With test=True the database name must end in _test: tests drop the schema."""
+    parsed = make_url(url)
+    if parsed.port in FORBIDDEN_PORTS:
+        raise RuntimeError(f"Refusing database port {parsed.port}: it is never this branch's database")
+    if os.getenv("BYTAN_ENV") != "production" and (parsed.host not in LOCAL_HOSTS or parsed.port != LOCAL_PORT):
+        raise RuntimeError(f"Refusing database {parsed.host}:{parsed.port}: expected 127.0.0.1:{LOCAL_PORT}")
+    if test and not (parsed.database or "").endswith("_test"):
+        raise RuntimeError(f"Refusing database {parsed.database!r}: a test database name must end in _test")
 
 
 @dataclass(frozen=True)
@@ -36,6 +53,8 @@ class Settings:
         if self.env == "production":
             if self.jwt_secret == DEV_SECRET or len(self.jwt_secret) < 32:
                 raise RuntimeError("BYTAN_JWT_SECRET must be set to 32+ random characters in production")
+            if not self.cookie_secure:
+                raise RuntimeError("COOKIE_SECURE=true is required in production")
             if self.sdu_client_id and not self.sdu_session_key:
                 raise RuntimeError("BYTAN_SDU_SESSION_KEY is required when SDU sign-in is configured")
 

@@ -52,6 +52,7 @@ class Student:
     interests: list[str] = field(default_factory=list)
     study_plan: list[str] = field(default_factory=list)
     transcript: list[dict] = field(default_factory=list)  # [{code, grade, passed}]
+    in_progress: list[str] = field(default_factory=list)  # taking this semester
 
     @property
     def passed(self) -> dict[str, str]:

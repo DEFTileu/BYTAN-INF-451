@@ -24,6 +24,12 @@ def _token(session: AuthSession | None = None, **override) -> str:
     return jwt.encode(claims, override.pop("_secret", cfg.jwt_secret), algorithm="HS256")
 
 
+def _age_rotation(seconds: int) -> None:
+    with SessionLocal() as db:
+        db.scalars(select(AuthSession)).one().last_used_at = now() - timedelta(seconds=seconds)
+        db.commit()
+
+
 def _use(client, token: str) -> None:
     client.cookies.delete("bytan_access")
     client.cookies.set("bytan_access", token, domain="testserver.local")
@@ -41,7 +47,7 @@ def test_register_and_login_set_both_cookies_with_the_right_flags(client):
         assert response.status_code == 200
         access, refresh = _set_cookie(response, "bytan_access").lower(), _set_cookie(response, "bytan_refresh").lower()
         assert "httponly" in access and "samesite=lax" in access and "path=/;" in access + ";"
-        assert f"max-age={settings().access_minutes * 60}" in access
+        assert f"max-age={settings().refresh_days * 86400}" in access  # outlives the JWT so token_expired can happen
         assert "httponly" in refresh and "samesite=lax" in refresh and "path=/api/auth" in refresh
         assert f"max-age={settings().refresh_days * 86400}" in refresh
         assert "secure" not in access and "secure" not in refresh
@@ -100,6 +106,7 @@ def test_refresh_rotates_the_token_and_remembers_the_previous_hash(signed_in):
 def test_reusing_a_rotated_refresh_token_revokes_the_session(signed_in):
     stolen = signed_in.cookies["bytan_refresh"]
     assert signed_in.post("/api/auth/refresh").status_code == 204
+    _age_rotation(30 + 1)
     signed_in.cookies.delete("bytan_refresh")
     signed_in.cookies.set("bytan_refresh", stolen, domain="testserver.local", path="/api/auth")
     response = signed_in.post("/api/auth/refresh")
@@ -164,3 +171,53 @@ def test_bearer_header_authenticates_api_clients(client, signed_in):
     api = type(client)(client.app)
     assert api.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).json()["email"] == EMAIL
     assert api.get("/api/auth/me", headers={"Authorization": "Bearer nonsense"}).status_code == 401
+
+
+def test_access_cookie_outlives_the_jwt(signed_in):
+    claims = jwt.decode(signed_in.cookies["bytan_access"], settings().jwt_secret, algorithms=["HS256"],
+                        issuer=settings().jwt_issuer)
+    assert claims["exp"] - claims["iat"] == settings().access_minutes * 60  # exp still enforces 15 minutes
+
+
+def test_missing_access_cookie_with_a_refresh_cookie_is_token_expired_then_refresh_works(signed_in):
+    signed_in.cookies.delete("bytan_access")
+    response = signed_in.get("/api/auth/me")
+    assert (response.status_code, response.json()["error"]) == (401, "token_expired")
+    assert signed_in.post("/api/auth/refresh").status_code == 204
+    assert signed_in.get("/api/auth/me").status_code == 200
+
+
+def test_missing_both_cookies_is_unauthenticated(client):
+    assert client.get("/api/auth/me").json()["error"] == "unauthenticated"
+
+
+def _replay(client, token: str):
+    client.cookies.delete("bytan_refresh")
+    client.cookies.set("bytan_refresh", token, domain="testserver.local", path="/api/auth")
+    return client.post("/api/auth/refresh")
+
+
+def test_a_refresh_racing_the_rotation_is_refused_without_revoking_or_clearing_cookies(signed_in):
+    first = signed_in.cookies["bytan_refresh"]
+    assert signed_in.post("/api/auth/refresh").status_code == 204
+    winner = signed_in.cookies["bytan_refresh"]
+    response = _replay(signed_in, first)
+    assert (response.status_code, response.json()["error"]) == (401, "refresh_invalid")
+    assert not response.headers.get_list("set-cookie")
+    assert _session().revoked_at is None
+    assert _replay(signed_in, winner).status_code == 204  # the token the other tab got still works
+
+
+def test_two_threads_refreshing_with_one_token_leave_the_session_alive(signed_in):
+    from concurrent.futures import ThreadPoolExecutor
+    token = signed_in.cookies["bytan_refresh"]
+
+    def refresh():
+        other = type(signed_in)(signed_in.app)
+        other.cookies.set("bytan_refresh", token, domain="testserver.local", path="/api/auth")
+        return other.post("/api/auth/refresh").status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = sorted(pool.map(lambda _: refresh(), range(2)))
+    assert codes == [204, 401]
+    assert _session().revoked_at is None

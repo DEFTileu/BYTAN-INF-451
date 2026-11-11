@@ -11,7 +11,6 @@ import base64
 import binascii
 import hashlib
 import json
-import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -21,7 +20,6 @@ import httpx
 
 from bytan.config import settings
 
-BASE_URL = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech").rstrip("/")
 SCOPE = "data:read"
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _STUDENT_NUMBER = re.compile(r"^[a-z0-9._-]{1,32}$")
@@ -56,6 +54,10 @@ def token_expiry(token: str) -> datetime:
     return expires_at if expires_at > now else fallback
 
 
+def base_url() -> str:
+    return settings().sdu_base_url.rstrip("/")
+
+
 def new_verifier() -> str:
     return secrets.token_urlsafe(48)
 
@@ -78,14 +80,14 @@ def authorize_url(state: str, verifier: str) -> str:
             "code_challenge_method": "S256",
         }
     )
-    return f"{BASE_URL}/oauth/authorize?{query}"
+    return f"{base_url()}/oauth/authorize?{query}"
 
 
 async def _call(method: str, path: str, *, token: str | None = None, data: dict | None = None) -> dict:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         async with httpx.AsyncClient(
-            base_url=BASE_URL, timeout=_TIMEOUT, follow_redirects=False, transport=transport
+            base_url=base_url(), timeout=_TIMEOUT, follow_redirects=False, transport=transport
         ) as client:
             response = await client.request(method, path, data=data, headers=headers)
     except httpx.HTTPError:

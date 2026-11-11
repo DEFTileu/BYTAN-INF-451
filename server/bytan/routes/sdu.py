@@ -12,6 +12,7 @@ import logging
 import secrets
 from datetime import timedelta
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, select
@@ -33,7 +34,9 @@ logger = logging.getLogger(__name__)
 
 
 def _nonce_hash(nonce: str) -> str:
-    return hmac.new(settings().jwt_secret.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+    # Keyed with a label-derived key, so a leaked nonce hash says nothing about the JWT signing secret.
+    key = hmac.new(settings().jwt_secret.encode(), b"bytan-sdu-nonce-v1", hashlib.sha256).digest()
+    return hmac.new(key, nonce.encode(), hashlib.sha256).hexdigest()
 
 
 def _failed() -> RedirectResponse:
@@ -78,7 +81,7 @@ def start(db: Session = Depends(get_db)):
 
 
 @router.get("/callback")
-async def callback(
+def callback(
     request: Request,
     code: str | None = Query(default=None, max_length=2048),
     state: str | None = Query(default=None, max_length=256),
@@ -93,9 +96,9 @@ async def callback(
     if verifier is None or error or not code:
         return _failed()
     try:
-        token = await sdu_platform.exchange_code(code, verifier)
-        profile = await sdu_platform.fetch_profile(token)
-        transcript = await sdu_platform.fetch_transcript(token)
+        token = from_thread.run(sdu_platform.exchange_code, code, verifier)
+        profile = from_thread.run(sdu_platform.fetch_profile, token)
+        transcript = from_thread.run(sdu_platform.fetch_transcript, token)
     except sdu_platform.SduPlatformError as exc:
         logger.warning("sdu sign-in failed: %s", exc)
         return _failed()

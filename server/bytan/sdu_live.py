@@ -8,6 +8,7 @@ Only GET requests are made. A token never appears in a log line or an error mess
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -28,8 +29,9 @@ from bytan.config import settings
 from bytan.db import SduSession, now
 from bytan.schemas import Course, Section, Slot
 from bytan.sdu_crypto import SessionCipher
-from bytan.security import AuthContext, fail
+from bytan.security import AuthContext, cleared_cookie_headers, fail, revoke_session
 
+logger = logging.getLogger(__name__)
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _CONCRETE_CODE = re.compile(r"^[A-Za-z]+[0-9]+$")  # "INF3XX" is an unchosen elective slot, not a course
 _KINDS = {"N": "lecture", "P": "practice", "L": "lab"}
@@ -102,7 +104,7 @@ session_data_cache = SessionDataCache()
 def _get(path: str, token: str, missing_ok: bool = False) -> Any:
     """A bearer-authenticated GET. `missing_ok` turns a 404/422 ("no such course this term") into None."""
     try:
-        with httpx.Client(base_url=sdu_platform.BASE_URL, timeout=_TIMEOUT, follow_redirects=False,
+        with httpx.Client(base_url=sdu_platform.base_url(), timeout=_TIMEOUT, follow_redirects=False,
                           transport=sdu_platform.transport) as client:
             response = client.get(path, headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError:
@@ -209,7 +211,12 @@ def map_sections(response: Any) -> list[Section]:
         children = node.get("labs") or []
         if not isinstance(children, list) or not all(isinstance(c, dict) for c in children):
             raise ValueError("labs are not a list of objects")
-        for section in [map_section(node), *(map_section(c, str(node.get("code") or "")) for c in children)]:
+        for item, default_code in [(node, ""), *((c, str(node.get("code") or "")) for c in children)]:
+            try:
+                section = map_section(item, default_code)
+            except ValueError:  # one unreadable section must not take the whole catalog down
+                logger.warning("skipping unreadable SDU section %s", item.get("id"))
+                continue
             if found.setdefault(section.id, section) != section:
                 raise ValueError(f"conflicting rows for section {section.id}")
     return list(found.values())
@@ -224,12 +231,14 @@ class Loaded:
     year: int
     study_plan: list[str]
     transcript: list[dict]
+    in_progress: list[str]
 
     def student(self, account) -> Student:
         """Facts SDU owns come from SDU; the rest (credit limit, interests) are the student's own settings."""
         return Student(program=self.program or account.program, year=self.year,
                        credit_limit=account.credit_limit, interests=account.interests or [],
-                       study_plan=list(self.study_plan), transcript=list(self.transcript))
+                       study_plan=list(self.study_plan), transcript=list(self.transcript),
+                       in_progress=list(self.in_progress))
 
 
 def _year(rows: list[dict]) -> int:
@@ -252,6 +261,7 @@ def _fetch(token: str) -> Loaded:
     raw_codes: dict[str, str] = {}
     transcript: list[dict] = []
     plan: list[str] = []
+    in_progress: list[str] = []
     for row in rows:
         raw = row.get("course_code")
         if not isinstance(raw, str):
@@ -269,7 +279,10 @@ def _fetch(token: str) -> Loaded:
             if (row.get("sections_action") is not None or row.get("elective_action") is not None) \
                     and code not in plan:
                 plan.append(code)
-        elif grade != "IP":  # "in progress" is not a result: it must not read as a failed course
+        elif grade == "IP":  # not a result, so it stays out of the transcript (it must not read as failed)
+            if code not in in_progress:
+                in_progress.append(code)
+        else:
             transcript.append({"code": code, "grade": str(grade), "passed": bool(row.get("passed"))})
 
     plan = [c for c in plan if c in courses]
@@ -287,31 +300,32 @@ def _fetch(token: str) -> Loaded:
         batches = list(pool.map(sections_of, plan))
     for code, sections in zip(plan, batches):
         courses[code].sections = [s for s in sections if s.course_code == code]
-    return Loaded(Catalog(list(courses.values())), program, _year(rows), plan, transcript)
+    return Loaded(Catalog(list(courses.values())), program, _year(rows), plan, transcript, in_progress)
 
 
 # ---------- the per-request entry point ----------
 
-def _ended(db: Session, row: SduSession | None) -> None:
+def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
+    """The SDU token is dead, so the BYTAN session that only exists through it ends too, cookies included."""
     if row is not None:
-        db.delete(row)
-        db.commit()
         session_data_cache.drop(row.id)
-    fail(401, "sdu_session_expired", "Your SDU session ended. Sign in with SDU again")
+    revoke_session(db, auth.session.id)  # also deletes the sdu_sessions row
+    fail(401, "sdu_session_expired", "Your SDU session ended. Sign in with SDU again",
+         headers=cleared_cookie_headers())
 
 
 def load(db: Session, auth: AuthContext) -> Loaded:
     """The signed-in SDU student's live data, cached per SDU session for `sdu_cache_seconds`.
 
-    A missing, expired or rejected token deletes the SDU session row and answers 401 sdu_session_expired.
+    A missing, expired or rejected token deletes the SDU session row, revokes the BYTAN session and answers 401 sdu_session_expired.
     """
     row = db.scalar(select(SduSession).where(SduSession.auth_session_id == auth.session.id))
     token = SessionCipher.from_settings().decrypt(row.encrypted_token) if row is not None else None
     if row is None or token is None or row.expires_at <= now():
-        _ended(db, row)
+        _ended(db, auth, row)
     try:
         return session_data_cache.read(row.id, "live", settings().sdu_cache_seconds, lambda: _fetch(token))
     except _Rejected:
-        _ended(db, row)
+        _ended(db, auth, row)
     except _Unavailable as exc:
         fail(502, "sdu_unavailable", f"{exc} Try again in a moment.")

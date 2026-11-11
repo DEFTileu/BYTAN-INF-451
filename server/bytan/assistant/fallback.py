@@ -103,9 +103,14 @@ def answer(plan: Plan, results: dict[str, ToolResult]) -> str:
         if "grade" in explain.data:
             return f"You already passed {plan.code} with {explain.data['grade']}."
         check = explain.data.get("check", {})
+        if check.get("eligible") is None:
+            return (f"I can't tell whether {plan.code} is locked: SDU doesn't publish its prerequisites. "
+                    "Check them in the SDU portal.")
         if explain.card and explain.card.kind == "locked":
             return f"{plan.code} is locked for you. {check.get('reason', '')}".strip()
-        return f"{plan.code} is open for you. {check.get('reason', '')}".strip()
+        if check.get("eligible"):
+            return f"{plan.code} is open for you. {check.get('reason', '')}".strip()
+        return f"{plan.code}: {check.get('reason', explain.note)}"
 
     if plan.intent == "eligibility":
         eligible = results["check_eligibility"]

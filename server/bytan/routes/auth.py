@@ -14,7 +14,7 @@ from bytan.db import Account, get_db
 from bytan.routes.me import me_of
 from bytan.schemas import Credentials, Me, SignInMethods
 from bytan.security import (
-    DUMMY_HASH, AuthContext, clear_cookies, current_account, current_auth, end_all_sessions, end_session, fail,
+    DUMMY_HASH, AuthContext, RefreshRaced, clear_cookies, current_account, current_auth, end_all_sessions, end_session, fail,
     hash_password, refresh_session, start_session, verify_password,
 )
 
@@ -72,7 +72,11 @@ def logout(request: Request, db: Session = Depends(get_db)) -> Response:
 @router.post("/refresh", status_code=204)
 def refresh(request: Request, db: Session = Depends(get_db)) -> Response:
     response = Response(status_code=204)
-    if refresh_session(request, response, db) is None:
+    try:
+        fresh = refresh_session(request, response, db)
+    except RefreshRaced:  # keep the cookies: the winning request has just set the new ones
+        return JSONResponse({"error": "refresh_invalid", "message": "Sign in again"}, status_code=401)
+    if fresh is None:
         response = JSONResponse({"error": "refresh_invalid", "message": "Sign in again"}, status_code=401)
         clear_cookies(response)
     return response

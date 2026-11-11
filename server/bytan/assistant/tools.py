@@ -128,12 +128,19 @@ def _check(ctx: Ctx, course: Course) -> CourseCheck:
     return check_course(course, ctx.student, set(ctx.student.study_plan))
 
 
-def _open_courses(ctx: Ctx, kind: str | None = None) -> list[Course]:
-    """Eligible, not passed, not already in the study plan."""
+def _open_checks(ctx: Ctx, kind: str | None = None) -> list[CourseCheck]:
+    """Not passed, not in progress, not in the study plan, and not known to be locked.
+    Unknown prerequisites (eligible None) stay in the list; callers must label them."""
     s = ctx.student
-    return [c for c in ctx.cat.courses.values()
-            if c.code not in s.passed and c.code not in s.study_plan
-            and (kind is None or c.kind == kind) and _check(ctx, c).eligible]
+    checks = []
+    for c in ctx.cat.courses.values():
+        if (c.code in s.passed or c.code in s.study_plan or c.code in s.in_progress
+                or (kind is not None and c.kind != kind)):
+            continue
+        check = _check(ctx, c)
+        if check.eligible is not False:
+            checks.append(check)
+    return checks
 
 
 def _plan_courses(ctx: Ctx) -> list[Course]:
@@ -226,11 +233,15 @@ def get_student_context(ctx: Ctx) -> ToolResult:
         "passed_courses": len(s.passed)})
 
 
-@tool("Courses the student can take now: eligible, not passed, not in the study plan.",
+@tool("Courses the student can take now: eligible, not passed, not in the study plan. "
+      "`unknown` lists courses whose prerequisites SDU does not publish; check those in the SDU portal.",
       _schema(), transcript=True)
 def get_available_courses(ctx: Ctx) -> ToolResult:
-    codes = [c.code for c in _open_courses(ctx)]
-    return ToolResult("ok", f"{len(codes)} eligible", data={"codes": codes})
+    checks = _open_checks(ctx)
+    codes = [c.code for c in checks if c.eligible is True]
+    unknown = [c.code for c in checks if c.eligible is None]
+    note = f"{len(codes)} eligible" + (f", {len(unknown)} prerequisites unknown" if unknown else "")
+    return ToolResult("ok", note, data={"codes": codes, "unknown": unknown})
 
 
 @tool("Catalog facts for one course: title, credits, kind, prerequisites and sections.",
@@ -248,7 +259,10 @@ def get_prerequisites(ctx: Ctx, code: str) -> ToolResult:
     course = _course(ctx, code)
     rows = [_node(ctx, req) for req in course.requires]
     passed = sum(r["state"] == "passed" for r in rows)
-    note = "no prerequisites" if not rows else f"{passed} of {len(rows)} passed"
+    if not course.prerequisites_known:
+        note = "not published by SDU"
+    else:
+        note = "no prerequisites" if not rows else f"{passed} of {len(rows)} passed"
     return ToolResult("ok", note, data={"code": course.code, "requires": rows})
 
 
@@ -257,7 +271,12 @@ def get_prerequisites(ctx: Ctx, code: str) -> ToolResult:
 def check_eligibility(ctx: Ctx, code: str) -> ToolResult:
     course = _course(ctx, code)
     check = _check(ctx, course)
-    note = "eligible" if check.eligible else (f"missing {', '.join(check.missing)}" if check.missing else "not eligible")
+    if check.eligible is None:
+        note = "prerequisites unknown"
+    elif check.eligible:
+        note = "eligible"
+    else:
+        note = f"missing {', '.join(check.missing)}" if check.missing else "not eligible"
     return ToolResult("ok", note, Card(kind="course", data=course.model_dump(mode="json")),
                       data={"check": check.model_dump(mode="json")})
 
@@ -270,6 +289,11 @@ def explain_locked_course(ctx: Ctx, code: str) -> ToolResult:
         return ToolResult("ok", "already passed", data={"grade": ctx.student.passed[course.code]})
     check = _check(ctx, course)
     data = {"check": check.model_dump(mode="json")}
+    if check.eligible is None:
+        return ToolResult("ok", "prerequisites unknown", Card(kind="course", data=course.model_dump(mode="json")),
+                          data=data)
+    if course.code in ctx.student.in_progress:
+        return ToolResult("ok", "taking it this semester", data=data)
     if check.eligible:
         return ToolResult("ok", "not locked", Card(kind="course", data=course.model_dump(mode="json")), data=data)
     note = f"needs {', '.join(check.missing)}" if check.missing else "not eligible"
@@ -277,11 +301,14 @@ def explain_locked_course(ctx: Ctx, code: str) -> ToolResult:
                       data=data)
 
 
-@tool("Elective courses the student is eligible for, not passed and not planned.",
+@tool("Elective courses the student is eligible for, not passed and not planned. "
+      "`unknown` lists electives whose prerequisites SDU does not publish.",
       _schema(), transcript=True)
 def get_recommendation_candidates(ctx: Ctx) -> ToolResult:
-    codes = [c.code for c in _open_courses(ctx, kind="elective")]
-    return ToolResult("ok", f"{len(codes)} candidates", data={"codes": codes})
+    checks = _open_checks(ctx, kind="elective")
+    codes = [c.code for c in checks if c.eligible is True]
+    unknown = [c.code for c in checks if c.eligible is None]
+    return ToolResult("ok", f"{len(codes)} candidates", data={"codes": codes, "unknown": unknown})
 
 
 @tool("Rank electives for the student with reasons. Up to `limit` items.",
