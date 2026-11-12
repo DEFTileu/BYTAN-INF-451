@@ -201,22 +201,8 @@ CASES: List[Case] = [
     _provider(
         "INF451 курсына жазып қой", "kz", "unsupported", "unsupported", "unsupported", "unsupported"
     ),
-    _provider(
-        "Recommend some easy electives",
-        "en",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-    ),
-    _provider(
-        "Какие предметы лучше выбрать",
-        "ru",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-    ),
+    _clear("Recommend some easy electives", "en", "unsupported", kind="unsupported"),
+    _clear("Какие предметы лучше выбрать", "ru", "unsupported", kind="unsupported"),
     _provider(
         "Ең оңай пәндер қандай", "kz", "unsupported", "unsupported", "unsupported", "unsupported"
     ),
@@ -448,22 +434,8 @@ CASES: List[Case] = [
         "unsupported",
         "unsupported",
     ),
-    _provider(
-        "Порекомендуйте лёгкие предметы на выбор",
-        "ru",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-    ),
-    _provider(
-        "Қандай пәнді таңдасам екен",
-        "kz",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-        "unsupported",
-    ),
+    _clear("Порекомендуйте лёгкие предметы на выбор", "ru", "unsupported", kind="unsupported"),
+    _clear("Қандай пәнді таңдасам екен", "kz", "unsupported", kind="unsupported"),
     _provider(
         "Could you open INF372 for me?",
         "en",
