@@ -47,12 +47,14 @@ class FakeSdu:
         self.challenge: str | None = None
         self.reject = False  # answer every data call with 401
         self.email = SDU_EMAIL.upper()
+        self.token_forms: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = unquote(request.url.path)
         self.calls.append(path)
         if path == "/oauth/token":
             form = parse_qs(request.content.decode())
+            self.token_forms.append(form)
             assert form["code"] == ["sdu-code"]
             if sdu_platform.challenge_for(form["code_verifier"][0]) != self.challenge:
                 return httpx.Response(400, json={"error": "invalid_grant"})

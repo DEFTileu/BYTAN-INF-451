@@ -6,7 +6,7 @@ on:
     paths:
       - 'server/**'
       - 'frontend/**'
-      - 'fixtures/**'
+      - 'deploy/nginx/**'
       - 'Dockerfile.api'
       - 'Dockerfile.web'
       - 'docker-compose.production.yml'
@@ -17,7 +17,7 @@ on:
     paths:
       - 'server/**'
       - 'frontend/**'
-      - 'fixtures/**'
+      - 'deploy/nginx/**'
       - 'Dockerfile.api'
       - 'Dockerfile.web'
       - 'docker-compose.production.yml'

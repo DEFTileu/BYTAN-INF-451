@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -53,8 +53,8 @@ jobs:
               local previous_conf
               if ! { [[ -f deploy/nginx/bytan.conf ]] && mkdir -p "$(dirname "$NGINX_CONF")" && \
                      touch "$NGINX_CONF" && previous_conf=$(cat "$NGINX_CONF"); }; then
-                echo '::warning::Could not prepare the BYTAN nginx config; sdu_platform_nginx untouched.'
-                return 0
+                echo '::error::Could not prepare the BYTAN nginx config; sdu_platform_nginx untouched.'
+                return 1
               fi
               if cat deploy/nginx/bytan.conf > "$NGINX_CONF" && \
                  docker exec sdu_platform_nginx nginx -t && \
@@ -62,7 +62,9 @@ jobs:
                 echo 'Reloaded sdu_platform_nginx.'
               else
                 printf '%s\n' "$previous_conf" > "$NGINX_CONF" || true
-                echo '::warning::Could not reload sdu_platform_nginx; kept its previous BYTAN config.'
+                echo '::error::Could not reload sdu_platform_nginx; kept its previous BYTAN config.'
+                # The frontend needs /api on its own host: without the new config the site cannot work.
+                return 1
               fi
             }
 
@@ -72,7 +74,7 @@ jobs:
                  [[ "$previous_web" == ghcr.io/deftileu/bytan-web:* ]]; then
                 IMAGE_TAG="${previous_api##*:}" docker compose -f docker-compose.production.yml up -d --no-deps api || true
                 IMAGE_TAG="${previous_web##*:}" docker compose -f docker-compose.production.yml up -d --no-deps web || true
-                reload_nginx
+                reload_nginx || true
               fi
               exit 1
             }
@@ -87,7 +89,7 @@ jobs:
             # Later deployments leave the Compose-managed database untouched.
             if ! docker inspect bytan_db >/dev/null 2>&1; then
               docker volume create bytan-db-data >/dev/null
-              IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d db
+              IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d --wait db
             fi
             # server/ keeps its own database next to the old backend's, which stays untouched for main_old.
             docker exec bytan_db sh -c 'createdb -U "$POSTGRES_USER" bytan_v2 2>/dev/null || true'
@@ -99,9 +101,11 @@ jobs:
 
             for attempt in $(seq 1 18); do
               if docker run --rm --network shared_net curlimages/curl:8.10.1 -fsS http://bytan-api:8000/health >/dev/null; then
-                echo "BYTAN deployed: $IMAGE_TAG"
-                reload_nginx
-                exit 0
+                if reload_nginx; then
+                  echo "BYTAN deployed: $IMAGE_TAG"
+                  exit 0
+                fi
+                rollback
               fi
               sleep 5
             done

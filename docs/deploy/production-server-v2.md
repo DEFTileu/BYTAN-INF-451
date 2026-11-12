@@ -1,7 +1,7 @@
 # Production: switching to server/ (v2)
 
 The new `main` runs `server/` (FastAPI) and the redesigned frontend. Merging the change that carries
-this file turns automatic deploys back on, so do steps 1–2 **before** that merge.
+this file turns automatic deploys back on, so do steps 0–2 **before** that merge.
 
 ## What changes in production
 
@@ -14,6 +14,15 @@ this file turns automatic deploys back on, so do steps 1–2 **before** that mer
 | SDU redirect | `api-bytan…/api/v1/auth/sdu-platform/callback` | `https://bytan.javazhan.tech/api/auth/sdu/callback` |
 
 Students sign in again after the switch; old chats stay in `bytan` and are not migrated.
+
+## 0. Server: write down what runs now
+
+```
+docker inspect bytan_api bytan_web --format '{{.Config.Image}}'
+```
+
+Keep both tags (`ghcr.io/deftileu/bytan-api:sha-…`): they are what a manual rollback needs, and they
+are no longer visible once the new images run.
 
 ## 1. Server: add two values to `.env.production`
 
@@ -28,6 +37,10 @@ Use the same user and password as `POSTGRES_USER` / `POSTGRES_PASSWORD` in that 
 are: `SDU_PLATFORM_CLIENT_ID`, `SDU_SESSION_KEY`, `BYTAN_LLM_API_KEY`, `BYTAN_LLM_MODEL`.
 `docker-compose.production.yml` sets `BYTAN_ENV=production`, `COOKIE_SECURE=true` and the SDU redirect.
 Without `BYTAN_JWT_SECRET` the API refuses to start, the health check fails and the deploy rolls back.
+In production the API also refuses `BYTAN_DB_URL` pointing at the old `bytan` database.
+
+server/ ignores the old `BYTAN_LLM_PROVIDER`: if `BYTAN_LLM_API_KEY` is set, model calls start with
+this deploy; leave it empty to keep the offline keyword router.
 
 ## 2. SDU Platform: allow the new redirect
 
@@ -44,7 +57,8 @@ The merge builds both images; `deploy.yml` then:
 4. writes `deploy/nginx/bytan.conf` into `sdu_platform_nginx` and reloads it (this adds `/api/` and the
    WebSocket location to `bytan.javazhan.tech`).
 
-Any failure restores the previous images.
+Any failure, an nginx reload included, restores the previous images. `api-bytan.javazhan.tech` keeps
+proxying to `bytan_api`; its old `/api/v1/...` paths return 404 from server/.
 
 ## 4. Check
 
@@ -55,7 +69,15 @@ Any failure restores the previous images.
 
 ## Rollback
 
-Run the old images by tag: `IMAGE_TAG=<old sha tag> docker compose -f docker-compose.production.yml up -d --no-deps api web`
-with `main_old` checked out on the server. The old database `bytan` was never changed. The nginx
-config from this change only adds locations to `bytan.javazhan.tech`; `api-bytan.javazhan.tech` still
-proxies to whatever `bytan_api` runs.
+On the server, without moving any branch (the next deploy runs `git reset --hard` on the checkout):
+
+```
+cd /home/ubuntu/projects/bytan
+git fetch origin main_old && git checkout --detach origin/main_old
+IMAGE_TAG=<api tag from step 0> docker compose -f docker-compose.production.yml up -d --no-deps api
+IMAGE_TAG=<web tag from step 0> docker compose -f docker-compose.production.yml up -d --no-deps web
+```
+
+The old database `bytan` was never changed. The nginx config from this change only adds locations to
+`bytan.javazhan.tech`; the old frontend talks to `api-bytan.javazhan.tech`, which still proxies to
+whatever `bytan_api` runs.
