@@ -1,9 +1,7 @@
 import type { AssistantDraftRead } from '@/api/generated'
 import { Alert } from '@/components/ui/Alert'
-import {
-  ConflictAlternatives,
-  SECTION_KIND_LABELS as KINDS,
-} from '@/features/schedule/ConflictAlternatives'
+import { ConflictAlternatives } from '@/features/schedule/ConflictAlternatives'
+import { SECTION_KIND_LABELS as KINDS } from '@/features/schedule/sectionKinds'
 
 export function DraftChecks({ draft }: { draft: AssistantDraftRead }) {
   const check = draft.validation
