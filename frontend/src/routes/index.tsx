@@ -1,9 +1,10 @@
-import { Navigate, type RouteObject } from 'react-router-dom'
+import { Navigate, useParams, type RouteObject } from 'react-router-dom'
 
 import { AuthPage } from '@/features/auth/AuthPage'
 import { useAuth } from '@/features/auth/useAuth'
 import { LandingPage } from '@/features/landing/LandingPage'
 import { WorkspacePage } from '@/features/workspace/WorkspacePage'
+import { chatPath, isChatId } from '@/routes/paths'
 
 function Home() {
   const { isLoading, isAuthenticated } = useAuth()
@@ -17,6 +18,23 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   return isAuthenticated ? children : <Navigate to="/login" replace />
 }
 
+/** `/<uuid>` opens that chat; any other single segment is not a page. */
+function ChatRoute() {
+  const { chatId } = useParams()
+  if (!isChatId(chatId)) return <Navigate to="/" replace />
+  return (
+    <SignedIn>
+      <WorkspacePage />
+    </SignedIn>
+  )
+}
+
+/** Links saved before chats moved from /chat/<id> to /<id>. */
+function OldChatPath() {
+  const { chatId } = useParams()
+  return <Navigate to={isChatId(chatId) ? chatPath(chatId) : '/'} replace />
+}
+
 function SignedOut({ children }: { children: React.ReactNode }) {
   const { isLoading, isAuthenticated } = useAuth()
   if (isLoading) return null
@@ -25,14 +43,8 @@ function SignedOut({ children }: { children: React.ReactNode }) {
 
 export const routes: RouteObject[] = [
   { path: '/', element: <Home /> },
-  {
-    path: '/chat/:chatId',
-    element: (
-      <SignedIn>
-        <WorkspacePage />
-      </SignedIn>
-    ),
-  },
+  { path: '/:chatId', element: <ChatRoute /> },
+  { path: '/chat/:chatId', element: <OldChatPath /> },
   {
     path: '/login',
     element: (

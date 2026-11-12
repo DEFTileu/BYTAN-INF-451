@@ -44,7 +44,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/" element={<WorkspacePage />} />
-            <Route path="/chat/:chatId" element={<WorkspacePage />} />
+            <Route path="/:chatId" element={<WorkspacePage />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>
@@ -138,7 +138,7 @@ describe('WorkspacePage', () => {
       if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
       throw new Error(`unexpected ${method(init)} ${url}`)
     })
-    renderAt('/chat/c1')
+    renderAt('/c1')
     await screen.findByText('1 variants')
 
     await user.type(screen.getByRole('textbox'), 'Compare the plans')
@@ -164,7 +164,7 @@ describe('WorkspacePage', () => {
       if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
       throw new Error(`unexpected ${url}`)
     })
-    renderAt('/chat/c1')
+    renderAt('/c1')
     await screen.findByText('1 variants')
 
     await user.type(screen.getByRole('textbox'), 'Save it')
@@ -204,7 +204,7 @@ describe('WorkspacePage', () => {
       if (url === '/api/courses') return json([])
       throw new Error(`unexpected ${method(init)} ${url}`)
     })
-    renderAt('/chat/c1')
+    renderAt('/c1')
     const switcher = await screen.findByRole('radiogroup', { name: 'Variants' })
     await user.click(within(switcher).getByRole('radio', { name: 'B' }))
     expect(within(switcher).getByRole('radio', { name: 'B' })).toHaveAttribute(
