@@ -10,6 +10,7 @@ import {
   type AssistantChatResponse,
   type AssistantTurnRequest,
 } from '@/api/generated'
+import { browserLanguage, guidedCopy, localizedServerStatus } from '@/features/assistant/guidedCopy'
 import { endSessionIfRejected, handleSduSessionExpired } from '@/features/auth/session'
 
 export type PersistentChatRequest = { conversationId: string; turn: AssistantTurnRequest }
@@ -34,7 +35,12 @@ export function useAssistantChat(accountId?: string) {
     string | AssistantChatRequest | PersistentChatRequest
   >({
     mutationFn: async (request) => {
-      setProgress('Connecting to BYTAN.')
+      const language =
+        typeof request !== 'string' && 'conversationId' in request
+          ? (request.turn.language ?? browserLanguage())
+          : browserLanguage()
+      const copy = guidedCopy(language)
+      setProgress(copy.connecting)
       const abort = new AbortController()
       controller.current = abort
       let transportError: unknown
@@ -64,7 +70,10 @@ export function useAssistantChat(accountId?: string) {
               body: typeof request === 'string' ? { message: request } : request,
             }))
         for await (const event of stream) {
-          if (event.event === 'status') setProgress(event.message ?? 'Checking your data.')
+          if (event.event === 'status')
+            setProgress(
+              event.message ? localizedServerStatus(event.message, language) : copy.checking,
+            )
           if (event.event === 'error') {
             throw new ApiError(event.http_status ?? 500, { error: event.error })
           }

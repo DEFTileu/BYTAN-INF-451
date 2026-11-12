@@ -848,6 +848,22 @@ export type AssistantTurnRequest = {
 }
 
 /**
+ * BlockingCourseSetRead
+ */
+export type BlockingCourseSetRead = {
+  /**
+   * Courses
+   *
+   * Course codes, sorted. Together they cannot be scheduled; every smaller group of them can.
+   */
+  courses: Array<string>
+  /**
+   * Explanation
+   */
+  explanation: string
+}
+
+/**
  * BlockingPairRead
  */
 export type BlockingPairRead = {
@@ -891,9 +907,15 @@ export type BuildTimetableRequest = {
 /**
  * BuildTimetableResponse
  *
- * Zero timetables is a successful answer; read ``blocking_pairs``.
+ * Zero timetables is a successful answer; read the blocking pairs and course sets.
  */
 export type BuildTimetableResponse = {
+  /**
+   * Blocking Course Sets
+   *
+   * Why no timetable exists when no single pair explains it: the smallest groups of requested courses that cannot be scheduled together (ties listed in course-code order). Also filled for the remaining courses when some course is unavailable. May be empty even though no timetable exists when naming the set needs more search than the budget allows; that never changes search_complete.
+   */
+  blocking_course_sets?: Array<BlockingCourseSetRead>
   /**
    * Blocking Pairs
    *
@@ -902,6 +924,8 @@ export type BuildTimetableResponse = {
   blocking_pairs?: Array<BlockingPairRead>
   /**
    * Combinations Examined
+   *
+   * Section extensions tried by the timetable search itself. The search that names blocking_course_sets has its own budget and is not counted here.
    */
   combinations_examined: number
   /**
@@ -937,7 +961,7 @@ export type BuildTimetableResponse = {
   /**
    * Unavailable Courses
    *
-   * Requested courses with no open section this semester.
+   * Requested courses with no open section this semester. No timetable is built while any is listed.
    */
   unavailable_courses?: Array<string>
 }

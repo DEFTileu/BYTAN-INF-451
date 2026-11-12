@@ -471,3 +471,174 @@ def test_the_fixture_study_plan_includes_the_lab_course(student, catalog):
         s.course_code == "INF372" and s.kind == SectionKind.LAB
         for s in result.timetables[0].sections
     )
+
+
+# --- joint clashes and unavailable courses --------------------------------------
+
+
+def _two_day_lectures(code: str):
+    """One lecture on Monday 09:00 and one on Tuesday 09:00."""
+
+    return (
+        section(f"{code}-01N", code, SectionKind.LECTURE, slot(MON, "09:00", "10:00")),
+        section(f"{code}-02N", code, SectionKind.LECTURE, slot(TUE, "09:00", "10:00")),
+    )
+
+
+def test_three_courses_that_only_clash_together_are_named_as_a_set():
+    catalog = tiny_catalog(
+        *_two_day_lectures("A"), *_two_day_lectures("B"), *_two_day_lectures("C")
+    )
+
+    assert build_timetables(["A", "B"], catalog).found
+    result = build_timetables(["A", "B", "C"], catalog)
+
+    assert not result.found
+    assert result.blocking_pairs == ()
+    assert result.unavailable_courses == ()
+    assert result.search_complete
+    assert [c.courses for c in result.blocking_course_sets] == [("A", "B", "C")]
+    assert "A, B, C" in result.blocking_course_sets[0].explanation
+
+
+def test_joint_clash_names_only_the_smallest_sets_in_course_code_order():
+    catalog = tiny_catalog(
+        *_two_day_lectures("D"),
+        *_two_day_lectures("C"),
+        *_two_day_lectures("B"),
+        *_two_day_lectures("A"),
+    )
+
+    forward = build_timetables(["A", "B", "C", "D"], catalog)
+    shuffled = build_timetables(["D", "B", "A", "C"], catalog)
+
+    assert [c.courses for c in forward.blocking_course_sets] == [
+        ("A", "B", "C"),
+        ("A", "B", "D"),
+        ("A", "C", "D"),
+        ("B", "C", "D"),
+    ]
+    assert forward.blocking_course_sets == shuffled.blocking_course_sets
+
+
+def test_an_extra_course_that_fits_is_not_part_of_the_blocking_set():
+    catalog = tiny_catalog(
+        *_two_day_lectures("A"),
+        *_two_day_lectures("B"),
+        *_two_day_lectures("C"),
+        section("E-01N", "E", SectionKind.LECTURE, slot(Weekday.WEDNESDAY, "09:00", "10:00")),
+    )
+
+    result = build_timetables(["E", "A", "B", "C"], catalog)
+
+    assert [c.courses for c in result.blocking_course_sets] == [("A", "B", "C")]
+
+
+def test_a_blocking_pair_is_also_reported_as_the_smallest_set():
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00")),
+        section("B-01N", "B", SectionKind.LECTURE, slot(MON, "10:00", "12:00")),
+        *_two_day_lectures("C"),
+    )
+
+    result = build_timetables(["A", "B", "C"], catalog)
+
+    assert len(result.blocking_pairs) == 1
+    assert [c.courses for c in result.blocking_course_sets] == [("A", "B")]
+
+
+def test_a_course_that_clashes_with_itself_is_a_set_of_one():
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00")),
+        section("A-01P", "A", SectionKind.PRACTICE, slot(MON, "10:00", "12:00")),
+        *_two_day_lectures("B"),
+    )
+
+    result = build_timetables(["A", "B"], catalog)
+
+    assert [c.courses for c in result.blocking_course_sets] == [("A",)]
+
+
+def test_a_feasible_request_reports_no_blocking_sets():
+    catalog = tiny_catalog(*_two_day_lectures("A"), *_two_day_lectures("B"))
+
+    result = build_timetables(["A", "B"], catalog)
+
+    assert result.found
+    assert result.blocking_pairs == ()
+    assert result.blocking_course_sets == ()
+
+
+def test_set_search_running_out_of_budget_leaves_the_proof_and_pairs_intact():
+    """The main search proves infeasibility just inside the cap; naming sets needs more attempts
+    than that, but it must not turn a proven answer into an incomplete one."""
+
+    catalog = tiny_catalog(
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00")),
+        section("B-01N", "B", SectionKind.LECTURE, slot(MON, "10:00", "12:00")),
+        *_two_day_lectures("C"),
+        *_two_day_lectures("D"),
+        *_two_day_lectures("E"),
+    )
+    codes = ["A", "B", "C", "D", "E"]
+    roomy = build_timetables(codes, catalog)
+    assert [c.courses for c in roomy.blocking_course_sets] == [("A", "B")]
+
+    tight = build_timetables(codes, catalog, max_combinations=roomy.combinations_examined)
+
+    assert not tight.found
+    assert tight.search_complete and not tight.search_limit_reached
+    assert tight.combinations_examined == roomy.combinations_examined
+    assert tight.blocking_pairs == roomy.blocking_pairs and len(tight.blocking_pairs) == 1
+    assert tight.blocking_course_sets == ()
+
+
+def test_an_unavailable_course_does_not_hide_a_clash_among_the_others():
+    catalog = tiny_catalog(
+        section("X-01N", "X", SectionKind.LECTURE, slot(TUE, "09:00", "10:00"), enrolled=30),
+        section("A-01N", "A", SectionKind.LECTURE, slot(MON, "09:00", "11:00")),
+        section("B-01N", "B", SectionKind.LECTURE, slot(MON, "10:00", "12:00")),
+    )
+
+    result = build_timetables(["X", "A", "B"], catalog)
+
+    assert not result.found
+    assert result.timetables == ()
+    assert result.unavailable_courses == ("X",)
+    assert len(result.blocking_pairs) == 1
+    assert {result.blocking_pairs[0].first_course, result.blocking_pairs[0].second_course} == {
+        "A",
+        "B",
+    }
+    assert [c.courses for c in result.blocking_course_sets] == [("A", "B")]
+
+
+def test_an_unavailable_course_alongside_a_joint_clash_names_the_set():
+    catalog = tiny_catalog(
+        section("X-01N", "X", SectionKind.LECTURE, slot(TUE, "09:00", "10:00"), enrolled=30),
+        *_two_day_lectures("A"),
+        *_two_day_lectures("B"),
+        *_two_day_lectures("C"),
+    )
+
+    result = build_timetables(["X", "A", "B", "C"], catalog)
+
+    assert result.unavailable_courses == ("X",)
+    assert result.blocking_pairs == ()
+    assert [c.courses for c in result.blocking_course_sets] == [("A", "B", "C")]
+
+
+def test_an_unavailable_course_with_compatible_others_builds_no_partial_timetable():
+    catalog = tiny_catalog(
+        section("X-01N", "X", SectionKind.LECTURE, slot(TUE, "09:00", "10:00"), enrolled=30),
+        *_two_day_lectures("A"),
+        *_two_day_lectures("B"),
+    )
+
+    result = build_timetables(["X", "A", "B"], catalog)
+
+    assert not result.found
+    assert result.timetables == ()
+    assert result.unavailable_courses == ("X",)
+    assert result.blocking_pairs == ()
+    assert result.blocking_course_sets == ()

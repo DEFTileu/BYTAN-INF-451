@@ -389,3 +389,32 @@ def test_flow_language_follows_each_message():
         AssistantChatRequest(message="не істей аласың?"), account=None, previous=english
     )
     assert kazakh.flow.language == "kk"
+
+
+@pytest.mark.parametrize(
+    ("opening", "forbidden"),
+    [
+        ("Build a timetable", "apply"),
+        ("Собери расписание", "примен"),
+        ("Кесте құрастыр", "қолдан"),
+    ],
+)
+def test_variant_preview_reply_is_view_only_in_every_language(opening, forbidden):
+    assistant = service()
+    first = assistant.guided_chat(AssistantChatRequest(message=opening), account=None)
+    second = assistant.guided_chat(
+        AssistantChatRequest(message=" "),
+        account=None,
+        previous=first,
+        answer=AssistantQuestionAnswer(question_id=first.question.id, selected=["INF351"]),
+    )
+    third = assistant.guided_chat(
+        AssistantChatRequest(message=" "),
+        account=None,
+        previous=second,
+        answer=AssistantQuestionAnswer(question_id=second.question.id, selected=["after_10"]),
+    )
+    assert third.timetables.found
+    assert forbidden not in third.reply.lower()
+    assert third.flow.language == {"apply": "en", "примен": "ru", "қолдан": "kk"}[forbidden]
+    assert "SDU" in third.reply

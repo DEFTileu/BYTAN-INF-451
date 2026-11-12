@@ -136,6 +136,74 @@ def test_ambiguous_answer_does_not_guess_or_retain_a_processing_model_call():
     assert not outcome.response.preferences.required_free_days
 
 
+def resume_outcomes(message):
+    paused = run(ScriptedProvider([ask()]), "Build with free Friday")
+    provider = ScriptedProvider([ModelResponse(text="Done")])
+    outcome = run(provider, message, previous=paused.response, state=paused.state)
+    return outcome, [
+        json.loads(m["content"])["outcome"]
+        for call in provider.calls
+        for m in call.messages
+        if m["role"] == "tool"
+    ]
+
+
+# Each of these hits a keyword family in the classifier (also on main) yet only answers the
+# pending question; none names a course or asks for something.
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Любая группа подойдёт",
+        "Мне всё равно какая группа",
+        "Any section works for me",
+        "Any seats are fine",
+        "No conflicts please",
+        "I don't mind which section",
+    ],
+)
+def test_free_text_answer_with_a_keyword_family_does_not_supersede_the_pending_question(message):
+    assert service(ScriptedProvider())._offline_plan(message).intent != "unsupported"
+    outcome, resumed = resume_outcomes(message)
+    assert "superseded" not in resumed
+    assert outcome.response.intent not in {"list_sections", "check_draft"}
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Are there any conflicts?",
+        "Конфликты есть?",
+        "Сколько мест осталось?",
+        "Seats left?",
+        "How many seats are left?",
+        "Make it without conflicts",
+        "Show seats INF271",
+        "Which sections have seats",
+    ],
+)
+def test_new_request_in_question_form_still_supersedes_the_pending_question(message):
+    _, resumed = resume_outcomes(message)
+    assert resumed == ["superseded"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Show seats for INF271 and check conflicts", "Покажи места INF271 и проверь конфликты"],
+)
+def test_two_requests_in_one_message_are_not_resolved_to_the_first_family(message):
+    assert service(ScriptedProvider())._offline_plan(message).intent == "unsupported"
+    paused = run(ScriptedProvider([ask()]), "Build with free Friday")
+    provider = ScriptedProvider([ModelResponse(text="Done")])
+    outcome = run(provider, message, previous=paused.response, state=paused.state)
+    assert outcome.response.intent not in {"list_sections", "check_draft"}
+    assert not [
+        m for call in provider.calls for m in call.messages if "superseded" in str(m.get("content"))
+    ]
+    first = run(ScriptedProvider([ModelResponse(text="Done")]), message)
+    assert first.response.tools_called == []
+    assert first.response.intent == "unsupported"
+
+
 @pytest.mark.parametrize("message", ["отмени", "Cancel", "передумал"])
 def test_cancel_discards_pending_task_without_model_or_draft_mutation(message):
     paused = run(ScriptedProvider([ask()]), "Build with free Friday")
@@ -491,3 +559,19 @@ def test_greeting_reaches_the_model_with_the_language():
     request = json.loads(provider.calls[0].messages[-1]["content"])
     assert request["request"] == "привет кто ты"
     assert request["language"] == "ru"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Хочу посмотреть места",
+        "Нужно проверить конфликты",
+        "Давай проверим конфликты",
+        "Give me the sections",
+        "Display the sections",
+        "Look at the seats",
+    ],
+)
+def test_imperative_or_desire_request_supersedes_the_pending_question(message):
+    _, resumed = resume_outcomes(message)
+    assert resumed == ["superseded"]

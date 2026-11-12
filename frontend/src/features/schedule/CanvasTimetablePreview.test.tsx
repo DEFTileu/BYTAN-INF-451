@@ -118,11 +118,13 @@ it('shows only the table and retains sections without times or teachers', async 
   expect(within(grid).getByText('Аудитория не указана')).toBeInTheDocument()
   expect(within(grid).getByText('Не указан')).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Секции без времени занятий' })).toHaveTextContent(
-    'INF271-02N',
+    'INF271 · N-02',
   )
 })
 it('explains when there are no announced times instead of hiding selected sections', () => {
   render(<LiveScheduleView sections={[{ ...FIRST, slots: [] }]} />)
   expect(screen.getByText('Meeting times have not been announced yet.')).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Time not announced' })).toHaveTextContent('INF271-01N')
+  expect(screen.getByRole('region', { name: 'Time not announced' })).toHaveTextContent(
+    'INF271 · N-01',
+  )
 })

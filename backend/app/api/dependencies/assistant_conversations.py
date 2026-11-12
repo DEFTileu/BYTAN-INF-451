@@ -8,6 +8,7 @@ from app.db.session import get_session
 from app.models.account import AccountModel, AuthMethod
 from app.repositories.assistant_conversations import AssistantConversationRepository
 from app.repositories.assistant_drafts import AssistantDraftRepository
+from app.services.account import AccountSettingsService
 from app.services.assistant_conversations import AssistantConversationService
 
 
@@ -18,4 +19,5 @@ def get_assistant_conversation_service(
     return AssistantConversationService(
         AssistantConversationRepository(session, account.id, mode),
         AssistantDraftRepository(session, account.id, mode),
+        lambda: AccountSettingsService(session).get_preferences(account),
     )

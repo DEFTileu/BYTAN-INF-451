@@ -1,5 +1,8 @@
 """Intent extraction.
 
+Legacy: the production taxonomy is ``AssistantPlan`` (``assistant_plan.py``). This enum serves only
+the legacy ``Assistant`` class and its evals.
+
 ``Intent`` is a closed enum; anything outside it is ``UNSUPPORTED``, answered honestly rather than
 routed to the nearest-looking tool.
 """

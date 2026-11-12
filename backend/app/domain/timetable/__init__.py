@@ -7,6 +7,7 @@ from app.domain.timetable.alternatives import SectionAlternatives, suggest_alter
 from app.domain.timetable.completeness import IncompleteSections, find_incomplete_sections
 from app.domain.timetable.conflicts import Conflict, find_conflicts, sections_conflict
 from app.domain.timetable.solver import (
+    BlockingCourseSet,
     BlockingPair,
     ScoredTimetable,
     TimetableSearchResult,
@@ -15,6 +16,7 @@ from app.domain.timetable.solver import (
 )
 
 __all__ = [
+    "BlockingCourseSet",
     "BlockingPair",
     "Conflict",
     "IncompleteSections",

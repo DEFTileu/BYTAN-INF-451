@@ -20,6 +20,10 @@ const EN = {
   build: 'Build schedule',
   saving: 'Saving your answer…',
   loading: 'Loading your registration data…',
+  connecting: 'Connecting to BYTAN.',
+  checking: 'Checking your data.',
+  notChecked: 'Nothing was checked',
+  notCheckedLabel: 'Nothing was checked: this reply is not a result of a check.',
   retry: 'Retry',
   back: 'Back',
   choose: 'Choose courses to build your schedule',
@@ -141,6 +145,10 @@ const RU: GuidedCopy = {
   build: 'Собрать расписание',
   saving: 'Сохраняю ответ…',
   loading: 'Загружаю учебные данные…',
+  connecting: 'Подключаюсь к BYTAN.',
+  checking: 'Проверяю твои данные.',
+  notChecked: 'Проверка не выполнялась',
+  notCheckedLabel: 'Проверка не выполнялась: этот ответ не является результатом проверки.',
   retry: 'Повторить',
   back: 'Назад',
   choose: 'Выбери курсы, чтобы собрать расписание',
@@ -259,6 +267,10 @@ const KK: GuidedCopy = {
   build: 'Кесте құру',
   saving: 'Жауап сақталуда…',
   loading: 'Оқу деректері жүктелуде…',
+  connecting: 'BYTAN-ға қосылып жатыр.',
+  checking: 'Деректерің тексерілуде.',
+  notChecked: 'Тексеру жүргізілмеді',
+  notCheckedLabel: 'Тексеру жүргізілмеді: бұл жауап тексеру нәтижесі емес.',
   retry: 'Қайталау',
   back: 'Артқа',
   choose: 'Кесте құру үшін пәндерді таңда',
@@ -355,6 +367,43 @@ const KK: GuidedCopy = {
   replaceSection: (id) => `${id} ауыстыру`,
   addSection: (id) => `${id} жоспарға қосу`,
   missingDetails: 'Бұл секциялар үшін оқытушы, уақыт және орын деректері келмеді.',
+}
+
+/** The exact status lines the backend streams (English only), keyed to their localized text. */
+const SERVER_STATUS: Record<string, 'checking' | 'saved' | 'thinking' | 'registration'> = {
+  'Checking your registration data.': 'checking',
+  'Message saved. Checking your registration data.': 'saved',
+  'Thinking about your request.': 'thinking',
+  'Checking registration information.': 'registration',
+}
+
+const STATUS_TEXT = {
+  en: {
+    checking: 'Checking your registration data.',
+    saved: 'Message saved. Checking your registration data.',
+    thinking: 'Thinking about your request.',
+    registration: 'Checking registration information.',
+  },
+  ru: {
+    checking: 'Проверяю твои учебные данные.',
+    saved: 'Сообщение сохранено. Проверяю твои учебные данные.',
+    thinking: 'Обдумываю твой запрос.',
+    registration: 'Проверяю данные регистрации.',
+  },
+  kk: {
+    checking: 'Оқу деректерің тексерілуде.',
+    saved: 'Хабарлама сақталды. Оқу деректерің тексерілуде.',
+    thinking: 'Сұрауың қарастырылуда.',
+    registration: 'Тіркелу деректері тексерілуде.',
+  },
+} as const
+
+/** A known server status line in the student's language; an unknown one is returned unchanged. */
+export function localizedServerStatus(message: string, language: string = 'en'): string {
+  const key = SERVER_STATUS[message]
+  return key
+    ? STATUS_TEXT[language === 'ru' ? 'ru' : language === 'kk' ? 'kk' : 'en'][key]
+    : message
 }
 
 export function guidedCopy(language: string = 'en'): GuidedCopy {

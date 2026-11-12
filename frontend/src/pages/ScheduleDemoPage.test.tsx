@@ -59,7 +59,7 @@ it('reports unavailable sections without offering draft editing', () => {
 
 it('keeps a timetable preview free of editor forms and saved-plan duplication', () => {
   show('alternatives')
-  expect(screen.getByRole('button', { name: 'Variant 1' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: /^Variant 1/ })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('region', { name: 'Weekly meeting grid' })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Draft preferences' })).not.toBeInTheDocument()
   expect(

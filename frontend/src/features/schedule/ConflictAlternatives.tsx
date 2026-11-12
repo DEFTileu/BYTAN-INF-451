@@ -4,12 +4,6 @@ import { latestSeatsFetchedAt } from '@/lib/seats'
 import { formatSlot } from '@/lib/time'
 import { scheduleCopy } from '@/features/schedule/scheduleCopy'
 
-export const SECTION_KIND_LABELS: Record<string, string> = {
-  N: 'lecture',
-  P: 'practice',
-  L: 'lab',
-}
-
 export function ConflictAlternatives({
   items,
   language = 'en',

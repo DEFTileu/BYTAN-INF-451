@@ -77,6 +77,7 @@ export type {
   AssistantStudentContext,
   AssistantTurnRead,
   AssistantTurnRequest,
+  BlockingCourseSetRead,
   BlockingPairRead,
   BuildAssistantDraftData,
   BuildAssistantDraftError,

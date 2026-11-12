@@ -29,3 +29,12 @@ it('supports Kazakh tool names', () => {
   expect(within(tools).getByText('Пәндер каталогы')).toBeInTheDocument()
   expect(within(tools).getByText('Кесте құрастыру')).toBeInTheDocument()
 })
+
+it.each([
+  ['en', 'Clarifying question'],
+  ['ru', 'Уточняющий вопрос'],
+  ['kk', 'Нақтылау сұрағы'],
+] as const)('labels the clarifying question neutrally in %s', (language, label) => {
+  render(<AssistantToolActivity language={language} tools={['ask_question']} />)
+  expect(screen.getByText(label)).toBeInTheDocument()
+})
