@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from bytan.domain.grades import grade_point
 from bytan.schemas import Course, Section, TranscriptRow
 
 DATA = Path(__file__).parent / "data" / "demo.json"
@@ -77,5 +78,6 @@ class Student:
         for r in self.transcript:
             c = cat.get(r["code"])
             rows.append(TranscriptRow(code=r["code"], title=c.title if c else r["code"], grade=r["grade"],
-                                      passed=bool(r.get("passed")), credits=c.credits if c else 0))
+                                      passed=bool(r.get("passed")), credits=c.credits if c else 0,
+                                      kind=c.kind if c else None, grade_point=grade_point(r["grade"])))
         return rows

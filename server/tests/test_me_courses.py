@@ -8,7 +8,7 @@ def test_profile_shape_comes_from_the_seeded_student(signed_in):
     assert body["study_plan"] == ["INF271", "INF351", "MAT271", "INF372"]
     assert len(body["transcript"]) == 6
     first = body["transcript"][0]
-    assert set(first) == {"code", "title", "grade", "passed", "credits"}
+    assert set(first) == {"code", "title", "grade", "passed", "credits", "semester", "ects", "kind", "in_progress", "grade_point"}
     assert (first["code"], first["passed"]) == ("MAT161", True)
     assert body["preferences"] == {"earliest_start": None, "free_days": []}
 

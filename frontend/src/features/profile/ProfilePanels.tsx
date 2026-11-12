@@ -7,7 +7,7 @@ import { Button, Segmented } from '@/components/ui/primitives'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/cn'
 
-import { displayName, initials, retakeCodes, syncedAgo } from './profileFormat'
+import { bySemester, displayName, initials, retakeCodes, syncedAgo } from './profileFormat'
 
 const LANGUAGES: { id: Language; label: string }[] = [
   { id: 'en', label: 'English' },
@@ -28,7 +28,8 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
   const { me, transcript } = profile
   const name = displayName(me)
   const fromSdu = me.source === 'sdu'
-  const passed = transcript.filter((row) => row.passed).length
+  const graded = transcript.filter((row) => !row.in_progress)
+  const passed = graded.filter((row) => row.passed).length
   return (
     <div className="anim-rise flex flex-col gap-5">
       <div className="flex items-center gap-4">
@@ -52,7 +53,7 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
         <dd>{me.credit_limit} per semester</dd>
         <dt className="text-fg-muted">Passed courses</dt>
         <dd>
-          {passed} of {transcript.length} taken
+          {passed} of {graded.length} taken
         </dd>
         <dt className="text-fg-muted">Data source</dt>
         <dd className="flex items-center gap-2">
@@ -75,30 +76,97 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
   )
 }
 
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-[12px] text-fg-muted">{label}</dt>
+      <dd className="font-display text-[22px] leading-tight font-medium">{value}</dd>
+    </div>
+  )
+}
+
 export function TranscriptPanel({ profile }: { profile: Profile }) {
   const retakes = retakeCodes(profile.transcript, profile.study_plan)
+  const graded = profile.transcript.filter((row) => !row.in_progress)
+  const passed = graded.filter((row) => row.passed).length
+  const summaries = new Map((profile.semesters ?? []).map((s) => [s.semester, s]))
   return (
-    <div className="anim-rise flex flex-col gap-3">
+    <div className="anim-rise flex flex-col gap-4">
       <h3 className="text-[16px] font-semibold">Transcript</h3>
       {profile.transcript.length === 0 ? (
         <p className="text-fg-muted">No courses on your transcript yet.</p>
       ) : (
-        <ul className="overflow-hidden rounded-xl border border-line bg-surface">
-          {profile.transcript.map((row) => (
-            <li
-              key={row.code}
-              className="flex items-center gap-3 border-b border-line-2 px-4 py-3 last:border-b-0"
-            >
-              <code className="w-16 shrink-0 font-mono text-[13px] text-fg-2">{row.code}</code>
-              <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              <span
-                className={cn('w-8 text-right font-mono', row.passed ? 'text-fg' : 'text-danger')}
+        <>
+          <dl className="grid grid-cols-3 gap-3 rounded-xl border border-line bg-surface p-4">
+            <Stat
+              label="GPA (estimate)"
+              value={profile.gpa != null ? profile.gpa.toFixed(2) : '—'}
+            />
+            <Stat label="Credits earned" value={profile.credits_earned ?? '—'} />
+            <Stat label="Courses passed" value={`${passed} / ${graded.length}`} />
+          </dl>
+          {bySemester(profile.transcript).map(({ semester, rows }) => {
+            const summary = summaries.get(semester)
+            const title = semester == null ? 'Other courses' : `Semester ${semester}`
+            return (
+              <section
+                key={semester ?? 'other'}
+                aria-label={title}
+                className="flex flex-col gap-1.5"
               >
-                {row.grade}
-              </span>
-            </li>
-          ))}
-        </ul>
+                <div className="flex items-baseline justify-between gap-3 px-1 text-[13px]">
+                  <span className="font-medium text-fg-2">{title}</span>
+                  {summary && (
+                    <span className="text-fg-muted">
+                      {summary.credits_earned} credits
+                      {summary.gpa != null && ` · GPA ${summary.gpa.toFixed(2)}`}
+                    </span>
+                  )}
+                </div>
+                <ul className="overflow-hidden rounded-xl border border-line bg-surface">
+                  {rows.map((row) => (
+                    <li
+                      key={`${row.code}-${row.grade}`}
+                      className="flex items-center gap-3 border-b border-line-2 px-4 py-3 last:border-b-0"
+                    >
+                      <code className="w-16 shrink-0 font-mono text-[13px] text-fg-2">
+                        {row.code}
+                      </code>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{row.title}</span>
+                        <span className="block text-[12px] text-fg-muted">
+                          {row.credits} credits
+                          {row.ects != null && ` · ${row.ects} ECTS`}
+                          {row.kind === 'elective' && ' · elective'}
+                        </span>
+                      </span>
+                      {row.in_progress ? (
+                        <span className="shrink-0 rounded-full bg-bg px-2.5 py-1 text-[12px] text-fg-muted">
+                          In progress
+                        </span>
+                      ) : (
+                        <span className="flex w-12 shrink-0 flex-col items-end">
+                          <span className={cn('font-mono', row.passed ? 'text-fg' : 'text-danger')}>
+                            {row.grade}
+                          </span>
+                          {row.grade_point != null && (
+                            <span className="font-mono text-[12px] text-fg-muted">
+                              {row.grade_point.toFixed(2)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+          <p className="text-[12px] text-fg-muted">
+            GPA is estimated from letter grades on the 4.0 scale. SDU&apos;s official GPA may
+            differ.
+          </p>
+        </>
       )}
       {retakes.length > 0 && (
         <p className="text-[13px] text-fg-muted">

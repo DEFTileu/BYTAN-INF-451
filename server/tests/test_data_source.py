@@ -52,9 +52,9 @@ def test_sdu_account_reads_live_sections_and_its_own_student(client, sdu):
     assert response.status_code == 200
     body = response.json()
     assert body["sections"] == ["CSC201-02N", "INF351-01N", "INF351-01P"]  # INF3XX is a placeholder, not a course
-    assert body["courses"] == ["CSC201", "INF271", "INF281", "INF351", "MAT161"]
+    assert body["courses"] == ["CSC201", "HUM105", "INF271", "INF281", "INF351", "MAT161"]
     assert body["plan"] == ["INF351", "CSC201"]
-    assert body["passed"] == ["MAT161"] and body["failed"] == ["INF271"]  # in-progress INF281 is neither
+    assert body["passed"] == ["HUM105", "MAT161"] and body["failed"] == ["INF271"]  # in-progress INF281 is neither
     assert body["in_progress"] == ["INF281"]
     assert (body["program"], body["year"], body["credit_limit"]) == ("Information Systems", 2, 21)
 
