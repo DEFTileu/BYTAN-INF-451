@@ -17,12 +17,17 @@ def new_chat(client: TestClient) -> str:
 def test_model_text_is_sent_as_it_arrives(signed_in, client, monkeypatch):
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
 
-    async def fake_stream(messages, tools):
+    seen = {}
+
+    async def fake_stream(messages, tools, session_id=None):
+        seen["session_id"] = session_id
         for part in ["Hel", "lo, ", "student."]:
             yield {"type": "text", "text": part}
 
     monkeypatch.setattr(agent.llm, "stream_chat", fake_stream)
-    events = ws_turn(client, new_chat(client), {"text": "hi"})
+    chat_id = new_chat(client)
+    events = ws_turn(client, chat_id, {"text": "hi"})
+    assert seen["session_id"] == chat_id
     assert events[:-1] == [("delta", {"text": t}) for t in ["Hel", "lo, ", "student."]]
     assert events[-1][0] == "done" and events[-1][1]["text"] == "Hello, student."
 
@@ -63,7 +68,7 @@ def test_disconnect_cancels_the_model_call_and_saves_only_the_user_message(signe
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
     state = {"cancelled": False}
 
-    async def slow_stream(messages, tools):
+    async def slow_stream(messages, tools, session_id=None):
         yield {"type": "text", "text": "Thinking"}
         try:
             await asyncio.sleep(30)
@@ -85,3 +90,30 @@ def test_disconnect_cancels_the_model_call_and_saves_only_the_user_message(signe
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
     assert ws_turn(client, chat_id, {"text": "hi"})[-1][0] == "done"
     assert [m["role"] for m in client.get(f"/api/chats/{chat_id}").json()["messages"]] == ["user", "assistant"]
+
+
+def test_model_error_before_any_output_falls_back_to_keyword_router(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
+
+    async def no_provider(messages, tools, session_id=None):
+        raise agent.llm.LLMError("OpenRouter answered 404")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(agent.llm, "stream_chat", no_provider)
+    events = ws_turn(client, new_chat(client), {"text": "Build a conflict-free timetable"})
+    assert events[-1][0] == "done"
+    assert any(n == "tool" and d["name"] == "build_timetable" for n, d in events)
+
+
+def test_model_error_after_text_is_an_error_not_a_second_answer(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
+
+    async def breaks_midway(messages, tools, session_id=None):
+        yield {"type": "text", "text": "Partly"}
+        raise agent.llm.LLMError("connection dropped")
+
+    monkeypatch.setattr(agent.llm, "stream_chat", breaks_midway)
+    chat_id = new_chat(client)
+    events = ws_turn(client, chat_id, {"text": "Build a conflict-free timetable"})
+    assert [n for n, _ in events] == ["delta", "error"]
+    assert [m["role"] for m in client.get(f"/api/chats/{chat_id}").json()["messages"]] == ["user"]

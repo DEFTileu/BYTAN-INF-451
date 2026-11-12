@@ -96,35 +96,41 @@ async def _llm_turn(turn: Turn, text: str, answer: dict | None,
                                       *({"role": r, "content": t} for r, t in history),
                                       {"role": "user", "content": user}]
     tools = openai_tools()
-    for _ in range(MAX_ROUNDS):
-        said, calls = "", []
-        async for part in llm.stream_chat(messages, tools):
-            if part["type"] == "text":
-                if not said and turn.text:
-                    yield "delta", {"text": "\n\n"}
-                    turn.text += "\n\n"
-                said += part["text"]
-                turn.text += part["text"]
-                yield "delta", {"text": part["text"]}
-            else:
-                calls = part["calls"]
-        if not calls:
-            return
-        messages.append({"role": "assistant", "content": said or None, "tool_calls": [
-            {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
-            for c in calls]})
-        for call in calls:
-            if call["name"] in TOOLS:
-                for event in turn.run(call["name"], _args(call["arguments"]), call["id"]):
-                    yield event
-                payload = _payload(turn.last)
-            else:
-                payload = {"status": "error", "note": "unknown tool"}
-            messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": json.dumps(payload, ensure_ascii=False)})
-    tail = ("\n\n" if turn.text else "") + "I could not finish that answer. Please try again."
-    turn.text += tail
-    yield "delta", {"text": tail}
+    rounds = 0
+    try:
+        while rounds < MAX_ROUNDS:
+            rounds += 1
+            said, calls = "", []
+            async for part in llm.stream_chat(messages, tools, session_id=turn.ctx.chat.id):
+                if part["type"] == "text":
+                    if not said and turn.text:
+                        yield "delta", {"text": "\n\n"}
+                        turn.text += "\n\n"
+                    said += part["text"]
+                    turn.text += part["text"]
+                    yield "delta", {"text": part["text"]}
+                else:
+                    calls = part["calls"]
+            if not calls:
+                return
+            messages.append({"role": "assistant", "content": said or None, "tool_calls": [
+                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
+                for c in calls]})
+            for call in calls:
+                if call["name"] in TOOLS:
+                    for event in turn.run(call["name"], _args(call["arguments"]), call["id"]):
+                        yield event
+                    payload = _payload(turn.last)
+                else:
+                    payload = {"status": "error", "note": "unknown tool"}
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": json.dumps(payload, ensure_ascii=False)})
+        tail = ("\n\n" if turn.text else "") + "I could not finish that answer. Please try again."
+        turn.text += tail
+        yield "delta", {"text": tail}
+    finally:
+        log.info("llm_turn rounds=%d tools=%d tool_errors=%d", rounds, len(turn.tools),
+                 sum(t.status == "error" for t in turn.tools))
 
 
 def _update_chat(chat: ChatRow, turn: Turn) -> None:
@@ -197,8 +203,17 @@ async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
             yield "card", card.model_dump(mode="json")
         elif settings().openrouter_key:
             streamed = True
-            async for event in _llm_turn(turn, text, answer, history):
-                yield event
+            try:
+                async for event in _llm_turn(turn, text, answer, history):
+                    yield event
+            except llm.LLMError:
+                if turn.text or turn.tools:
+                    raise
+                # e.g. no provider meets the privacy and parameter requirements: answer with the keyword router
+                log.warning("model unavailable, keyword router answers this turn")
+                streamed = False
+                for event in _fallback_turn(turn, text):
+                    yield event
         else:
             for event in _fallback_turn(turn, text):
                 yield event

@@ -23,6 +23,13 @@ A small FastAPI app that replaces `backend/`. Goals: fast, few layers, readable 
   pure functions in `bytan/domain/` and are tested without a model. The assistant only calls them.
 - **Works offline.** Without `BYTAN_LLM_API_KEY` (or `OPENROUTER_API_KEY`) the assistant uses a keyword router
   (`assistant/fallback.py`) that calls the same tools and writes templated answers.
+- **Model calls (OpenRouter).** Thinking off (`reasoning.effort: none`); `provider` = `require_parameters`,
+  `zdr`, `data_collection: deny`, `ignore: [deepseek]` (DeepSeek's own endpoint stores data in the PRC);
+  `session_id` = chat id so a chat stays on one provider and its prompt prefix stays cached. No
+  `provider.order`/`sort` (they disable that routing). If the model call fails before any output, the
+  keyword router answers the turn. Each call logs one `llm_call` line (tokens, cached tokens,
+  reasoning tokens, cost, provider, TTFT, total ms; total includes our own WebSocket sends, it is not
+  pure model time) and each turn one `llm_turn` line; no message text.
 
 ## Layout
 
