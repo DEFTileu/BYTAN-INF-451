@@ -35,6 +35,7 @@ beforeEach(() => {
   qc.setQueryData(keys.chat('c1'), chatFixture('c1'))
   sockets = installFakeSockets()
   fetchMock = vi.fn(async (url: string) => {
+    if (String(url).endsWith('/socket')) return json({ ticket: 't' })
     if (url === '/api/chats/c1') return json(chatFixture('c1', [ASSISTANT_REPLY]))
     if (url === '/api/chats') return json([])
     throw new Error(`unexpected ${url}`)
@@ -73,7 +74,7 @@ describe('useChatStream', () => {
     sse.close()
     await waitFor(() => expect(result.current.live).toBeNull())
 
-    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws$/)
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws\?ticket=t$/)
     expect(sockets[0]?.sent).toEqual([{ text: 'Build my timetable' }])
 
     const cached = qc.getQueryData<{ messages: { role: string; text: string }[] }>(keys.chat('c1'))

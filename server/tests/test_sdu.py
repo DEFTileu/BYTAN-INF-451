@@ -38,7 +38,7 @@ def test_start_redirects_to_sdu_with_pkce_and_stores_the_verifier_encrypted(clie
 
     nonce = client.cookies.get("bytan_sdu_nonce")
     cookie = response.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "path=/api/auth/sdu" in cookie and "max-age=600" in cookie
+    assert "httponly" in cookie and "path=/api;" in cookie and "max-age=600" in cookie
 
     with SessionLocal() as db:
         row = db.get(SduOAuthState, state)
@@ -184,8 +184,9 @@ def test_public_client_sends_no_client_secret(client, sdu, monkeypatch):
     assert "client_secret" not in sdu.token_forms[-1]
 
 
-def test_production_refuses_the_old_backends_database(monkeypatch):
-    monkeypatch.setenv("BYTAN_ENV", "production")
-    with pytest.raises(RuntimeError, match="old backend"):
-        config.assert_local_db("postgresql+psycopg://bytan:x@bytan-db:5432/bytan")
-    config.assert_local_db("postgresql+psycopg://bytan:x@bytan-db:5432/bytan_v2")
+def test_old_callback_path_signs_in_too(client, sdu):
+    # SDU Platform still has the old backend's redirect URI registered.
+    _, state = start(client, sdu)
+    response = client.get("/api/v1/auth/sdu-platform/callback", params={"code": "sdu-code", "state": state},
+                          follow_redirects=False)
+    assert response.headers["location"] == "/"

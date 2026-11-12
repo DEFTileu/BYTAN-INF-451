@@ -102,28 +102,24 @@ describe('api token renewal', () => {
   })
 })
 
-describe('socket token renewal', () => {
-  it('renews the cookie and reconnects when the first answer is token_expired', async () => {
+describe('chat socket', () => {
+  it('fetches a ticket over the API, then connects with it', async () => {
     const sockets = installFakeSockets()
-    const first = liveSocket()
-    const second = liveSocket()
-    first.emit('error', { error: 'token_expired', message: 'Access token expired' })
-    first.close()
-    second.emit('delta', { text: 'Hi' })
-    second.emit('done', { chat_id: 'c1' })
-    second.close()
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const live = liveSocket()
+    live.emit('delta', { text: 'Hi' })
+    live.emit('done', { chat_id: 'c1' })
+    live.close()
+    fetchMock.mockResolvedValueOnce(json({ ticket: 'abc' }))
 
     const events = []
-    for await (const event of socket('/api/chats/c1/ws', { text: 'x' })) {
-      events.push(event)
-    }
+    for await (const event of socket('c1', { text: 'x' })) events.push(event)
 
     expect(events).toEqual([
       { event: 'delta', data: { text: 'Hi' } },
       { event: 'done', data: { chat_id: 'c1' } },
     ])
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh'])
-    expect(sockets.map((s) => s.sent)).toEqual([[{ text: 'x' }], [{ text: 'x' }]])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/chats/c1/socket'])
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws\?ticket=abc$/)
+    expect(sockets[0]?.sent).toEqual([{ text: 'x' }])
   })
 })

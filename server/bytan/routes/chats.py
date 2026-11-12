@@ -21,7 +21,8 @@ from bytan.db import Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
 )
-from bytan.security import AuthContext, current_account, current_auth
+from bytan.config import settings
+from bytan.security import AuthContext, current_account, current_auth, make_socket_ticket, ticket_auth
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
@@ -83,13 +84,21 @@ def delete_chat(chat_id: str, account: Account = Depends(current_account), db: S
     return Response(status_code=204)
 
 
-def _same_origin(ws: WebSocket) -> bool:
-    """Browsers always send Origin on a WebSocket and CORS does not apply, so check it here."""
+@router.post("/{chat_id}/socket")
+def socket_ticket(chat_id: str, auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> dict:
+    """A one-minute ticket for this chat's WebSocket, for clients that connect to the API host directly."""
+    _owned(db, auth.account, chat_id)
+    return {"ticket": make_socket_ticket(auth, chat_id)}
+
+
+def _allowed_origin(ws: WebSocket) -> bool:
+    """Browsers always send Origin on a WebSocket and CORS does not apply, so check it here: the
+    socket's own host, or a site listed in BYTAN_ALLOWED_ORIGINS."""
     origin = ws.headers.get("origin")
     if origin is None:
         return True  # not a browser
     hosts = {ws.headers.get("host"), ws.headers.get("x-forwarded-host")}
-    return urlsplit(origin).netloc in hosts
+    return urlsplit(origin).netloc in hosts or origin in settings().allowed_origins
 
 
 async def _emit(ws: WebSocket, name: str, data: dict) -> None:
@@ -97,7 +106,8 @@ async def _emit(ws: WebSocket, name: str, data: dict) -> None:
 
 
 def _load(db: Session, ws: WebSocket, chat_id: str) -> tuple[AuthContext, sdu_live.Loaded | None]:
-    auth = current_auth(ws, db)
+    ticket = ws.query_params.get("ticket")
+    auth = ticket_auth(db, ticket, chat_id) if ticket else current_auth(ws, db)
     _owned(db, auth.account, chat_id)
     return auth, live_data(auth, db)  # may call SDU
 
@@ -117,7 +127,7 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
     """One assistant turn per connection: the client sends SendMessage, the server sends
     {"event", "data"} frames and closes after done or error. A client disconnect cancels the turn
     at once, model call included; the user message stays saved and nothing else is."""
-    if not _same_origin(ws):
+    if not _allowed_origin(ws):
         await ws.close(code=1008)
         return
     await ws.accept()

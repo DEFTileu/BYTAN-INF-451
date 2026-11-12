@@ -60,7 +60,7 @@ export function useChatStream(chatId: string | undefined) {
 
       let done: Message | null = null
       try {
-        loop: for await (const ev of socket(`/api/chats/${id}/ws`, payload, controller.signal)) {
+        loop: for await (const ev of socket(id, payload, controller.signal)) {
           if (!isCurrent()) break
           switch (ev.event) {
             case 'tool':

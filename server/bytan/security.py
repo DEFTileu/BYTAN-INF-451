@@ -193,6 +193,10 @@ def current_auth(request: HTTPConnection, db: Session = Depends(get_db)) -> Auth
         fail(401, "token_expired", "Access token expired")
     except jwt.InvalidTokenError:
         fail(401, "unauthenticated", "Sign in to continue")
+    return _context(db, claims)
+
+
+def _context(db: Session, claims: dict) -> AuthContext:
     session = db.get(AuthSession, claims["sid"])
     if session is None or session.revoked_at is not None or session.expires_at <= now():
         fail(401, "unauthenticated", "Sign in to continue")
@@ -200,6 +204,31 @@ def current_auth(request: HTTPConnection, db: Session = Depends(get_db)) -> Auth
     if account is None or account.id != claims["sub"]:
         fail(401, "unauthenticated", "Sign in to continue")
     return AuthContext(account, session)
+
+
+SOCKET_TICKET_SECONDS = 60
+
+
+def make_socket_ticket(auth: AuthContext, chat_id: str) -> str:
+    """A one-minute pass for one chat's WebSocket. The site and the API are on different hosts in
+    production (the site's proxy cannot carry WebSockets), so the socket cannot rely on cookies."""
+    cfg = settings()
+    issued = now()
+    claims = {"sub": auth.account.id, "sid": auth.session.id, "chat": chat_id, "iat": issued,
+              "exp": issued + timedelta(seconds=SOCKET_TICKET_SECONDS), "iss": cfg.jwt_issuer, "typ": "socket"}
+    return jwt.encode(claims, cfg.jwt_secret, algorithm="HS256")
+
+
+def ticket_auth(db: Session, ticket: str, chat_id: str) -> AuthContext:
+    cfg = settings()
+    try:
+        claims = jwt.decode(ticket, cfg.jwt_secret, algorithms=["HS256"], issuer=cfg.jwt_issuer,
+                            options={"require": ["sub", "sid", "chat", "exp", "iss"]})
+    except jwt.InvalidTokenError:
+        fail(401, "unauthenticated", "Sign in to continue")
+    if claims.get("typ") != "socket" or claims.get("chat") != chat_id:
+        fail(401, "unauthenticated", "Sign in to continue")
+    return _context(db, claims)
 
 
 def current_account(auth: AuthContext = Depends(current_auth)) -> Account:

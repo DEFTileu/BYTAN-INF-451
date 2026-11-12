@@ -88,6 +88,14 @@ export async function api<T>(
   return (await response.json()) as T
 }
 
+/**
+ * Where chat sockets connect. In production the site's proxy (Vercel) cannot carry WebSockets, so
+ * they go straight to the API host; in development the Vite proxy does.
+ */
+const SOCKET_ORIGIN =
+  import.meta.env.VITE_SOCKET_ORIGIN ??
+  (import.meta.env.PROD ? 'wss://api-bytan.javazhan.tech' : '')
+
 /** One connection: sends `body` once open, yields each frame, ends when the server closes. */
 async function* connect(
   path: string,
@@ -95,8 +103,8 @@ async function* connect(
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   if (signal?.aborted) return
-  const url = new URL(path, window.location.href)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const url = new URL(path, SOCKET_ORIGIN || window.location.href)
+  if (!SOCKET_ORIGIN) url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   const ws = new WebSocket(url)
   const frames: StreamEvent[] = []
   let closed = false
@@ -130,24 +138,21 @@ async function* connect(
 }
 
 /**
- * Runs one assistant turn over the chat WebSocket and yields its events until done or error. A
- * `token_expired` answer renews the access cookie and connects once more.
+ * Runs one assistant turn over the chat's WebSocket and yields its events until done or error. The
+ * socket authenticates with a one-minute ticket fetched over the normal API (which renews the
+ * session when needed), because it may connect to another host than the site.
  */
 export async function* socket(
-  path: string,
+  chatId: string,
   body: unknown,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let renewed = false
-    for await (const event of connect(path, body, signal)) {
-      if (event.event === 'error' && event.data.error === 'token_expired' && attempt === 0) {
-        renewed = await refresh()
-        if (renewed) break
-      }
-      if (event.event === 'error') noteFailure(event.data)
-      yield event
-    }
-    if (!renewed) return
+  const { ticket } = await api<{ ticket: string }>(`/api/chats/${chatId}/socket`, {
+    method: 'POST',
+  })
+  const path = `/api/chats/${chatId}/ws?ticket=${encodeURIComponent(ticket)}`
+  for await (const event of connect(path, body, signal)) {
+    if (event.event === 'error') noteFailure(event.data)
+    yield event
   }
 }

@@ -42,3 +42,10 @@ def test_production_requires_secure_cookies():
     with pytest.raises(RuntimeError, match="COOKIE_SECURE"):
         Settings(**prod, cookie_secure=False).check()
     Settings(**prod, cookie_secure=True).check()
+
+
+def test_platform_urls_get_the_psycopg_driver():
+    from bytan.config import _driver
+    assert _driver("postgres://u:p@h:5432/d") == "postgresql+psycopg://u:p@h:5432/d"
+    assert _driver("postgresql://u:p@h:5432/d") == "postgresql+psycopg://u:p@h:5432/d"
+    assert _driver("postgresql+psycopg://u:p@h:5432/d") == "postgresql+psycopg://u:p@h:5432/d"

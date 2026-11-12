@@ -117,3 +117,31 @@ def test_model_error_after_text_is_an_error_not_a_second_answer(signed_in, clien
     events = ws_turn(client, chat_id, {"text": "Build a conflict-free timetable"})
     assert [n for n, _ in events] == ["delta", "error"]
     assert [m["role"] for m in client.get(f"/api/chats/{chat_id}").json()["messages"]] == ["user"]
+
+
+def test_ticket_opens_the_socket_from_an_allowed_site(signed_in, client, monkeypatch):
+    from dataclasses import replace
+    from bytan.routes import chats
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
+    monkeypatch.setattr(chats, "settings", lambda: replace(Settings(), allowed_origins=("https://bytan.example",)))
+    chat_id = new_chat(client)
+    ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
+    stranger = TestClient(app)  # no cookies: the ticket alone authenticates
+    with stranger.websocket_connect(f"/api/chats/{chat_id}/ws?ticket={ticket}",
+                                    headers={"origin": "https://bytan.example"}) as ws:
+        ws.send_json({"text": "hello"})
+        assert ws.receive_json()["event"] in ("tool", "delta")
+
+
+def test_ticket_is_bound_to_its_chat(signed_in, client):
+    ticket = client.post(f"/api/chats/{new_chat(client)}/socket").json()["ticket"]
+    other = new_chat(client)
+    with TestClient(app).websocket_connect(f"/api/chats/{other}/ws?ticket={ticket}") as ws:
+        ws.send_json({"text": "hi"})
+        assert ws.receive_json()["data"]["error"] == "unauthenticated"
+
+
+def test_ticket_needs_your_own_chat(signed_in, client):
+    from tests.test_chats import other_account
+    chat_id = new_chat(client)
+    assert other_account().post(f"/api/chats/{chat_id}/socket").status_code == 404
