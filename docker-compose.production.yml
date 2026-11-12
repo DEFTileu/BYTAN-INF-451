@@ -20,6 +20,11 @@ services:
     container_name: bytan_api
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      BYTAN_ENV: production
+      COOKIE_SECURE: "true"
+      # The site and its API share one origin: the WebSocket Origin check and SameSite cookies need it.
+      SDU_REDIRECT_URL: https://bytan.javazhan.tech/api/auth/sdu/callback
     depends_on:
       db:
         condition: service_healthy

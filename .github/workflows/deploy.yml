@@ -1,9 +1,10 @@
 name: Deploy BYTAN
 
-# Paused (a manual run skips the job): the images still build the old backend/, which cannot serve this frontend. Restore the
-# workflow_run trigger once Dockerfile.api and production config run server/ against its own database.
 on:
-  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build & publish BYTAN images"]
+    types: [completed]
+    branches: [main]
 
 concurrency:
   group: bytan-production
@@ -88,6 +89,8 @@ jobs:
               docker volume create bytan-db-data >/dev/null
               IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml up -d db
             fi
+            # server/ keeps its own database next to the old backend's, which stays untouched for main_old.
+            docker exec bytan_db sh -c 'createdb -U "$POSTGRES_USER" bytan_v2 2>/dev/null || true'
             IMAGE_TAG="$IMAGE_TAG" docker compose -f docker-compose.production.yml run --rm --no-deps api alembic upgrade head
             # Bootstrap replaces the initial manually-run API/web containers only
             # after the new images and migration are ready.

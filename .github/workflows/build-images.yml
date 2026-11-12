@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'backend/**'
+      - 'server/**'
       - 'frontend/**'
       - 'fixtures/**'
       - 'Dockerfile.api'
@@ -15,7 +15,7 @@ on:
       - '.github/workflows/deploy.yml'
   pull_request:
     paths:
-      - 'backend/**'
+      - 'server/**'
       - 'frontend/**'
       - 'fixtures/**'
       - 'Dockerfile.api'
@@ -77,8 +77,6 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VITE_API_BASE_URL=https://api-bytan.javazhan.tech
           cache-from: type=gha,scope=bytan-${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=bytan-${{ matrix.service }}
           provenance: false
