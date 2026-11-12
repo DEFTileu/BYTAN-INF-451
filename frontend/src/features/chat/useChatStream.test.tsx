@@ -75,7 +75,7 @@ describe('useChatStream', () => {
     await waitFor(() => expect(result.current.live).toBeNull())
 
     expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws$/)
-    expect(sockets[0]?.sent).toEqual([{ text: 'Build my timetable', ticket: 't' }])
+    expect(sockets[0]?.sent).toEqual([{ ticket: 't' }, { text: 'Build my timetable' }])
 
     const cached = qc.getQueryData<{ messages: { role: string; text: string }[] }>(keys.chat('c1'))
     expect(cached?.messages.slice(-2).map((m) => [m.role, m.text])).toEqual([

@@ -96,65 +96,101 @@ const SOCKET_ORIGIN =
   import.meta.env.VITE_SOCKET_ORIGIN ??
   (import.meta.env.PROD ? 'wss://api-bytan.javazhan.tech' : '')
 
-/** One connection: sends `body` once open, yields each frame, ends when the server closes. */
-async function* connect(
-  path: string,
-  body: unknown,
-  signal?: AbortSignal,
-): AsyncGenerator<StreamEvent> {
-  if (signal?.aborted) return
-  const url = new URL(path, SOCKET_ORIGIN || window.location.href)
-  if (!SOCKET_ORIGIN) url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  const ws = new WebSocket(url)
-  const frames: StreamEvent[] = []
-  let closed = false
-  let wake: (() => void) | null = null
-  const notify = () => {
-    wake?.()
-    wake = null
-  }
-  ws.onopen = () => ws.send(JSON.stringify(body))
-  ws.onmessage = (message: MessageEvent<string>) => {
-    frames.push(JSON.parse(message.data) as StreamEvent)
-    notify()
-  }
-  ws.onclose = () => {
-    closed = true
-    notify()
-  }
-  const abort = () => ws.close()
-  signal?.addEventListener('abort', abort)
-  try {
-    for (;;) {
-      const next = frames.shift()
-      if (next) yield next
-      else if (closed) return
-      else await new Promise<void>((resolve) => (wake = resolve))
-    }
-  } finally {
-    signal?.removeEventListener('abort', abort)
-    if (ws.readyState <= 1) ws.close()
-  }
-}
+type Frame = StreamEvent | { event: 'ready'; data: Record<string, never> }
 
 /**
- * Runs one assistant turn over the chat's WebSocket and yields its events until done or error. The
- * socket authenticates with a one-minute ticket fetched over the normal API (which renews the
- * session when needed), because it may connect to another host than the site.
+ * The open chat's WebSocket, reused for every turn. It connects on the first turn with a one-minute
+ * ticket fetched over the normal API (which renews the session when needed; the socket may be on
+ * another host than the site, so it cannot use cookies), and reconnects when it was closed. Closing
+ * it during a turn stops that turn on the server, model call included.
  */
-export async function* socket(
-  chatId: string,
-  body: unknown,
-  signal?: AbortSignal,
-): AsyncGenerator<StreamEvent> {
-  const { ticket } = await api<{ ticket: string }>(`/api/chats/${chatId}/socket`, {
-    method: 'POST',
-  })
-  if (signal?.aborted) return
-  // In the first frame, not the URL: URLs land in access logs.
-  const first = { ...(body as object), ticket }
-  for await (const event of connect(`/api/chats/${chatId}/ws`, first, signal)) {
-    if (event.event === 'error') noteFailure(event.data)
-    yield event
+export class ChatSocket {
+  private ws: WebSocket | null = null
+  private ready: Promise<void> | null = null
+  private frames: Frame[] = []
+  private closed = true
+  private wake: (() => void) | null = null
+
+  constructor(private readonly chatId: string) {}
+
+  /** Yields one turn's events, ending with done or error; ends early if the socket closes. */
+  async *turn(body: unknown, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+    if (signal?.aborted) return
+    await this.connect()
+    if (signal?.aborted || this.closed) return
+    const abort = () => this.close()
+    signal?.addEventListener('abort', abort)
+    try {
+      this.ws?.send(JSON.stringify(body))
+      for (;;) {
+        const frame = await this.next()
+        if (!frame) return
+        if (frame.event === 'ready') continue
+        if (frame.event === 'error') noteFailure(frame.data)
+        yield frame
+        if (frame.event === 'done' || frame.event === 'error') return
+      }
+    } finally {
+      signal?.removeEventListener('abort', abort)
+    }
+  }
+
+  close() {
+    this.closed = true
+    this.ready = null
+    if (this.ws && this.ws.readyState <= 1) this.ws.close()
+    this.ws = null
+    this.notify()
+  }
+
+  private connect(): Promise<void> {
+    if (this.ready && !this.closed) return this.ready
+    this.close()
+    this.closed = false
+    this.frames = []
+    this.ready = (async () => {
+      const { ticket } = await api<{ ticket: string }>(`/api/chats/${this.chatId}/socket`, {
+        method: 'POST',
+      })
+      const url = new URL(`/api/chats/${this.chatId}/ws`, SOCKET_ORIGIN || window.location.href)
+      if (!SOCKET_ORIGIN) url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      const ws = new WebSocket(url)
+      this.ws = ws
+      // In the first frame, not the URL: URLs land in access logs.
+      ws.onopen = () => ws.send(JSON.stringify({ ticket }))
+      ws.onmessage = (message: MessageEvent<string>) => {
+        this.frames.push(JSON.parse(message.data) as Frame)
+        this.notify()
+      }
+      ws.onclose = () => {
+        if (this.ws === ws) {
+          this.closed = true
+          this.ready = null
+        }
+        this.notify()
+      }
+      const first = await this.next()
+      if (first?.event === 'error') noteFailure(first.data)
+      if (first?.event !== 'ready') {
+        this.close()
+        throw new ApiError(401, first?.event === 'error' ? first.data : undefined)
+      }
+    })()
+    this.ready.catch(() => this.close())
+    return this.ready
+  }
+
+  private async next(): Promise<Frame | null> {
+    for (;;) {
+      const frame = this.frames.shift()
+      if (frame) return frame
+      if (this.closed) return null
+      await new Promise<void>((resolve) => (this.wake = resolve))
+    }
+  }
+
+  private notify() {
+    this.wake?.()
+    this.wake = null
   }
 }

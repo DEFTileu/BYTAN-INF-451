@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { socket } from '@/api/http'
+import { ChatSocket } from '@/api/http'
 import { keys } from '@/api/queries'
 import type { Card, Chat, Message, Question, SendMessage, ToolTrace, Variant } from '@/api/types'
 
@@ -37,6 +37,16 @@ export function useChatStream(chatId: string | undefined) {
   const [turn, setTurn] = useState<LiveTurn | null>(null)
   const active = useRef<Active | null>(null)
   const last = useRef<{ chatId: string; payload: SendMessage } | null>(null)
+  const sock = useRef<ChatSocket | null>(null)
+  const sockChat = useRef<string | null>(null)
+  const socketFor = useCallback((id: string) => {
+    if (sockChat.current !== id || !sock.current) {
+      sock.current?.close()
+      sock.current = new ChatSocket(id)
+      sockChat.current = id
+    }
+    return sock.current
+  }, [])
 
   const run = useCallback(
     async (id: string, payload: SendMessage) => {
@@ -60,7 +70,7 @@ export function useChatStream(chatId: string | undefined) {
 
       let done: Message | null = null
       try {
-        loop: for await (const ev of socket(id, payload, controller.signal)) {
+        loop: for await (const ev of socketFor(id).turn(payload, controller.signal)) {
           if (!isCurrent()) break
           switch (ev.event) {
             case 'tool':
@@ -91,6 +101,7 @@ export function useChatStream(chatId: string | undefined) {
 
       if (!isCurrent()) return
       active.current = null
+      if (!mounted.current) sock.current?.close()
       if (done) {
         const persisted: Message = done
         qc.setQueryData<Chat>(
@@ -122,7 +133,7 @@ export function useChatStream(chatId: string | undefined) {
       void qc.invalidateQueries({ queryKey: keys.chat(id) })
       void qc.invalidateQueries({ queryKey: keys.chats })
     },
-    [qc],
+    [qc, socketFor],
   )
 
   // Switching chats cancels the stream and drops its half-built turn. Keyed on the id, not on
@@ -133,8 +144,20 @@ export function useChatStream(chatId: string | undefined) {
     shownChat.current = chatId
     active.current?.controller.abort()
     active.current = null
+    sock.current?.close()
     setTurn(null)
   }, [chatId])
+
+  // Leaving closes the socket, but never under a running turn: StrictMode runs this cleanup right
+  // after mount, while the first message of a new chat may be connecting.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (!active.current) sock.current?.close()
+    }
+  }, [])
 
   const send = useCallback(
     (payload: SendMessage) => {

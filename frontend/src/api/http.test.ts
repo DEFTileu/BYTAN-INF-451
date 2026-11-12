@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, api, navigation, onSessionEnded, socket } from '@/api/http'
+import { ApiError, ChatSocket, api, navigation, onSessionEnded } from '@/api/http'
 import { clearNotice, readNotice } from '@/features/auth/notice'
 import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
@@ -102,24 +102,34 @@ describe('api token renewal', () => {
   })
 })
 
-describe('chat socket', () => {
-  it('fetches a ticket over the API, then connects with it', async () => {
+describe('ChatSocket', () => {
+  async function collect(gen: AsyncGenerator<unknown>) {
+    const out = []
+    for await (const event of gen) out.push(event)
+    return out
+  }
+
+  it('connects once with a ticket in the first frame and reuses the socket for every turn', async () => {
     const sockets = installFakeSockets()
     const live = liveSocket()
+    fetchMock.mockResolvedValueOnce(json({ ticket: 'abc' }))
+    const chat = new ChatSocket('c1')
+
     live.emit('delta', { text: 'Hi' })
     live.emit('done', { chat_id: 'c1' })
-    live.close()
-    fetchMock.mockResolvedValueOnce(json({ ticket: 'abc' }))
-
-    const events = []
-    for await (const event of socket('c1', { text: 'x' })) events.push(event)
-
-    expect(events).toEqual([
+    expect(await collect(chat.turn({ text: 'x' }))).toEqual([
       { event: 'delta', data: { text: 'Hi' } },
       { event: 'done', data: { chat_id: 'c1' } },
     ])
+
+    const second = collect(chat.turn({ text: 'y' }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    live.emit('done', { chat_id: 'c1' })
+    expect(await second).toEqual([{ event: 'done', data: { chat_id: 'c1' } }])
+
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/chats/c1/socket'])
+    expect(sockets).toHaveLength(1)
     expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws$/)
-    expect(sockets[0]?.sent).toEqual([{ text: 'x', ticket: 'abc' }])
+    expect(sockets[0]?.sent).toEqual([{ ticket: 'abc' }, { text: 'x' }, { text: 'y' }])
   })
 })

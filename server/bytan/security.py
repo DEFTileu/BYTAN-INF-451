@@ -206,6 +206,11 @@ def _context(db: Session, claims: dict) -> AuthContext:
     return AuthContext(account, session)
 
 
+def session_auth(db: Session, account_id: str, session_id: str) -> AuthContext:
+    """The context of a session authenticated earlier (an open socket), checked again: revoked or expired fails."""
+    return _context(db, {"sub": account_id, "sid": session_id})
+
+
 SOCKET_TICKET_SECONDS = 60
 
 

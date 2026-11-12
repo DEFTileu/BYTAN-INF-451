@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/primitives'
 import { Icon } from '@/components/icons/Icon'
 import type { Card, Question, SendMessage, ToolTrace } from '@/api/types'
 import { CardView } from './cards/CardView'
+import { Markdown } from './Markdown'
 import { type CardActions } from './cards/shared'
 import { QuestionCard } from './QuestionCard'
 import { ToolTraceList } from './ToolTraceList'
@@ -12,28 +13,11 @@ interface AssistantTurnProps extends CardActions {
   tools: ToolTrace[]
   cards: Card[]
   question: Question | null
-  /** The turn is still arriving: words animate in and the caret blinks. */
+  /** The turn is still arriving: the caret blinks. */
   streaming?: boolean
   failed?: boolean
   onRetry?: () => void
   onAnswer?: (payload: SendMessage) => void
-}
-
-/** Wraps each word so it can fade in as it arrives. Whitespace stays plain text. */
-function Words({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\s+)/).map((part, i) =>
-        /^\s*$/.test(part) ? (
-          part
-        ) : (
-          <span key={i} className="anim-word inline-block">
-            {part}
-          </span>
-        ),
-      )}
-    </>
-  )
 }
 
 export function AssistantTurn({
@@ -61,10 +45,10 @@ export function AssistantTurn({
       >
         <ToolTraceList tools={tools} />
         {(text || streaming) && (
-          <p className="leading-relaxed whitespace-pre-wrap">
-            {streaming ? <Words text={text} /> : text}
+          <div className="flex flex-col gap-2 leading-relaxed">
+            <Markdown text={text} />
             {streaming && <span aria-hidden="true" className="anim-caret" />}
-          </p>
+          </div>
         )}
         {cards.map((card, i) => (
           <CardView key={i} card={card} {...actions} />
