@@ -4,11 +4,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from bytan.catalog import Catalog, Student
-from bytan.data_source import get_catalog, get_student
+from bytan import sdu_live
+from bytan.catalog import Student, catalog
 from bytan.db import Account, get_db
 from bytan.schemas import Me, MeUpdate, Preferences, Profile
-from bytan.security import current_account
+from bytan.security import AuthContext, current_account, current_auth
 
 router = APIRouter(prefix="/api/me")
 
@@ -18,8 +18,11 @@ def me_of(acc: Account) -> Me:
 
 
 @router.get("/profile")
-def profile(acc: Account = Depends(current_account), student: Student = Depends(get_student),
-            cat: Catalog = Depends(get_catalog)) -> Profile:
+def profile(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> Profile:
+    acc = auth.account
+    live = sdu_live.load(db, auth, sections=False) if acc.source == "sdu" else None  # titles and grades only
+    cat = live.catalog if live else catalog()
+    student = live.student(acc) if live else Student.of(acc)
     return Profile(
         me=me_of(acc),
         transcript=student.transcript_rows(cat),

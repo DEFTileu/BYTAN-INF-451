@@ -225,3 +225,19 @@ def test_different_keys_load_in_parallel(clock):
         assert not slow_future.done()
         release.set()
         assert slow_future.result(5) == "slow"
+
+
+def test_profile_does_not_wait_for_sections(client, sdu):
+    sign_in(client, sdu)
+    sdu.sections_down = {"INF 351", "CSC 201"}
+    sdu.calls.clear()
+    assert client.get("/api/me/profile").status_code == 200
+    assert not any(c.startswith("/api/courses/sections/") for c in sdu.calls)
+
+
+def test_one_course_down_leaves_the_others(client, sdu):
+    sign_in(client, sdu)
+    sdu.sections_down = {"INF 351"}
+    courses = {c["code"]: c for c in client.get("/api/courses").json()}
+    assert courses["INF351"]["sections"] == []
+    assert courses["CSC201"]["sections"]
