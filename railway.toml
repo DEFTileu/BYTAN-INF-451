@@ -4,7 +4,5 @@ dockerfilePath = "Dockerfile.api"
 
 [deploy]
 preDeployCommand = "alembic upgrade head"
-# Overrides the start command saved in the Railway dashboard, which still names the old backend.
-startCommand = "sh -c 'exec uvicorn bytan.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers'"
 healthcheckPath = "/health"
 healthcheckTimeout = 120
