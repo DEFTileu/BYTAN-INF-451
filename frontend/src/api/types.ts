@@ -39,6 +39,20 @@ export interface TranscriptRow {
   grade: string
   passed: boolean
   credits: number
+  /** Curriculum semester, 1-based; null when SDU gives none. */
+  semester?: number | null
+  ects?: number | null
+  kind?: 'mandatory' | 'elective' | null
+  /** Taken this semester: grade is "IP", not a result. */
+  in_progress?: boolean
+  /** 4.0 scale, from the letter grade. */
+  grade_point?: number | null
+}
+
+export interface SemesterSummary {
+  semester: number | null
+  credits_earned: number
+  gpa: number | null
 }
 
 export interface Preferences {
@@ -49,6 +63,10 @@ export interface Preferences {
 export interface Profile {
   me: Me
   transcript: TranscriptRow[]
+  /** Estimate from letter grades, credit-weighted. */
+  gpa?: number | null
+  credits_earned?: number
+  semesters?: SemesterSummary[]
   study_plan: string[]
   preferences: Preferences
 }

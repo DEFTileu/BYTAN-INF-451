@@ -53,6 +53,11 @@ class TranscriptRow(BaseModel):
     grade: str
     passed: bool
     credits: int
+    semester: Optional[int] = Field(default=None, description="Curriculum semester, 1-based; None when SDU gives none")
+    ects: Optional[int] = None
+    kind: Optional[Literal["mandatory", "elective"]] = None
+    in_progress: bool = Field(default=False, description="Taken this semester; grade is 'IP', not a result")
+    grade_point: Optional[float] = Field(default=None, description="4.0 scale, from the letter grade")
 
 
 class Preferences(BaseModel):
@@ -61,9 +66,18 @@ class Preferences(BaseModel):
     free_days: list[Weekday] = Field(default_factory=list, description="Preferred, not required")
 
 
+class SemesterSummary(BaseModel):
+    semester: Optional[int] = Field(description="None groups rows SDU gave no semester for")
+    credits_earned: int
+    gpa: Optional[float] = None
+
+
 class Profile(BaseModel):
     me: Me
-    transcript: list[TranscriptRow]
+    transcript: list[TranscriptRow] = Field(description="Ordered by semester, then code")
+    gpa: Optional[float] = Field(default=None, description="Estimate from letter grades, credit-weighted")
+    credits_earned: int = 0
+    semesters: list[SemesterSummary] = Field(default_factory=list, description="In transcript order")
     study_plan: list[str] = Field(description="Course codes planned for this semester")
     preferences: Preferences
 

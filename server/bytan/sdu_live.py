@@ -305,6 +305,7 @@ class Loaded:
     study_plan: list[str]
     transcript: list[dict]
     in_progress: list[str]
+    history: list[dict]
 
     def student(self, account) -> Student:
         """Facts SDU owns come from SDU; the rest (credit limit, interests) are the student's own settings."""
@@ -330,6 +331,11 @@ class _Personal:
     study_plan: list[str]
     transcript: list[dict]
     in_progress: list[str]
+    history: list[dict]  # graded and in-progress rows with semester, credits, ECTS: what the profile shows
+
+
+def _int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _fetch_personal(token: str) -> _Personal:
@@ -348,19 +354,30 @@ def _fetch_personal(token: str) -> _Personal:
     transcript: list[dict] = []
     plan: list[str] = []
     in_progress: list[str] = []
+    history: list[dict] = []
     for row in rows:
         raw = row.get("course_code")
         if not isinstance(raw, str):
             continue
         code = normalize_code(raw)
+        grade = row.get("grade")
         if not _CONCRETE_CODE.match(code):
-            continue
+            # A taken elective slot ("INF 3XX") names the course actually taken in selected_course_code.
+            chosen = row.get("selected_course_code")
+            if grade is None or not isinstance(chosen, str) or not _CONCRETE_CODE.match(normalize_code(chosen)):
+                continue
+            code = normalize_code(chosen)
         if code not in courses and isinstance(row.get("credits"), int):
             kind = "mandatory" if row.get("course_type") == "mandatory" else "elective"
             courses[code] = Course(prerequisites_known=False, code=code, title=str(row.get("course_name") or code), credits=row["credits"],
                                    kind=kind, department="")
             raw_codes[code] = raw
-        grade = row.get("grade")
+        if grade is not None:
+            history.append({"code": code, "title": " ".join(str(row.get("course_name") or code).split())[:200],
+                            "semester": _int(row.get("semester")), "credits": _int(row.get("credits")),
+                            "ects": _int(row.get("ects")),
+                            "kind": "mandatory" if row.get("course_type") == "mandatory" else "elective",
+                            "grade": str(grade), "passed": bool(row.get("passed")), "in_progress": grade == "IP"})
         if grade is None:
             if (row.get("sections_action") is not None or row.get("elective_action") is not None) \
                     and code not in plan:
@@ -373,7 +390,7 @@ def _fetch_personal(token: str) -> _Personal:
 
     plan = [c for c in plan if c in courses]
 
-    return _Personal(courses, raw_codes, program, _year(rows), plan, transcript, in_progress)
+    return _Personal(courses, raw_codes, program, _year(rows), plan, transcript, in_progress, history)
 
 
 def _fetch_sections(raw_code: str, code: str, token: str) -> list[Section]:
@@ -432,4 +449,4 @@ def load(db: Session, auth: AuthContext, *, sections: bool = True) -> Loaded:
     for code, found in zip(codes, batches):
         personal.courses[code].sections = found
     return Loaded(Catalog(list(personal.courses.values())), personal.program, personal.year,
-                  personal.study_plan, personal.transcript, personal.in_progress)
+                  personal.study_plan, personal.transcript, personal.in_progress, personal.history)

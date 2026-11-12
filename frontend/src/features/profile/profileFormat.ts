@@ -25,6 +25,18 @@ export function syncedAgo(iso: string, now = Date.now()): string {
 /** Failed courses the student has put back in the study plan. */
 export function retakeCodes(transcript: TranscriptRow[], studyPlan: string[]): string[] {
   return transcript
-    .filter((row) => !row.passed && studyPlan.includes(row.code))
+    .filter((row) => !row.passed && !row.in_progress && studyPlan.includes(row.code))
     .map((row) => row.code)
+}
+
+/** Transcript rows split by semester, keeping the server's order. */
+export function bySemester(
+  transcript: TranscriptRow[],
+): { semester: number | null; rows: TranscriptRow[] }[] {
+  const groups = new Map<number | null, TranscriptRow[]>()
+  for (const row of transcript) {
+    const key = row.semester ?? null
+    groups.set(key, [...(groups.get(key) ?? []), row])
+  }
+  return [...groups].map(([semester, rows]) => ({ semester, rows }))
 }

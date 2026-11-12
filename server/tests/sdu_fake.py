@@ -28,6 +28,8 @@ ROWS = [
      "semester": 4, "grade": None, "sections_action": {"endpoint": "/api/courses/sections/CSC%20201"}},
     {"course_code": "INF 3XX", "course_name": "Elective group", "credits": 5, "course_type": "elective",
      "semester": 4, "grade": None, "elective_action": {"endpoint": "/x"}},
+    {"course_code": "HUM 1XX", "course_name": "Humanities elective", "credits": 3, "ects": 5,
+     "course_type": "elective", "semester": 2, "grade": "A-", "passed": True, "selected_course_code": "HUM 105"},
 ]
 SECTIONS = {
     "INF 351": {"courses": [{

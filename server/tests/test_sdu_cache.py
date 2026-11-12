@@ -241,3 +241,17 @@ def test_one_course_down_leaves_the_others(client, sdu):
     courses = {c["code"]: c for c in client.get("/api/courses").json()}
     assert courses["INF351"]["sections"] == []
     assert courses["CSC201"]["sections"]
+
+
+def test_profile_transcript_has_semesters_electives_and_gpa(client, sdu):
+    sign_in(client, sdu)
+    body = client.get("/api/me/profile").json()
+    rows = {r["code"]: r for r in body["transcript"]}
+    assert [r["semester"] for r in body["transcript"]] == sorted(r["semester"] for r in body["transcript"])
+    assert rows["MAT161"]["semester"] == 1 and rows["MAT161"]["grade_point"] == 3.0
+    assert rows["HUM105"]["grade"] == "A-" and rows["HUM105"]["ects"] == 5  # the taken elective, not "HUM 1XX"
+    assert rows["INF281"]["in_progress"] is True and rows["INF281"]["grade_point"] is None
+    assert body["credits_earned"] == 5 + 3  # MAT161 + HUM105; INF271 failed, INF281 in progress
+    assert body["gpa"] == round((3.0 * 5 + 0.0 * 5 + 3.67 * 3) / 13, 2)
+    assert body["semesters"][:2] == [{"semester": 1, "credits_earned": 5, "gpa": 3.0},
+                                     {"semester": 2, "credits_earned": 3, "gpa": round((0.0 * 5 + 3.67 * 3) / 8, 2)}]
