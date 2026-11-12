@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 import { keys } from '@/api/queries'
 import { AuthPage } from '@/features/auth/AuthPage'
+import { readNotice, setNotice } from '@/features/auth/notice'
 
 const ME = {
   id: '1',
@@ -149,16 +150,19 @@ describe('AuthPage', () => {
     )
   })
 
-  it('explains a failed SDU sign-in from the URL', async () => {
-    renderAuth('/login?error=sdu')
+  it('explains a failed SDU sign-in once, without putting it in the URL', async () => {
+    setNotice('sdu')
+    renderAuth('/login')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'SDU sign-in failed. Try again or use email',
     )
+    expect(readNotice()).toBeNull()
   })
 
   it('asks the user to sign in with SDU again when the SDU session ended', async () => {
-    renderAuth('/login?error=sdu_expired')
+    setNotice('sdu_expired')
+    renderAuth('/login')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Your SDU session ended. Sign in with SDU again',

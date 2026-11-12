@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api, navigation, onSessionEnded, socket } from '@/api/http'
+import { clearNotice, readNotice } from '@/features/auth/notice'
 import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
 const json = (body: unknown, status = 200) =>
@@ -95,7 +96,9 @@ describe('api token renewal', () => {
     await expect(api('/api/me/profile')).rejects.toBeInstanceOf(ApiError)
 
     expect(sessionEnded).toHaveBeenCalledTimes(1)
-    expect(redirect).toHaveBeenCalledWith('/login?error=sdu_expired')
+    expect(redirect).toHaveBeenCalledWith('/login')
+    expect(readNotice()).toBe('sdu_expired')
+    clearNotice()
   })
 })
 

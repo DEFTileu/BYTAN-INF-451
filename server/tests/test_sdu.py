@@ -11,7 +11,7 @@ from bytan.sdu_crypto import SessionCipher, SduSessionKeyMissingError
 from bytan.security import decode_access_token
 from tests.sdu_fake import SDU_EMAIL, TOKEN, TOKEN_EXP, callback, sdu, sign_in, start, _fresh_cache  # noqa: F401
 
-FAILED = "/login?error=sdu"
+FAILED = "/login"
 
 
 @pytest.fixture
@@ -65,7 +65,9 @@ def test_missing_session_key_is_a_clear_error():
 def test_callback_rejects_a_missing_nonce(client, sdu):
     _, state = start(client, sdu)
     client.cookies.clear()
-    assert callback(client, state).headers["location"] == FAILED
+    response = callback(client, state)
+    assert response.headers["location"] == FAILED
+    assert response.cookies.get("bytan_notice") == "sdu"
 
 
 def test_callback_rejects_a_wrong_nonce_and_keeps_the_state_for_its_owner(client, sdu):

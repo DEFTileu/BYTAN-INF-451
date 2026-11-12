@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/auth/sdu")
 NONCE_COOKIE = "bytan_sdu_nonce"
 _COOKIE_PATH = "/api/auth/sdu"
 _STATE_TTL = timedelta(minutes=10)
-_FAILED = "/login?error=sdu"
+NOTICE_COOKIE = "bytan_notice"  # read once by the sign-in page, so the URL stays plain /login
 logger = logging.getLogger(__name__)
 
 
@@ -40,7 +40,8 @@ def _nonce_hash(nonce: str) -> str:
 
 
 def _failed() -> RedirectResponse:
-    response = RedirectResponse(_FAILED, status_code=302)
+    response = RedirectResponse("/login", status_code=302)
+    response.set_cookie(NOTICE_COOKIE, "sdu", max_age=120, path="/", samesite="lax", secure=settings().cookie_secure)
     response.delete_cookie(NONCE_COOKIE, path=_COOKIE_PATH)
     return response
 

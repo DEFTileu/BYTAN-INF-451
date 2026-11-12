@@ -1,4 +1,5 @@
 import type { ApiErrorBody, StreamEvent } from '@/api/types'
+import { setNotice } from '@/features/auth/notice'
 
 export class ApiError extends Error {
   constructor(
@@ -25,7 +26,10 @@ const ENDING = new Set(['unauthenticated', 'refresh_invalid', 'sdu_session_expir
 
 function endSession(body?: ApiErrorBody) {
   for (const listener of sessionListeners) listener()
-  if (body?.error === 'sdu_session_expired') navigation.to('/login?error=sdu_expired')
+  if (body?.error === 'sdu_session_expired') {
+    setNotice('sdu_expired')
+    navigation.to('/login')
+  }
 }
 
 function noteFailure(body: ApiErrorBody | undefined) {

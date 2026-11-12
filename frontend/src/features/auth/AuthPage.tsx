@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { ApiError } from '@/api/http'
 import { useSignIn, useSignInMethods } from '@/api/queries'
 import { Icon } from '@/components/icons/Icon'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Button, Segmented } from '@/components/ui/primitives'
+import { clearNotice, readNotice } from '@/features/auth/notice'
 import { cn } from '@/lib/cn'
 import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
 
@@ -107,7 +108,8 @@ export function AuthPage({ mode }: { mode: Mode }) {
 /** Keyed by mode, so switching between create and sign in starts with empty fields and no stale error. */
 function AuthForm({ mode }: { mode: Mode }) {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const [notice] = useState(readNotice)
+  useEffect(clearNotice, [])
   const methods = useSignInMethods()
   const signIn = useSignIn(mode)
   const [email, setEmail] = useState('')
@@ -117,8 +119,8 @@ function AuthForm({ mode }: { mode: Mode }) {
   const message =
     problem ??
     (signIn.error ? messageOf(signIn.error) : null) ??
-    (params.get('error') === 'sdu' ? SDU_FAILED : null) ??
-    (params.get('error') === 'sdu_expired' ? SDU_EXPIRED : null)
+    (notice === 'sdu' ? SDU_FAILED : null) ??
+    (notice === 'sdu_expired' ? SDU_EXPIRED : null)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
