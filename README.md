@@ -178,5 +178,3 @@ it is entirely invented. Full rules: [CLAUDE.md](CLAUDE.md) §11 and
 | [docs/adr/](docs/adr/) | decisions, with the alternatives we rejected |
 | [docs/syllabus.md](docs/syllabus.md), [docs/lectures/](docs/lectures/) | processed course material |
 
-
-деплой
