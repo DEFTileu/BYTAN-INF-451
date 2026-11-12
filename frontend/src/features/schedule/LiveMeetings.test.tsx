@@ -33,6 +33,13 @@ const CONFLICT = {
 }
 
 describe('normalized live timetable presentation', () => {
+  it('labels each meeting with its course, section kind and number', () => {
+    render(<LiveMeetings sections={[SECTION, { ...OTHER, kind: 'P', number: '15' }]} />)
+    const sunday = screen.getByRole('region', { name: 'Sunday' })
+    expect(within(sunday).getByText(/CSS410 · N-01/)).toHaveTextContent('lecture')
+    expect(within(sunday).getByText(/CSS411 · P-15/)).toHaveTextContent('practice')
+    expect(screen.queryByText(/CSS410-01N/)).not.toBeInTheDocument()
+  })
   it('shows every actual meeting, Sunday, room absence and missing-time sections', () => {
     render(<LiveMeetings sections={[SECTION, { ...OTHER, slots: [] }]} />)
     expect(screen.getByRole('region', { name: 'Sunday' })).toHaveTextContent('09:15–10:35 · C-201')
@@ -40,7 +47,7 @@ describe('normalized live timetable presentation', () => {
       '13:20–14:40 · Room not announced',
     )
     expect(screen.getByRole('region', { name: 'Time not announced' })).toHaveTextContent(
-      'CSS411-01N',
+      'CSS411 · N-01',
     )
   })
   it('keeps reported conflicts visible in the table', () => {

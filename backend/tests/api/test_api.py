@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 
 from app.core.config import FIXTURES_DIR
+from app.domain.models import SectionKind, Weekday
+from tests.api.timetable_catalogs import serving_sections
+from tests.conftest import section as hand_section
+from tests.conftest import slot
 
 
 def test_health_reports_the_data_source(client):
@@ -391,12 +395,23 @@ def test_build_timetable_returns_ranked_options_with_their_scores(client):
 
 
 def test_infeasible_timetable_is_a_200_naming_the_blocking_pair(client):
-    response = client.post("/api/v1/timetable/build", json={"course_codes": ["INF271", "INF451"]})
+    with serving_sections(
+        client,
+        hand_section("A-01N", "A", SectionKind.LECTURE, slot(Weekday.MONDAY, "09:00", "11:00")),
+        hand_section("B-01N", "B", SectionKind.LECTURE, slot(Weekday.MONDAY, "10:00", "12:00")),
+    ):
+        response = client.post("/api/v1/timetable/build", json={"course_codes": ["A", "B"]})
 
     assert response.status_code == 200
     body = response.json()
-    if not body["found"]:
-        assert body["blocking_pairs"], "no timetable and no explanation is not an answer"
+    assert body["found"] is False
+    assert body["timetables"] == []
+    assert len(body["blocking_pairs"]) == 1
+    pair = body["blocking_pairs"][0]
+    assert (pair["first_section_id"], pair["second_section_id"]) == ("A-01N", "B-01N")
+    assert (pair["first_course"], pair["second_course"]) == ("A", "B")
+    assert "overlaps" in pair["explanation"]
+    assert [c["courses"] for c in body["blocking_course_sets"]] == [["A", "B"]]
 
 
 def test_required_free_day_hard_constraint_excludes_sections_on_that_day(client):

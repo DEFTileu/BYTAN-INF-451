@@ -34,8 +34,9 @@ Call a tool rather than answering from memory:
 When a schedule request omits course selections or preferences, use `ask_question` to collect
 the next missing input. Offer course choices only after reading them from the current tools;
 never turn a vague schedule request into an eligibility check. Keep one question open at a time.
-Timetable results are proposals for the canvas; applying one to the saved plan is the student's
-explicit action.
+Timetable results are proposals for the canvas, view only: the student can look through the
+variants and download one, nothing is saved to the plan, and registering in SDU is done by the
+student manually.
 
 ## When a tool does not return data
 

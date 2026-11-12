@@ -136,6 +136,10 @@ class CompactBlockingPair(CompactConflict):
     second_course: str = Field(max_length=40)
 
 
+class CompactBlockingCourseSet(CompactModel):
+    courses: list[str] = Field(min_length=1, max_length=20)
+
+
 class CompactResult(CompactModel):
     intent: Literal[
         "list_courses",
@@ -162,6 +166,10 @@ class CompactResult(CompactModel):
     unavailable_courses: list[str] = Field(default_factory=list, max_length=20)
     blocking_pairs: list[CompactBlockingPair] = Field(default_factory=list, max_length=10)
     blocking_pair_count: int = Field(default=0, ge=0)
+    blocking_course_sets: list[CompactBlockingCourseSet] = Field(
+        default_factory=list, max_length=10
+    )
+    blocking_course_set_count: int = Field(default=0, ge=0)
     variants: list[CompactVariant] = Field(default_factory=list, max_length=3)
     variant_count: int = Field(default=0, ge=0)
     selected_variant_index: Optional[int] = Field(default=None, ge=1, le=20)
@@ -259,6 +267,11 @@ def compact_response(response: AssistantChatResponse) -> dict:
                 second_course=pair.second_course,
             )
             for pair in data.blocking_pairs[:10]
+        ]
+        result.blocking_course_set_count = len(data.blocking_course_sets)
+        result.blocking_course_sets = [
+            CompactBlockingCourseSet(courses=row.courses[:20])
+            for row in data.blocking_course_sets[:10]
         ]
         result.variant_count = len(data.timetables)
         result.variants = [

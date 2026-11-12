@@ -260,6 +260,19 @@ function RegistrationAssistantWorkspace() {
       ? liveDraft.lastBuilt
       : undefined
   const canvasPreview = currentPreview ?? builtPreview?.alternatives
+  const incompleteBuild =
+    !canvasPreview &&
+    latestTurn?.status === 'completed' &&
+    latestTurn.result?.status === 'insufficient_data' &&
+    latestTurn.result.intent === 'build_timetable' &&
+    // Only the unknown-section case lists section ids; "no courses given" or "course not in the
+    // catalog" also arrive as insufficient_data, with no reasons, and are not missing meeting data.
+    latestTurn.result.reasons?.length
+      ? {
+          sectionIds: latestTurn.result.reasons,
+          courseCodes: latestTurn.result.course_codes ?? [],
+        }
+      : undefined
   const canvasPreviewRevision = currentPreview
     ? latestTurn?.draft_revision
     : builtPreview?.draft.revision
@@ -1726,8 +1739,11 @@ function RegistrationAssistantWorkspace() {
                   onChangeCourses={() => void revisitGuidedStep('change_courses')}
                   onChangePreferences={() => void revisitGuidedStep('change_preferences')}
                   previewPreferences={
-                    currentPreview ? (latestTurn?.result?.preferences ?? undefined) : undefined
+                    currentPreview
+                      ? (latestTurn?.result?.preferences ?? undefined)
+                      : builtPreview?.draft.preferences
                   }
+                  incompleteBuild={incompleteBuild}
                   onReplace={(section) => {
                     showPane('chat')
                     void submitLiveMessage(copy.showSectionsFor(section.course_code))

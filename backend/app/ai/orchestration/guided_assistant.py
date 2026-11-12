@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Optional
 
+from app.ai.orchestration.infeasible_cause import infeasible_cause
 from app.ai.orchestration.local_intent import is_recommendation_request
 from app.ai.orchestration.recommendation_redirect import recommendation_redirect
 from app.ai.orchestration.schedule_preferences import preference_delta
@@ -65,8 +66,8 @@ TEXT = {
         ),
         "no_draft": "Your saved plan has no sections yet. Let's choose courses and build one.",
         "preview": (
-            "I've prepared timetable options. Open the canvas to compare them and apply "
-            "the one you want."
+            "I've prepared timetable options. Open the canvas to look through them and "
+            "download the one you like. Registering in SDU is something you do yourself."
         ),
         "no_result": (
             "No timetable was found for this selection. Try different courses or preferences."
@@ -143,7 +144,8 @@ TEXT = {
             "В сохранённом плане пока нет групп. Давай выберем предметы и соберём расписание."
         ),
         "preview": (
-            "Подготовил варианты расписания. Открой канву, сравни их и примени подходящий вариант."
+            "Подготовил варианты расписания. Открой канву, посмотри их и скачай подходящий "
+            "вариант. Регистрацию в SDU ты выполняешь сам."
         ),
         "no_result": (
             "Для этого выбора расписание не найдено. Попробуй другие предметы или пожелания."
@@ -211,7 +213,10 @@ TEXT = {
             "таңдауға болады."
         ),
         "no_draft": "Сақталған жоспарда топтар әлі жоқ. Пәндерді таңдап, кесте құрастырайық.",
-        "preview": "Кесте нұсқаларын дайындадым. Канвада салыстырып, өзіңе ыңғайлысын қолдан.",
+        "preview": (
+            "Кесте нұсқаларын дайындадым. Канвада қарап шығып, ыңғайлысын жүктеп ал. "
+            "SDU-да тіркелуді өзің жасайсың."
+        ),
         "no_result": (
             "Бұл таңдау үшін кесте табылмады. Басқа пәндерді немесе қалауларды қолданып көр."
         ),
@@ -274,6 +279,7 @@ class GuidedAssistant:
         prior = previous.flow if previous is not None else None
         text = (answer.other or "") if answer is not None else request.message
         lang = message_language(text) or (prior.language if prior else language or "en")
+        self.lang = lang
         self.words = TEXT[lang]
         self.request = request
         self.state = (
@@ -598,17 +604,15 @@ class GuidedAssistant:
         if result.timetables is not None and result.timetables.found:
             result.reply = self.words["preview"]
             return self._complete(result)
-        return self._question(
-            "courses",
-            result=result,
-            reply=self.words[
-                "missing_schedule"
-                if result.status == "insufficient_data"
-                else "search_limit"
-                if result.timetables is not None and not result.timetables.search_complete
-                else "no_result"
-            ],
-        )
+        reply = self.words[
+            "missing_schedule"
+            if result.status == "insufficient_data"
+            else "search_limit"
+            if result.timetables is not None and not result.timetables.search_complete
+            else "no_result"
+        ]
+        cause = infeasible_cause(result.timetables, self.lang) if result.timetables else ""
+        return self._question("courses", result=result, reply=f"{reply} {cause}".strip())
 
     def _complete(self, result):
         if result.intent == "list_sections":

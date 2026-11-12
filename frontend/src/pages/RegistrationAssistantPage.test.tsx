@@ -2279,6 +2279,201 @@ describe('native assistant clarification', () => {
   })
 })
 
+describe('build canvas', () => {
+  const signal = (name: string, satisfied: boolean, weight: number) => ({
+    signal: name,
+    satisfied,
+    weight,
+    contribution: satisfied ? weight : 0,
+    detail: `backend detail of ${name}`,
+  })
+  const buildResponse = (timetables: object): AssistantChatResponse =>
+    ({
+      intent: 'build_timetable',
+      status: 'ok',
+      reply: 'Done.',
+      language: 'en',
+      course_codes: ['CSS410'],
+      tools_called: ['build_timetable'],
+      preferences: { earliest_start: '10:00:00', preferred_free_days: ['friday'] },
+      timetables,
+    }) as AssistantChatResponse
+
+  async function sendBuildMessage(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByPlaceholderText(/BYTAN/), 'Build my timetable')
+    await user.click(
+      screen.getByRole('button', { name: /Отправить сообщение|Send message|Хабарлама жіберу/ }),
+    )
+  }
+
+  it('shows the best variant with met and missed preferences, view-only wording and no apply control', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({
+      data: buildResponse({
+        found: true,
+        combinations_examined: 2,
+        search_complete: true,
+        timetables: [
+          {
+            sections: [LIVE_SECTION],
+            score: 7,
+            scores: [
+              signal('earliest_start', true, 3),
+              signal('free_friday', true, 4),
+              signal('compactness', false, 1),
+            ],
+          },
+          {
+            sections: [LIVE_OTHER],
+            score: 3,
+            scores: [
+              signal('earliest_start', true, 3),
+              signal('free_friday', false, 4),
+              signal('compactness', false, 1),
+            ],
+          },
+        ],
+      }),
+    })
+    await renderPage('sdu_platform')
+    await sendBuildMessage(user)
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(
+      await within(canvas).findByRole('button', {
+        name: 'Variant 1, best match, 2 of 2 preferences met',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(within(canvas).getByText('Best match')).toBeInTheDocument()
+    expect(within(canvas).getAllByText('Met').length).toBeGreaterThan(0)
+    expect(within(canvas).getAllByText('Missed').length).toBeGreaterThan(0)
+    expect(within(canvas).getByText('Friday: no classes')).toBeInTheDocument()
+    expect(within(canvas).getByText(/View only: nothing here is saved/)).toBeInTheDocument()
+    const used = within(canvas).getByText('Preferences used').parentElement
+    assert(used)
+    expect(within(used).getByText('Earliest start: 10:00')).toBeInTheDocument()
+    expect(within(used).getByText('Free day (preferred): Friday')).toBeInTheDocument()
+    expect(within(canvas).getByRole('button', { name: 'Change preferences' })).toBeEnabled()
+    expect(
+      within(canvas).queryByRole('button', { name: /apply|choose this|save/i }),
+    ).not.toBeInTheDocument()
+    expect(updateAssistantDraft).not.toHaveBeenCalled()
+    expect(screen.getAllByText(/CSS410 · N-03/).length).toBeGreaterThan(0)
+  })
+
+  it('names the set of courses that cannot be scheduled together', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({
+      data: buildResponse({
+        found: false,
+        combinations_examined: 0,
+        blocking_course_sets: [
+          { courses: ['CSS410', 'MAT101', 'PHY201'], explanation: 'No three of them fit.' },
+        ],
+      }),
+    })
+    await renderPage('sdu_platform')
+    await sendBuildMessage(user)
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(
+      await within(canvas).findByText(
+        'These courses cannot be scheduled together: CSS410, MAT101, PHY201',
+      ),
+    ).toBeInTheDocument()
+    expect(within(canvas).getByRole('button', { name: 'Change courses' })).toBeEnabled()
+    expect(within(canvas).queryByText('No timetable yet')).not.toBeInTheDocument()
+  })
+
+  it('shows the incomplete-data state, not "No timetable yet", for an insufficient_data build', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({
+      data: {
+        intent: 'build_timetable',
+        status: 'insufficient_data',
+        reply: 'Some sections have no times.',
+        language: 'en',
+        course_codes: ['CSS410'],
+        reasons: ['CSS410-03N'],
+        tools_called: ['build_timetable'],
+      } satisfies AssistantChatResponse,
+    })
+    await renderPage('sdu_platform')
+    await sendBuildMessage(user)
+    const canvas = screen.getByRole('region', { name: 'Semester schedule' })
+    expect(
+      await within(canvas).findByText('Data incomplete: timetable not built'),
+    ).toBeInTheDocument()
+    expect(within(canvas).getByText('CSS410-03N')).toBeInTheDocument()
+    expect(within(canvas).queryByText('No timetable yet')).not.toBeInTheDocument()
+  })
+
+  it('does not claim missing meeting data for an insufficient_data build without section ids', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({
+      data: {
+        intent: 'build_timetable',
+        status: 'insufficient_data',
+        reply: 'Name the courses to build a timetable for.',
+        language: 'en',
+        reasons: [],
+        tools_called: ['build_timetable'],
+      } satisfies AssistantChatResponse,
+    })
+    await renderPage('sdu_platform')
+    await sendBuildMessage(user)
+    await screen.findByText('Name the courses to build a timetable for.')
+    const canvas = screen.getByRole('region', { name: /Semester schedule|Расписание семестра/ })
+    expect(
+      within(canvas).queryByText('Data incomplete: timetable not built'),
+    ).not.toBeInTheDocument()
+    expect(within(canvas).queryByText(/no meeting times or seat capacity/)).not.toBeInTheDocument()
+  })
+
+  it('shows the building skeleton while the assistant works and nothing is on the canvas', async () => {
+    stubViewport(1440)
+    const user = userEvent.setup()
+    setupSavedDraft()
+    let finish: (value: unknown) => void = () => undefined
+    chatWithAssistant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await renderPage('sdu_platform')
+    await sendBuildMessage(user)
+    const canvas = await screen.findByRole('region', {
+      name: /Semester schedule|Расписание семестра/,
+    })
+    expect(
+      await within(canvas).findByRole('status', {
+        name: /Working on your request|Обрабатываем запрос/,
+      }),
+    ).toBeInTheDocument()
+    await act(async () => {
+      finish({
+        data: buildResponse({
+          found: false,
+          combinations_examined: 0,
+          blocking_pairs: [],
+          unavailable_courses: ['CSS410'],
+        }),
+      })
+    })
+    await within(canvas).findByText(/Unavailable courses: CSS410/)
+    expect(
+      within(canvas).queryByRole('status', { name: /Working on your request/ }),
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe('registration tools', () => {
   const toolResult = {
     intent: 'check_draft',

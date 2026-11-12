@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.domain.models import Preferences, Weekday
 from app.domain.timetable import (
+    BlockingCourseSet,
     BlockingPair,
     Conflict,
     ScoredTimetable,
@@ -177,6 +178,18 @@ class BlockingPairRead(BaseModel):
         )
 
 
+class BlockingCourseSetRead(BaseModel):
+    courses: List[str] = Field(
+        description="Course codes, sorted. Together they cannot be scheduled; every smaller "
+        "group of them can."
+    )
+    explanation: str
+
+    @classmethod
+    def from_domain(cls, blocking: BlockingCourseSet) -> BlockingCourseSetRead:
+        return cls(courses=list(blocking.courses), explanation=blocking.explanation)
+
+
 class BuildTimetableRequest(BaseModel):
     course_codes: List[str] = Field(min_length=1)
     preferences: Optional[PreferencesRequest] = None
@@ -196,7 +209,7 @@ SECTION_CONSTRUCTION_ASSUMPTION = (
 
 
 class BuildTimetableResponse(BaseModel):
-    """Zero timetables is a successful answer; read ``blocking_pairs``."""
+    """Zero timetables is a successful answer; read the blocking pairs and course sets."""
 
     found: bool
     section_combinations_verified: bool = Field(
@@ -211,10 +224,23 @@ class BuildTimetableResponse(BaseModel):
         description="Why no timetable exists: section groups where every option of one clashes "
         "with every option of the other.",
     )
-    unavailable_courses: List[str] = Field(
-        default_factory=list, description="Requested courses with no open section this semester."
+    blocking_course_sets: List[BlockingCourseSetRead] = Field(
+        default_factory=list,
+        description="Why no timetable exists when no single pair explains it: the smallest "
+        "groups of requested courses that cannot be scheduled together (ties listed in "
+        "course-code order). Also filled for the remaining courses when some course is "
+        "unavailable. May be empty even though no timetable exists when naming the set needs "
+        "more search than the budget allows; that never changes search_complete.",
     )
-    combinations_examined: int
+    unavailable_courses: List[str] = Field(
+        default_factory=list,
+        description="Requested courses with no open section this semester. No timetable is "
+        "built while any is listed.",
+    )
+    combinations_examined: int = Field(
+        description="Section extensions tried by the timetable search itself. The search that "
+        "names blocking_course_sets has its own budget and is not counted here.",
+    )
     search_complete: bool = Field(
         default=True,
         description="True when the best results or infeasibility are proven within "
@@ -242,6 +268,9 @@ class BuildTimetableResponse(BaseModel):
             else SECTION_CONSTRUCTION_ASSUMPTION,
             timetables=[TimetableRead.from_domain(t, seats_fetched_at) for t in result.timetables],
             blocking_pairs=[BlockingPairRead.from_domain(p) for p in result.blocking_pairs],
+            blocking_course_sets=[
+                BlockingCourseSetRead.from_domain(c) for c in result.blocking_course_sets
+            ],
             unavailable_courses=list(result.unavailable_courses),
             combinations_examined=result.combinations_examined,
             search_complete=result.search_complete,

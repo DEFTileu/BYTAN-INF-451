@@ -2,8 +2,8 @@
 
 import json
 import logging
-from dataclasses import dataclass
-from typing import Iterator, Optional
+from dataclasses import dataclass, replace
+from typing import Callable, Iterator, Optional
 
 from app.ai.orchestration.guided_assistant import message_language
 from app.ai.orchestration.schedule_preferences import preference_delta
@@ -15,6 +15,7 @@ from app.ai.schemas.agent_state import (
 from app.ai.schemas.conversation import ConversationState, StoredPreferences
 from app.core.errors import BytanError, ConflictError, ValidationError
 from app.core.stream_diagnostics import record_unexpected_failure
+from app.domain.models import Preferences
 from app.models.account import AccountModel
 from app.models.assistant_conversation import AssistantTurnModel
 from app.repositories.assistant_conversations import AssistantConversationRepository, expired
@@ -92,10 +93,14 @@ def visible_input(dto: AssistantTurnRead) -> AssistantTurnRead:
 
 class AssistantConversationService:
     def __init__(
-        self, repository: AssistantConversationRepository, drafts: AssistantDraftRepository
+        self,
+        repository: AssistantConversationRepository,
+        drafts: AssistantDraftRepository,
+        saved_preferences: Optional[Callable[[], Optional[Preferences]]] = None,
     ):
         self.repository = repository
         self.drafts = drafts
+        self.saved_preferences = saved_preferences
 
     @staticmethod
     def summary(row) -> AssistantConversationSummary:
@@ -197,14 +202,26 @@ class AssistantConversationService:
             validate_current_context,
         )
         conversation = self.repository.get(conversation_id)
-        base = PreferencesRequest.model_validate(
+        carried = (
             conversation.preferences
             if conversation.context_draft_preferences == draft.preferences
             else draft.preferences
         )
+        base = PreferencesRequest.model_validate(carried).to_domain()
+        if (
+            not conversation.preferences
+            and base == Preferences()
+            and self.saved_preferences is not None
+        ):
+            # Only a chat that has not yet stored preferences starts from the account's saved
+            # profile, so choosing "no preferences" later is not undone. What the chat says wins,
+            # and the profile never carries a hard day-off, which is a per-request constraint.
+            saved = self.saved_preferences()
+            if saved is not None:
+                base = replace(saved, required_free_days=())
         state = ConversationState(
             conversation_id=conversation.id,
-            preferences=StoredPreferences.from_domain(base.to_domain()),
+            preferences=StoredPreferences.from_domain(base),
         ).apply(preference_delta(payload.message))
         preferences = PreferencesRequest.model_validate(state.preferences.model_dump())
         request = AssistantChatRequest(
