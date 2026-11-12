@@ -88,7 +88,10 @@ export function LiveCanvasBody({
             conflicts={draft.validation.conflicts}
             language={language}
           />
-          <ConflictAlternatives items={draft.validation.conflict_alternatives} />
+          <ConflictAlternatives
+            items={draft.validation.conflict_alternatives}
+            language={language}
+          />
           {draft.missing_section_ids?.length ||
           draft.validation.full_section_ids?.length ||
           draft.validation.unavailable_courses?.length ? (

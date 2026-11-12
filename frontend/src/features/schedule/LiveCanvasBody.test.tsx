@@ -77,4 +77,24 @@ describe('LiveCanvasBody', () => {
     expect(screen.getByRole('region', { name: 'Alternative sections' })).toBeInTheDocument()
     expect(screen.getByText(/INF271-02N \(Tue 14:00–15:50 · 48 seats free\)/)).toBeInTheDocument()
   })
+
+  it('names the alternative sections in the chat language', () => {
+    render(
+      <LiveCanvasBody
+        state={{ draft, loading: false, error: null, retry: vi.fn() } as never}
+        note=""
+        onNoteChange={vi.fn()}
+        onSendNote={vi.fn()}
+        onReplace={vi.fn()}
+        onRemove={vi.fn()}
+        onPreferences={vi.fn()}
+        onApply={vi.fn()}
+        chatBusy={false}
+        onChoose={vi.fn()}
+        language="ru"
+      />,
+    )
+
+    expect(screen.getByRole('region', { name: 'Альтернативные секции' })).toBeInTheDocument()
+  })
 })

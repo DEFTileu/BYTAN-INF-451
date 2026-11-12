@@ -36,7 +36,7 @@ STILL_ROUTED_AS_BEFORE = [
     ("Suggest alternative sections for my conflict", "check_draft"),
     ("Какие курсы я могу взять в этом семестре?", "list_courses"),
     ("Which courses can I take?", "check_eligibility"),
-    ("Қандай курстарды ала аламын", "check_eligibility"),
+    ("Қандай курстарды ала аламын", "list_courses"),
 ]
 
 # "Take/choose/pick" without a course object is a choice inside an existing result, not a request
