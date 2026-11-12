@@ -1,10 +1,9 @@
 name: Deploy BYTAN
 
+# Paused (a manual run skips the job): the images still build the old backend/, which cannot serve this frontend. Restore the
+# workflow_run trigger once Dockerfile.api and production config run server/ against its own database.
 on:
-  workflow_run:
-    workflows: ["Build & publish BYTAN images"]
-    types: [completed]
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: bytan-production
