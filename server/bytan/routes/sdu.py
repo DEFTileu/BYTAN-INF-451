@@ -135,9 +135,12 @@ def callback(
     account.synced_at = now()
     try:
         db.commit()
-    except IntegrityError:  # two sign-ins for one new student raced
+    except IntegrityError:
+        # SDU's repeated redirect raced this one and created the account first: sign in to that account.
         db.rollback()
-        return _failed_for(request, db)
+        account = db.scalar(select(Account).where(Account.sdu_id == profile["sdu_id"]))
+        if account is None:
+            return _failed_for(request, db)
 
     response = RedirectResponse("/", status_code=302)
     response.delete_cookie(NONCE_COOKIE, path=_COOKIE_PATH)

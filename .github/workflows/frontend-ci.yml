@@ -34,9 +34,8 @@ jobs:
               - 'frontend/**'
               - '.github/workflows/frontend-ci.yml'
             contract:
-              - 'backend/openapi.json'
-              - 'frontend/src/api/generated/**'
-              - 'frontend/openapi-ts.config.ts'
+              - 'server/bytan/schemas.py'
+              - 'frontend/src/api/types.ts'
 
   check:
     needs: changes

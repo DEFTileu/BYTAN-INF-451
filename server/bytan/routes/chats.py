@@ -105,8 +105,7 @@ async def _emit(ws: WebSocket, name: str, data: dict) -> None:
     await ws.send_text(json.dumps({"event": name, "data": data}, ensure_ascii=False))
 
 
-def _load(db: Session, ws: WebSocket, chat_id: str) -> tuple[AuthContext, sdu_live.Loaded | None]:
-    ticket = ws.query_params.get("ticket")
+def _load(db: Session, ws: WebSocket, chat_id: str, ticket: str | None) -> tuple[AuthContext, sdu_live.Loaded | None]:
     auth = ticket_auth(db, ticket, chat_id) if ticket else current_auth(ws, db)
     _owned(db, auth.account, chat_id)
     return auth, live_data(auth, db)  # may call SDU
@@ -132,7 +131,10 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
         return
     await ws.accept()
     try:
-        body = SendMessage.model_validate(await ws.receive_json())
+        # The ticket rides in this first frame, not the URL: a URL lands in access logs.
+        first = await ws.receive_json()
+        ticket = first.pop("ticket", None) if isinstance(first, dict) else None
+        body = SendMessage.model_validate(first)
     except WebSocketDisconnect:
         return
     except (ValueError, ValidationError):
@@ -141,7 +143,7 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
         return
     with SessionLocal() as db, contextlib.suppress(WebSocketDisconnect):
         try:
-            auth, live = await run_in_threadpool(_load, db, ws, chat_id)
+            auth, live = await run_in_threadpool(_load, db, ws, chat_id, ticket if isinstance(ticket, str) else None)
         except HTTPException as exc:
             # shortcut: an SDU expiry cannot clear cookies over a socket; the client redirects to sign-in anyway.
             await _emit(ws, "error", exc.detail)

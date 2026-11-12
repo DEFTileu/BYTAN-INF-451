@@ -150,8 +150,10 @@ export async function* socket(
   const { ticket } = await api<{ ticket: string }>(`/api/chats/${chatId}/socket`, {
     method: 'POST',
   })
-  const path = `/api/chats/${chatId}/ws?ticket=${encodeURIComponent(ticket)}`
-  for await (const event of connect(path, body, signal)) {
+  if (signal?.aborted) return
+  // In the first frame, not the URL: URLs land in access logs.
+  const first = { ...(body as object), ticket }
+  for await (const event of connect(`/api/chats/${chatId}/ws`, first, signal)) {
     if (event.event === 'error') noteFailure(event.data)
     yield event
   }
