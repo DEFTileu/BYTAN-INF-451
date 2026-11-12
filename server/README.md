@@ -21,7 +21,7 @@ A small FastAPI app that replaces `backend/`. Goals: fast, few layers, readable 
   `SDU_PERSONAL_CACHE_MAX` (1024 sessions), `SDU_SECTIONS_CACHE_MAX` (512 courses); email accounts use the demo catalog in `bytan/data/demo.json`.
 - **Rules decide, the LLM explains.** Eligibility, conflicts, timetables and recommendations are
   pure functions in `bytan/domain/` and are tested without a model. The assistant only calls them.
-- **Works offline.** Without `OPENROUTER_API_KEY` the assistant uses a keyword router
+- **Works offline.** Without `BYTAN_LLM_API_KEY` (or `OPENROUTER_API_KEY`) the assistant uses a keyword router
   (`assistant/fallback.py`) that calls the same tools and writes templated answers.
 
 ## Layout
@@ -31,7 +31,8 @@ server/
   requirements.txt
   bytan/
     main.py            create_app(): routers, flat error shape, startup settings check
-    config.py          Settings from env (BYTAN_DB_URL, OPENROUTER_API_KEY, OPENROUTER_MODEL,
+    config.py          Settings from env (BYTAN_DB_URL, BYTAN_LLM_API_KEY, BYTAN_LLM_MODEL
+                       [default deepseek/deepseek-v4.1-flash],
                        SDU_CLIENT_ID, SDU_CLIENT_SECRET, SDU_REDIRECT_URL, COOKIE_SECURE)
     db.py              SQLAlchemy 2 engine (Postgres), Session dependency, ORM tables
     security.py        scrypt passwords, JWT access + rotating refresh sessions, current_auth dep

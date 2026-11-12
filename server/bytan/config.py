@@ -49,8 +49,9 @@ class Settings:
     sdu_personal_cache_max: int = int(os.getenv("SDU_PERSONAL_CACHE_MAX", "1024"))  # sessions
     sdu_sections_cache_max: int = int(os.getenv("SDU_SECTIONS_CACHE_MAX", "512"))  # courses
 
-    openrouter_key: str = os.getenv("OPENROUTER_API_KEY", "")
-    openrouter_model: str = os.getenv("OPENROUTER_MODEL", "anthropic/claude-haiku-4.5")
+    # Same variables and model as the old backend, so the deployed OpenRouter key works unchanged.
+    openrouter_key: str = os.getenv("BYTAN_LLM_API_KEY") or os.getenv("OPENROUTER_API_KEY", "")
+    openrouter_model: str = os.getenv("BYTAN_LLM_MODEL") or os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-v4.1-flash")
 
     def check(self) -> None:
         """Refuse to run production with development secrets."""
