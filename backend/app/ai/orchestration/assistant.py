@@ -1,5 +1,8 @@
 """The turn loop: state -> extraction -> tool selection -> engine -> grounded explanation.
 
+Legacy: production chat routes through ``AssistantPlan`` (``AssistantService`` and ``NativeAgent``),
+not this class.
+
 The model is never the authority. A failed grounding check returns a safe fallback rather than an
 ungrounded sentence.
 """

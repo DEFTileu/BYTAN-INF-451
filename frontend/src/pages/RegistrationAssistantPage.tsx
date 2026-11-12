@@ -33,6 +33,7 @@ import { ChatHistoryRow } from '@/features/assistant/ChatHistoryRow'
 import { useNewAssistantChat } from '@/features/assistant/useNewAssistantChat'
 import { AssistantSections } from '@/features/assistant/AssistantSections'
 import { AssistantToolActions } from '@/features/assistant/AssistantToolActions'
+import { AssistantNotChecked } from '@/features/assistant/AssistantNotChecked'
 import { AssistantToolActivity } from '@/features/assistant/AssistantToolActivity'
 import { assistantToolsCopy, type AssistantTool } from '@/features/assistant/assistantToolsCopy'
 import { AssistantQuestionCard } from '@/features/assistant/AssistantQuestionCard'
@@ -279,6 +280,10 @@ function RegistrationAssistantWorkspace() {
   const language = latestResponse?.language ?? latestResponse?.flow?.language ?? browserLanguage()
   const copy = guidedCopy(language)
   const toolCopy = assistantToolsCopy(language)
+  /** A bubble keeps the language of its own reply, not of the latest one. */
+  const replyLanguage = (response: AssistantChatResponse) =>
+    response.language ?? response.flow?.language ?? language
+  const replyCopy = (response: AssistantChatResponse) => guidedCopy(replyLanguage(response))
   const scheduleSteps = scheduleCopy(language).steps
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsButtonRef = useRef<HTMLButtonElement>(null)
@@ -1405,9 +1410,7 @@ function RegistrationAssistantWorkspace() {
                         {!greeting ? (
                           <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--color-info-bg)] px-4 py-2.5 text-sm leading-6 text-[var(--color-fg)]">
                             {tool
-                              ? assistantToolsCopy(response.flow?.language ?? language).actions[
-                                  tool
-                                ].label
+                              ? assistantToolsCopy(replyLanguage(response)).actions[tool].label
                               : message}
                           </div>
                         ) : null}
@@ -1416,22 +1419,27 @@ function RegistrationAssistantWorkspace() {
                             <BrandMark className="h-2.5" />
                           </span>
                           <div className="min-w-0 max-w-[90%] space-y-2 rounded-2xl rounded-tl-md border border-[var(--color-border)] bg-[var(--color-surface)]/75 px-4 py-3 text-sm leading-6 text-[var(--color-fg)]">
+                            {response.status === 'insufficient_data' ? (
+                              <AssistantNotChecked language={replyLanguage(response)} />
+                            ) : null}
                             <p>{response.reply}</p>
                             {response.student_context && (greeting || !response.flow) ? (
                               <p className="text-xs text-[var(--color-fg-muted)]">
                                 {response.student_context.source === 'sdu'
                                   ? 'SDU'
                                   : response.student_context.source === 'fixture'
-                                    ? copy.sampleData
+                                    ? replyCopy(response).sampleData
                                     : 'BYTAN'}{' '}
                                 ·{' '}
                                 {response.student_context.program
                                   ? `${response.student_context.program} · `
                                   : ''}
                                 {response.student_context.year
-                                  ? `${copy.year(response.student_context.year)} · `
+                                  ? `${replyCopy(response).year(response.student_context.year)} · `
                                   : ''}
-                                {copy.catalogCount(response.student_context.course_count)}
+                                {replyCopy(response).catalogCount(
+                                  response.student_context.course_count,
+                                )}
                               </p>
                             ) : null}
                             {response.question &&
@@ -1443,7 +1451,7 @@ function RegistrationAssistantWorkspace() {
                             ) ? (
                               <AssistantQuestionCard
                                 question={response.question}
-                                language={response.language ?? response.flow?.language ?? language}
+                                language={replyLanguage(response)}
                                 busy={true}
                                 answer={
                                   conversations.turns.find(
@@ -1457,18 +1465,22 @@ function RegistrationAssistantWorkspace() {
                             ) : null}
                             {response.eligible !== undefined && response.eligible !== null ? (
                               <p className="font-medium">
-                                {response.eligible ? copy.eligible : copy.notEligible}
+                                {response.eligible
+                                  ? replyCopy(response).eligible
+                                  : replyCopy(response).notEligible}
                               </p>
                             ) : null}
                             {response.course_codes?.length ? (
-                              <p>{copy.courseList(response.course_codes.join(', '))}</p>
+                              <p>
+                                {replyCopy(response).courseList(response.course_codes.join(', '))}
+                              </p>
                             ) : null}
                             {response.sections?.length || response.section_details?.length ? (
                               <AssistantSections
                                 response={response}
                                 selected={liveDraft.draft?.sections}
                                 busy={busy}
-                                language={language}
+                                language={replyLanguage(response)}
                                 onSelect={undefined}
                               />
                             ) : null}
@@ -1484,7 +1496,7 @@ function RegistrationAssistantWorkspace() {
                                 onApply={(timetable, preferences) =>
                                   void applyLiveVariant(timetable, draftRevision, preferences)
                                 }
-                                language={language}
+                                language={replyLanguage(response)}
                               />
                             ) : null}
                             {response.conflicts?.conflicts?.map((conflict, index) => (
@@ -1495,7 +1507,7 @@ function RegistrationAssistantWorkspace() {
                             ))}
                             <ConflictAlternatives
                               items={response.conflicts?.alternatives}
-                              language={language}
+                              language={replyLanguage(response)}
                             />
                             {response.reasons?.length ? (
                               <ul className="list-inside list-disc text-xs text-[var(--color-fg-muted)]">
@@ -1506,7 +1518,7 @@ function RegistrationAssistantWorkspace() {
                             ) : null}
                             <AssistantToolActivity
                               tools={response.tools_called}
-                              language={response.language ?? response.flow?.language ?? language}
+                              language={replyLanguage(response)}
                             />
                           </div>
                         </div>

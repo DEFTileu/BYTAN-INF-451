@@ -169,4 +169,77 @@ describe('assistant SSE transport', () => {
     })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['ru', 'Подключаюсь к BYTAN.'],
+    ['kk', 'BYTAN-ға қосылып жатыр.'],
+    ['en', 'Connecting to BYTAN.'],
+  ] as const)('shows the wait text in %s using the turn language', async (language, text) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    )
+    const { result, unmount } = renderHook(useAssistantChat, { wrapper })
+    act(() => {
+      void result.current
+        .mutateAsync({
+          conversationId: 'chat-1',
+          turn: { request_id: 'r1', revision: 1, message: 'hi', language },
+        })
+        .catch(() => undefined)
+    })
+    await waitFor(() => expect(result.current.progress).toBe(text))
+    unmount()
+  })
+
+  it('falls back to the browser language for the wait text of a plain message', async () => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, value: ['kk-KZ'] })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    )
+    const { result, unmount } = renderHook(useAssistantChat, { wrapper })
+    act(() => {
+      void result.current.mutateAsync('hello').catch(() => undefined)
+    })
+    await waitFor(() => expect(result.current.progress).toBe('BYTAN-ға қосылып жатыр.'))
+    unmount()
+    Object.defineProperty(navigator, 'languages', { configurable: true, value: ['ru-RU'] })
+  })
+
+  it.each([
+    ['ru', 'Thinking about your request.', 'Обдумываю твой запрос.'],
+    ['kk', 'Checking registration information.', 'Тіркелу деректері тексерілуде.'],
+    [
+      'ru',
+      'Message saved. Checking your registration data.',
+      'Сообщение сохранено. Проверяю твои учебные данные.',
+    ],
+    ['en', 'Checking your registration data.', 'Checking your registration data.'],
+  ] as const)('localizes the known server status %s: %s', async (language, message, expected) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `event: status\ndata: ${JSON.stringify({ event: 'status', message })}\n\n`,
+          ),
+        )
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })),
+    )
+    const { result, unmount } = renderHook(useAssistantChat, { wrapper })
+    act(() => {
+      void result.current
+        .mutateAsync({
+          conversationId: 'chat-1',
+          turn: { request_id: 'r1', revision: 1, message: 'hi', language },
+        })
+        .catch(() => undefined)
+    })
+    await waitFor(() => expect(result.current.progress).toBe(expected))
+    unmount()
+  })
 })

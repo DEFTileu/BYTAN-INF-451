@@ -691,7 +691,7 @@ describe('RegistrationAssistantPage', () => {
     await user.type(screen.getByPlaceholderText('Спроси BYTAN…'), 'Show courses now')
     await user.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
     expect(screen.getByText('Show courses now')).toBeInTheDocument()
-    expect(screen.getByText('Checking your registration data.')).toBeInTheDocument()
+    expect(screen.getByText('Проверяю твои учебные данные.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeDisabled()
 
     const originalHistory = getAssistantConversation.getMockImplementation()
@@ -2613,6 +2613,179 @@ describe('registration tools', () => {
       })
       expect(chatWithAssistant.mock.calls.at(-1)?.[0].body).not.toHaveProperty('message')
       expect(updateAssistantDraft).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('intent-routed replies', () => {
+  const eligibility = (language: 'ru' | 'kk' | 'en', reply: string): AssistantChatResponse => ({
+    intent: 'check_eligibility',
+    status: 'ok',
+    reply,
+    language,
+    course_codes: ['INF451'],
+    eligible: true,
+    reasons: [],
+    tools_called: ['check_eligibility'],
+  })
+
+  async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.type(screen.getByPlaceholderText(/BYTAN/), text)
+    await user.click(
+      screen.getByRole('button', { name: /Отправить сообщение|Send message|Хабарлама жіберу/ }),
+    )
+  }
+
+  it('renders a kk reply with kk labels even though the browser language is ru', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({ data: eligibility('kk', 'INF451 курсын ала аласың.') })
+    await renderPage('sdu_platform')
+    await ask(user, 'INF451 курсын аламын ба?')
+    await screen.findByText('INF451 курсын ала аласың.')
+    expect(screen.getByText('Рұқсат: бар')).toBeInTheDocument()
+    expect(screen.getByText('Пәндер: INF451')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Қолданылған құралдар' })).toBeInTheDocument()
+    expect(screen.getByText('Пререквизиттерді тексеру')).toBeInTheDocument()
+  })
+
+  it('renders a ru reply with ru labels', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({ data: eligibility('ru', 'Курс INF451 доступен.') })
+    await renderPage('sdu_platform')
+    await ask(user, 'Можно ли мне взять курс INF451?')
+    await screen.findByText('Курс INF451 доступен.')
+    expect(screen.getByText('Допуск: есть')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Использованные инструменты' })).toBeInTheDocument()
+  })
+
+  it('keeps the language of each reply when a ru reply is followed by an en reply', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({ data: eligibility('ru', 'Курс INF451 доступен.') })
+      .mockResolvedValueOnce({ data: eligibility('en', 'You can take INF451.') })
+    await renderPage('sdu_platform')
+    await ask(user, 'Можно ли мне взять курс INF451?')
+    await screen.findByText('Курс INF451 доступен.')
+    await ask(user, 'Can I take INF451?')
+    await screen.findByText('You can take INF451.')
+
+    expect(screen.getByText('Допуск: есть')).toBeInTheDocument()
+    expect(screen.getByText('Курсы: INF451')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Использованные инструменты' })).toBeInTheDocument()
+    expect(screen.getByText('Eligibility: Eligible')).toBeInTheDocument()
+    expect(screen.getByText('Courses: INF451')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Tools used' })).toBeInTheDocument()
+  })
+
+  it('shows the capabilities text and the goal menu for an out-of-scope request, with no verdict', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant.mockResolvedValue({
+      data: {
+        intent: 'unsupported',
+        status: 'ok',
+        language: 'ru',
+        reply: 'Я помогаю с курсами, секциями, расписанием и допуском. Выберите, что сделать.',
+        tools_called: [],
+        question: {
+          id: 'd'.repeat(32),
+          stage: 'goal',
+          purpose: 'clarification',
+          prompt: 'Что хотите сделать?',
+          mode: 'single',
+          allow_other: false,
+          options: [
+            { id: 'list_courses', title: 'Показать курсы' },
+            { id: 'list_sections', title: 'Найти секции' },
+            { id: 'check_eligibility', title: 'Проверить допуск' },
+            { id: 'build_timetable', title: 'Собрать расписание' },
+            { id: 'check_draft', title: 'Проверить план' },
+          ],
+        },
+      } satisfies AssistantChatResponse,
+    })
+    await renderPage('sdu_platform')
+    await ask(user, 'Расскажи анекдот')
+    await screen.findByText(/Я помогаю с курсами/)
+    expect(within(composerDock()).getAllByRole('radio')).toHaveLength(5)
+    expect(screen.queryByText(/^Допуск:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Курсы:/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it('continues a two-request clarification with only the narrowed options', async () => {
+    const user = userEvent.setup()
+    setupSavedDraft()
+    chatWithAssistant
+      .mockResolvedValueOnce({
+        data: {
+          intent: 'unsupported',
+          status: 'ok',
+          language: 'ru',
+          reply: 'Вы просите о двух вещах. С чего начать?',
+          tools_called: ['ask_question'],
+          question: {
+            id: 'e'.repeat(32),
+            stage: 'goal',
+            purpose: 'clarification',
+            prompt: 'С чего начать?',
+            mode: 'single',
+            allow_other: false,
+            options: [
+              { id: 'list_sections', title: 'Показать места' },
+              { id: 'build_timetable', title: 'Собрать расписание' },
+            ],
+          },
+        } satisfies AssistantChatResponse,
+      })
+      .mockResolvedValueOnce({ data: eligibility('ru', 'Места показаны.') })
+    await renderPage('sdu_platform')
+    await ask(user, 'Покажи места и собери расписание для INF451')
+    await screen.findByText('Вы просите о двух вещах. С чего начать?')
+    const dock = composerDock()
+    expect(within(dock).getAllByRole('radio')).toHaveLength(2)
+    expect(screen.getByText('Уточняющий вопрос')).toBeInTheDocument()
+    await user.click(within(dock).getByRole('radio', { name: 'Показать места' }))
+    await user.click(within(dock).getByRole('button', { name: 'Продолжить' }))
+    await screen.findByText('Места показаны.')
+    expect(chatWithAssistant.mock.calls.at(-1)?.[0].body.answer).toEqual({
+      question_id: 'e'.repeat(32),
+      selected: ['list_sections'],
+    })
+  })
+
+  it.each([
+    ['ru', 'Проверка не выполнялась'],
+    ['kk', 'Тексеру жүргізілмеді'],
+    ['en', 'Nothing was checked'],
+  ] as const)(
+    'marks an insufficient_data reply in %s and not a normal one',
+    async (language, label) => {
+      const user = userEvent.setup()
+      setupSavedDraft()
+      chatWithAssistant
+        .mockResolvedValueOnce({
+          data: {
+            intent: 'list_sections',
+            status: 'insufficient_data',
+            language,
+            reply: 'Reply without a check.',
+          } satisfies AssistantChatResponse,
+        })
+        .mockResolvedValueOnce({ data: eligibility(language, 'A checked answer.') })
+      await renderPage('sdu_platform')
+      await ask(user, 'Show quotas')
+      await screen.findByText('Reply without a check.')
+      const marker = screen.getByRole('note', { name: new RegExp(label) })
+      expect(within(marker).getByText(label)).toBeInTheDocument()
+      expect(marker.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+
+      await ask(user, 'Can I take INF451?')
+      await screen.findByText('A checked answer.')
+      expect(screen.getAllByRole('note')).toHaveLength(1)
     },
   )
 })

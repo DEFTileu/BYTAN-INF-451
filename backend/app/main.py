@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import api_router
+from app.core.app_logging import configure_app_logging
 from app.core.config import get_settings
 from app.core.errors import BytanError
 from app.core.session import assert_can_issue_sessions
@@ -39,6 +40,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    configure_app_logging()
     settings = get_settings()
     # Refuse to start production on the placeholder secret key rather than silently issuing
     # forgeable session cookies (app.core.session, CLAUDE.md §11).
