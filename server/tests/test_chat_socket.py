@@ -41,9 +41,10 @@ def test_signed_out_socket_gets_unauthenticated(signed_in, client):
 
 def test_bad_body_is_an_error_event(signed_in, client):
     with client.websocket_connect(f"/api/chats/{new_chat(client)}/ws") as ws:
+        ws.send_json({})
+        assert ws.receive_json()["event"] == "ready"
         ws.send_json({"nope": 1})
         assert ws.receive_json()["data"]["error"] == "invalid"
-
 
 def test_foreign_origin_is_refused(signed_in, client):
     with pytest.raises(WebSocketDisconnect) as closed:
@@ -161,4 +162,39 @@ def test_a_ticket_dies_with_logout(signed_in, client):
     client.post("/api/auth/logout")
     with TestClient(app).websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
         ws.send_json({"text": "hi", "ticket": ticket})
+        assert ws.receive_json()["data"]["error"] == "unauthenticated"
+
+
+def _until_done(ws):
+    events = []
+    while True:
+        frame = ws.receive_json()
+        events.append(frame["event"])
+        if frame["event"] in ("done", "error"):
+            return events
+
+
+def test_one_socket_serves_every_turn_of_a_chat(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
+    chat_id = new_chat(client)
+    ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
+    with TestClient(app).websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
+        ws.send_json({"ticket": ticket})
+        assert ws.receive_json()["event"] == "ready"
+        ws.send_json({"text": "hello"})
+        assert _until_done(ws)[-1] == "done"
+        ws.send_json({"text": "Build a conflict-free timetable"})
+        assert _until_done(ws)[-1] == "done"
+    assert len(client.get(f"/api/chats/{chat_id}").json()["messages"]) == 4
+
+
+def test_an_open_socket_stops_working_after_logout(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
+    chat_id = new_chat(client)
+    ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
+    with TestClient(app).websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
+        ws.send_json({"ticket": ticket})
+        assert ws.receive_json()["event"] == "ready"
+        client.post("/api/auth/logout")
+        ws.send_json({"text": "hello"})
         assert ws.receive_json()["data"]["error"] == "unauthenticated"

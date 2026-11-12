@@ -34,7 +34,10 @@ class FakeSocket {
   }
 
   send(raw: string) {
-    this.sent.push(JSON.parse(raw))
+    const frame = JSON.parse(raw) as Record<string, unknown>
+    this.sent.push(frame)
+    // The greeting with the ticket: the server answers "ready" and waits for messages.
+    if (!('text' in frame)) return queueMicrotask(() => this.deliver('ready', {}))
     if (this.live) return this.live.flush()
     for (const [event, data] of FakeSocket.script) this.deliver(event, data)
     this.close()
@@ -68,7 +71,11 @@ class Live implements LiveSocket {
 
   flush() {
     const socket = this.socket
-    if (!socket || socket.sent.length === 0) return
+    if (
+      !socket ||
+      !socket.sent.some((frame) => typeof frame === 'object' && frame && 'text' in frame)
+    )
+      return
     for (const [event, data] of this.buffered.splice(0)) socket.deliver(event, data)
     if (this.ended) socket.close()
   }
