@@ -262,7 +262,7 @@ export interface ApiErrorBody {
   message: string
 }
 
-/** Server-sent events of POST /api/chats/{id}/messages. */
+/** Frames of the chat WebSocket /api/chats/{id}/ws. */
 export type StreamEvent =
   | { event: 'tool'; data: ToolTrace }
   | { event: 'delta'; data: { text: string } }

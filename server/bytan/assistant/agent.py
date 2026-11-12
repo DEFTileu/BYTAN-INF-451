@@ -1,11 +1,9 @@
 """One assistant turn. Persists the user message, runs tools (OpenRouter when keyed, the keyword
-router otherwise), streams events, persists the reply. Event order: tool running/final, card,
-variants, question per tool; then delta chunks; then done (or error)."""
+router otherwise), streams events, persists the reply. Per tool: tool running/final, card,
+variants, question. Model text goes out as delta the moment OpenRouter sends it; then done (or error)."""
 
-import asyncio
 import json
 import logging
-import re
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -19,7 +17,6 @@ from bytan.schemas import ApiError, Card, Message, Question, SavedPlan, ToolTrac
 log = logging.getLogger(__name__)
 HISTORY = 8
 MAX_ROUNDS = 4
-DELAY = 0.03  # seconds between delta chunks, so streaming is visible
 
 
 class Turn:
@@ -68,13 +65,6 @@ def message_of(row: MessageRow) -> Message:
     )
 
 
-def _chunks(text: str) -> Iterator[str]:
-    """Three words per chunk; concatenated, the chunks give back the text."""
-    words = re.findall(r"\S+\s*", text)
-    for i in range(0, len(words), 3):
-        yield "".join(words[i:i + 3])
-
-
 def _args(raw: str) -> dict[str, Any]:
     try:
         value = json.loads(raw or "{}")
@@ -110,11 +100,15 @@ async def _llm_turn(turn: Turn, text: str, answer: dict | None,
         said, calls = "", []
         async for part in llm.stream_chat(messages, tools):
             if part["type"] == "text":
+                if not said and turn.text:
+                    yield "delta", {"text": "\n\n"}
+                    turn.text += "\n\n"
                 said += part["text"]
+                turn.text += part["text"]
+                yield "delta", {"text": part["text"]}
             else:
                 calls = part["calls"]
         if not calls:
-            turn.text = said.strip()
             return
         messages.append({"role": "assistant", "content": said or None, "tool_calls": [
             {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
@@ -128,7 +122,9 @@ async def _llm_turn(turn: Turn, text: str, answer: dict | None,
                 payload = {"status": "error", "note": "unknown tool"}
             messages.append({"role": "tool", "tool_call_id": call["id"],
                              "content": json.dumps(payload, ensure_ascii=False)})
-    turn.text = "I could not finish that answer. Please try again."
+    tail = ("\n\n" if turn.text else "") + "I could not finish that answer. Please try again."
+    turn.text += tail
+    yield "delta", {"text": tail}
 
 
 def _update_chat(chat: ChatRow, turn: Turn) -> None:
@@ -191,6 +187,7 @@ async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
     turn = Turn(ctx)
     chosen = _chosen_variant(chat, answer)
     try:
+        streamed = False
         if chosen:
             saved = save_variant(chat, chosen)
             card = Card(kind="saved", data={"variant": saved.variant.model_dump(mode="json")})
@@ -199,14 +196,14 @@ async def run_turn(ctx: Ctx, chat: ChatRow, text: str,
             chat.meta = f"Saved variant {chosen}"
             yield "card", card.model_dump(mode="json")
         elif settings().openrouter_key:
+            streamed = True
             async for event in _llm_turn(turn, text, answer, history):
                 yield event
         else:
             for event in _fallback_turn(turn, text):
                 yield event
-        for chunk in _chunks(turn.text.strip()):
-            yield "delta", {"text": chunk}
-            await asyncio.sleep(DELAY)
+        if not streamed and turn.text.strip():
+            yield "delta", {"text": turn.text.strip()}
         row = MessageRow(chat_id=chat.id, role="assistant", text=turn.text.strip(), payload={
             "tools": [t.model_dump(mode="json") for t in turn.tools],
             "cards": [c.model_dump(mode="json") for c in turn.cards],

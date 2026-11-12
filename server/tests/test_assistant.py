@@ -1,6 +1,5 @@
 """Assistant turns over HTTP, through the keyword router (no OpenRouter key in tests)."""
 
-import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +9,7 @@ from bytan.assistant import agent, fallback
 from bytan.config import Settings
 from bytan.db import Account, SessionLocal
 from bytan.main import app
+from tests.conftest import ws_turn
 
 
 @pytest.fixture(autouse=True)
@@ -17,20 +17,9 @@ def no_llm(monkeypatch):
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
 
 
-def parse(body: str) -> list[tuple[str, dict]]:
-    events = []
-    for block in body.strip().split("\n\n"):
-        fields = dict(line.split(": ", 1) for line in block.splitlines())
-        events.append((fields["event"], json.loads(fields["data"])))
-    return events
-
-
 def turn(client: TestClient, text: str) -> list[tuple[str, dict]]:
     chat = client.post("/api/chats", json={}).json()
-    response = client.post(f"/api/chats/{chat['id']}/messages", json={"text": text})
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/event-stream")
-    return parse(response.text)
+    return ws_turn(client, chat["id"], {"text": text})
 
 
 def assert_stream_shape(events: list[tuple[str, dict]]) -> None:
@@ -65,7 +54,7 @@ def test_build_timetable_streams_variants(signed_in, client):
 
 def test_timetable_saved_as_chat_title_and_meta(signed_in, client):
     chat = client.post("/api/chats", json={}).json()
-    client.post(f"/api/chats/{chat['id']}/messages", json={"text": "Build a conflict-free timetable"})
+    ws_turn(client, chat["id"], {"text": "Build a conflict-free timetable"})
     body = client.get(f"/api/chats/{chat['id']}").json()
     assert body["title"] == "Build a conflict-free timetable"
     assert body["messages"][0]["role"] == "user" and body["messages"][1]["role"] == "assistant"
@@ -114,7 +103,7 @@ def test_error_event_keeps_user_message(signed_in, client, monkeypatch):
 
     monkeypatch.setattr(agent.fallback, "route", broken)
     chat = client.post("/api/chats", json={}).json()
-    events = parse(client.post(f"/api/chats/{chat['id']}/messages", json={"text": "hello"}).text)
+    events = ws_turn(client, chat["id"], {"text": "hello"})
     assert events == [("error", {"error": "assistant_failed",
                                  "message": "The assistant could not answer. Your message is saved; try again."})]
     messages = client.get(f"/api/chats/{chat['id']}").json()["messages"]

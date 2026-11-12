@@ -8,20 +8,7 @@ import { AuthContext } from '@/features/auth/authContext'
 import type { Chat, Message, Variant } from '@/api/types'
 import { ASSISTANT_REPLY, ME, PROFILE, VARIANT, chatFixture } from '@/features/chat/fixtures'
 import { WorkspacePage } from './WorkspacePage'
-
-const encoder = new TextEncoder()
-
-/** A response whose body the test writes to event by event, like a live SSE connection. */
-function liveStream() {
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
-  return {
-    response: new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
-    emit: (event: string, data: unknown) =>
-      controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
-    close: () => controller.close(),
-  }
-}
+import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
 const withId = (id: string): Variant => ({ ...VARIANT, id })
 const userMsg = (text: string): Message => ({
@@ -42,13 +29,8 @@ const json = (body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const sse = (events: [string, unknown][]) =>
-  new Response(events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(''), {
-    status: 200,
-    headers: { 'Content-Type': 'text/event-stream' },
-  })
-
 let fetchMock: ReturnType<typeof vi.fn>
+let sockets: ReturnType<typeof installFakeSockets>
 
 const method = (init: unknown) => (init as RequestInit | undefined)?.method ?? 'GET'
 const requests = (path: string, verb = 'GET') =>
@@ -96,14 +78,13 @@ beforeEach(() => {
       ])
     if (url === '/api/chats' && verb === 'POST') return json(chatFixture('new1'))
     if (url === '/api/chats/new1') return json(chatFixture('new1', [ASSISTANT_REPLY]))
-    if (url === '/api/chats/new1/messages')
-      return sse([
-        ['delta', { text: 'Sure.' }],
-        ['done', ASSISTANT_REPLY],
-      ])
     throw new Error(`unexpected ${verb} ${url}`)
   })
   vi.stubGlobal('fetch', fetchMock)
+  sockets = installFakeSockets([
+    ['delta', { text: 'Sure.' }],
+    ['done', ASSISTANT_REPLY],
+  ])
 })
 
 afterEach(() => {
@@ -141,21 +122,20 @@ describe('WorkspacePage', () => {
     await user.click(screen.getByRole('button', { name: /Build my timetable/ }))
 
     await waitFor(() => expect(requests('/api/chats', 'POST')).toHaveLength(1))
-    await waitFor(() => expect(requests('/api/chats/new1/messages', 'POST')).toHaveLength(1))
-    const body = (requests('/api/chats/new1/messages', 'POST')[0]?.[1] as RequestInit).body
-    expect(JSON.parse(body as string)).toEqual({ text: SUGGESTED })
+    await waitFor(() => expect(sockets).toHaveLength(1))
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/new1\/ws$/)
+    await waitFor(() => expect(sockets[0]?.sent).toEqual([{ text: SUGGESTED }]))
   })
 
   it('disables Save while a turn streams and after it fails, showing only persisted variants', async () => {
     const user = userEvent.setup()
-    const stream = liveStream()
+    const stream = liveSocket()
     let chat: Chat = { ...chatFixture('c1'), variants: [withId('v-saved')] }
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/me/profile') return json(PROFILE)
       if (url === '/api/courses') return json([])
       if (url === '/api/chats') return json([])
       if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
-      if (url === '/api/chats/c1/messages') return stream.response
       throw new Error(`unexpected ${method(init)} ${url}`)
     })
     renderAt('/chat/c1')
@@ -177,12 +157,11 @@ describe('WorkspacePage', () => {
 
   it('shows the saved variant after a turn that saved a plan finishes', async () => {
     const user = userEvent.setup()
-    const stream = liveStream()
+    const stream = liveSocket()
     const saved = withId('v-saved')
     let chat: Chat = { ...chatFixture('c1'), variants: [saved] }
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
-      if (url === '/api/chats/c1/messages') return stream.response
       throw new Error(`unexpected ${url}`)
     })
     renderAt('/chat/c1')

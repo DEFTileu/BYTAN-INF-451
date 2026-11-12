@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, api, navigation, onSessionEnded, stream } from '@/api/http'
+import { ApiError, api, navigation, onSessionEnded, socket } from '@/api/http'
+import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -98,18 +99,20 @@ describe('api token renewal', () => {
   })
 })
 
-describe('stream token renewal', () => {
-  it('retries before any event is yielded', async () => {
-    const sse = 'event: delta\ndata: {"text":"Hi"}\n\n' + 'event: done\ndata: {"chat_id":"c1"}\n\n'
-    fetchMock
-      .mockResolvedValueOnce(expired())
-      .mockResolvedValueOnce(json({ ok: true }))
-      .mockResolvedValueOnce(
-        new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
-      )
+describe('socket token renewal', () => {
+  it('renews the cookie and reconnects when the first answer is token_expired', async () => {
+    const sockets = installFakeSockets()
+    const first = liveSocket()
+    const second = liveSocket()
+    first.emit('error', { error: 'token_expired', message: 'Access token expired' })
+    first.close()
+    second.emit('delta', { text: 'Hi' })
+    second.emit('done', { chat_id: 'c1' })
+    second.close()
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
     const events = []
-    for await (const event of stream('/api/chats/c1/messages', { text: 'x' })) {
+    for await (const event of socket('/api/chats/c1/ws', { text: 'x' })) {
       events.push(event)
     }
 
@@ -117,10 +120,7 @@ describe('stream token renewal', () => {
       { event: 'delta', data: { text: 'Hi' } },
       { event: 'done', data: { chat_id: 'c1' } },
     ])
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/chats/c1/messages',
-      '/api/auth/refresh',
-      '/api/chats/c1/messages',
-    ])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh'])
+    expect(sockets.map((s) => s.sent)).toEqual([[{ text: 'x' }], [{ text: 'x' }]])
   })
 })

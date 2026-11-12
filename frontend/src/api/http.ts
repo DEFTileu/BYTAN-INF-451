@@ -84,43 +84,62 @@ export async function api<T>(
   return (await response.json()) as T
 }
 
-/** POSTs `body` and yields each server-sent event until the stream closes. */
-export async function* stream(
+/** One connection: sends `body` once open, yields each frame, ends when the server closes. */
+async function* connect(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+  if (signal?.aborted) return
+  const url = new URL(path, window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const ws = new WebSocket(url)
+  const frames: StreamEvent[] = []
+  let closed = false
+  let wake: (() => void) | null = null
+  const notify = () => {
+    wake?.()
+    wake = null
+  }
+  ws.onopen = () => ws.send(JSON.stringify(body))
+  ws.onmessage = (message: MessageEvent<string>) => {
+    frames.push(JSON.parse(message.data) as StreamEvent)
+    notify()
+  }
+  ws.onclose = () => {
+    closed = true
+    notify()
+  }
+  const abort = () => ws.close()
+  signal?.addEventListener('abort', abort)
+  try {
+    for (;;) {
+      const next = frames.shift()
+      if (next) yield next
+      else if (closed) return
+      else await new Promise<void>((resolve) => (wake = resolve))
+    }
+  } finally {
+    signal?.removeEventListener('abort', abort)
+    if (ws.readyState <= 1) ws.close()
+  }
+}
+
+/**
+ * Runs one assistant turn over the chat WebSocket and yields its events until done or error. A
+ * `token_expired` answer renews the access cookie and connects once more.
+ */
+export async function* socket(
   path: string,
   body: unknown,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const response = await send(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify(body),
-    signal,
-  })
-  if (!response.ok || !response.body) {
-    throw new ApiError(response.status, await failureBody(response))
-  }
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += value
-    let end = buffer.indexOf('\n\n')
-    while (end !== -1) {
-      const raw = buffer.slice(0, end)
-      buffer = buffer.slice(end + 2)
-      let event = 'message'
-      let data = ''
-      for (const line of raw.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim()
-        else if (line.startsWith('data:')) data += line.slice(5).trim()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let renewed = false
+    for await (const event of connect(path, body, signal)) {
+      if (event.event === 'error' && event.data.error === 'token_expired' && attempt === 0) {
+        renewed = await refresh()
+        if (renewed) break
       }
-      if (data) {
-        const parsed = JSON.parse(data)
-        if (event === 'error') noteFailure(parsed)
-        yield { event, data: parsed } as StreamEvent
-      }
-      end = buffer.indexOf('\n\n')
+      if (event.event === 'error') noteFailure(event.data)
+      yield event
     }
+    if (!renewed) return
   }
 }

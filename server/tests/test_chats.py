@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from bytan.assistant import agent
 from bytan.config import Settings
 from bytan.main import app
+from tests.conftest import ws_turn
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +46,7 @@ def test_chat_crud(signed_in, client):
 def test_list_is_newest_first(signed_in, client):
     first = client.post("/api/chats", json={"title": "first"}).json()
     second = client.post("/api/chats", json={"title": "second"}).json()
-    client.post(f"/api/chats/{first['id']}/messages", json={"text": "hello"})
+    ws_turn(client, first["id"], {"text": "hello"})
     assert [c["id"] for c in client.get("/api/chats").json()] == [first["id"], second["id"]]
 
 
@@ -55,14 +56,14 @@ def test_another_account_gets_404(signed_in, client):
     assert other.get(f"/api/chats/{chat['id']}").status_code == 404
     assert other.patch(f"/api/chats/{chat['id']}", json={"title": "x"}).status_code == 404
     assert other.delete(f"/api/chats/{chat['id']}").status_code == 404
-    assert other.post(f"/api/chats/{chat['id']}/messages", json={"text": "hi"}).status_code == 404
+    assert ws_turn(other, chat["id"], {"text": "hi"})[0][1]["error"] == "not_found"
     assert other.put(f"/api/chats/{chat['id']}/plan", json={"variant_id": "A"}).status_code == 404
     assert other.get("/api/chats").json() == []
 
 
 def test_save_plan_stores_built_variant(signed_in, client):
     chat = client.post("/api/chats", json={}).json()
-    client.post(f"/api/chats/{chat['id']}/messages", json={"text": "Build a conflict-free timetable"})
+    ws_turn(client, chat["id"], {"text": "Build a conflict-free timetable"})
 
     saved = client.put(f"/api/chats/{chat['id']}/plan", json={"variant_id": "A"})
     assert saved.status_code == 200

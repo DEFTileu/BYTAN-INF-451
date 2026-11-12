@@ -1,7 +1,6 @@
 """Regression tests for the server review findings: answers that match tool results, bad tool
 arguments, passed courses, input limits, stream headers, retries and saving from a question."""
 
-import json
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -12,6 +11,7 @@ from bytan.assistant.tools import TOOLS, Ctx
 from bytan.catalog import Student, catalog
 from bytan.config import Settings
 from bytan.db import Account, MessageRow, SessionLocal
+from tests.conftest import ws_turn
 
 EMAIL = "student@sdu.edu.kz"
 
@@ -20,19 +20,9 @@ def no_llm(monkeypatch):
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
 
 
-def parse(body: str) -> list[tuple[str, dict]]:
-    events = []
-    for block in body.strip().split("\n\n"):
-        fields = dict(line.split(": ", 1) for line in block.splitlines())
-        events.append((fields["event"], json.loads(fields["data"])))
-    return events
-
-
 def send(client: TestClient, chat_id: str, text: str, answer=None) -> list[tuple[str, dict]]:
     body = {"text": text} | ({"answer": answer} if answer else {})
-    response = client.post(f"/api/chats/{chat_id}/messages", json=body)
-    assert response.status_code == 200
-    return parse(response.text)
+    return ws_turn(client, chat_id, body)
 
 
 def new_chat(client: TestClient) -> str:
@@ -85,13 +75,6 @@ def test_bad_argument_types_become_tool_errors(signed_in):  # R5
         bad_options = TOOLS["ask_question"].run(ctx, title="Pick", options=["a"])
     assert bad_limit.status == "error" and bad_limit.note == "bad arguments"
     assert bad_options.status == "error" and bad_options.note == "bad arguments"
-
-
-def test_stream_headers_disable_caching_and_buffering(signed_in, client, monkeypatch):  # R6
-    no_llm(monkeypatch)
-    response = client.post(f"/api/chats/{new_chat(client)}/messages", json={"text": "hello"})
-    assert response.headers["cache-control"] == "no-store"
-    assert response.headers["x-accel-buffering"] == "no"
 
 
 def test_retry_does_not_duplicate_user_message(signed_in, client, monkeypatch):  # R1

@@ -55,3 +55,15 @@ def signed_in(client):
     response = client.post("/api/auth/register", json={"email": EMAIL, "password": PASSWORD})
     assert response.status_code == 200
     return client
+
+
+def ws_turn(client: TestClient, chat_id: str, body: dict) -> list[tuple[str, dict]]:
+    """Runs one assistant turn over the chat WebSocket and returns its (event, data) frames."""
+    events = []
+    with client.websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
+        ws.send_json(body)
+        while True:
+            frame = ws.receive_json()
+            events.append((frame["event"], frame["data"]))
+            if frame["event"] in ("done", "error"):
+                return events

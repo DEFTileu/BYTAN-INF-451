@@ -39,7 +39,7 @@ Course tones: use `lib/tone.ts` (`toneOf(code, plan)` → `var(--color-cN…)`),
 | `frontend/src/components/icons/Icon.tsx` | `<Icon name="send" size={18} />` — 22 icons, animated |
 | `frontend/src/components/ui/primitives.tsx` | `Button` (primary/ink/secondary/ghost/danger; sm/md/lg), `IconButton` (label required), `Tag`, `Segmented` (sliding pill) |
 | `frontend/src/components/ui/BrandMark.tsx` | the logo. In every page header put `<BrandMark data-bi="tMark" />` + `<span data-bi="tWord">BYTAN</span>` — the launch animation (features/boot-intro, keep untouched) lands on them |
-| `frontend/src/api/types.ts`, `api/http.ts`, `api/queries.ts` | the contract, `api()`, `stream()` SSE generator, React Query hooks |
+| `frontend/src/api/types.ts`, `api/http.ts`, `api/queries.ts` | the contract, `api()`, `socket()` chat WebSocket, React Query hooks |
 | `frontend/src/lib/periods.ts`, `lib/tone.ts`, `lib/cn.ts`, `hooks/useTheme.ts` | SDU periods (P1 08:30 … P13 20:30–21:20), course colours, class merge, theme |
 | `frontend/src/features/auth/{authContext,useAuth,AuthProvider}.ts(x)`, `routes/` , `App.tsx` | auth state + routes `/`, `/chat/:chatId`, `/login`, `/register` |
 | `frontend/src/features/timetable/types.ts` | `TimetablePaneProps` — the pane's contract |

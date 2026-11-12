@@ -7,20 +7,7 @@ import { keys } from '@/api/queries'
 import type { ToolTrace } from '@/api/types'
 import { ASSISTANT_REPLY, VARIANT, chatFixture } from './fixtures'
 import { useChatStream } from './useChatStream'
-
-const encoder = new TextEncoder()
-
-/** A response whose body the test writes to event by event, like a live SSE connection. */
-function liveStream() {
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
-  return {
-    response: new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
-    emit: (event: string, data: unknown) =>
-      controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
-    close: () => controller.close(),
-  }
-}
+import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -35,7 +22,7 @@ const tool = (status: ToolTrace['status']): ToolTrace => ({
   note: status === 'running' ? 'placing 10 sections' : '3 variants',
 })
 
-let queue: Response[]
+let sockets: ReturnType<typeof installFakeSockets>
 let fetchMock: ReturnType<typeof vi.fn>
 let qc: QueryClient
 
@@ -46,13 +33,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   qc.setQueryData(keys.chat('c1'), chatFixture('c1'))
-  queue = []
+  sockets = installFakeSockets()
   fetchMock = vi.fn(async (url: string) => {
-    if (url.endsWith('/messages')) {
-      const next = queue.shift()
-      if (!next) throw new Error('no stream queued')
-      return next
-    }
     if (url === '/api/chats/c1') return json(chatFixture('c1', [ASSISTANT_REPLY]))
     if (url === '/api/chats') return json([])
     throw new Error(`unexpected ${url}`)
@@ -66,8 +48,7 @@ afterEach(() => {
 
 describe('useChatStream', () => {
   it('streams a tool, its text, the variants, then persists the turn on done', async () => {
-    const sse = liveStream()
-    queue.push(sse.response)
+    const sse = liveSocket()
     const { result } = renderHook(() => useChatStream('c1'), { wrapper })
 
     act(() => result.current.send({ text: 'Build my timetable' }))
@@ -92,10 +73,8 @@ describe('useChatStream', () => {
     sse.close()
     await waitFor(() => expect(result.current.live).toBeNull())
 
-    const sent = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/messages'))
-    expect(JSON.parse((sent?.[1] as RequestInit).body as string)).toEqual({
-      text: 'Build my timetable',
-    })
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws$/)
+    expect(sockets[0]?.sent).toEqual([{ text: 'Build my timetable' }])
 
     const cached = qc.getQueryData<{ messages: { role: string; text: string }[] }>(keys.chat('c1'))
     expect(cached?.messages.slice(-2).map((m) => [m.role, m.text])).toEqual([
@@ -106,9 +85,8 @@ describe('useChatStream', () => {
   })
 
   it('keeps the message and offers a retry when the stream errors', async () => {
-    const first = liveStream()
-    const second = liveStream()
-    queue.push(first.response, second.response)
+    const first = liveSocket()
+    const second = liveSocket()
     const { result } = renderHook(() => useChatStream('c1'), { wrapper })
 
     act(() => result.current.send({ text: 'Am I eligible for INF351?' }))
@@ -119,18 +97,15 @@ describe('useChatStream', () => {
 
     act(() => result.current.retry())
     await waitFor(() => expect(result.current.streaming).toBe(true))
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/messages'))).toHaveLength(
-      2,
-    )
+    expect(sockets).toHaveLength(2)
 
     second.emit('done', ASSISTANT_REPLY)
     second.close()
     await waitFor(() => expect(result.current.live).toBeNull())
   })
 
-  it('stop aborts the request and drops the half-written turn', async () => {
-    const sse = liveStream()
-    queue.push(sse.response)
+  it('stop closes the socket and drops the half-written turn', async () => {
+    const sse = liveSocket()
     const { result } = renderHook(() => useChatStream('c1'), { wrapper })
 
     act(() => result.current.send({ text: 'Compare' }))
@@ -139,5 +114,6 @@ describe('useChatStream', () => {
 
     act(() => result.current.stop())
     await waitFor(() => expect(result.current.live).toBeNull())
+    expect(sockets[0]?.readyState).toBe(3)
   })
 })

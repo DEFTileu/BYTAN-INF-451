@@ -83,7 +83,7 @@ server/
 | GET | /api/chats/{id} | | Chat, 404 for another account's chat |
 | PATCH | /api/chats/{id} | ChatRename | ChatSummary |
 | DELETE | /api/chats/{id} | | 204 |
-| POST | /api/chats/{id}/messages | SendMessage | **text/event-stream**, see below |
+| WS | /api/chats/{id}/ws | SendMessage (first frame) | `{event, data}` frames, see below |
 | PUT | /api/chats/{id}/plan | SavePlan | SavedPlan |
 
 Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status. Auth codes:
@@ -95,13 +95,16 @@ credit limit, transcript, study plan) so every screen has data without SDU.
 
 ## Streaming a turn
 
-`POST /api/chats/{id}/messages` persists the user message, then streams. Each event is
-`event: <name>\ndata: <json>\n\n`:
+Open a WebSocket to `/api/chats/{id}/ws` (same cookies; the Origin must match the host), send one
+SendMessage as JSON. The server persists the user message, then sends `{"event": <name>, "data": <json>}`
+frames and closes after `done` or `error`. Model text is forwarded as it arrives. Closing the socket
+stops the turn and its model call. Auth failures come back as an `error` frame (`token_expired`:
+refresh, then reconnect once).
 
 | event | data | UI |
 |---|---|---|
 | `tool` | ToolTrace (same `id` first with `running`, then final status) | trace row: spinner then check / warning |
-| `delta` | `{"text": "..."}` a few words at a time | appended to the answer, caret while open |
+| `delta` | `{"text": "..."}` as the model writes it | appended to the answer, caret while open |
 | `card` | Card | rich block under the text |
 | `question` | Question | question card with options |
 | `variants` | `{"variants": Variant[]}` | timetable pane updates |

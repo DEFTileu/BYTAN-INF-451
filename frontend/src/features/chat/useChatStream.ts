@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { stream } from '@/api/http'
+import { socket } from '@/api/http'
 import { keys } from '@/api/queries'
 import type { Card, Chat, Message, Question, SendMessage, ToolTrace, Variant } from '@/api/types'
 
@@ -60,8 +60,8 @@ export function useChatStream(chatId: string | undefined) {
 
       let done: Message | null = null
       try {
-        loop: for await (const ev of stream(
-          `/api/chats/${id}/messages`,
+        loop: for await (const ev of socket(
+          `/api/chats/${id}/ws`,
           payload,
           controller.signal,
         )) {
@@ -90,7 +90,7 @@ export function useChatStream(chatId: string | undefined) {
           }
         }
       } catch {
-        // Stop aborts the request; a dropped connection ends the loop the same way. Both fall through.
+        // Stop closes the socket; a dropped connection ends the loop the same way. Both fall through.
       }
 
       if (!isCurrent()) return

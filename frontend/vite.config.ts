@@ -22,6 +22,12 @@ export default defineConfig(({ mode }) => ({
           loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '').BYTAN_API_PROXY_TARGET ||
           'http://localhost:8000',
         changeOrigin: true,
+        ws: true,
+        // changeOrigin rewrites Host, and the server checks a socket's Origin against the original host.
+        configure: (proxy) =>
+          proxy.on('proxyReqWs', (proxyReq, req) =>
+            proxyReq.setHeader('x-forwarded-host', req.headers.host ?? ''),
+          ),
       },
     },
   },

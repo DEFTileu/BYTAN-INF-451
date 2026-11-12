@@ -1,21 +1,27 @@
 """Chats for the signed-in account. Another account's chat is a 404, never a 403."""
 
+import asyncio
+import contextlib
 import json
+from collections.abc import AsyncIterator
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from bytan import sdu_live
 from bytan.assistant.agent import message_of, run_turn, save_variant
 from bytan.assistant.tools import Ctx
-from bytan.catalog import Catalog, Student
-from bytan.data_source import get_catalog, get_student
+from bytan.data_source import get_catalog, get_student, live_data
 from bytan.db import Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
 )
-from bytan.security import current_account
+from bytan.security import AuthContext, current_account, current_auth
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
@@ -77,25 +83,71 @@ def delete_chat(chat_id: str, account: Account = Depends(current_account), db: S
     return Response(status_code=204)
 
 
-@router.post("/{chat_id}/messages")
-def send_message(chat_id: str, body: SendMessage, account: Account = Depends(current_account),
-                 student: Student = Depends(get_student), cat: Catalog = Depends(get_catalog),
-                 db: Session = Depends(get_db)) -> StreamingResponse:
-    _owned(db, account, chat_id)
-    account_id = account.id
+def _same_origin(ws: WebSocket) -> bool:
+    """Browsers always send Origin on a WebSocket and CORS does not apply, so check it here."""
+    origin = ws.headers.get("origin")
+    if origin is None:
+        return True  # not a browser
+    hosts = {ws.headers.get("host"), ws.headers.get("x-forwarded-host")}
+    return urlsplit(origin).netloc in hosts
 
-    async def events():
-        # Own session, reloaded by id: the request session closes before the stream ends.
-        # The `with` commits nothing itself; run_turn commits on success and rolls back on error.
-        with SessionLocal() as session:
-            acc = session.get(Account, account_id)
-            chat = session.get(ChatRow, chat_id)
-            ctx = Ctx(account=acc, student=student, cat=cat, db=session, chat=chat)
-            async for name, data in run_turn(ctx, chat, body.text, body.answer):
-                yield f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(events(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+async def _emit(ws: WebSocket, name: str, data: dict) -> None:
+    await ws.send_text(json.dumps({"event": name, "data": data}, ensure_ascii=False))
+
+
+def _load(db: Session, ws: WebSocket, chat_id: str) -> tuple[AuthContext, sdu_live.Loaded | None]:
+    auth = current_auth(ws, db)
+    _owned(db, auth.account, chat_id)
+    return auth, live_data(auth, db)  # may call SDU
+
+
+async def _until_disconnect(ws: WebSocket) -> None:
+    while (await ws.receive())["type"] != "websocket.disconnect":
+        pass  # extra frames during a turn are ignored
+
+
+async def _pump(ws: WebSocket, turn: AsyncIterator[tuple[str, dict]]) -> None:
+    async for name, data in turn:
+        await _emit(ws, name, data)
+
+
+@router.websocket("/{chat_id}/ws")
+async def chat_socket(ws: WebSocket, chat_id: str) -> None:
+    """One assistant turn per connection: the client sends SendMessage, the server sends
+    {"event", "data"} frames and closes after done or error. A client disconnect cancels the turn
+    at once, model call included; the user message stays saved and nothing else is."""
+    if not _same_origin(ws):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    try:
+        body = SendMessage.model_validate(await ws.receive_json())
+    except WebSocketDisconnect:
+        return
+    except (ValueError, ValidationError):
+        await _emit(ws, "error", {"error": "invalid", "message": "Send {text, answer?} as JSON."})
+        await ws.close()
+        return
+    with SessionLocal() as db, contextlib.suppress(WebSocketDisconnect):
+        try:
+            auth, live = await run_in_threadpool(_load, db, ws, chat_id)
+        except HTTPException as exc:
+            # shortcut: an SDU expiry cannot clear cookies over a socket; the client redirects to sign-in anyway.
+            await _emit(ws, "error", exc.detail)
+            await ws.close()
+            return
+        chat = db.get(ChatRow, chat_id)
+        ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=get_catalog(live), db=db, chat=chat)
+        pump = asyncio.create_task(_pump(ws, run_turn(ctx, chat, body.text, body.answer)))
+        gone = asyncio.create_task(_until_disconnect(ws))
+        finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)
+        pump.cancel()
+        gone.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await pump
+        if gone not in finished:
+            await ws.close()
 
 
 @router.put("/{chat_id}/plan", response_model=SavedPlan)

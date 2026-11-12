@@ -9,6 +9,7 @@ from typing import NoReturn
 
 import jwt
 from fastapi import Depends, HTTPException, Request, Response
+from starlette.requests import HTTPConnection
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -175,12 +176,12 @@ def end_all_sessions(response: Response, db: Session, account: Account) -> None:
     clear_cookies(response)
 
 
-def _bearer(request: Request) -> str | None:
+def _bearer(request: HTTPConnection) -> str | None:
     scheme, _, value = request.headers.get("authorization", "").partition(" ")
     return value.strip() if scheme.lower() == "bearer" and value.strip() else None
 
 
-def current_auth(request: Request, db: Session = Depends(get_db)) -> AuthContext:
+def current_auth(request: HTTPConnection, db: Session = Depends(get_db)) -> AuthContext:
     token = _bearer(request) or request.cookies.get(ACCESS_COOKIE)
     if not token:
         if request.cookies.get(REFRESH_COOKIE):  # only sent to /api/auth/*, where the client can refresh
