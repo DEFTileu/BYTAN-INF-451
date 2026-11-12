@@ -28,11 +28,17 @@ def _find(db: Session, email: str) -> Account | None:
 
 @router.get("/methods")
 def methods() -> SignInMethods:
-    return SignInMethods(email=True, sdu=bool(settings().sdu_client_id))
+    return SignInMethods(email=settings().email_sign_in, sdu=bool(settings().sdu_client_id))
+
+
+def _email_enabled() -> None:
+    if not settings().email_sign_in:
+        fail(404, "not_found", "Sign in with your SDU account")
 
 
 @router.post("/register")
 def register(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
+    _email_enabled()
     email = body.email.strip().lower()
     if not SDU_EMAIL.fullmatch(email):
         fail(422, "invalid_email", "Use your @sdu.edu.kz email")
@@ -54,6 +60,7 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
 
 @router.post("/login")
 def login(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
+    _email_enabled()
     account = _find(db, body.email.strip().lower())
     stored = account.password_hash if account and account.password_hash else DUMMY_HASH
     if not verify_password(body.password, stored) or account is None:

@@ -48,6 +48,7 @@ class FakeSdu:
         self.reject = False  # answer every data call with 401
         self.email = SDU_EMAIL.upper()
         self.token_forms: list[dict] = []
+        self.transcript_down = False  # the transcript endpoint answers 502
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = unquote(request.url.path)
@@ -66,6 +67,8 @@ class FakeSdu:
                                              "email": self.email})
         if path == "/api/sdu/profile":
             return httpx.Response(200, json={"program": "Information Systems"})
+        if path == "/api/integrations/v1/transcript" and self.transcript_down:
+            return httpx.Response(502)
         if path == "/api/integrations/v1/transcript":
             return httpx.Response(200, json={"courses": [
                 {"course_code": "MAT161", "course_name": "Calculus", "letter_grade": "B", "passed": True, "credits": 5},

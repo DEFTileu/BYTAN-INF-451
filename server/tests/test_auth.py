@@ -80,3 +80,14 @@ def test_refresh_token_is_stored_only_as_its_hash(signed_in):
     with SessionLocal() as db:
         rows = db.scalars(select(AuthSession)).all()
     assert [row.refresh_hash for row in rows] == [hashlib.sha256(token.encode()).hexdigest()]
+
+
+def test_production_has_no_email_accounts(client, monkeypatch):
+    from dataclasses import replace
+    from bytan.config import settings
+    from bytan.routes import auth
+    monkeypatch.setattr(auth, "settings", lambda: replace(settings(), email_sign_in=False))
+    assert client.get("/api/auth/methods").json()["email"] is False
+    body = {"email": "new@sdu.edu.kz", "password": "password123"}
+    assert client.post("/api/auth/register", json=body).status_code == 404
+    assert client.post("/api/auth/login", json=body).status_code == 404

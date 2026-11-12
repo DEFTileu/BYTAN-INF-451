@@ -102,10 +102,15 @@ def callback(
     try:
         token = from_thread.run(sdu_platform.exchange_code, code, verifier)
         profile = from_thread.run(sdu_platform.fetch_profile, token)
-        transcript = from_thread.run(sdu_platform.fetch_transcript, token)
     except sdu_platform.SduPlatformError as exc:
         logger.warning("sdu sign-in failed: %s", exc)
         return _failed()
+    try:
+        transcript = from_thread.run(sdu_platform.fetch_transcript, token)
+    except sdu_platform.SduPlatformError as exc:
+        # Grades are read live from the course list anyway; a transcript outage must not block sign-in.
+        logger.warning("sdu transcript unavailable at sign-in: %s", exc)
+        transcript = None
 
     account = db.scalar(select(Account).where(Account.sdu_id == profile["sdu_id"]))
     if account is None:
@@ -118,7 +123,8 @@ def callback(
     account.last_name = profile["last_name"]
     account.program = profile["program"] or account.program
     account.year = profile["year"] or account.year
-    account.transcript = transcript
+    if transcript is not None:
+        account.transcript = transcript
     account.synced_at = now()
     try:
         db.commit()

@@ -63,6 +63,8 @@ class Settings:
     # The old backend's names are accepted too, so the production .env keeps working.
     sdu_session_key: str = os.getenv("BYTAN_SDU_SESSION_KEY") or os.getenv("SDU_SESSION_KEY", "")
     sdu_client_id: str = os.getenv("SDU_CLIENT_ID") or os.getenv("SDU_PLATFORM_CLIENT_ID", "")
+    # Email accounts exist for local development and tests only; production signs in with SDU.
+    email_sign_in: bool = os.getenv("BYTAN_EMAIL_SIGN_IN", "false" if os.getenv("BYTAN_ENV") == "production" else "true").lower() == "true"
     sdu_client_secret: str = os.getenv("SDU_CLIENT_SECRET", "")
     sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL") or os.getenv("SDU_PLATFORM_REDIRECT_URI", "")
     sdu_base_url: str = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech")
