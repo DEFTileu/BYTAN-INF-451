@@ -27,7 +27,10 @@ from bytan.security import start_session
 
 router = APIRouter(prefix="/api/auth/sdu")
 NONCE_COOKIE = "bytan_sdu_nonce"
-_COOKIE_PATH = "/api/auth/sdu"
+# /api, not /api/auth/sdu: SDU Platform may return to the old backend's callback path (see LEGACY_CALLBACK).
+_COOKIE_PATH = "/api"
+# The redirect URI already registered with SDU Platform for BYTAN; served by the same handler.
+LEGACY_CALLBACK = "/api/v1/auth/sdu-platform/callback"
 _STATE_TTL = timedelta(minutes=10)
 NOTICE_COOKIE = "bytan_notice"  # read once by the sign-in page, so the URL stays plain /login
 logger = logging.getLogger(__name__)

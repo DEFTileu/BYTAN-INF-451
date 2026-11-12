@@ -1,3 +1,4 @@
+import json
 import os
 from dataclasses import dataclass
 from functools import lru_cache
@@ -21,15 +22,34 @@ def assert_local_db(url: str | URL, *, test: bool = False) -> None:
         raise RuntimeError(f"Refusing database port {parsed.port}: it is never this branch's database")
     if os.getenv("BYTAN_ENV") != "production" and (parsed.host not in LOCAL_HOSTS or parsed.port != LOCAL_PORT):
         raise RuntimeError(f"Refusing database {parsed.host}:{parsed.port}: expected 127.0.0.1:{LOCAL_PORT}")
-    if os.getenv("BYTAN_ENV") == "production" and parsed.database == "bytan":
-        raise RuntimeError("Refusing database 'bytan': it belongs to the old backend; server/ uses bytan_v2")
     if test and not (parsed.database or "").endswith("_test"):
         raise RuntimeError(f"Refusing database {parsed.database!r}: a test database name must end in _test")
 
 
+def _driver(url: str) -> str:
+    """Hosting platforms hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the psycopg driver named."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def _origins() -> tuple[str, ...]:
+    """Sites allowed to open the chat WebSocket from another host. BYTAN_ALLOWED_ORIGINS is
+    comma-separated; the old backend's CORS_ORIGINS (a JSON list) is read when it is unset."""
+    raw = os.getenv("BYTAN_ALLOWED_ORIGINS")
+    if raw is None and os.getenv("CORS_ORIGINS"):
+        try:
+            return tuple(json.loads(os.environ["CORS_ORIGINS"]))
+        except ValueError:
+            return ()
+    return tuple(o.strip() for o in (raw or "").split(",") if o.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
-    db_url: str = os.getenv("BYTAN_DB_URL", DEFAULT_DB_URL)
+    db_url: str = _driver(os.getenv("BYTAN_DB_URL", DEFAULT_DB_URL))
+    allowed_origins: tuple[str, ...] = _origins()
     env: str = os.getenv("BYTAN_ENV", "development")  # development | test | production
 
     # JWT access tokens (HS256) + rotating opaque refresh tokens.
@@ -44,7 +64,7 @@ class Settings:
     sdu_session_key: str = os.getenv("BYTAN_SDU_SESSION_KEY") or os.getenv("SDU_SESSION_KEY", "")
     sdu_client_id: str = os.getenv("SDU_CLIENT_ID") or os.getenv("SDU_PLATFORM_CLIENT_ID", "")
     sdu_client_secret: str = os.getenv("SDU_CLIENT_SECRET", "")
-    sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL", "")
+    sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL") or os.getenv("SDU_PLATFORM_REDIRECT_URI", "")
     sdu_base_url: str = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech")
     sdu_cache_seconds: int = int(os.getenv("SDU_CACHE_SECONDS", "300"))  # personal data, per SDU session
     sdu_sections_fresh_seconds: int = int(os.getenv("SDU_SECTIONS_FRESH_SECONDS", "120"))  # seats move during registration

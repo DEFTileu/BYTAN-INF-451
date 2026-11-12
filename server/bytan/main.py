@@ -38,6 +38,8 @@ def create_app() -> FastAPI:
                 raise
             continue
         app.include_router(module.router)
+        if name == "sdu":
+            app.add_api_route(module.LEGACY_CALLBACK, module.callback, methods=["GET"], include_in_schema=False)
 
     # Every error leaves as the flat ApiError shape the frontend reads: {"error", "message"}.
     @app.exception_handler(HTTPException)

@@ -69,6 +69,7 @@ beforeEach(() => {
       }) as MediaQueryList,
   )
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/socket')) return json({ ticket: 't' })
     const verb = method(init)
     if (url === '/api/me/profile') return json(PROFILE)
     if (url === '/api/courses') return json([])
@@ -123,7 +124,7 @@ describe('WorkspacePage', () => {
 
     await waitFor(() => expect(requests('/api/chats', 'POST')).toHaveLength(1))
     await waitFor(() => expect(sockets).toHaveLength(1))
-    expect(sockets[0]?.url).toMatch(/\/api\/chats\/new1\/ws$/)
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/new1\/ws\?ticket=t$/)
     await waitFor(() => expect(sockets[0]?.sent).toEqual([{ text: SUGGESTED }]))
   })
 
@@ -132,6 +133,7 @@ describe('WorkspacePage', () => {
     const stream = liveSocket()
     let chat: Chat = { ...chatFixture('c1'), variants: [withId('v-saved')] }
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/socket')) return json({ ticket: 't' })
       if (url === '/api/me/profile') return json(PROFILE)
       if (url === '/api/courses') return json([])
       if (url === '/api/chats') return json([])
@@ -161,6 +163,7 @@ describe('WorkspacePage', () => {
     const saved = withId('v-saved')
     let chat: Chat = { ...chatFixture('c1'), variants: [saved] }
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/socket')) return json({ ticket: 't' })
       if (url === '/api/chats/c1' && method(init) === 'GET') return json(chat)
       throw new Error(`unexpected ${url}`)
     })
@@ -186,6 +189,7 @@ describe('WorkspacePage', () => {
   it('resets the picked variant when the chat changes', async () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/socket')) return json({ ticket: 't' })
       if (url === '/api/chats')
         return json([
           { id: 'c1', title: 'Spring plan', meta: '', updated_at: '2026-11-12T09:00:00Z' },
