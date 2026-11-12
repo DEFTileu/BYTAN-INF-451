@@ -72,7 +72,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(screen.getByLabelText('SDU email'), 'student@gmail.com')
+    await user.type(await screen.findByLabelText('SDU email'), 'student@gmail.com')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -84,7 +84,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(screen.getByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'short')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -96,7 +96,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(screen.getByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -120,7 +120,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(screen.getByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -173,11 +173,22 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.click(screen.getByRole('tab', { name: 'Sign in' }))
+    await user.click(await screen.findByRole('tab', { name: 'Sign in' }))
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
     ).toBeInTheDocument()
     expect(screen.queryByText('At least 8 characters')).not.toBeInTheDocument()
+  })
+
+  it('offers only SDU sign-in when email accounts are off, and sends /register to sign-in', async () => {
+    serve({ '/api/auth/methods': respond({ email: false, sdu: true }) })
+    renderAuth('/register')
+
+    expect(await screen.findByRole('heading', { name: 'Sign in to BYTAN' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Continue with SDU Platform/ })).toBeInTheDocument()
+    expect(screen.queryByLabelText('SDU email')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Create one/)).not.toBeInTheDocument()
   })
 })

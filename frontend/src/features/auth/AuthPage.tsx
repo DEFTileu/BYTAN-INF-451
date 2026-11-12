@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 
 import { ApiError } from '@/api/http'
 import { useSignIn, useSignInMethods } from '@/api/queries'
@@ -40,7 +40,11 @@ function messageOf(error: unknown): string {
 
 export function AuthPage({ mode }: { mode: Mode }) {
   const navigate = useNavigate()
+  const methods = useSignInMethods()
+  // Production signs in with SDU only; email accounts exist for local development.
+  const email = methods.data?.email === true
   const register = mode === 'register'
+  if (register && methods.data && !email) return <Navigate to={LOGIN_PATH} replace />
   return (
     <div className="flex min-h-dvh flex-col bg-surface font-sans text-[15px] leading-normal text-fg lg:flex-row">
       <aside className="flex flex-col justify-between gap-12 bg-brand px-6 py-6 text-intro-fg lg:flex-1 lg:px-14 lg:py-10">
@@ -82,23 +86,27 @@ export function AuthPage({ mode }: { mode: Mode }) {
         <div className="anim-rise flex w-full max-w-[400px] flex-col gap-6">
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-[32px] leading-[1.2] font-medium">
-              {register ? 'Create your account' : 'Welcome back'}
+              {register ? 'Create your account' : email ? 'Welcome back' : 'Sign in to BYTAN'}
             </h1>
             <p className="text-fg-muted">
               {register
                 ? 'Start planning your semester in a minute.'
-                : 'Pick up your plan where you left it.'}
+                : email
+                  ? 'Pick up your plan where you left it.'
+                  : 'Use your SDU Platform account. BYTAN reads your study plan and grades.'}
             </p>
           </div>
-          <Segmented
-            role="tablist"
-            label="Account"
-            height={40}
-            items={TABS}
-            value={mode}
-            onChange={(id) => navigate(id === 'login' ? LOGIN_PATH : REGISTER_PATH)}
-          />
-          <AuthForm key={mode} mode={mode} />
+          {email && (
+            <Segmented
+              role="tablist"
+              label="Account"
+              height={40}
+              items={TABS}
+              value={mode}
+              onChange={(id) => navigate(id === 'login' ? LOGIN_PATH : REGISTER_PATH)}
+            />
+          )}
+          <AuthForm key={mode} mode={mode} email={email} />
         </div>
       </main>
     </div>
@@ -106,7 +114,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
 }
 
 /** Keyed by mode, so switching between create and sign in starts with empty fields and no stale error. */
-function AuthForm({ mode }: { mode: Mode }) {
+function AuthForm({ mode, email: withEmail }: { mode: Mode; email: boolean }) {
   const navigate = useNavigate()
   const [notice] = useState(readNotice)
   useEffect(clearNotice, [])
@@ -159,79 +167,87 @@ function AuthForm({ mode }: { mode: Mode }) {
               <Icon name="cap" size={18} />
               Continue with SDU Platform
             </a>
-            <p className="text-center text-[13px] text-fg-muted">
-              Recommended. Imports your study plan and transcript.
-            </p>
+            {withEmail && (
+              <p className="text-center text-[13px] text-fg-muted">
+                Recommended. Imports your study plan and transcript.
+              </p>
+            )}
           </div>
-          <div className="flex items-center gap-3 text-[13px] text-fg-subtle">
-            <span className="h-px flex-1 bg-line" />
-            or with email
-            <span className="h-px flex-1 bg-line" />
-          </div>
+          {withEmail && (
+            <div className="flex items-center gap-3 text-[13px] text-fg-subtle">
+              <span className="h-px flex-1 bg-line" />
+              or with email
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          )}
         </>
       )}
 
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="text-sm font-medium">
-            SDU email
-          </label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="name@sdu.edu.kz"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className={FIELD}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="text-sm font-medium">
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            autoComplete={register ? 'new-password' : 'current-password'}
-            placeholder="••••••••"
-            aria-describedby={register ? 'password-hint' : undefined}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className={FIELD}
-          />
-          {register && (
-            <span id="password-hint" className="text-[13px] text-fg-muted">
-              At least 8 characters
-            </span>
-          )}
-        </div>
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          disabled={signIn.isPending}
-          className={cn('h-[52px] w-full rounded-xl', FOCUS)}
-        >
-          {signIn.isPending
-            ? register
-              ? 'Creating account…'
-              : 'Signing in…'
-            : register
-              ? 'Create account'
-              : 'Sign in'}
-        </Button>
-      </form>
+      {withEmail && (
+        <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="email" className="text-sm font-medium">
+              SDU email
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="name@sdu.edu.kz"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={FIELD}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="password" className="text-sm font-medium">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              autoComplete={register ? 'new-password' : 'current-password'}
+              placeholder="••••••••"
+              aria-describedby={register ? 'password-hint' : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={FIELD}
+            />
+            {register && (
+              <span id="password-hint" className="text-[13px] text-fg-muted">
+                At least 8 characters
+              </span>
+            )}
+          </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            disabled={signIn.isPending}
+            className={cn('h-[52px] w-full rounded-xl', FOCUS)}
+          >
+            {signIn.isPending
+              ? register
+                ? 'Creating account…'
+                : 'Signing in…'
+              : register
+                ? 'Create account'
+                : 'Sign in'}
+          </Button>
+        </form>
+      )}
 
-      <p className="text-center text-sm text-fg-muted">
-        {register ? 'Already have an account?' : 'New to BYTAN?'}{' '}
-        <Link
-          to={register ? LOGIN_PATH : REGISTER_PATH}
-          className={cn('rounded px-1 py-1 font-medium text-accent-ink hover:underline', FOCUS)}
-        >
-          {register ? 'Sign in' : 'Create one'}
-        </Link>
-      </p>
+      {withEmail && (
+        <p className="text-center text-sm text-fg-muted">
+          {register ? 'Already have an account?' : 'New to BYTAN?'}{' '}
+          <Link
+            to={register ? LOGIN_PATH : REGISTER_PATH}
+            className={cn('rounded px-1 py-1 font-medium text-accent-ink hover:underline', FOCUS)}
+          >
+            {register ? 'Sign in' : 'Create one'}
+          </Link>
+        </p>
+      )}
     </div>
   )
 }

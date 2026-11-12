@@ -21,6 +21,6 @@ describe('LandingPage', () => {
     expect(screen.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '#how')
     expect(screen.getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '#faq')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
-    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/login')
   })
 })

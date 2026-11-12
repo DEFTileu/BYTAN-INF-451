@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Icon, type IconName } from '@/components/icons/Icon'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { cn } from '@/lib/cn'
-import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
+import { LOGIN_PATH } from '@/routes/paths'
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const SECTION = 'mx-auto flex max-w-[1200px] flex-col px-4 sm:px-6'
@@ -113,7 +113,7 @@ export function LandingPage() {
               Sign in
             </Link>
             <Link
-              to={REGISTER_PATH}
+              to={LOGIN_PATH}
               className={cn(
                 'press inline-flex h-11 items-center rounded-[10px] bg-accent px-[18px] text-[15px] font-medium text-white hover:bg-accent-hover',
                 FOCUS,
@@ -143,7 +143,7 @@ export function LandingPage() {
             </p>
             <div {...rise(2)} className="anim-rise flex flex-wrap gap-3">
               <Link
-                to={REGISTER_PATH}
+                to={LOGIN_PATH}
                 className={cn(
                   'press inline-flex h-[52px] items-center gap-2 rounded-xl bg-accent px-6 font-medium text-white hover:bg-accent-hover',
                   FOCUS,
@@ -163,7 +163,7 @@ export function LandingPage() {
               </a>
             </div>
             <p {...rise(2)} className="anim-rise text-sm text-fg-muted">
-              Sign in with your SDU account or an @sdu.edu.kz email
+              Sign in with your SDU Platform account
             </p>
           </div>
 
@@ -337,7 +337,7 @@ export function LandingPage() {
             Ready for registration week?
           </h2>
           <Link
-            to={REGISTER_PATH}
+            to={LOGIN_PATH}
             className={cn(
               'press inline-flex h-[52px] items-center rounded-xl bg-accent px-7 font-medium text-white hover:bg-accent-hover',
               FOCUS,

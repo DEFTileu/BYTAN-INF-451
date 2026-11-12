@@ -190,3 +190,9 @@ def test_old_callback_path_signs_in_too(client, sdu):
     response = client.get("/api/v1/auth/sdu-platform/callback", params={"code": "sdu-code", "state": state},
                           follow_redirects=False)
     assert response.headers["location"] == "/"
+
+
+def test_sign_in_works_while_the_transcript_endpoint_is_down(client, sdu):
+    sdu.transcript_down = True
+    sign_in(client, sdu)
+    assert client.get("/api/auth/me").status_code == 200
