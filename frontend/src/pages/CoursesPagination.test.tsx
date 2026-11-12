@@ -10,6 +10,7 @@ import { CoursesPage } from '@/pages/CoursesPage'
 const api = vi.hoisted(() => ({
   listCourses: vi.fn(),
   checkEligibility: vi.fn(),
+  recommendCourses: vi.fn(),
 }))
 
 vi.mock('@/api/generated', () => api)
@@ -73,6 +74,14 @@ beforeEach(() => {
   api.listCourses.mockImplementation(fakeServer)
   api.checkEligibility.mockImplementation(() =>
     ok({ course_code: 'X', eligible: true, reasons: [] }),
+  )
+  api.recommendCourses.mockImplementation(() =>
+    ok({
+      complete: true,
+      items: [],
+      missing_data: [],
+      credit_budget: { applied: false, remaining_credits: null },
+    }),
   )
 })
 

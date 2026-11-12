@@ -1,0 +1,43 @@
+function credits(count: number) {
+  return `${count} ${count === 1 ? 'credit' : 'credits'}`
+}
+
+export const recommendationCopy = {
+  heading: 'Recommended for you',
+  intro: 'Best fit first, by your plan and credits. You decide; nothing is registered.',
+  rank: (n: number, total: number) => `Recommendation ${n} of ${total}`,
+  credits,
+  reasonsLabel: (code: string) => `Why ${code} is recommended`,
+  add: 'Add to selection',
+  remove: 'Remove from selection',
+  addLabel: (code: string) => `Add ${code} to selection`,
+  removeLabel: (code: string) => `Remove ${code} from selection`,
+  selected: 'Selected',
+  budgetOn: (n: number) => `Ranked for ${n} remaining credits.`,
+  budgetOff: 'Credit budget not applied yet.',
+  stale: (n: number) => `Selection changed. Rank for ${n} remaining credits?`,
+  staleNoBudget: 'Selection changed. Rank without a credit budget?',
+  update: 'Update ranking',
+  updating: 'Updating ranking…',
+  updated: (n: number) => `Ranking updated. ${n} ${n === 1 ? 'course' : 'courses'}.`,
+  added: (code: string) => `${code} added to selection.`,
+  removed: (code: string) => `${code} removed from selection.`,
+  loading: 'Loading recommendations',
+  emptyTitle: 'No course to recommend right now',
+  emptyBody:
+    'Nothing in the catalog is open to you on your current record. Browse the catalog below.',
+  errorTitle: 'Could not load recommendations',
+  errorBody: 'The catalog below still works. Try again.',
+  retry: 'Try again',
+  needsTitle: 'Recommendations need more data',
+  needsBody: 'BYTAN cannot rank reliably without:',
+  needsNext: 'Add it in your profile, then update the ranking.',
+  needsWait: 'Rankings will appear here when this data becomes available.',
+  needsPartial: 'Showing what can be ranked from the data we have.',
+  openProfile: 'Open profile',
+  titleMissing: 'Title unavailable',
+  creditsMissing: 'Credits unknown',
+  addLoading: 'Loading course details…',
+  addFailed: 'Course details could not be loaded.',
+  retryDetails: (code: string) => `Retry course details for ${code}`,
+}

@@ -59,14 +59,15 @@ continues through `PUT /api/v1/account/preferences`.
 The current SDU Platform course payload contains no prerequisite graph. Missing prerequisite
 rules must never become empty rules. BYTAN does not enforce semester credit limits: supplied
 limits and their availability are profile metadata and never block a selection, draft
-or recommendation.
+or recommendation. The one budget-shaped input is the optional REST parameter
+`remaining_credits` of `GET /api/v1/recommendations`, described below.
 
 The one place a limit is read is the catalog's tentative selection (BYTAN-23). `POST
 /api/v1/eligibility/check` returns an advisory `credit_summary`: the credits of the distinct known
 selected courses against the student's limit, a warning when the total exceeds it, and
 `limit_known=false` with a `data_unavailable` reason when no limit is known. It is never a
 verdict: it does not change any course's eligibility, does not block a selection, and is not
-returned to model tools, drafts or recommendations. An unknown limit is never treated as zero or
+returned to model tools or drafts. An unknown limit is never treated as zero or
 unlimited.
 
 Eligibility has an additive `complete` field. A known rejection, such as already passed, can
@@ -89,8 +90,16 @@ A timetable is a time plan, not permission to register.
   certify its dependent course. Explicit candidate lists remain
   available for forward planning; `include_ineligible` retains the goals/locked-course view.
 - Selection validation checks prerequisites, completed courses and co-requisite eligibility.
-  A rejected co-requisite cannot enable another course. There is no credit accumulation,
-  credit-budget filter or credit-fit scoring signal.
+  A rejected co-requisite cannot enable another course. There is no credit accumulation
+  or credit-budget filter.
+- Recommendations (`GET /api/v1/recommendations`): an optional integer `remaining_credits >= 0`
+  switches on the advisory `fits_credit_budget` signal (weight 4.0, earned when the course's
+  credits do not exceed the remaining credits). It reorders and never removes a course; without
+  it the signal is silent and the response says `credit_budget.applied=false`. A study-plan
+  course is always ranked above every course outside the plan (sort key, not a weight); inside
+  each group the order is score, then course code. The response carries `complete` and
+  `missing_data` (same vocabulary as the registration context), so an empty list caused by
+  unknown prerequisite rules is reported as `complete=false` with a `prerequisites` gap.
 - Required free days are hard constraints; preferred free days only rank feasible schedules.
 - Building fails the full request if any requested course lacks usable sections. Known overlaps
   can return a proven blocking section pair. The REST builder excludes sections with unknown
@@ -113,8 +122,8 @@ A timetable is a time plan, not permission to register.
   `prerequisites_known=false`. Clients must consult that flag instead of interpreting null as
   no requirements. Eligibility exposes `complete`. Legacy profile/studies credit metadata remains
   deprecated for compatibility. Registration context and draft validation no longer expose credit
-  policy fields. The REST recommendation parameter `remaining_credits` is deprecated and ignored;
-  it is removed from model tools.
+  policy fields. The REST recommendation parameter `remaining_credits` is an advisory ranking
+  input again (see above); it is not part of the model tools.
 
 These behavior corrections, the search-counter semantics and nullable course-detail fields are compatibility changes.
 OpenAPI and the generated TypeScript client are regenerated together. No schema persistence

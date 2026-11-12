@@ -5,7 +5,7 @@ import re
 from time import monotonic
 from typing import Iterator, Optional
 
-from app.ai.orchestration.local_intent import classify_locally
+from app.ai.orchestration.local_intent import classify_locally, is_recommendation_request
 from app.ai.orchestration.openrouter import PlanExtractor
 from app.ai.orchestration.provider import ModelProvider
 from app.ai.orchestration.schedule_preferences import preference_delta
@@ -207,6 +207,13 @@ class AssistantService:
                     for row in sections
                 ],
                 sections_fetched_at=fetched_at,
+            )
+        if plan.intent == "unsupported" and is_recommendation_request(request.message):
+            from app.ai.orchestration.guided_assistant import message_language
+            from app.ai.orchestration.recommendation_redirect import recommendation_redirect
+
+            return self._missing(
+                "unsupported", recommendation_redirect(message_language(request.message) or "en")
             )
         if plan.intent != "check_eligibility" or not canonical:
             return self._missing("unsupported", "Name a course code to check eligibility.")

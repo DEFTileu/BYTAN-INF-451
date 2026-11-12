@@ -51,11 +51,49 @@ MODIFIERS = re.compile(
 )
 
 
+# "What should I take" is a request to rank courses, which the chat does not do. It is only claimed
+# when the catalog-list family is the sole other match, so "recommend me a timetable" or "which
+# courses should I take, and show seats" keep their own routing.
+_PICK = r"(?:take|register(?:\s+for)?|choose|pick|enrol+|enroll|study|sign\s+up\s+for)"
+# A bare "what should I take" asks about courses; "which variant/option/one should I take" or a
+# choice between named courses does not, so an object must be a course noun or absent.
+_BARE_END = r"(?:\s+(?:this|next|in|for|the|my|during|at)\b[^?.!,]*)?\s*[?.!]?\s*$"
+RECOMMENDATION = re.compile(
+    rf"\b(?:what|which)\s+(?:\w+\s+){{0,2}}?(?:courses?|classes|subjects|electives)\s+"
+    rf"(?:should\s+(?:i|we)|to)\s+{_PICK}\b|"
+    rf"\bwhat\s+(?:should\s+(?:i|we)|to)\s+{_PICK}\b{_BARE_END}|"
+    r"\bwhat\s+(?:do|would)\s+you\s+(?:recommend|suggest)\b|"
+    r"\brecommend\w*\s+(?:me\s+|us\s+)?(?:some\s+|a\s+few\s+|any\s+)?(?:\w+\s+)?"
+    r"(?:courses?|classes|subjects|electives)\b|"
+    r"\b(?:course|class)\s+recommendations?\b|"
+    r"^\W*(?:(?:any|some)\s+)?recommendations?\s*[?.!]?\s*$|"
+    r"\bsuggest\w*\s+(?:me\s+|us\s+)?(?:some\s+|a\s+few\s+)?(?:courses|classes|subjects)\b|"
+    r"\bhelp\s+me\s+(?:to\s+)?(?:choose|pick|select)\s+(?:my\s+)?(?:courses|classes)\b|"
+    r"(?<!\w)что\s+(?:мне\s+)?(?:лучше\s+)?(?:взять|выбрать|записаться|пройти)(?!\w)"
+    r"(?:\s+(?:в|на|этом|этот|следующ\w*|семестр\w*|сейчас)(?!\w)[^?.!,]*)?\s*[?.!]?\s*$|"
+    r"(?<!\w)какие\s+(?:\w+\s+){0,2}?(?:курсы|предметы|дисциплины)\s+"
+    r"(?:мне\s+(?:взять|брать|выбрать|выбирать|пройти|записаться)|"
+    r"(?:мне\s+)?(?:стоит|лучше|посоветуешь|порекомендуешь))(?!\w)|"
+    r"(?<!\w)(?:посовет|порекоменд|рекоменд)\w*\s+(?:мне\s+)?(?:\w+\s+){0,2}?"
+    r"(?:курс|предмет|дисциплин)\w*|"
+    r"(?<!\w)(?:посовет|порекоменд|рекоменд)\w*\s*[?.!]?\s*$|"
+    r"(?<!\w)предложи\w*\s+(?:мне\s+)?(?:курсы|предметы)(?!\w)|"
+    r"(?<!\w)қандай\s+(?:курс|пән)\w*\s+(?:ал(?:уым|ғаным)|алсам\s+(?:екен|дұрыс|жақсы)|"
+    r"таңда(?:уым|ғаным)|таңдасам\s+(?:екен|дұрыс|жақсы))\w*|"
+    r"(?<!\w)(?:курс|пән)\w*\s+(?:\w+\s+)?(?:ұсын|ұсыныс|кеңес\s+бер)\w*|"
+    r"(?<!\w)(?:ұсын|ұсыныс|кеңес\s+бер)\w*\s+(?:\w+\s+)?(?:курс|пән)\w*|"
+    r"^\W*(?:маған\s+)?(?:ұсын|ұсыныс|кеңес\s+бер)\w*\s*[?.!]?\s*$",
+    re.IGNORECASE,
+)
+# A named course turns "what should I take" into a question about that course, not a ranking.
+COURSE_CODE = re.compile(r"(?<![A-Z0-9])[A-Z]{2,4}\s*-?\s*\d{2,4}(?![A-Z0-9])")
+
+
 @dataclass(frozen=True)
 class LocalIntent:
     plan: AssistantPlan  # the safe fallback when confidence is low; unsupported if negated
     confidence: Literal["high", "low"]
-    reason: Literal["single_match", "no_match", "negated", "multiple_intents"]
+    reason: Literal["single_match", "no_match", "negated", "multiple_intents", "recommendation"]
     candidate: AssistantPlan  # first keyword family, if any
 
 
@@ -74,14 +112,30 @@ def classify_locally(message: str) -> LocalIntent:
     # A draft check naturally mentions the schedule; the more specific intent wins.
     if "check_draft" in matched:
         matched = [name for name in matched if name != "build_timetable"]
+    remainder = remove_preference_spans(message)
+    # Negation inside a preference phrase ("no classes on Friday") belongs to that preference.
+    negated = bool(NEGATION.search(remainder) or MODIFIERS.search(remainder))
+    if (
+        not negated
+        and set(matched) <= {"list_courses"}
+        and RECOMMENDATION.search(message.strip())
+        and not COURSE_CODE.search(message.upper())
+    ):
+        unsupported = AssistantPlan(intent="unsupported")
+        return LocalIntent(unsupported, "high", "recommendation", unsupported)
     if not matched:
         unsupported = AssistantPlan(intent="unsupported")
         return LocalIntent(unsupported, "low", "no_match", unsupported)
     picked = AssistantPlan(intent=matched[0])
-    # Negation inside a preference phrase ("no classes on Friday") belongs to that preference.
-    remainder = remove_preference_spans(message)
-    if NEGATION.search(remainder) or MODIFIERS.search(remainder):
+    if negated:
         return LocalIntent(AssistantPlan(intent="unsupported"), "low", "negated", picked)
     if len(matched) > 1:
         return LocalIntent(picked, "low", "multiple_intents", picked)
     return LocalIntent(picked, "high", "single_match", picked)
+
+
+def is_recommendation_request(message: str) -> bool:
+    """True when the message asks which courses to take, a ranking the chat does not produce."""
+    if not RECOMMENDATION.search(message.strip()):
+        return False
+    return classify_locally(message).reason == "recommendation"

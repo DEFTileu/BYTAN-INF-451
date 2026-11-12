@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Optional
 
+from app.ai.orchestration.local_intent import is_recommendation_request
+from app.ai.orchestration.recommendation_redirect import recommendation_redirect
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.assistant_plan import AssistantPlan
 from app.ai.schemas.conversation import ConversationState, PreferencesDelta, StoredPreferences
@@ -399,6 +401,8 @@ class GuidedAssistant:
                 else (plan or self.assistant.interpret(text)).intent
             )
             if goal == "unsupported":
+                if is_recommendation_request(text):
+                    return self._question("goal", reply=recommendation_redirect(lang))
                 return self._question("goal", reply=self.words["about"] if text.strip() else None)
             self.state.goal = goal
             if goal == "list_courses":

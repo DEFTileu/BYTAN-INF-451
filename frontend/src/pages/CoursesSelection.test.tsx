@@ -6,17 +6,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   CourseListItemRead,
+  RecommendationRead,
+  RecommendationResponse,
   SelectionEligibilityResponse,
   SelectionCreditSummaryRead,
 } from '@/api/generated'
 import { CoursesPage } from '@/pages/CoursesPage'
 
-const { listCourses, checkEligibilityForSelection, checkEligibility } = vi.hoisted(() => ({
-  listCourses: vi.fn(),
-  checkEligibilityForSelection: vi.fn(),
-  checkEligibility: vi.fn(),
+const { listCourses, checkEligibilityForSelection, checkEligibility, recommendCourses, getCourse } =
+  vi.hoisted(() => ({
+    listCourses: vi.fn(),
+    checkEligibilityForSelection: vi.fn(),
+    checkEligibility: vi.fn(),
+    recommendCourses: vi.fn(),
+    getCourse: vi.fn(),
+  }))
+vi.mock('@/api/generated', () => ({
+  listCourses,
+  checkEligibilityForSelection,
+  checkEligibility,
+  recommendCourses,
+  getCourse,
 }))
-vi.mock('@/api/generated', () => ({ listCourses, checkEligibilityForSelection, checkEligibility }))
 const COURSES: CourseListItemRead[] = ['INF451', 'INF271'].map((code) => ({
   code,
   title: code === 'INF451' ? 'Project Management' : 'Databases',
@@ -45,6 +56,16 @@ const response = (summary: Partial<SelectionCreditSummaryRead> = {}) => ({
       },
     ],
   } satisfies SelectionEligibilityResponse,
+  response: { ok: true, status: 200 },
+})
+const recommended = (items: RecommendationRead[], extra: Partial<RecommendationResponse> = {}) => ({
+  data: {
+    complete: true,
+    items,
+    missing_data: [],
+    credit_budget: { applied: false, remaining_credits: null },
+    ...extra,
+  } satisfies RecommendationResponse,
   response: { ok: true, status: 200 },
 })
 const catalog = (items = COURSES) => ({
@@ -76,6 +97,7 @@ beforeEach(() => {
   })
   listCourses.mockResolvedValue(catalog())
   checkEligibilityForSelection.mockResolvedValue(response())
+  recommendCourses.mockResolvedValue(recommended([]))
 })
 
 describe('tentative catalog selection', () => {

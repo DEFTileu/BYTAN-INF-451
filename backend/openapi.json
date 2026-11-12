@@ -1991,6 +1991,32 @@
         "title": "CourseRead",
         "type": "object"
       },
+      "CreditBudgetRead": {
+        "properties": {
+          "applied": {
+            "description": "True when a remaining-credits budget was supplied and used for ranking.",
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "remaining_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The remaining credits used; null when no budget was applied.",
+            "title": "Remaining Credits"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "title": "CreditBudgetRead",
+        "type": "object"
+      },
       "DataGapRead": {
         "properties": {
           "course_codes": {
@@ -2524,16 +2550,35 @@
       },
       "RecommendationResponse": {
         "properties": {
+          "complete": {
+            "description": "False when data the ranking needs is missing; see missing_data.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "credit_budget": {
+            "$ref": "#/components/schemas/CreditBudgetRead",
+            "description": "Whether the advisory credit-fit signal was applied. It never removes a course."
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RecommendationRead"
             },
             "title": "Items",
             "type": "array"
+          },
+          "missing_data": {
+            "description": "What the ranking could not know, e.g. prerequisite rules. Empty if complete.",
+            "items": {
+              "$ref": "#/components/schemas/DataGapRead"
+            },
+            "title": "Missing Data",
+            "type": "array"
           }
         },
         "required": [
-          "items"
+          "items",
+          "credit_budget",
+          "complete"
         ],
         "title": "RecommendationResponse",
         "type": "object"
@@ -5497,22 +5542,21 @@
             }
           },
           {
-            "deprecated": true,
-            "description": "Ignored for compatibility. BYTAN does not enforce credit limits.",
+            "description": "Credits the student can still add. Courses that fit rank higher; none is removed. Omit it and credits do not affect the order.",
             "in": "query",
             "name": "remaining_credits",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "minimum": 0,
                   "type": "integer"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "deprecated": true,
-              "description": "Ignored for compatibility. BYTAN does not enforce credit limits.",
+              "description": "Credits the student can still add. Courses that fit rank higher; none is removed. Omit it and credits do not affect the order.",
               "title": "Remaining Credits"
             }
           },

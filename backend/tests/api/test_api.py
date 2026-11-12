@@ -426,6 +426,50 @@ def test_recommendations_carry_their_reasons(client):
         assert item["signals"]
 
 
+def test_recommendations_with_complete_data_say_so(client):
+    body = client.get("/api/v1/recommendations").json()
+
+    assert body["complete"] is True
+    assert body["missing_data"] == []
+    assert body["credit_budget"] == {"applied": False, "remaining_credits": None}
+
+
+def test_recommendations_study_plan_courses_come_first(client):
+    items = client.get("/api/v1/recommendations", params={"limit": 20}).json()["items"]
+    plan = {"INF271", "INF351", "MAT271", "INF372"}
+    flags = [item["course_code"] in plan for item in items]
+
+    assert flags == sorted(flags, reverse=True)
+    assert items[0]["course_code"] == "INF271"
+
+
+def test_remaining_credits_reorders_and_is_echoed_back(client):
+    default = client.get("/api/v1/recommendations", params={"limit": 20}).json()
+    budgeted = client.get(
+        "/api/v1/recommendations", params={"limit": 20, "remaining_credits": 5}
+    ).json()
+
+    assert budgeted["credit_budget"] == {"applied": True, "remaining_credits": 5}
+    assert [i["course_code"] for i in default["items"]] != [
+        i["course_code"] for i in budgeted["items"]
+    ]
+    assert {i["course_code"] for i in default["items"]} == {
+        i["course_code"] for i in budgeted["items"]
+    }
+    fits = {
+        i["course_code"]
+        for i in budgeted["items"]
+        if any(s["signal"] == "fits_credit_budget" for s in i["signals"])
+    }
+    assert fits and "INF351" not in fits  # INF351 is 6 credits
+
+
+def test_remaining_credits_must_not_be_negative(client):
+    response = client.get("/api/v1/recommendations", params={"remaining_credits": -1})
+
+    assert response.status_code == 422
+
+
 def test_recommendation_limit_is_validated(client):
     assert client.get("/api/v1/recommendations", params={"limit": 0}).status_code == 422
     assert client.get("/api/v1/recommendations", params={"limit": 500}).status_code == 422

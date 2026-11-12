@@ -12,7 +12,9 @@ from typing import Optional
 from app.ai.orchestration.agent_context import safe_agent_text
 from app.ai.orchestration.agent_reply import localized_reply
 from app.ai.orchestration.guided_assistant import TEXT, message_language
+from app.ai.orchestration.local_intent import is_recommendation_request
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse, ProviderError
+from app.ai.orchestration.recommendation_redirect import REDIRECT
 from app.ai.orchestration.schedule_preferences import preference_delta
 from app.ai.schemas.agent_state import (
     AgentContinuationState,
@@ -39,6 +41,7 @@ COPY = {
         "clarify": "Choose an option or clarify your answer to continue.",
         "cancelled": "Request cancelled. Your saved plan has not changed.",
         "help": TEXT["en"]["about"],
+        "recommend": REDIRECT["en"],
         "limit": "This request reached the assistant's limit. Refine it or use a manual tool.",
         "unsupported": "Fixed meetings and hard time cutoffs are not supported. Time preferences "
         "rank alternatives; required free days are supported. Your saved plan has not changed.",
@@ -48,6 +51,7 @@ COPY = {
         "clarify": "Выберите вариант или уточните ответ, чтобы продолжить.",
         "cancelled": "Запрос отменён. Сохранённый план не изменился.",
         "help": TEXT["ru"]["about"],
+        "recommend": REDIRECT["ru"],
         "limit": "Достигнут лимит запроса. Уточните его или выберите тул вручную.",
         "unsupported": "Фиксация занятий и жёсткие ограничения времени пока не поддерживаются. "
         "Время влияет на рейтинг вариантов; обязательные свободные дни поддерживаются. "
@@ -58,6 +62,7 @@ COPY = {
         "clarify": "Жалғастыру үшін нұсқаны таңдаңыз немесе жауабыңызды нақтылаңыз.",
         "cancelled": "Сұрау тоқтатылды. Сақталған жоспар өзгермеді.",
         "help": TEXT["kk"]["about"],
+        "recommend": REDIRECT["kk"],
         "limit": "Сұрау шегіне жетті. Нақтылаңыз немесе құралды таңдаңыз.",
         "unsupported": "Сабақтарды бекіту және уақыттың қатаң шектері әзірге қолдау таппайды. "
         "Уақыт нұсқаларды бағалайды; міндетті бос күндер қолдау табады. Жоспар өзгермеді.",
@@ -164,6 +169,13 @@ class NativeAgent:
                 )
             )
 
+        if (
+            answer is None
+            and referenced_result is None
+            and not (state and (state.pending_question or state.goal))
+            and is_recommendation_request(request.message)
+        ):
+            return notice("recommend")
         new_goal = self.assistant._offline_plan(safe).intent
         cancelling = bool(
             re.search(

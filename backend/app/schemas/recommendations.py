@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.recommendations import Recommendation, SignalContribution
 from app.schemas.eligibility import EligibilityRead
+from app.schemas.registration import DataGapRead
 
 
 class SignalRead(BaseModel):
@@ -56,5 +57,24 @@ class RecommendationRead(BaseModel):
         )
 
 
+class CreditBudgetRead(BaseModel):
+    applied: bool = Field(
+        description="True when a remaining-credits budget was supplied and used for ranking."
+    )
+    remaining_credits: Optional[int] = Field(
+        default=None, description="The remaining credits used; null when no budget was applied."
+    )
+
+
 class RecommendationResponse(BaseModel):
     items: List[RecommendationRead]
+    credit_budget: CreditBudgetRead = Field(
+        description="Whether the advisory credit-fit signal was applied. It never removes a course."
+    )
+    complete: bool = Field(
+        description="False when data the ranking needs is missing; see missing_data."
+    )
+    missing_data: List[DataGapRead] = Field(
+        default_factory=list,
+        description="What the ranking could not know, e.g. prerequisite rules. Empty if complete.",
+    )
