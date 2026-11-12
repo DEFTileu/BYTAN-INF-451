@@ -1,4 +1,5 @@
 import importlib
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -13,7 +14,18 @@ ROUTERS = ["auth", "me", "courses", "plan", "chats", "sdu"]
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings().check()
+    _log_to_stderr()
     yield
+
+
+def _log_to_stderr() -> None:
+    """uvicorn configures only its own loggers; without this the INFO llm_call lines are dropped."""
+    log = logging.getLogger("bytan")
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
 
 
 def create_app() -> FastAPI:

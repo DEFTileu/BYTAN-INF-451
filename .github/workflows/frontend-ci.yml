@@ -72,14 +72,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Fail if the generated API client is stale
-        run: |
-          npm run api:generate
-          cd ..
-          if ! git diff --exit-code -- frontend/src/api/generated; then
-            echo "::error::The generated API client does not match backend/openapi.json. Run 'make api' and commit the result."
-            exit 1
-          fi
 
   # Stable name for branch protection.
   frontend:

@@ -115,9 +115,8 @@ async def exchange_code(code: str, verifier: str) -> str:
             "code": code,
             "redirect_uri": cfg.sdu_redirect_url,
             "client_id": cfg.sdu_client_id,
-            "client_secret": cfg.sdu_client_secret,
             "code_verifier": verifier,
-        },
+        } | ({"client_secret": cfg.sdu_client_secret} if cfg.sdu_client_secret else {}),
     )
     token = body.get("access_token")
     if not isinstance(token, str) or not token:

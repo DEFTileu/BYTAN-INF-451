@@ -31,7 +31,7 @@ def test_a_test_database_name_must_end_in_test(monkeypatch):
 
 def test_production_allows_its_own_url_but_never_the_forbidden_ports(monkeypatch):
     monkeypatch.setenv("BYTAN_ENV", "production")
-    assert_local_db("postgresql+psycopg://u:p@db.internal:5432/bytan")
+    assert_local_db("postgresql+psycopg://u:p@db.internal:5432/bytan_v2")
     for port in (5433, 55432):
         with pytest.raises(RuntimeError):
             assert_local_db(f"postgresql+psycopg://u:p@127.0.0.1:{port}/bytan")

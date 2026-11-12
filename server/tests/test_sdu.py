@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -173,3 +174,18 @@ def test_logout_removes_the_stored_sdu_token(client, sdu):
     assert client.post("/api/auth/logout").status_code == 204
     with SessionLocal() as db:
         assert db.scalar(select(SduSession.id)) is None
+
+
+def test_public_client_sends_no_client_secret(client, sdu, monkeypatch):
+    # Production reuses the old backend's public PKCE client, which has no secret.
+    cfg = replace(sdu_platform.settings(), sdu_client_secret="")
+    monkeypatch.setattr(sdu_platform, "settings", lambda: cfg)
+    sign_in(client, sdu)
+    assert "client_secret" not in sdu.token_forms[-1]
+
+
+def test_production_refuses_the_old_backends_database(monkeypatch):
+    monkeypatch.setenv("BYTAN_ENV", "production")
+    with pytest.raises(RuntimeError, match="old backend"):
+        config.assert_local_db("postgresql+psycopg://bytan:x@bytan-db:5432/bytan")
+    config.assert_local_db("postgresql+psycopg://bytan:x@bytan-db:5432/bytan_v2")

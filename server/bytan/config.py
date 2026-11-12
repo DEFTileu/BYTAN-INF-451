@@ -21,6 +21,8 @@ def assert_local_db(url: str | URL, *, test: bool = False) -> None:
         raise RuntimeError(f"Refusing database port {parsed.port}: it is never this branch's database")
     if os.getenv("BYTAN_ENV") != "production" and (parsed.host not in LOCAL_HOSTS or parsed.port != LOCAL_PORT):
         raise RuntimeError(f"Refusing database {parsed.host}:{parsed.port}: expected 127.0.0.1:{LOCAL_PORT}")
+    if os.getenv("BYTAN_ENV") == "production" and parsed.database == "bytan":
+        raise RuntimeError("Refusing database 'bytan': it belongs to the old backend; server/ uses bytan_v2")
     if test and not (parsed.database or "").endswith("_test"):
         raise RuntimeError(f"Refusing database {parsed.database!r}: a test database name must end in _test")
 
@@ -38,8 +40,9 @@ class Settings:
     cookie_secure: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 
     # Fernet key that encrypts SDU Platform tokens and PKCE verifiers at rest.
-    sdu_session_key: str = os.getenv("BYTAN_SDU_SESSION_KEY", "")
-    sdu_client_id: str = os.getenv("SDU_CLIENT_ID", "")
+    # The old backend's names are accepted too, so the production .env keeps working.
+    sdu_session_key: str = os.getenv("BYTAN_SDU_SESSION_KEY") or os.getenv("SDU_SESSION_KEY", "")
+    sdu_client_id: str = os.getenv("SDU_CLIENT_ID") or os.getenv("SDU_PLATFORM_CLIENT_ID", "")
     sdu_client_secret: str = os.getenv("SDU_CLIENT_SECRET", "")
     sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL", "")
     sdu_base_url: str = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech")

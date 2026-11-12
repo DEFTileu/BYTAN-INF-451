@@ -89,7 +89,11 @@ export async function api<T>(
 }
 
 /** One connection: sends `body` once open, yields each frame, ends when the server closes. */
-async function* connect(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+async function* connect(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent> {
   if (signal?.aborted) return
   const url = new URL(path, window.location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
