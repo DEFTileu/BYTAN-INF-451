@@ -49,6 +49,7 @@ class FakeSdu:
         self.email = SDU_EMAIL.upper()
         self.token_forms: list[dict] = []
         self.transcript_down = False  # the transcript endpoint answers 502
+        self.sections_down: set[str] = set()  # course codes whose sections answer 502
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = unquote(request.url.path)
@@ -76,6 +77,8 @@ class FakeSdu:
             ]})
         if path == "/api/student-courses":
             return httpx.Response(200, json={"courses": ROWS})
+        if path.startswith("/api/courses/sections/") and path.rsplit("/", 1)[1] in self.sections_down:
+            return httpx.Response(502)
         if path.startswith("/api/courses/sections/"):
             found = SECTIONS.get(path.rsplit("/", 1)[1])
             return httpx.Response(200, json=found) if found else httpx.Response(404)

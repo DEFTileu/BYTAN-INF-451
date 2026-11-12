@@ -398,8 +398,10 @@ def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
          headers=cleared_cookie_headers())
 
 
-def load(db: Session, auth: AuthContext) -> Loaded:
+def load(db: Session, auth: AuthContext, *, sections: bool = True) -> Loaded:
     """The signed-in SDU student's live data: personal data cached per SDU session, sections per course for all students.
+    sections=False skips the per-course section calls (the profile shows none). A course whose sections SDU
+    cannot return right now is listed without sections; the failure is not cached, so the next call retries.
 
     A missing, expired or rejected token deletes the SDU session row, revokes the BYTAN session and answers 401 sdu_session_expired.
     """
@@ -413,16 +415,21 @@ def load(db: Session, auth: AuthContext) -> Loaded:
                                       lambda: _fetch_personal(token))
 
         def sections_of(code: str) -> list[Section]:
-            return sections_cache.get(code, cfg.sdu_sections_fresh_seconds, cfg.sdu_stale_seconds,
-                                      lambda: _fetch_sections(personal.raw_codes[code], code, token))
+            try:
+                return sections_cache.get(code, cfg.sdu_sections_fresh_seconds, cfg.sdu_stale_seconds,
+                                          lambda: _fetch_sections(personal.raw_codes[code], code, token))
+            except _Unavailable as exc:
+                logger.warning("sections unavailable for %s: %s", code, exc)
+                return []
 
+        codes = personal.study_plan if sections else []
         with ThreadPoolExecutor(max_workers=6) as pool:
-            batches = list(pool.map(sections_of, personal.study_plan))
+            batches = list(pool.map(sections_of, codes))
     except _Rejected:
         _ended(db, auth, row)
     except _Unavailable as exc:
         fail(502, "sdu_unavailable", f"{exc} Try again in a moment.")
-    for code, sections in zip(personal.study_plan, batches):
-        personal.courses[code].sections = sections
+    for code, found in zip(codes, batches):
+        personal.courses[code].sections = found
     return Loaded(Catalog(list(personal.courses.values())), personal.program, personal.year,
                   personal.study_plan, personal.transcript, personal.in_progress)
