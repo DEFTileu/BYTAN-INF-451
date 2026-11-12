@@ -44,7 +44,7 @@ def run(name, ctx, **args):
 def test_unknown_prerequisites_give_eligible_none_with_sdu_reason():
     check = check_course(course(UNKNOWN, known=False), student(), set())
     assert check.eligible is None
-    assert check.reason == "SDU doesn't publish prerequisites for this course. Check them in the SDU portal"
+    assert check.reason == "BYTAN can't confirm the prerequisites for this course. Check them in the SDU portal"
 
 
 def test_plan_check_reports_unknown_as_none():

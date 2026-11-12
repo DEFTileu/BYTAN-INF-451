@@ -111,7 +111,14 @@ class Course(BaseModel):
     department: str
     requires: list[str] = Field(default_factory=list)
     corequires: list[str] = Field(default_factory=list)
-    prerequisites_known: bool = Field(default=True, description="False when the data source does not publish them (live SDU)")
+    prerequisites_known: bool = Field(default=True, description="False when the data source does not publish them, or BYTAN could not read them all")
+    requisites_text: Optional[str] = Field(default=None, description="Prerequisites exactly as SDU lists them")
+    semester: Optional[int] = Field(default=None, description="Curriculum semester, 1-based")
+    year: Optional[int] = Field(default=None, description="Study year of that semester")
+    ects: Optional[int] = None
+    theory_hours: Optional[int] = None
+    practice_hours: Optional[str] = None
+    elective_group: Optional[str] = None
     sections: list[Section] = Field(default_factory=list)
 
 

@@ -255,3 +255,12 @@ def test_profile_transcript_has_semesters_electives_and_gpa(client, sdu):
     assert body["gpa"] == round((3.0 * 5 + 0.0 * 5 + 3.67 * 3) / 13, 2)
     assert body["semesters"][:2] == [{"semester": 1, "credits_earned": 5, "gpa": 3.0},
                                      {"semester": 2, "credits_earned": 3, "gpa": round((0.0 * 5 + 3.67 * 3) / 8, 2)}]
+
+
+def test_courses_carry_semester_year_ects_and_sdu_prerequisites(client, sdu):
+    sign_in(client, sdu)
+    courses = {c["code"]: c for c in client.get("/api/courses").json()}
+    csc = courses["CSC201"]
+    assert (csc["semester"], csc["year"], csc["ects"]) == (4, 2, 8)
+    assert csc["requires"] == ["MAT161"] and csc["prerequisites_known"] is True
+    assert csc["requisites_text"] == "Calculus"

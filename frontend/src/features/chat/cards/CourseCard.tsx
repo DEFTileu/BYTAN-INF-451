@@ -6,14 +6,37 @@ import { cardSurface, type CardActions } from './shared'
 
 type Data = Extract<Card, { kind: 'course' }>['data']
 
+/** "INF351 · Semester 4, year 2 · 8 ECTS · Electives group" without empty parts. */
+function courseMeta(c: Data): string {
+  const when = c.semester ? `Semester ${c.semester}${c.year ? `, year ${c.year}` : ''}` : null
+  return [c.code, c.department || null, when, c.ects ? `${c.ects} ECTS` : null, c.elective_group]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function hours(c: Data): string | null {
+  const parts = [
+    c.theory_hours != null ? `Lectures ${c.theory_hours} h` : null,
+    c.practice_hours ? `Practice ${c.practice_hours} h` : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
+function prerequisites(c: Data): string {
+  if (!c.prerequisites_known) {
+    return c.requisites_text
+      ? `Prerequisites (from SDU): ${c.requisites_text}`
+      : 'Prerequisites not published by SDU'
+  }
+  return c.requires.length ? `Prerequisites: ${c.requires.join(', ')}` : 'No prerequisites'
+}
+
 export function CourseCard({ data }: { data: Data } & CardActions) {
   return (
     <div className={cn(cardSurface, 'flex flex-col gap-4 p-5')}>
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex flex-col">
-          <span className="text-xs text-fg-muted">
-            {data.code} · {data.department}
-          </span>
+          <span className="text-xs text-fg-muted">{courseMeta(data)}</span>
           <span className="font-display text-xl font-medium">{data.title}</span>
         </div>
         <Tag>
@@ -36,9 +59,8 @@ export function CourseCard({ data }: { data: Data } & CardActions) {
           </div>
         ))}
       </div>
-      {data.requires.length > 0 && (
-        <span className="text-[13px] text-fg-muted">Prerequisite {data.requires.join(', ')}</span>
-      )}
+      {hours(data) && <span className="text-[13px] text-fg-muted">{hours(data)}</span>}
+      <span className="text-[13px] text-fg-muted">{prerequisites(data)}</span>
     </div>
   )
 }

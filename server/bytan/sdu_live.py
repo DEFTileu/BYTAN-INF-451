@@ -338,6 +338,38 @@ def _int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _text(value: object, limit: int) -> str | None:
+    text = " ".join(str(value).split())[:limit] if isinstance(value, str) else ""
+    return text or None
+
+
+_CODE_LABEL = re.compile(r"^([A-Za-z]{2,4})\s*([0-9]{3}[A-Za-z]?)$")
+
+
+def _read_prerequisites(courses: dict[str, Course]) -> None:
+    """Turn SDU's requisites labels into course codes. A label is a code ("INF 202") or a course title
+    from this curriculum. Any label BYTAN cannot read leaves the course's prerequisites unknown, so the
+    rules never call it open on a guess. When no course in the curriculum lists any requisites, SDU
+    did not send the column at all and every course stays unknown."""
+    if not any(c.requisites_text for c in courses.values()):
+        return
+    by_title = {c.title.casefold(): code for code, c in courses.items()}
+    for course in courses.values():
+        if not course.requisites_text:
+            course.prerequisites_known = True  # an empty cell in SDU's curriculum table: none listed
+            continue
+        found, unread = [], False
+        for label in (part.strip() for part in course.requisites_text.split(",")):
+            match = _CODE_LABEL.match(label)
+            code = normalize_code(match.group(1) + match.group(2)) if match else by_title.get(label.casefold())
+            if code and code != course.code:
+                found.append(code)
+            elif not code:
+                unread = True
+        course.requires = list(dict.fromkeys(found))
+        course.prerequisites_known = not unread
+
+
 def _fetch_personal(token: str) -> _Personal:
     payload = _get("/api/student-courses", token)  # read first: a dead token fails here, before anything else
     rows = payload.get("courses") if isinstance(payload, dict) else None
@@ -369,8 +401,14 @@ def _fetch_personal(token: str) -> _Personal:
             code = normalize_code(chosen)
         if code not in courses and isinstance(row.get("credits"), int):
             kind = "mandatory" if row.get("course_type") == "mandatory" else "elective"
-            courses[code] = Course(prerequisites_known=False, code=code, title=str(row.get("course_name") or code), credits=row["credits"],
-                                   kind=kind, department="")
+            semester = _int(row.get("semester"))
+            requisites = row.get("requisites")
+            courses[code] = Course(
+                prerequisites_known=False, code=code, title=str(row.get("course_name") or code), credits=row["credits"],
+                kind=kind, department="", semester=semester, year=(semester + 1) // 2 if semester else None,
+                ects=_int(row.get("ects")), theory_hours=_int(row.get("theory_hours")),
+                practice_hours=_text(row.get("practice_hours"), 20), elective_group=_text(row.get("elective_group"), 60),
+                requisites_text=_text(requisites, 300))
             raw_codes[code] = raw
         if grade is not None:
             history.append({"code": code, "title": " ".join(str(row.get("course_name") or code).split())[:200],
@@ -389,6 +427,7 @@ def _fetch_personal(token: str) -> _Personal:
             transcript.append({"code": code, "grade": str(grade), "passed": bool(row.get("passed"))})
 
     plan = [c for c in plan if c in courses]
+    _read_prerequisites(courses)
 
     return _Personal(courses, raw_codes, program, _year(rows), plan, transcript, in_progress, history)
 
