@@ -13,7 +13,7 @@ import secrets
 from datetime import timedelta
 
 from anyio import from_thread
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -23,7 +23,7 @@ from bytan import sdu_platform
 from bytan.config import settings
 from bytan.db import Account, SduOAuthState, SduSession, get_db, now
 from bytan.sdu_crypto import SessionCipher
-from bytan.security import start_session
+from bytan.security import current_auth, start_session
 
 router = APIRouter(prefix="/api/auth/sdu")
 NONCE_COOKIE = "bytan_sdu_nonce"
@@ -32,6 +32,7 @@ _COOKIE_PATH = "/api"
 # The redirect URI already registered with SDU Platform for BYTAN; served by the same handler.
 LEGACY_CALLBACK = "/api/v1/auth/sdu-platform/callback"
 _STATE_TTL = timedelta(minutes=10)
+REUSE_WINDOW = timedelta(seconds=60)
 NOTICE_COOKIE = "bytan_notice"  # read once by the sign-in page, so the URL stays plain /login
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,15 @@ def _nonce_hash(nonce: str) -> str:
     return hmac.new(key, nonce.encode(), hashlib.sha256).hexdigest()
 
 
+def _failed_for(request: Request, db: Session) -> RedirectResponse:
+    """A repeated callback after a sign-in that already worked goes home, not to an error."""
+    try:
+        current_auth(request, db)
+    except HTTPException:
+        return _failed()
+    return RedirectResponse("/", status_code=302)
+
+
 def _failed() -> RedirectResponse:
     response = RedirectResponse("/login", status_code=302)
     response.set_cookie(NOTICE_COOKIE, "sdu", max_age=120, path="/", samesite="lax", secure=settings().cookie_secure)
@@ -50,18 +60,15 @@ def _failed() -> RedirectResponse:
 
 
 def _consume_state(db: Session, state: str, nonce: str, cipher: SessionCipher) -> str | None:
-    """The PKCE verifier for a valid, unexpired state owned by this browser; the state is spent either way."""
-    row = db.get(SduOAuthState, state)
-    if row is None:
+    """The PKCE verifier for a valid, unexpired state owned by this browser. Using it leaves it valid
+    for REUSE_WINDOW more: SDU Platform can redirect twice (a double-submitted consent), and the
+    browser keeps only the second response, so that one must sign in as well."""
+    row = db.scalar(select(SduOAuthState).where(SduOAuthState.state == state,
+                                                SduOAuthState.nonce_hash == _nonce_hash(nonce)))
+    if row is None or row.expires_at <= now():
         return None
-    # The nonce hash in the WHERE binds the state to its browser: another browser deletes nothing
-    # and leaves the rightful owner's state intact.
-    deleted = db.execute(
-        delete(SduOAuthState).where(SduOAuthState.state == state, SduOAuthState.nonce_hash == _nonce_hash(nonce))
-    ).rowcount
+    row.expires_at = min(row.expires_at, now() + REUSE_WINDOW)
     db.commit()
-    if deleted != 1 or row.expires_at <= now():
-        return None
     return cipher.decrypt(row.encrypted_verifier)
 
 
@@ -94,17 +101,17 @@ def callback(
 ):
     nonce = request.cookies.get(NONCE_COOKIE)
     if not state or not nonce:
-        return _failed()
+        return _failed_for(request, db)
     cipher = SessionCipher.from_settings()
     verifier = _consume_state(db, state, nonce, cipher)
     if verifier is None or error or not code:
-        return _failed()
+        return _failed_for(request, db)
     try:
         token = from_thread.run(sdu_platform.exchange_code, code, verifier)
         profile = from_thread.run(sdu_platform.fetch_profile, token)
     except sdu_platform.SduPlatformError as exc:
         logger.warning("sdu sign-in failed: %s", exc)
-        return _failed()
+        return _failed_for(request, db)
     try:
         transcript = from_thread.run(sdu_platform.fetch_transcript, token)
     except sdu_platform.SduPlatformError as exc:
@@ -116,7 +123,7 @@ def callback(
     if account is None:
         # No silent merge: an account (password or SDU) already on this address is never taken over.
         if db.scalar(select(Account.id).where(Account.email == profile["email"])) is not None:
-            return _failed()
+            return _failed_for(request, db)
         account = Account(email=profile["email"], source="sdu", sdu_id=profile["sdu_id"])
         db.add(account)
     account.first_name = profile["first_name"]
@@ -130,7 +137,7 @@ def callback(
         db.commit()
     except IntegrityError:  # two sign-ins for one new student raced
         db.rollback()
-        return _failed()
+        return _failed_for(request, db)
 
     response = RedirectResponse("/", status_code=302)
     response.delete_cookie(NONCE_COOKIE, path=_COOKIE_PATH)
