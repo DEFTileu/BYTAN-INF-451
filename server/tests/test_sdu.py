@@ -86,14 +86,6 @@ def test_callback_rejects_an_unknown_state(client, sdu):
     assert callback(client, "not-the-state").headers["location"] == FAILED
 
 
-def test_state_is_single_use(client, sdu):
-    _, state = start(client, sdu)
-    nonce = client.cookies.get("bytan_sdu_nonce")
-    assert callback(client, state).headers["location"] == "/"
-    again = callback(client, state, headers={"cookie": f"bytan_sdu_nonce={nonce}"})
-    assert again.headers["location"] == FAILED
-
-
 def test_expired_state_is_refused(client, sdu):
     _, state = start(client, sdu)
     with SessionLocal() as db:
@@ -135,7 +127,7 @@ def test_callback_imports_the_account_and_stores_an_encrypted_token_bound_to_the
         assert row.encrypted_token != TOKEN and TOKEN not in row.encrypted_token
         assert SessionCipher.from_settings().decrypt(row.encrypted_token) == TOKEN
         assert abs(row.expires_at.timestamp() - TOKEN_EXP) < 1  # the token's own exp
-        assert db.scalar(select(SduOAuthState.state)) is None
+        assert db.scalar(select(SduOAuthState.expires_at)) <= now() + sdu_route.REUSE_WINDOW  # kept only for a repeat redirect
 
 
 def test_callback_refuses_a_password_account_on_the_same_address(client, sdu):
@@ -196,3 +188,28 @@ def test_sign_in_works_while_the_transcript_endpoint_is_down(client, sdu):
     sdu.transcript_down = True
     sign_in(client, sdu)
     assert client.get("/api/auth/me").status_code == 200
+
+
+def test_a_repeated_callback_signs_in_too(client, sdu):
+    # SDU Platform may redirect twice with the same state; the browser keeps the second response.
+    _, state = start(client, sdu)
+    nonce = client.cookies.get("bytan_sdu_nonce")
+    first = callback(client, state)
+    assert first.headers["location"] == "/"
+    client.cookies.clear()
+    client.cookies.set("bytan_sdu_nonce", nonce, path="/api")
+    second = callback(client, state)
+    assert second.headers["location"] == "/"
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_a_state_is_not_reusable_after_the_window(client, sdu):
+    from bytan.db import SessionLocal, SduOAuthState, now
+    _, state = start(client, sdu)
+    callback(client, state)
+    with SessionLocal() as db:
+        db.get(SduOAuthState, state).expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    client.cookies.delete("bytan_access")
+    client.cookies.delete("bytan_refresh")
+    assert callback(client, state).headers["location"] == FAILED
