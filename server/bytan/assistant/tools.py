@@ -244,13 +244,16 @@ def get_available_courses(ctx: Ctx) -> ToolResult:
     return ToolResult("ok", note, data={"codes": codes, "unknown": unknown})
 
 
-@tool("Catalog facts for one course: title, credits, kind, prerequisites and sections.",
+@tool("Catalog facts for one course: title, credits, ECTS, kind, curriculum semester and year, hours, "
+      "prerequisites and sections.",
       _schema({"code": CODE}, ("code",)))
 def get_course_details(ctx: Ctx, code: str) -> ToolResult:
     course = _course(ctx, code)
+    facts = course.model_dump(mode="json", include={
+        "code", "title", "credits", "ects", "kind", "semester", "year", "theory_hours", "practice_hours",
+        "elective_group", "requires", "prerequisites_known", "requisites_text"})
     return ToolResult("ok", f"{course.code} · {course.credits} credits",
-                      Card(kind="course", data=course.model_dump(mode="json")),
-                      data={"code": course.code, "requires": course.requires})
+                      Card(kind="course", data=course.model_dump(mode="json")), data=facts)
 
 
 @tool("Prerequisites of one course and whether the student passed, planned or lacks each.",
@@ -260,10 +263,11 @@ def get_prerequisites(ctx: Ctx, code: str) -> ToolResult:
     rows = [_node(ctx, req) for req in course.requires]
     passed = sum(r["state"] == "passed" for r in rows)
     if not course.prerequisites_known:
-        note = "not published by SDU"
+        note = "not fully readable" if course.requisites_text else "not published by SDU"
     else:
         note = "no prerequisites" if not rows else f"{passed} of {len(rows)} passed"
-    return ToolResult("ok", note, data={"code": course.code, "requires": rows})
+    return ToolResult("ok", note, data={"code": course.code, "requires": rows,
+                                        "known": course.prerequisites_known, "sdu_text": course.requisites_text})
 
 
 @tool("Whether the student may take a course now, and which prerequisites are missing.",

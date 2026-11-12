@@ -99,6 +99,15 @@ export interface Course {
   requires: string[]
   corequires: string[]
   prerequisites_known: boolean
+  /** Prerequisites exactly as SDU lists them. */
+  requisites_text?: string | null
+  /** Curriculum semester, 1-based, and its study year. */
+  semester?: number | null
+  year?: number | null
+  ects?: number | null
+  theory_hours?: number | null
+  practice_hours?: string | null
+  elective_group?: string | null
   sections: Section[]
 }
 
