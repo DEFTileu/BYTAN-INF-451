@@ -154,9 +154,7 @@ describe('AuthPage', () => {
     setNotice('sdu')
     renderAuth('/login')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'SDU sign-in failed. Try again.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('SDU sign-in failed. Try again.')
     expect(readNotice()).toBeNull()
   })
 

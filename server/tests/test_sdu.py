@@ -213,3 +213,22 @@ def test_a_state_is_not_reusable_after_the_window(client, sdu):
     client.cookies.delete("bytan_access")
     client.cookies.delete("bytan_refresh")
     assert callback(client, state).headers["location"] == FAILED
+
+
+def test_a_racing_callback_signs_in_to_the_account_the_other_one_created(client, sdu, monkeypatch):
+    # Two redirects for a new student arrive together: the other request commits the account first.
+    real = sdu_platform.fetch_profile
+
+    async def profile_then_race(token):
+        profile = await real(token)
+        with SessionLocal() as db:
+            db.add(Account(email=profile["email"], source="sdu", sdu_id=profile["sdu_id"]))
+            db.commit()
+        return profile
+
+    monkeypatch.setattr(sdu_platform, "fetch_profile", profile_then_race)
+    _, state = start(client, sdu)
+    assert callback(client, state).headers["location"] == "/"
+    assert client.get("/api/auth/me").status_code == 200
+    with SessionLocal() as db:
+        assert len(db.scalars(select(Account)).all()) == 1

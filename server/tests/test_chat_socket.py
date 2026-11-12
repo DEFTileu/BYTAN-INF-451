@@ -127,17 +127,17 @@ def test_ticket_opens_the_socket_from_an_allowed_site(signed_in, client, monkeyp
     chat_id = new_chat(client)
     ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
     stranger = TestClient(app)  # no cookies: the ticket alone authenticates
-    with stranger.websocket_connect(f"/api/chats/{chat_id}/ws?ticket={ticket}",
+    with stranger.websocket_connect(f"/api/chats/{chat_id}/ws",
                                     headers={"origin": "https://bytan.example"}) as ws:
-        ws.send_json({"text": "hello"})
+        ws.send_json({"text": "hello", "ticket": ticket})
         assert ws.receive_json()["event"] in ("tool", "delta")
 
 
 def test_ticket_is_bound_to_its_chat(signed_in, client):
     ticket = client.post(f"/api/chats/{new_chat(client)}/socket").json()["ticket"]
     other = new_chat(client)
-    with TestClient(app).websocket_connect(f"/api/chats/{other}/ws?ticket={ticket}") as ws:
-        ws.send_json({"text": "hi"})
+    with TestClient(app).websocket_connect(f"/api/chats/{other}/ws") as ws:
+        ws.send_json({"text": "hi", "ticket": ticket})
         assert ws.receive_json()["data"]["error"] == "unauthenticated"
 
 
@@ -145,3 +145,20 @@ def test_ticket_needs_your_own_chat(signed_in, client):
     from tests.test_chats import other_account
     chat_id = new_chat(client)
     assert other_account().post(f"/api/chats/{chat_id}/socket").status_code == 404
+
+
+def test_a_ticket_in_the_url_is_not_read(signed_in, client):
+    chat_id = new_chat(client)
+    ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
+    with TestClient(app).websocket_connect(f"/api/chats/{chat_id}/ws?ticket={ticket}") as ws:
+        ws.send_json({"text": "hi"})
+        assert ws.receive_json()["data"]["error"] == "unauthenticated"
+
+
+def test_a_ticket_dies_with_logout(signed_in, client):
+    chat_id = new_chat(client)
+    ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
+    client.post("/api/auth/logout")
+    with TestClient(app).websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
+        ws.send_json({"text": "hi", "ticket": ticket})
+        assert ws.receive_json()["data"]["error"] == "unauthenticated"

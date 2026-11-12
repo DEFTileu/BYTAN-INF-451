@@ -119,7 +119,7 @@ describe('chat socket', () => {
       { event: 'done', data: { chat_id: 'c1' } },
     ])
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/chats/c1/socket'])
-    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws\?ticket=abc$/)
-    expect(sockets[0]?.sent).toEqual([{ text: 'x' }])
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/c1\/ws$/)
+    expect(sockets[0]?.sent).toEqual([{ text: 'x', ticket: 'abc' }])
   })
 })

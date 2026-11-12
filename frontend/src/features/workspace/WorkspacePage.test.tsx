@@ -124,8 +124,8 @@ describe('WorkspacePage', () => {
 
     await waitFor(() => expect(requests('/api/chats', 'POST')).toHaveLength(1))
     await waitFor(() => expect(sockets).toHaveLength(1))
-    expect(sockets[0]?.url).toMatch(/\/api\/chats\/new1\/ws\?ticket=t$/)
-    await waitFor(() => expect(sockets[0]?.sent).toEqual([{ text: SUGGESTED }]))
+    expect(sockets[0]?.url).toMatch(/\/api\/chats\/new1\/ws$/)
+    await waitFor(() => expect(sockets[0]?.sent).toEqual([{ text: SUGGESTED, ticket: 't' }]))
   })
 
   it('disables Save while a turn streams and after it fails, showing only persisted variants', async () => {
