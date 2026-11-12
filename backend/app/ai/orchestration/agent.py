@@ -11,6 +11,7 @@ from typing import Optional
 
 from app.ai.orchestration.agent_context import safe_agent_text
 from app.ai.orchestration.agent_reply import localized_reply
+from app.ai.orchestration.grounding import check_grounding
 from app.ai.orchestration.guided_assistant import TEXT, message_language
 from app.ai.orchestration.local_intent import is_recommendation_request
 from app.ai.orchestration.provider import ModelCall, ModelProvider, ModelResponse, ProviderError
@@ -34,6 +35,13 @@ MAX_REPAIRS = 1
 TURN_SECONDS = 45.0
 MODEL_SECONDS = 15.0
 SYSTEM = (Path(__file__).parent.parent / "prompts" / "agent.md").read_text()
+
+# shortcut: keyword floor for ru/kk/en verdicts in small talk; grounding.py covers English only.
+ACADEMIC_CLAIM = re.compile(
+    r"\d|prerequisite|eligib|seat|registr|enrol|пререквизит|допуск|доступ|мест|запис|регистр|"
+    r"зачисл|тіркел|алуға|рұқсат|орын",
+    re.I,
+)
 
 COPY = {
     "en": {
@@ -249,6 +257,7 @@ class NativeAgent:
                 "content": json.dumps(
                     {
                         "request": safe,
+                        "language": lang,
                         "task": task,
                         "selected_course_codes": bridge.selected_codes,
                         "read_target_course_codes": bridge.normalize_selection(target_codes)
@@ -307,8 +316,27 @@ class NativeAgent:
             if self.clock() >= deadline:
                 return notice("limit")
             if not model.wants_tool:
-                # Factual prose is owned by service DTOs; unverified model claims never reach UI.
-                return finish(latest) if latest is not None else notice("help")
+                # Factual prose is owned by service DTOs; model text only reaches the UI as
+                # small talk, before any tool ran and with no course or verdict in it.
+                if latest is not None:
+                    return finish(latest)
+                text = (model.text or "").strip()
+                if (
+                    not used
+                    and not (state and state.pending_question)
+                    and 0 < len(text) <= 500
+                    and check_grounding(text, []).grounded
+                    and not ACADEMIC_CLAIM.search(text)
+                ):
+                    return finish(
+                        AssistantChatResponse(
+                            intent="unsupported",
+                            status="ok",
+                            reply=text,
+                            course_codes=bridge.selected_codes,
+                        )
+                    )
+                return notice("help")
             if attempts >= MAX_TOOL_ATTEMPTS:
                 return notice("limit")
             attempts += 1
