@@ -90,7 +90,7 @@ apply. Jira-linked tasks and requests to manage the board follow the Jira workfl
 | Layer | Choice |
 |---|---|
 | Frontend | React 19 + TypeScript, Vite, React Router, TanStack Query, Tailwind CSS, shadcn/ui-style components, Lucide icons |
-| Backend | `server/`: Python + FastAPI + Pydantic v2, SQLAlchemy 2.x, pytest. No Alembic: tables are created at startup |
+| Backend | `server/`: Python + FastAPI + Pydantic v2, SQLAlchemy 2.x, Alembic (`server/migrations`), pytest |
 | Database | SQLite through `BYTAN_DB_URL` (never `DATABASE_URL`, which points at production) |
 | API contract | `server/bytan/schemas.py` ↔ `frontend/src/api/types.ts` (hand-mirrored) |
 

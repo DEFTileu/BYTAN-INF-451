@@ -1,5 +1,8 @@
 # AGENTS.md — team BYTAN, human roles and project subagents
 
+**Continuing work on the app? Read [HANDOFF.md](HANDOFF.md) first:** what is live in production,
+how it is wired, what to do next and the traps.
+
 Vendor-neutral entry point. The working rules are in [CLAUDE.md](CLAUDE.md) — read that first;
 this file covers **who is who**, **which GitHub/Jira account belongs to whom**, and **which
 subagent to use for which kind of work**.
