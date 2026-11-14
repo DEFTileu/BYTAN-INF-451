@@ -15,7 +15,7 @@ type Mode = 'login' | 'register'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const FIELD =
   'h-12 w-full rounded-[10px] border border-line-strong bg-surface px-3.5 text-fg placeholder:text-fg-faint focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-soft aria-invalid:border-danger'
-const SDU_EMAIL = /^[^\s@]+@sdu\.edu\.kz$/i
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/i
 const MIN_PASSWORD = 8
 const FALLBACK_ERROR = 'Something went wrong. Try again.'
 const SDU_FAILED = 'SDU sign-in failed. Try again.'
@@ -27,7 +27,7 @@ const TABS: { id: Mode; label: string }[] = [
 ]
 
 function validate(email: string, password: string, register: boolean): string | null {
-  if (!SDU_EMAIL.test(email.trim())) return 'Use your @sdu.edu.kz email address.'
+  if (!EMAIL.test(email.trim())) return 'Enter a valid email address.'
   if (!password) return 'Enter your password.'
   if (register && password.length < MIN_PASSWORD)
     return `Use at least ${MIN_PASSWORD} characters for your password.`
@@ -41,7 +41,7 @@ function messageOf(error: unknown): string {
 export function AuthPage({ mode }: { mode: Mode }) {
   const navigate = useNavigate()
   const methods = useSignInMethods()
-  // Production signs in with SDU only; email accounts exist for local development.
+  // Email accounts use demo data; SDU sign-in connects the real student account.
   const email = methods.data?.email === true
   const register = mode === 'register'
   if (register && methods.data && !email) return <Navigate to={LOGIN_PATH} replace />
@@ -90,7 +90,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             </h1>
             <p className="text-fg-muted">
               {register
-                ? 'Start planning your semester in a minute.'
+                ? 'Create a demo account to plan with sample courses and student data.'
                 : email
                   ? 'Pick up your plan where you left it.'
                   : 'Use your SDU Platform account. BYTAN reads your study plan and grades.'}
@@ -187,13 +187,13 @@ function AuthForm({ mode, email: withEmail }: { mode: Mode; email: boolean }) {
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="email" className="text-sm font-medium">
-              SDU email
+              Email
             </label>
             <input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="name@sdu.edu.kz"
+              placeholder="name@example.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className={FIELD}

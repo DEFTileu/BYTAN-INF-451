@@ -68,23 +68,23 @@ afterEach(() => {
 })
 
 describe('AuthPage', () => {
-  it('rejects an email outside the SDU domain without calling the API', async () => {
+  it('accepts a non-SDU email for a demo account', async () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(await screen.findByLabelText('SDU email'), 'student@gmail.com')
+    await user.type(await screen.findByLabelText('Email'), 'student@gmail.com')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Use your @sdu.edu.kz email address.')
-    expect(calledApi('/api/auth/register')).toBe(false)
+    expect(await screen.findByText('Workspace home')).toBeInTheDocument()
+    expect(calledApi('/api/auth/register')).toBe(true)
   })
 
   it('requires at least 8 characters to create an account', async () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('Email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'short')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -96,7 +96,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('Email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
@@ -120,7 +120,7 @@ describe('AuthPage', () => {
     const user = userEvent.setup()
     renderAuth('/register')
 
-    await user.type(await screen.findByLabelText('SDU email'), 'student@sdu.edu.kz')
+    await user.type(await screen.findByLabelText('Email'), 'student@sdu.edu.kz')
     await user.type(screen.getByLabelText('Password'), 'longenough')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
