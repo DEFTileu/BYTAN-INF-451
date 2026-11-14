@@ -198,3 +198,41 @@ def test_an_open_socket_stops_working_after_logout(signed_in, client, monkeypatc
         client.post("/api/auth/logout")
         ws.send_json({"text": "hello"})
         assert ws.receive_json()["data"]["error"] == "unauthenticated"
+
+
+def test_model_receives_demo_planning_context(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
+    seen = {}
+
+    async def fake_stream(messages, tools, session_id=None):
+        seen["system"] = messages[0]["content"]
+        yield {"type": "text", "text": "Ready to plan."}
+
+    monkeypatch.setattr(agent.llm, "stream_chat", fake_stream)
+    ws_turn(client, new_chat(client), {"text": "Help me plan"})
+    assert "demo scenario" in seen["system"]
+    assert "not enrolled or registered" in seen["system"]
+    assert "actual date" in seen["system"]
+
+
+def test_model_can_build_and_save_selected_demo_courses(signed_in, client, monkeypatch):
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="k"))
+    rounds = 0
+
+    async def fake_stream(messages, tools, session_id=None):
+        nonlocal rounds
+        rounds += 1
+        if rounds == 1:
+            yield {"type": "calls", "calls": [{"id": "call1", "name": "build_timetable",
+                    "arguments": '{"course_codes":["MAT271","INF361"]}'}]}
+        else:
+            yield {"type": "text", "text": "Here is your demo timetable."}
+
+    monkeypatch.setattr(agent.llm, "stream_chat", fake_stream)
+    chat_id = new_chat(client)
+    events = ws_turn(client, chat_id, {"text": "Build MAT271 and INF361"})
+    variant = next(data for name, data in events if name == "variants")["variants"][0]
+    assert {meeting["course_code"] for meeting in variant["meetings"]} == {"MAT271", "INF361"}
+    saved = client.put(f"/api/chats/{chat_id}/plan", json={"variant_id": variant["id"]})
+    assert saved.status_code == 200
+    assert client.get(f"/api/chats/{chat_id}").json()["saved"]["variant"]["id"] == variant["id"]

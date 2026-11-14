@@ -128,13 +128,13 @@ def _check(ctx: Ctx, course: Course) -> CourseCheck:
     return check_course(course, ctx.student, set(ctx.student.study_plan))
 
 
-def _open_checks(ctx: Ctx, kind: str | None = None) -> list[CourseCheck]:
+def _open_checks(ctx: Ctx, kind: str | None = None, *, include_planned: bool = False) -> list[CourseCheck]:
     """Not passed, not in progress, not in the study plan, and not known to be locked.
     Unknown prerequisites (eligible None) stay in the list; callers must label them."""
     s = ctx.student
     checks = []
     for c in ctx.cat.courses.values():
-        if (c.code in s.passed or c.code in s.study_plan or c.code in s.in_progress
+        if (c.code in s.passed or (c.code in s.study_plan and not include_planned) or c.code in s.in_progress
                 or (kind is not None and c.kind != kind)):
             continue
         check = _check(ctx, c)
@@ -230,14 +230,16 @@ def get_student_context(ctx: Ctx) -> ToolResult:
     return ToolResult("ok", f"{len(courses)} in your plan", _plan_card(ctx, courses), data={
         "program": s.program, "year": s.year, "credit_limit": s.credit_limit,
         "study_plan": s.study_plan, "planned_credits": sum(c.credits for c in courses),
-        "passed_courses": len(s.passed)})
+        "passed_courses": len(s.passed),
+        **({"plan_status": "demo_draft_not_registered", "scenario": "before an upcoming semester"}
+           if ctx.account.source == "email" else {})})
 
 
-@tool("Courses the student can take now: eligible, not passed, not in the study plan. "
+@tool("Eligible courses: demo accounts include draft plan courses; SDU accounts exclude planned courses. "
       "`unknown` lists courses whose prerequisites SDU does not publish; check those in the SDU portal.",
       _schema(), transcript=True)
 def get_available_courses(ctx: Ctx) -> ToolResult:
-    checks = _open_checks(ctx)
+    checks = _open_checks(ctx, include_planned=ctx.account.source == "email")
     codes = [c.code for c in checks if c.eligible is True]
     unknown = [c.code for c in checks if c.eligible is None]
     note = f"{len(codes)} eligible" + (f", {len(unknown)} prerequisites unknown" if unknown else "")
@@ -321,11 +323,11 @@ def recommend_courses(ctx: Ctx, limit: int = 5) -> ToolResult:
     items = recommend_for(ctx.student, ctx.cat, limit)
     if not items:
         return ToolResult("ok", "no matches", data={"codes": []})
-    planned = sum(c.credits for c in _plan_courses(ctx))
-    card = Card(kind="recommend", data={
-        "items": [i.model_dump(mode="json") for i in items],
-        "credits_after": planned + items[0].credits,
-        "credit_limit": ctx.student.credit_limit})
+    data = {"items": [i.model_dump(mode="json") for i in items],
+            "credit_limit": ctx.student.credit_limit}
+    if ctx.account.source != "email":
+        data["credits_after"] = sum(c.credits for c in _plan_courses(ctx)) + items[0].credits
+    card = Card(kind="recommend", data=data)
     section_ids = [s for i in items if (s := _first_open(ctx, i.code))]
     return ToolResult("ok", f"{len(items)} suggestions", card,
                       data={"codes": [i.code for i in items], "section_ids": section_ids})

@@ -25,8 +25,9 @@ LOCKED = re.compile(r"why|locked|prereq|почему|неге")
 ELIGIBLE = re.compile(r"eligible|can i take|могу ли")
 PREFS = re.compile(r"before\s+\d|free\s+(?:mon|tue|wed|thu|fri|sat)|без пар")
 BUILD = re.compile(r"timetable|schedule|расписан|кесте")
+REPLACE = re.compile(r"instead of|rather than|replace|вместо|замен|исключ|(?:without|not|except|без)\s+[a-z]{3}\d{3}")
 SUGGEST = re.compile(r"suggest|elective|recommend|посоветуй|ұсын")
-PLAN = re.compile(r"\bplan\b|\bleft\b|осталось|remaining")
+PLAN = re.compile(r"\bplan\b|\bleft\b|осталось|remaining|(?:какие|какой).*(?:курс|предмет).*(?:доступ|можно)")
 
 
 def _prefs(lower: str) -> dict[str, Any] | None:
@@ -42,18 +43,22 @@ def route(text: str) -> Plan:
     lower = text.lower()
     match = CODE.search(text)
     code = match.group(1).upper() if match else None
+    course_codes = list(dict.fromkeys(m.upper() for m in CODE.findall(text)))
+    build_args = {"course_codes": course_codes} if course_codes else {}
 
     if code and LOCKED.search(lower):
         return Plan("explain", [("explain_locked_course", {"code": code}),
                                 ("get_prerequisites", {"code": code})], code=code)
     if code and ELIGIBLE.search(lower):
         return Plan("eligibility", [("check_eligibility", {"code": code})], code=code)
+    if (BUILD.search(lower) or PREFS.search(lower)) and REPLACE.search(lower):
+        return Plan("clarify_build", [])
     if PREFS.search(lower):
         return Plan("preferences", [("update_preferences", _prefs(lower)),
-                                    ("build_timetable", {}),
+                                    ("build_timetable", build_args),
                                     ("ask_question", _ask_save)])
     if BUILD.search(lower):
-        return Plan("build", [("build_timetable", {})])
+        return Plan("build", [("build_timetable", build_args)])
     if SUGGEST.search(lower):
         return Plan("suggest", [("get_recommendation_candidates", {}),
                                 ("recommend_courses", {"limit": 5}),
@@ -95,6 +100,9 @@ def _build_sentence(result: ToolResult | None) -> str:
 def answer(plan: Plan, results: dict[str, ToolResult]) -> str:
     if any(r.status == "insufficient_data" for r in results.values()):
         return "I need your transcript for that. Sign in with SDU to import it, then ask again."
+
+    if plan.intent == "clarify_build":
+        return "Please send a new request like: Build a timetable for MAT271 and INF361, listing only the courses you want."
 
     if plan.intent == "explain":
         explain = results["explain_locked_course"]
@@ -153,7 +161,11 @@ def answer(plan: Plan, results: dict[str, ToolResult]) -> str:
         limit = context.data["credit_limit"] if context else 0
         available = results.get("get_available_courses")
         codes = available.data.get("codes", []) if available else []
-        text = f"You have {n} courses in your plan, {credits} of {limit} credits."
+        if results["get_student_context"].data.get("plan_status") == "demo_draft_not_registered":
+            text = (f"Your demo draft has {n} suggested courses, {credits} of {limit} credits. "
+                    "None are registered: you can choose courses when building your timetable.")
+        else:
+            text = f"You have {n} courses in your plan, {credits} of {limit} credits."
         return text + (f" Open to you next: {', '.join(codes)}." if codes else "")
 
     return ("I can check eligibility, explain locked courses, suggest electives and build timetables. "

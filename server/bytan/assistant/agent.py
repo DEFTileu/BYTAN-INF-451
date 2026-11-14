@@ -92,7 +92,15 @@ def _fallback_turn(turn: Turn, text: str) -> Iterator[tuple[str, dict]]:
 async def _llm_turn(turn: Turn, text: str, answer: dict | None,
                     history: list[tuple[str, str]]) -> AsyncIterator[tuple[str, dict]]:
     user = text if not answer else f"{text}\n(answered: {json.dumps(answer, ensure_ascii=False)})"
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT},
+    system_prompt = SYSTEM_PROMPT
+    if turn.ctx.account.source == "email":
+        system_prompt += ("\nThis is a demo scenario set before an upcoming semester, like planning in August; "
+                          "do not claim this is the actual date. The demo study plan is a starting draft, "
+                          "not enrolled or registered courses. Its credits are draft credits, not occupied "
+                          "registration places. Include eligible draft courses among options, distinguish "
+                          "passed courses from upcoming choices, and help the student choose or replace "
+                          "courses and build a timetable using explicit course_codes when requested. Never claim that a saved timetable changes the study plan. Saving a timetable is not SDU registration.")
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt},
                                       *({"role": r, "content": t} for r, t in history),
                                       {"role": "user", "content": user}]
     tools = openai_tools()

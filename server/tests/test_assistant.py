@@ -135,3 +135,58 @@ def test_preferences_turn_saves_and_asks(signed_in, client):
     assert [o["id"] for o in question["options"]] == ["A", "B", "C"][:len(question["options"])]
     prefs = next(data for name, data in events if name == "card" and data["kind"] == "preferences")
     assert prefs["data"] == {"earliest_start": "10:00", "free_days": ["fri"]}
+
+
+def test_demo_available_courses_include_draft_courses_before_semester(signed_in, client):
+    events = turn(client, "какие курсы мне доступны")
+    done = events[-1][1]
+    assert "INF271" in done["text"]
+    assert "INF351" in done["text"]
+    assert "INF361" in done["text"]
+    assert "draft" in done["text"].lower()
+    assert "registered" in done["text"].lower()
+
+
+def test_demo_context_marks_existing_plan_as_unregistered(signed_in, client):
+    events = turn(client, "What is left in my plan?")
+    answer = events[-1][1]["text"].lower()
+    assert "draft" in answer and "registered" in answer
+
+
+def test_offline_build_uses_student_selected_courses(signed_in, client):
+    events = turn(client, "Build a timetable for MAT271 and INF361")
+    variant = next(data for name, data in events if name == "variants")["variants"][0]
+    assert {m["course_code"] for m in variant["meetings"]} == {"MAT271", "INF361"}
+
+
+def test_demo_recommendations_do_not_treat_draft_as_selected(signed_in, client):
+    events = turn(client, "Suggest an elective for me")
+    card = next(data for name, data in events if name == "card" and data["kind"] == "recommend")
+    assert "credits_after" not in card["data"]
+
+
+@pytest.mark.parametrize("text", [
+    "Build a timetable with INF361 instead of MAT271",
+    "Построй расписание с INF361 вместо MAT271",
+    "Build a timetable without MAT271",
+    "Build a timetable with INF361 but not MAT271",
+])
+def test_offline_build_asks_for_explicit_list_when_replacing_courses(signed_in, client, text):
+    events = turn(client, text)
+    assert not any(name == "variants" for name, _ in events)
+    assert "build a timetable for" in events[-1][1]["text"].lower()
+
+
+def test_offline_build_without_conflicts_is_not_course_exclusion(signed_in, client):
+    events = turn(client, "Build a timetable without conflicts for MAT271 and INF361")
+    variant = next(data for name, data in events if name == "variants")["variants"][0]
+    assert {m["course_code"] for m in variant["meetings"]} == {"MAT271", "INF361"}
+
+
+def test_offline_clarification_followed_by_full_build_command(signed_in, client):
+    chat = client.post("/api/chats", json={}).json()
+    first = ws_turn(client, chat["id"], {"text": "Build timetable with INF361 instead of MAT271"})
+    assert "build a timetable for" in first[-1][1]["text"].lower()
+    second = ws_turn(client, chat["id"], {"text": "Build a timetable for INF361"})
+    variant = next(data for name, data in second if name == "variants")["variants"][0]
+    assert {m["course_code"] for m in variant["meetings"]} == {"INF361"}
