@@ -42,12 +42,8 @@ export function Composer({ streaming, onSend, onStop }: ComposerProps) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={
-            streaming
-              ? 'BYTAN is answering…'
-              : 'Ask about a course, a prerequisite or your timetable'
-          }
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] outline-none placeholder:text-fg-faint"
+          placeholder={streaming ? 'BYTAN is answering…' : 'Ask about your courses'}
+          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[16px] outline-none placeholder:text-fg-faint"
         />
         {streaming ? (
           <button

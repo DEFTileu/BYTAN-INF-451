@@ -43,7 +43,7 @@ export function EmptyState({
         <BrandMark className="h-8" />
       </span>
       <div className="flex flex-col gap-2">
-        <h2 className="font-display text-[28px] leading-tight font-medium sm:text-[32px]">
+        <h2 className="font-display text-[22px] leading-tight font-medium sm:text-[32px]">
           What should we plan?
         </h2>
         <p className="text-fg-muted">

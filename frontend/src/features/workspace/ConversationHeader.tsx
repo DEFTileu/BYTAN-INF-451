@@ -17,7 +17,9 @@ export function ConversationHeader({
   return (
     <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line-2 px-8 py-4">
       <div className="flex min-w-0 flex-col">
-        <h1 className="truncate font-display text-xl leading-snug font-medium">{title}</h1>
+        <h1 className="truncate font-display text-[17px] leading-snug font-medium sm:text-xl">
+          {title}
+        </h1>
         <span className="text-[13px] text-fg-muted">{subtitle}</span>
       </div>
       <div className="flex min-w-40 flex-col gap-1">

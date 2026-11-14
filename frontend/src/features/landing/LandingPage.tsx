@@ -91,10 +91,7 @@ export function LandingPage() {
               BYTAN
             </span>
           </a>
-          <nav
-            aria-label="Main"
-            className="order-last flex w-full flex-wrap items-center gap-x-7 gap-y-2 text-[15px] sm:order-none sm:w-auto"
-          >
+          <nav aria-label="Main" className="hidden items-center gap-x-6 text-[15px] sm:flex">
             {NAV.map((item) => (
               <a
                 key={item.href}
@@ -108,14 +105,17 @@ export function LandingPage() {
           <div className="flex items-center gap-2">
             <Link
               to={LOGIN_PATH}
-              className={cn('px-3.5 py-2.5 text-[15px] text-fg-muted hover:text-fg', FOCUS)}
+              className={cn(
+                'hidden px-3.5 py-2.5 text-[15px] text-fg-muted hover:text-fg sm:inline',
+                FOCUS,
+              )}
             >
               Sign in
             </Link>
             <Link
               to={LOGIN_PATH}
               className={cn(
-                'press inline-flex h-11 items-center rounded-[10px] bg-accent px-[18px] text-[15px] font-medium text-white hover:bg-accent-hover',
+                'press inline-flex h-10 items-center rounded-[10px] bg-accent px-4 text-[15px] font-medium text-white hover:bg-accent-hover sm:h-11 sm:px-[18px]',
                 FOCUS,
               )}
             >
@@ -133,11 +133,11 @@ export function LandingPage() {
           <div className="flex min-w-0 flex-col gap-6">
             <h1
               {...rise(0)}
-              className="anim-rise font-display text-[44px] leading-[1.05] font-medium tracking-[-0.01em] sm:text-[52px] lg:text-[60px]"
+              className="anim-rise font-display text-[32px] leading-[1.05] font-medium tracking-[-0.01em] sm:text-[52px] lg:text-[60px]"
             >
               Plan your SDU semester in one conversation
             </h1>
-            <p {...rise(1)} className="anim-rise max-w-[520px] text-lg text-fg-2 sm:text-[19px]">
+            <p {...rise(1)} className="anim-rise max-w-[520px] text-base text-fg-2 sm:text-[19px]">
               BYTAN checks what you can take, explains why a course is locked, and builds a
               timetable with no clashes. You stay in charge and register in SDU yourself.
             </p>
@@ -232,7 +232,7 @@ export function LandingPage() {
         <section id="how" className="border-y border-line-2 bg-bg">
           <div className={cn(SECTION, 'gap-12 py-16 sm:py-[88px]')}>
             <div className="flex max-w-[640px] flex-col gap-3">
-              <h2 className="font-display text-[32px] leading-[1.15] font-medium sm:text-[40px]">
+              <h2 className="font-display text-[24px] leading-[1.15] font-medium sm:text-[40px]">
                 Three steps to a timetable that works
               </h2>
               <p className="text-fg-2">
@@ -245,10 +245,10 @@ export function LandingPage() {
                   key={step.title}
                   className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-7"
                 >
-                  <span className="font-display text-[32px] font-medium text-fg-subtle tabular-nums">
+                  <span className="font-display text-[24px] font-medium text-fg-subtle tabular-nums sm:text-[32px]">
                     {String(index + 1).padStart(2, '0')}
                   </span>
-                  <h3 className="text-[19px] font-semibold">{step.title}</h3>
+                  <h3 className="text-[17px] font-semibold sm:text-[19px]">{step.title}</h3>
                   <p className="text-fg-2">{step.body}</p>
                 </li>
               ))}
@@ -257,7 +257,7 @@ export function LandingPage() {
         </section>
 
         <section id="features" className={cn(SECTION, 'gap-12 py-16 sm:py-[88px]')}>
-          <h2 className="max-w-[640px] font-display text-[32px] leading-[1.15] font-medium sm:text-[40px]">
+          <h2 className="max-w-[640px] font-display text-[24px] leading-[1.15] font-medium sm:text-[40px]">
             Everything registration week asks of you
           </h2>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-12 gap-y-10">
@@ -278,7 +278,7 @@ export function LandingPage() {
         <section className="px-4 sm:px-6">
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-10 rounded-3xl bg-brand px-6 py-12 text-intro-fg sm:px-12">
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
-              <h2 className="font-display text-[32px] leading-[1.2] font-medium sm:text-4xl">
+              <h2 className="font-display text-[24px] leading-[1.2] font-medium sm:text-4xl">
                 You make the final call.
               </h2>
               <p className="max-w-[520px] text-intro-line">
@@ -301,13 +301,13 @@ export function LandingPage() {
           id="faq"
           className="mx-auto flex max-w-[800px] flex-col gap-6 px-4 py-16 sm:px-6 sm:py-[88px]"
         >
-          <h2 className="font-display text-[32px] font-medium sm:text-4xl">Questions</h2>
+          <h2 className="font-display text-[24px] font-medium sm:text-4xl">Questions</h2>
           <div className="flex flex-col border-t border-line">
             {FAQ.map((item) => (
               <details key={item.q} className="group border-b border-line py-[18px]">
                 <summary
                   className={cn(
-                    'flex cursor-pointer list-none items-center justify-between gap-4 rounded-md text-[17px] font-medium [&::-webkit-details-marker]:hidden',
+                    'flex cursor-pointer list-none items-center justify-between gap-4 rounded-md text-[15px] font-medium sm:text-[17px] [&::-webkit-details-marker]:hidden',
                     FOCUS,
                   )}
                 >
@@ -333,7 +333,7 @@ export function LandingPage() {
         </section>
 
         <section className="mx-auto flex max-w-[1200px] flex-col items-center gap-5 px-4 pb-16 text-center sm:px-6 sm:pb-[88px]">
-          <h2 className="font-display text-[32px] leading-[1.15] font-medium sm:text-[40px]">
+          <h2 className="font-display text-[24px] leading-[1.15] font-medium sm:text-[40px]">
             Ready for registration week?
           </h2>
           <Link

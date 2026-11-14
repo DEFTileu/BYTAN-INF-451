@@ -85,7 +85,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="anim-rise flex w-full max-w-[400px] flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <h1 className="font-display text-[32px] leading-[1.2] font-medium">
+            <h1 className="font-display text-[26px] leading-[1.2] font-medium sm:text-[32px]">
               {register ? 'Create your account' : email ? 'Welcome back' : 'Sign in to BYTAN'}
             </h1>
             <p className="text-fg-muted">

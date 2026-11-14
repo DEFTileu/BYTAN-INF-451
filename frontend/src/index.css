@@ -133,6 +133,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Phones: one step smaller body text. Inputs set their own 16px so iOS does not zoom on focus. */
+@media (max-width: 639px) {
+  body {
+    font-size: 15px;
+  }
+}
+
 /* ---------- motion ---------- */
 @keyframes rise {
   from {

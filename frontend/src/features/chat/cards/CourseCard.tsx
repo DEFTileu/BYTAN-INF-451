@@ -34,24 +34,27 @@ function prerequisites(c: Data): string {
 export function CourseCard({ data }: { data: Data } & CardActions) {
   return (
     <div className={cn(cardSurface, 'flex flex-col gap-4 p-5')}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
         <div className="flex flex-col">
           <span className="text-xs text-fg-muted">{courseMeta(data)}</span>
-          <span className="font-display text-xl font-medium">{data.title}</span>
+          <span className="font-display text-lg font-medium sm:text-xl">{data.title}</span>
         </div>
         <Tag>
           {data.kind === 'elective' ? 'Elective' : 'Mandatory'} · {data.credits} credits
         </Tag>
       </div>
-      <div className="grid grid-cols-[64px_minmax(0,1fr)_96px_80px] gap-x-3 gap-y-2 text-[13px]">
-        <span className="text-fg-subtle">Section</span>
+      <div className="grid grid-cols-[28px_minmax(0,1fr)_52px_52px] gap-x-2 sm:grid-cols-[64px_minmax(0,1fr)_96px_80px] sm:gap-x-3 gap-y-2 text-[13px]">
+        <span className="text-fg-subtle">
+          <span className="sm:hidden">#</span>
+          <span className="hidden sm:inline">Section</span>
+        </span>
         <span className="text-fg-subtle">When</span>
         <span className="text-fg-subtle">Room</span>
         <span className="text-right text-fg-subtle">Seats</span>
         {data.sections.map((s) => (
           <div key={s.id} className="contents">
             <code className="font-mono">{s.number}</code>
-            <span className="min-w-0 truncate">{sectionWhen(s)}</span>
+            <span className="min-w-0 sm:truncate">{sectionWhen(s)}</span>
             <span className="truncate">{sectionRooms(s)}</span>
             <span className={cn('text-right', s.seats_left <= 0 && 'text-danger-ink')}>
               {s.seats_left <= 0 ? 'Full' : `${s.seats_left} left`}

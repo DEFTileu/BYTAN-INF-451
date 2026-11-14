@@ -80,7 +80,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-[12px] text-fg-muted">{label}</dt>
-      <dd className="font-display text-[22px] leading-tight font-medium">{value}</dd>
+      <dd className="font-display text-[18px] leading-tight font-medium sm:text-[22px]">{value}</dd>
     </div>
   )
 }
