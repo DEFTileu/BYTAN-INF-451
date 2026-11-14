@@ -32,7 +32,7 @@ def student(passed=(), in_progress=(), plan=(), failed=(), interests=("Computer 
 
 
 def ctx_for(cat, st):
-    return Ctx(account=SimpleNamespace(preferences=None), student=st, cat=cat, db=None)
+    return Ctx(account=SimpleNamespace(preferences=None, source="sdu"), student=st, cat=cat, db=None)
 
 
 def run(name, ctx, **args):
@@ -140,3 +140,12 @@ def test_recommend_tool_lists_unknown_with_check_reason():
     result = run("recommend_courses", ctx_for(cat, student(passed=["X1"])), limit=5)
     assert result.data["codes"] == [UNKNOWN]
     assert result.card.data["items"][0]["reasons"] == ["Check prerequisites in the SDU portal"]
+
+
+def test_demo_available_includes_draft_but_sdu_excludes_planned():
+    cat = Catalog([course(OPEN), course(UNKNOWN, known=False)])
+    st = student(passed=["X1"], plan=[OPEN])
+    live = ctx_for(cat, st)
+    demo = Ctx(account=SimpleNamespace(preferences=None, source="email"), student=st, cat=cat, db=None)
+    assert OPEN not in run("get_available_courses", live).data["codes"]
+    assert OPEN in run("get_available_courses", demo).data["codes"]
