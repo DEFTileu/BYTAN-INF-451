@@ -14,7 +14,7 @@ def no_llm(monkeypatch):
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
 
 
-def other_account(email: str = "other@sdu.edu.kz") -> TestClient:
+def other_account(email: str = "other@example.com") -> TestClient:
     other = TestClient(app)
     assert other.post("/api/auth/register", json={"email": email, "password": "password123"}).status_code == 200
     return other
@@ -76,3 +76,16 @@ def test_save_unknown_variant_is_404(signed_in, client):
     chat = client.post("/api/chats", json={}).json()
     response = client.put(f"/api/chats/{chat['id']}/plan", json={"variant_id": "Z"})
     assert response.status_code == 404 and response.json()["error"] == "not_found"
+
+
+def test_non_sdu_account_can_build_and_save_demo_timetable(client):
+    response = client.post("/api/auth/register", json={"email": "demo@example.com", "password": "password123"})
+    assert response.status_code == 200
+    chat = client.post("/api/chats", json={}).json()
+    ws_turn(client, chat["id"], {"text": "Build a conflict-free timetable"})
+    saved = client.put(f"/api/chats/{chat['id']}/plan", json={"variant_id": "A"})
+    assert saved.status_code == 200
+    assert client.get(f"/api/chats/{chat['id']}").json()["saved"]["variant"]["id"] == "A"
+    assert client.post("/api/auth/logout").status_code == 204
+    assert client.post("/api/auth/login", json={"email": "demo@example.com", "password": "password123"}).status_code == 200
+    assert client.get(f"/api/chats/{chat['id']}").json()["saved"]["variant"]["id"] == "A"

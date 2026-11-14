@@ -70,7 +70,7 @@ server/
 |---|---|---|---|
 | GET | /health | | `{"ok": true}` |
 | GET | /api/auth/methods | | SignInMethods |
-| POST | /api/auth/register | Credentials | Me (sets cookie). 409 if email taken, 422 if not @sdu.edu.kz |
+| POST | /api/auth/register | Credentials | Me (sets cookie). 409 if email taken, 422 for an invalid email or an SDU email |
 | POST | /api/auth/login | Credentials | Me (sets cookie). 401 on bad credentials |
 | POST | /api/auth/refresh | | 204, rotates the refresh token. 401 `refresh_invalid` |
 | POST | /api/auth/logout | | 204, revokes this session |

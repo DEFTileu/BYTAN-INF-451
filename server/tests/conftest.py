@@ -23,7 +23,7 @@ from bytan.config import assert_local_db  # noqa: E402
 from bytan.db import Base, engine  # noqa: E402
 from bytan.main import app  # noqa: E402
 
-EMAIL = "student@sdu.edu.kz"
+EMAIL = "student@example.com"
 PASSWORD = "password123"
 HERE = os.path.dirname(os.path.dirname(__file__))
 

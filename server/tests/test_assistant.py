@@ -84,10 +84,10 @@ def test_recommendations_return_recommend_card(signed_in, client):
 
 
 def test_missing_transcript_gives_missing_data_card(client):
-    client.post("/api/auth/register", json={"email": "empty@sdu.edu.kz", "password": "password123"})
-    client.post("/api/auth/login", json={"email": "empty@sdu.edu.kz", "password": "password123"})
+    client.post("/api/auth/register", json={"email": "empty@example.com", "password": "password123"})
+    client.post("/api/auth/login", json={"email": "empty@example.com", "password": "password123"})
     with SessionLocal() as db:
-        db.scalar(select(Account).where(Account.email == "empty@sdu.edu.kz")).transcript = []
+        db.scalar(select(Account).where(Account.email == "empty@example.com")).transcript = []
         db.commit()
     events = turn(client, "Why is INF451 locked?")
     assert_stream_shape(events)

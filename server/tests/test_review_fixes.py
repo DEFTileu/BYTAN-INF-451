@@ -13,7 +13,7 @@ from bytan.config import Settings
 from bytan.db import Account, MessageRow, SessionLocal
 from tests.conftest import ws_turn
 
-EMAIL = "student@sdu.edu.kz"
+EMAIL = "student@example.com"
 
 
 def no_llm(monkeypatch):

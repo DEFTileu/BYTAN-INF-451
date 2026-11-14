@@ -19,7 +19,7 @@ from bytan.security import (
 )
 
 router = APIRouter(prefix="/api/auth")
-SDU_EMAIL = re.compile(r"[^@\s]+@sdu\.edu\.kz")
+EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+")
 
 
 def _find(db: Session, email: str) -> Account | None:
@@ -40,8 +40,10 @@ def _email_enabled() -> None:
 def register(body: Credentials, response: Response, db: Session = Depends(get_db)) -> Me:
     _email_enabled()
     email = body.email.strip().lower()
-    if not SDU_EMAIL.fullmatch(email):
-        fail(422, "invalid_email", "Use your @sdu.edu.kz email")
+    if not EMAIL.fullmatch(email):
+        fail(422, "invalid_email", "Enter a valid email address")
+    if email.rsplit("@", 1)[1] in {"sdu.edu.kz", "stu.sdu.edu.kz"}:
+        fail(422, "invalid_email", "Use SDU Platform to sign in with your SDU email")
     if _find(db, email):
         fail(409, "email_taken", "An account with this email already exists")
     seed = demo_student()

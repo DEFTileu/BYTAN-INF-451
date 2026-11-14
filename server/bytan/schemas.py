@@ -15,7 +15,7 @@ SectionKind = Literal["lecture", "practice", "lab"]
 # ---------- auth / account ----------
 
 class Credentials(BaseModel):
-    email: str = Field(description="Must end with @sdu.edu.kz")
+    email: str = Field(description="A valid email address for a demo account")
     password: str = Field(min_length=8, max_length=128)
 
 

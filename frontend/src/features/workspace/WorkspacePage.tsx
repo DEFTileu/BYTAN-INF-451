@@ -148,6 +148,12 @@ export function WorkspacePage() {
     />
   )
 
+  const demoNotice = me?.source === 'email' && (
+    <p className="border-b border-line bg-bg px-4 py-2 text-xs text-fg-muted">
+      Demo data · You are planning with sample courses and student profile data.
+    </p>
+  )
+
   const profileDialog = <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
   const openProfile = () => setProfileOpen(true)
 
@@ -171,6 +177,7 @@ export function WorkspacePage() {
             credits={shownCredits}
             limit={limit}
           />
+          {demoNotice}
           {conversation}
         </main>
         <div
@@ -201,6 +208,7 @@ export function WorkspacePage() {
           <Icon name="newChat" size={20} />
         </IconButton>
       </header>
+      {demoNotice}
       <div className="px-4 pt-1 pb-2">
         <Segmented<MobileTab>
           role="tablist"
