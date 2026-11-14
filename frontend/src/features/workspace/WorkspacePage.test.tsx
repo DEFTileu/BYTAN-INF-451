@@ -36,10 +36,10 @@ const method = (init: unknown) => (init as RequestInit | undefined)?.method ?? '
 const requests = (path: string, verb = 'GET') =>
   fetchMock.mock.calls.filter(([url, init]) => url === path && method(init) === verb)
 
-function renderAt(path: string) {
+function renderAt(path: string, account = ME) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <AuthContext.Provider value={{ account: ME, isLoading: false, isAuthenticated: true }}>
+    <AuthContext.Provider value={{ account, isLoading: false, isAuthenticated: true }}>
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
@@ -95,6 +95,22 @@ afterEach(() => {
 })
 
 describe('WorkspacePage', () => {
+  it('identifies sample data for demo accounts but not SDU accounts', () => {
+    renderAt('/')
+    expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
+    cleanup()
+    renderAt('/', { ...ME, source: 'sdu' })
+    expect(screen.queryByText(/Demo data.*sample courses and student profile/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the demo notice on mobile', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false, addEventListener: () => {}, removeEventListener: () => {},
+    } as unknown as MediaQueryList)
+    renderAt('/')
+    expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
+  })
+
   it('collapses the sidebar to a rail and remembers it across visits', async () => {
     const user = userEvent.setup()
     renderAt('/')

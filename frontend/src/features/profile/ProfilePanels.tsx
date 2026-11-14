@@ -63,7 +63,7 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
               SDU Platform · {me.synced_at ? `synced ${syncedAgo(me.synced_at)}` : 'not synced yet'}
             </>
           ) : (
-            'Email account'
+            'Demo data · email account'
           )}
         </dd>
       </dl>
