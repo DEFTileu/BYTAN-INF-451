@@ -255,7 +255,7 @@ function OptionRow({ o, current, w }: { o: ElectiveOption; current: boolean; w: 
     o.eligible === null
       ? p.slot.prereqUnknown
       : o.fits_unchanged
-        ? p.slot.signals.fits_unchanged
+        ? p.slot.fitsUnchanged
         : o.fits
           ? p.slot.fits
           : p.slot.notFit
