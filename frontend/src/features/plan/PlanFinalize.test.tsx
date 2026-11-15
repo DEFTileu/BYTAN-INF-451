@@ -73,6 +73,30 @@ describe('Готово', () => {
     ).toBeInTheDocument()
   })
 
+  it('on a preview term, names preview_term as the blocker, with the reason under the button', () => {
+    renderPane('preview-blocked')
+    const blocked = screen.getByText('Пока нельзя завершить').parentElement as HTMLElement
+    expect(within(blocked).getByText('секции семестра ещё не опубликованы')).toBeInTheDocument()
+    expect(within(blocked).queryByText(/s6/)).not.toBeInTheDocument()
+    expect(finalize()).toBeDisabled()
+    expect(finalize()).toHaveAccessibleDescription(
+      'Секции ещё не опубликованы, чеклист собрать нельзя',
+    )
+  })
+
+  it('names preview_term even before the server has listed it', () => {
+    renderPane('preview')
+    const blocked = screen.getByText('Пока нельзя завершить').parentElement as HTMLElement
+    expect(within(blocked).getByText('секции семестра ещё не опубликованы')).toBeInTheDocument()
+    expect(within(blocked).getByText('курс недоступен: INF372')).toBeInTheDocument()
+  })
+
+  it('says the same in English', () => {
+    renderPane('preview-blocked', { language: 'en' })
+    expect(screen.getByText('sections of this semester are not published yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Done: build the checklist' })).toBeDisabled()
+  })
+
   it('once finalized and unchanged, is disabled and says the checklist is built', () => {
     renderPane('finalized')
     expect(finalize()).toBeDisabled()
@@ -122,6 +146,34 @@ describe('checklist', () => {
     renderPane('finalized', {}, { final: { ...FINAL, rows: [...FINAL.rows].reverse() } })
     expect(boxes()[0]).toContain('INF361-01P')
     expect(boxes().at(-1)).toContain('INF353-01N')
+  })
+
+  it('puts a vanished section first and says so, even when the server sent it elsewhere', () => {
+    const rows = fixture('vanished').view?.final?.rows ?? []
+    renderPane('vanished', {}, { final: { ...FINAL, rows: [...rows].reverse() } })
+    expect(boxes()[0]).toContain('MAT271-01P')
+    expect(boxes().at(-1)).toContain('INF353-01N')
+    const row = screen.getByRole('checkbox', { name: /MAT271-01P/ }).closest('li') as HTMLElement
+    expect(within(row).getByText('секция пропала')).toBeInTheDocument()
+    expect(within(row).getByText(/её больше нет в данных SDU/)).toBeInTheDocument()
+    expect(
+      within(row).getByText('Запасная вместо MAT271-01P: MAT271-02P · 8 мест'),
+    ).toBeInTheDocument()
+    expect(within(row).queryByText('места неизвестны')).not.toBeInTheDocument()
+  })
+
+  it('does not mark an ordinary row as vanished', () => {
+    renderPane('finalized')
+    expect(screen.queryByText('секция пропала')).not.toBeInTheDocument()
+  })
+
+  it('does not copy the code of a vanished section', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderPane('vanished')
+    await userEvent.click(screen.getByRole('button', { name: 'Скопировать все коды' }))
+    expect(writeText).toHaveBeenCalledWith(expect.not.stringContaining('MAT271-01P'))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('INF361-01P'))
   })
 
   it('marks a registered row «уже записан»: checked, locked, no backups', () => {

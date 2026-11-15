@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import { fixture } from './fixtures'
 import { renderPane } from './renderPane'
 
 describe('preferences', () => {
@@ -121,6 +122,15 @@ describe('timetable', () => {
     expect(actions.onOp).toHaveBeenLastCalledWith({ op: 'clear_elective', slot: 'INF3XX' })
   })
 
+  it('says a course was never built into the timetable', () => {
+    renderPane(
+      'midway',
+      {},
+      { unplaced: [{ code: 'INF351', reason: 'not_built', filters: [], conflicts_with: [] }] },
+    )
+    expect(screen.getByText(/в расписание он пока не попал/)).toBeInTheDocument()
+  })
+
   it('says when the search stopped at its limit', () => {
     renderPane('unplaced', {}, { search_complete: false })
     expect(screen.getByText(/Поиск остановлен по лимиту/)).toBeInTheDocument()
@@ -145,7 +155,7 @@ describe('repair proposal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Заменить' }))
     expect(actions.onApplyRepair).toHaveBeenCalledWith('rp-1')
     await userEvent.click(screen.getByRole('button', { name: 'Оставить как есть' }))
-    expect(actions.onDismissRepair).toHaveBeenCalledWith('rp-1')
+    expect(actions.onOp).toHaveBeenCalledWith({ op: 'dismiss_repair', proposal_id: 'rp-1' })
     await userEvent.click(screen.getByRole('button', { name: 'Показать другие' }))
     expect(actions.onShowAlternatives).toHaveBeenCalled()
   })
@@ -188,6 +198,68 @@ describe('alternatives', () => {
     expect(screen.getByText('добавляет INF361-02P, убирает INF361-01P')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Выбрать вариант A' }))
     expect(actions.onSelectAlternative).toHaveBeenCalledWith('A')
+  })
+
+  it('puts a thumbnail and the numbers on the current timetable and on each variant', () => {
+    renderPane('over-limit')
+    const items = within(
+      screen.getByText('Другие варианты').parentElement?.parentElement as HTMLElement,
+    )
+      .getAllByRole('listitem')
+      .filter((li) => li.className.includes('rounded-xl'))
+    expect(items).toHaveLength(3)
+    expect(
+      within(items[0] as HTMLElement).getByText(/окон: 1 · 10:30–15:20 · дни: пн, вт, ср, чт/),
+    ).toBeInTheDocument()
+    expect(
+      within(items[1] as HTMLElement).getByText(
+        /окон: 2 · 10:30–17:20 · дни: пн, вт, ср, чт · мин\. мест: 5/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(items[2] as HTMLElement).getByText(
+        /окон: 0 · 10:30–17:20 · дни: вт, ср, чт · мин\. мест: 8/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a variant on the full week grid on request, and hides it again', async () => {
+    const { actions } = renderPane('over-limit')
+    const onGrid = { name: 'INF361 practice, Thursday 15:30–17:20, room C-110' }
+    expect(screen.queryByRole('group', onGrid)).not.toBeInTheDocument()
+    const show = screen.getByRole('button', { name: 'Показать вариант A на сетке' })
+    expect(show).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(show)
+    expect(screen.getByRole('group', onGrid)).toBeInTheDocument()
+    expect(screen.getByText('Вариант A: так выглядит неделя')).toBeInTheDocument()
+    expect(actions.onSelectAlternative).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Скрыть сетку' }))
+    expect(screen.queryByRole('group', onGrid)).not.toBeInTheDocument()
+  })
+
+  it('draws one variant on the grid at a time', async () => {
+    renderPane('over-limit')
+    await userEvent.click(screen.getByRole('button', { name: 'Показать вариант A на сетке' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Показать вариант B на сетке' }))
+    expect(screen.queryByText('Вариант A: так выглядит неделя')).not.toBeInTheDocument()
+    expect(screen.getByText('Вариант B: так выглядит неделя')).toBeInTheDocument()
+  })
+
+  it('writes the comparison in English', () => {
+    renderPane('over-limit', { language: 'en' })
+    expect(
+      screen.getByText(/gaps: 2 · 10:30–17:20 · days: Mon, Tue, Wed, Thu · fewest seats: 5/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show variant B on the grid' })).toBeInTheDocument()
+  })
+
+  it('leaves out the numbers of a variant the server sent none for', () => {
+    const base = fixture('over-limit').view?.alternatives ?? []
+    renderPane('over-limit', {}, { alternatives: base.map((a) => ({ ...a, metrics: null })) })
+    expect(screen.queryByText(/окон: 2/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/окон: 0/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Выбрать вариант A' })).toBeInTheDocument()
   })
 
   it('asks for alternatives on request', async () => {
