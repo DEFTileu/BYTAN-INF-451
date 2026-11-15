@@ -7,12 +7,13 @@ import {
   DAYS,
   GRID_HEIGHT,
   KIND_LABEL,
-  meetingLabel,
   openSlots,
   ROW,
+  type MeetingPick,
   type Placed,
 } from './layout'
 import { BREAK_TICK, kindStyle } from './kindStyle'
+import { MeetingBox } from './MeetingBox'
 
 const BREAK_BAND = 'repeating-linear-gradient(transparent 0 40px, var(--color-line-2) 40px 46px)'
 
@@ -20,10 +21,12 @@ export function WeekGrid({
   placed,
   plan,
   building,
+  pick,
 }: {
   placed: Placed[]
   plan: string[]
   building: boolean
+  pick?: MeetingPick
 }) {
   const slots = building ? openSlots(placed) : []
   return (
@@ -66,6 +69,7 @@ export function WeekGrid({
                   p={p}
                   plan={plan}
                   index={i}
+                  pick={pick}
                 />
               ) : null,
             )}
@@ -86,13 +90,23 @@ export function WeekGrid({
   )
 }
 
-function MeetingBlock({ p, plan, index }: { p: Placed; plan: string[]; index: number }) {
+function MeetingBlock({
+  p,
+  plan,
+  index,
+  pick,
+}: {
+  p: Placed
+  plan: string[]
+  index: number
+  pick?: MeetingPick
+}) {
   const { meeting: m, count } = p
   const k = kindStyle(m.kind, toneOf(m.course_code, plan), p.clash)
   return (
-    <div
-      role="group"
-      aria-label={meetingLabel(m)}
+    <MeetingBox
+      meeting={m}
+      pick={pick}
       className={cn(
         'anim-land absolute box-border flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-xs leading-tight',
         k.className,
@@ -116,6 +130,6 @@ function MeetingBlock({ p, plan, index }: { p: Placed; plan: string[]; index: nu
       ) : (
         <span className="truncate">{m.room}</span>
       )}
-    </div>
+    </MeetingBox>
   )
 }

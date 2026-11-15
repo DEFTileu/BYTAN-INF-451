@@ -7,11 +7,12 @@ import {
   COMPACT_ROW,
   DAYS,
   KIND_SHORT,
-  meetingLabel,
   openSlots,
+  type MeetingPick,
   type Placed,
 } from './layout'
 import { kindStyle } from './kindStyle'
+import { MeetingBox } from './MeetingBox'
 
 const TOTAL = PERIODS.length * COMPACT_ROW - 4
 const ROWS_BAND =
@@ -22,10 +23,12 @@ export function CompactWeek({
   placed,
   plan,
   building,
+  pick,
 }: {
   placed: Placed[]
   plan: string[]
   building: boolean
+  pick?: MeetingPick
 }) {
   const slots = building ? openSlots(placed) : []
   return (
@@ -60,6 +63,7 @@ export function CompactWeek({
                   p={p}
                   plan={plan}
                   index={i}
+                  pick={pick}
                 />
               ) : null,
             )}
@@ -83,13 +87,23 @@ export function CompactWeek({
   )
 }
 
-function CompactBlock({ p, plan, index }: { p: Placed; plan: string[]; index: number }) {
+function CompactBlock({
+  p,
+  plan,
+  index,
+  pick,
+}: {
+  p: Placed
+  plan: string[]
+  index: number
+  pick?: MeetingPick
+}) {
   const { meeting: m } = p
   const k = kindStyle(m.kind, toneOf(m.course_code, plan), p.clash)
   return (
-    <div
-      role="group"
-      aria-label={meetingLabel(m)}
+    <MeetingBox
+      meeting={m}
+      pick={pick}
       className={cn(
         'anim-land absolute box-border overflow-hidden rounded-md px-1 py-0.5 text-[11px] leading-tight',
         k.className,
@@ -98,6 +112,6 @@ function CompactBlock({ p, plan, index }: { p: Placed; plan: string[]; index: nu
     >
       <span className="block truncate font-semibold">{m.course_code}</span>
       <span className="block truncate">{KIND_SHORT[m.kind]}</span>
-    </div>
+    </MeetingBox>
   )
 }
