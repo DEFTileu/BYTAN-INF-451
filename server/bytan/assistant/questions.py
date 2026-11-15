@@ -6,6 +6,8 @@ needs and nothing has to be remembered between turns.
 
 from __future__ import annotations
 
+import re
+
 from bytan.assistant.contract import QuestionOptionV2, QuestionV2
 from bytan.assistant.runtime import TurnState
 from bytan.assistant.templates import DAYS, DAYS_FULL, KINDS, S, issue_text, join, t, term_label
@@ -210,3 +212,44 @@ def next_step_question(ts: TurnState, view: PlanView) -> QuestionV2 | None:
     q.id = qid("next_step")
     return q
 
+
+
+# ---------- questions the server asks when the model did not (spec §8.4) ----------
+
+TERM_WORDS = {"spring": re.compile(r"весн|\bspring\b|көктем", re.I), "fall": re.compile(r"осен|\bfall\b|\bautumn\b|күз", re.I)}
+NEXT_TERM = re.compile(r"следующ\w*\s+семестр|next\s+semester|келесі\s+семестр", re.I)
+
+
+def mentions_other_term(text: str, view: PlanView) -> bool:
+    """The student names a semester that is not the one the pane shows."""
+    return bool(NEXT_TERM.search(text)) or any(
+        season != view.term.season and pattern.search(text) for season, pattern in TERM_WORDS.items())
+
+
+def clarify_from_matches(ts: TurnState, matches: list[dict]) -> QuestionV2:
+    """Several courses fit what the student named: their own codes and titles, up to four."""
+    shown = matches[:4]
+    return QuestionV2(id=qid("clarify", ts.turn_id), purpose="clarify", ref=ts.turn_id, title=t(ts.lang, "q_clarify_course"),
+                      options=[opt(f"o{i + 1}", f"{m['code']} {m['title']}"[:60]) for i, m in enumerate(shown)])
+
+
+def settle(ts: TurnState, text: str, model: bool = True) -> None:
+    """The questions a text turn must end with when the model left them out: the student's own decisions.
+    Another semester is asked about whoever answered; the rest only after a model turn (the router has its own)."""
+    view = ts.view
+    if view is None:
+        return
+    if mentions_other_term(text, view) and not (ts.question and ts.question.purpose == "choose_term"):
+        ts.ask(build(ts, "choose_term"), priority=1)
+    if not model:
+        return
+    if ts.question is None and len(ts.matches) > 1 and ts.version == ts.version_start:
+        ts.ask(clarify_from_matches(ts, ts.matches))
+    slot = next((s.code for s in view.slots if not s.choice and not s.skipped), None)
+    # An empty slot is the next decision, so it outranks a question the model chose to ask instead; what the
+    # student asked for (sections, a term, which course) and what needs a confirmation stay.
+    if view.stage == "courses" and slot and (ts.question is None or ts.question.purpose in ("choose_alternative", "next_step")):
+        try:
+            ts.ask(build(ts, "choose_elective", slot), priority=1)
+        except QuestionError:
+            pass

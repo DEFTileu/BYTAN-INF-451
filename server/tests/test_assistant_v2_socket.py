@@ -1,6 +1,7 @@
 """The chat socket with the v2 flag (spec §7.4): frames with turn_id and seq, plan events, Stop, and the flag off."""
 
 import asyncio
+import time
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -114,10 +115,14 @@ def test_a_chat_made_by_the_v1_agent_still_reads_with_the_flag_on(signed_in, cli
 
 
 def test_disconnecting_cancels_the_model_call_and_keeps_only_the_user_message(signed_in, client, v2, monkeypatch):
-    state = {"cancelled": False}
+    state = {"cancelled": False, "asleep": False, "rounds": 0}
 
     async def slow(messages, tools, session_id=None, **kw):
-        yield {"type": "text", "text": "Thinking. "}  # a whole sentence: only those are sent
+        state["rounds"] += 1
+        if state["rounds"] == 1:  # a round that ends in a tool call sends nothing but the tool's trace
+            yield {"type": "tool_calls", "calls": [{"id": "c1", "name": "get_academic_record", "arguments": "{}"}]}
+            return
+        state["asleep"] = True
         try:
             await asyncio.sleep(30)
         except asyncio.CancelledError:
@@ -130,7 +135,12 @@ def test_disconnecting_cancels_the_model_call_and_keeps_only_the_user_message(si
     with client.websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
         ws.send_json({"term_id": "s5", "text": "hello there"})
         frame = ws.receive_json()
-        assert (frame["event"], frame["data"]["text"], frame["seq"]) == ("delta", "Thinking. ", 1)
+        assert (frame["event"], frame["data"]["name"], frame["seq"]) == ("tool", "get_academic_record", 1)
+        for _ in range(100):  # the second round is the one that hangs
+            if state["asleep"]:
+                break
+            time.sleep(0.05)
+        assert state["asleep"]
     assert state["cancelled"]
     messages = client.get(f"/api/chats/{chat_id}").json()["messages"]
     assert [(m["role"], m["text"]) for m in messages] == [("user", "hello there")]

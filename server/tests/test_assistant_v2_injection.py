@@ -51,13 +51,16 @@ def test_a_wrong_sentence_is_stopped_and_logged_without_its_text(name, caplog):
     assert not any(wrong in line or "07:45" in line for line in lines)  # the log names the kind, never the text
 
 
-def test_a_stopped_answer_runs_no_pending_tool_calls():
+def test_a_preamble_before_tool_calls_is_never_shown_even_when_it_is_wrong():
     with SessionLocal() as db:
         env = make_env(db, provider=scripted(
-            {"text": "Добавляю INF999. ", "calls": [{"name": "edit_plan", "arguments": {"add": ["INF271"]}}]}))
+            {"text": "Добавляю INF999. ", "calls": [{"name": "edit_plan", "arguments": {"add": ["INF271"]}}]},
+            {"text": "Добавил INF271."}))
         frames = run_turn(env, make_chat(db, env), text="добавь INF271")
-        assert not events(frames, "tool") and not events(frames, "plan")
-        assert PlanService(db, env.account, env.loader).view("s5").version == 0  # nothing was applied
+        shown = "".join(d["text"] for d in events(frames, "delta"))
+        assert "INF999" not in shown and "Добавляю" not in shown
+        assert "Добавил INF271" in shown
+        assert PlanService(db, env.account, env.loader).view("s5").version == 1  # the call ran
 
 
 def test_a_question_title_with_a_wrong_code_is_not_shown():

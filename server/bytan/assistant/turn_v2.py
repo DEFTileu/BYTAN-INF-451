@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 
-from bytan.assistant import cards, clicks, context, fallback_v2, llm, templates
+from bytan.assistant import cards, clicks, context, fallback_v2, llm, questions, templates
 from bytan.assistant.contract import (
     ChatV2, Frame, MessageV2, PlanEvent, QuestionV2, SendMessageV2, SourceCard, ToolTraceV2,
 )
@@ -206,13 +206,16 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
         if body.text is not None:
             provider = env.provider or (llm.stream_chat if settings().openrouter_key else None)
             await _in_thread(ts.current_view)
+            ts.facts.absorb_text(text)
+            fell_back = provider is None
             if provider is not None:
                 path = "text"
                 async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
                     yield event
                 rounds = ts.rounds
                 answer = gate.text
-            if provider is None or ts.fallback:
+                fell_back = ts.fallback
+            if fell_back:
                 path, answer = "fallback", ""
                 await _in_thread(fallback_v2.run, ts, text)
                 for call in ts.calls:
@@ -221,6 +224,9 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                     yield "plan", plan_event(ts)
                 if ts.ui:
                     yield "ui", {"action": ts.ui}
+            if ts.stopped != "violation":  # a stopped answer ends the turn as it is
+                await _in_thread(questions.settle, ts, text, not fell_back)
+            if fell_back:
                 answer = " ".join(ts.sentences)
                 if answer:
                     yield "delta", {"text": answer}
@@ -296,17 +302,15 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
         pending = []
         stream = provider(messages, tools, session_id=ts.chat_id, temperature=cfg.assistant_temperature,
                           max_tokens=cfg.assistant_max_tokens, usage_sink=call_usage)
+        text_round = ""
         try:
             async for part in stream:
                 if part["type"] == "text":
-                    for sentence in gate.feed(part["text"]):
-                        yield "delta", {"text": sentence}
-                    if gate.violated:
-                        break
+                    text_round += part["text"]
                 else:
                     pending = part["calls"]
-            if not gate.violated:
-                for sentence in gate.flush():
+            if not pending:  # the round's text is the answer: the student sees it sentence by sentence, checked
+                for sentence in [*gate.feed(text_round), *([] if gate.violated else gate.flush())]:
                     yield "delta", {"text": sentence}
         except llm.LLMError:
             if gate.text or ts.calls:
@@ -326,7 +330,8 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
             break
         if not pending:
             return
-        messages.append({"role": "assistant", "content": None, "tool_calls": [
+        # What the model said before its calls is for the model's own history: the student never sees it.
+        messages.append({"role": "assistant", "content": text_round or None, "tool_calls": [
             {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
             for c in pending]})
         for call in pending:
