@@ -15,9 +15,22 @@ LIVE = os.getenv("BYTAN_LIVE_EVALS") == "1"
 RUNS = 3
 
 
+MODEL_ERRORS: list[str] = []
+
+
 def live_provider(_rounds):
-    """The real client; the scripted rounds of the scenario are ignored."""
-    return llm.stream_chat
+    """The real client; the scripted rounds of the scenario are ignored. A failed call is recorded, because the
+    agent would otherwise answer from the keyword router and the run would score the router, not the model."""
+
+    async def call(*args, **kwargs):
+        try:
+            async for part in llm.stream_chat(*args, **kwargs):
+                yield part
+        except llm.LLMError as error:
+            MODEL_ERRORS.append(str(error))
+            raise
+
+    return call
 
 
 @pytest.mark.live_llm
@@ -28,11 +41,14 @@ def test_golden_scenario_passes_three_times(path):
     failures = []
     for run in range(1, RUNS + 1):
         _empty_database()  # each run is a fresh student, as separate tests would be
+        MODEL_ERRORS.clear()
         with SessionLocal() as db:
             try:
                 check(run_scenario(db, scenario, provider_factory=live_provider), scenario["expect"])
             except AssertionError as error:
                 failures.append(f"run {run}: {error}")
+        if MODEL_ERRORS:
+            pytest.fail(f"run {run}: the model call failed, so the router answered instead: {MODEL_ERRORS[0]}")
     assert not failures, f"{len(failures)}/{RUNS} runs failed:\n" + "\n".join(failures)
 
 
