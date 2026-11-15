@@ -1096,3 +1096,10 @@ export function fixture(id: string): PlanFixture {
   if (!found) throw new Error(`No plan fixture "${id}"`)
   return found
 }
+
+/** The view of a fixture that has one (every fixture but the error state). */
+export function fixtureView(id: string): PlanView {
+  const found = fixture(id).view
+  if (!found) throw new Error(`Plan fixture "${id}" has no view`)
+  return found
+}

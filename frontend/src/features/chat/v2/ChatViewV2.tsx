@@ -52,7 +52,10 @@ export function ChatViewV2({
   const t = CHAT[lang]
   const bottom = useRef<HTMLDivElement>(null)
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.id
-  const planCodes = new Set(view?.courses.map((c) => c.code) ?? [])
+  // The pane has a row for each course of the plan and each candidate it offers.
+  const planCodes = new Set(
+    [...(view?.courses ?? []), ...(view?.candidates ?? [])].map((c) => c.code),
+  )
   // After a failed stream the chat is refetched, so the persisted user message is already shown.
   const last = messages[messages.length - 1]
   const echoed = last?.role === 'user' && last.text === live?.said
