@@ -61,14 +61,13 @@ def load_demo(overlay: str | None = None) -> CurriculumData:
                 language=opt.get("language"), available=opt.get("available", True)))
     _read_requisites(courses)
 
-    # The plan looks options up by the key the open slot rows of one semester get, not by the row code.
-    elective_options: dict[str, list[ElectiveOption] | None] = {}
+    # The plan looks options up by (curriculum semester, slot key within that semester), the key of the
+    # semester's slot rows as the plan builds it; only open slots (no grade yet) are offered.
+    elective_options: dict[tuple[int, str], list[ElectiveOption] | None] = {}
     for semester in sorted({r.semester for r in rows if r.is_slot}):
         open_slots = [r for r in rows if r.semester == semester and r.is_slot and r.grade is None]
         for key, row in slot_keys(open_slots).items():
-            if key in elective_options:
-                raise ValueError(f"Slot key {key} repeats across semesters; options are keyed without the semester")
-            elective_options[key] = options_of[id(row)]
+            elective_options[semester, key] = options_of[id(row)]
     return CurriculumData(program=raw["program"], rows=rows, courses=courses, elective_options=elective_options,
                           seats_checked_at=None, today=date.fromisoformat(raw["today"]))
 

@@ -17,8 +17,22 @@ from bytan.domain.plan import (
     slot_keys,
     sync_registered,
 )
-from bytan.domain.term import default_semester, failed_codes, list_terms, make_term, requirements
-from bytan.schemas import AddOp, ChooseElectiveOp, FreeDayPref, PinOp, SetPreferencesOp
+from bytan.domain.term import (
+    default_semester,
+    failed_codes,
+    list_terms,
+    make_term,
+    requirements,
+)
+from bytan.schemas import (
+    AddOp,
+    ChooseElectiveOp,
+    DismissRepairOp,
+    FreeDayPref,
+    PinOp,
+    SetPreferencesOp,
+    SetRegisteredOp,
+)
 from tests.planner_data import NOW, fresh_state, student_of
 
 TECH, HUM = "INF3XX", "HUM3XX"
@@ -68,9 +82,11 @@ def test_loader_shape(data):
     assert [(r.code, r.grade, r.passed) for r in graded if not r.passed] == [("INF271", "F", False)]
     assert {r.semester for r in data.rows if r.choosable} == {5}
     assert all(r.choosable for r in data.rows if r.semester == 5)
-    assert set(data.elective_options) == set(slot_keys([r for r in data.rows if r.is_slot])) == {TECH, HUM, "INF4XX"}
-    assert [len(data.elective_options[k]) for k in (TECH, HUM)] == [4, 3]
-    assert [o.code for k in (TECH, HUM) for o in data.elective_options[k] if o.language == "English"] == ["INF361"]
+    slots = [r for r in data.rows if r.is_slot]
+    expected = {(sem, key) for sem in {r.semester for r in slots} for key in slot_keys([r for r in slots if r.semester == sem])}
+    assert set(data.elective_options) == expected == {(5, TECH), (5, HUM), (6, "INF4XX")}
+    assert [len(data.elective_options[5, k]) for k in (TECH, HUM)] == [4, 3]
+    assert [o.code for k in (TECH, HUM) for o in data.elective_options[5, k] if o.language == "English"] == ["INF361"]
     for row in data.rows:
         assert row.is_slot or row.code in data.courses
     assert {o.code for opts in data.elective_options.values() for o in opts} <= set(data.courses)
@@ -229,7 +245,7 @@ def test_semester_6_preview_lists_options_without_sections():
     ctx6 = context(data, 6)
     facts = [option_facts(o, ctx6.courses[o.code], student=ctx6.student, planned=set(), interests=[],
                           curriculum=list(ctx6.courses.values()), plan_courses=[], timetable=[])
-             for o in data.elective_options["INF4XX"]]
+             for o in data.elective_options[6, "INF4XX"]]
     view = rank("INF4XX", facts)
     assert [f.code for f in view.ranked] == ["INF457", "INF458"] and not any(f.has_sections for f in facts)
     assert [(f.code, f.reason) for f in view.unavailable] == [("INF456", "Needs INF361, which you haven't passed yet")]
@@ -250,7 +266,7 @@ def test_options_are_ranked_by_named_signals(data, ctx):
             option_facts(o, ctx.courses.get(o.code), student=ctx.student, planned={c.code for c in base},
                          interests=list(interests), curriculum=curriculum, plan_courses=base,
                          timetable=state.timetable.section_ids, prefs=prefs)
-            for o in data.elective_options[TECH]])
+            for o in data.elective_options[5, TECH]])
 
     plain = facts()
     assert [f.code for f in plain.ranked] == ["INF361", "INF372", "INF373", "INF380"] and not plain.unavailable
@@ -310,38 +326,149 @@ def test_going_over_the_credit_guide_is_a_warning_that_never_blocks(ctx):
     assert finalize(result.state, ctx, confirmed=True, now=NOW)[1].status == "done"
 
 
-# ---------- domain findings, kept visible as strict xfails ----------
+def test_a_preview_term_cannot_be_finalized(data):
+    ctx6 = context(data, 6)
+    state, result = finalize(fresh_state("s6"), ctx6, confirmed=True, now=NOW)
+    assert (result.status, [(i.code, i.severity, i.ref) for i in result.issues]) == ("blocked", [("preview_term", "blocking", "s6")])
+    assert state.final is None
 
-@pytest.mark.xfail(strict=True, reason=(
-    "eligibility.py:14 counts only passed courses, so a prerequisite that is 'IP' in an earlier semester locks "
-    "the course with a blocking not_eligible; spec 4.2 says it counts conditionally (provisional, never blocking). "
-    "Input: add_drop overlay, semester 6, INF451 needs INF351 (IP) -> locked + not_eligible"))
+
+def test_a_provisional_prerequisite_blocks_neither_choosing_nor_done(data):
+    inf202 = next(r for r in data.rows if r.code == "INF202")  # INF352 needs it
+    inf202.grade, inf202.passed, inf202.in_progress = "IP", False, True
+    ctx = context(data)
+    chosen = planned(ctx, ChooseElectiveOp(slot=TECH, code="INF361"), ChooseElectiveOp(slot=HUM, code="HUM352"))
+    view = build_view(chosen.state, ctx, NOW, chosen.build)
+    inf352 = next(c for c in view.courses if c.code == "INF352")
+    assert (inf352.status, inf352.provisional_for) == ("provisional", ["INF202"]) and "INF352" in placed_codes(view)
+    assert not [i for i in view.issues if i.severity == "blocking"]
+    done = finalize(chosen.state, ctx, confirmed=False, now=NOW)[1]
+    assert done.status == "done" and "INF352" in {r.course_code for r in done.final.rows}
+
+
+def test_a_course_missing_from_the_stored_timetable_is_reported_as_not_built(ctx):
+    view = build_view(fresh_state(), ctx, NOW)  # nothing was built yet: the stored timetable is empty
+    assert [(u.code, u.reason) for u in view.unplaced] == [("INF351", "not_built"), ("INF352", "not_built"), ("MAT351", "not_built")]
+    assert [i.ref for i in view.issues if i.code == "unplaced"] == ["INF351", "INF352", "MAT351"]
+
+
+def test_a_section_that_vanished_stays_in_the_checklist_as_a_gap():
+    base = context(load_demo())
+    state = planned(base, ChooseElectiveOp(slot=TECH, code="INF361"), PinOp(section_id="INF361-01P")).state
+    data = load_demo()
+    data.courses["INF361"].sections = [s for s in data.courses["INF361"].sections if s.id != "INF361-01P"]
+    ctx = context(data)
+    assert [(i.code, i.ref) for i in build_view(state, ctx, NOW).issues if i.code.startswith("section_")] == [("section_gone", "INF361-01P")]
+
+    asked, result = finalize(state, ctx, confirmed=True, now=NOW)
+    assert result.status == "repair_needed" and result.repair.reasons == {"INF361-01P": "gone"}
+    kept = apply_ops(asked, [DismissRepairOp(proposal_id=result.repair.id)], ctx, "student", NOW).state
+    assert finalize(kept, ctx, confirmed=False, now=NOW)[1].status == "needs_confirmation"
+    final = finalize(kept, ctx, confirmed=True, now=NOW)[1].final
+    assert [(r.section_id, r.course_code, r.kind) for r in final.rows if r.gone] == [("INF361-01P", "INF361", "practice")]
+
+
+# ---------- spec decisions of 2026-11-15 ----------
+
 def test_a_prerequisite_in_progress_counts_conditionally():
-    view = build_view(fresh_state("s6"), context(load_demo("add_drop"), 6), NOW)
-    assert not [i for i in view.issues if i.code == "not_eligible" and i.ref == "INF451"]
+    data = load_demo("add_drop")
+    ctx6 = context(data, 6)
+    assert ctx6.term.mode == "preview"
+    view = build_view(fresh_state("s6"), ctx6, NOW)
+    course = next(c for c in view.courses if c.code == "INF451")
+    assert (course.status, course.reason_code, course.provisional_for) == ("provisional", "provisional", ["INF351"])
+    assert course.reason == "Open to you if you pass INF351"
+    assert not [i for i in view.issues if i.code == "not_eligible"]  # provisional never blocks
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "plan.py:477 sync_registered only adds; spec 4.4 says a course whose row is no longer 'IP' leaves `registered`. "
-    "Input: INF351/INF352 registered, then both rows are plain open rows again -> `registered` unchanged, "
-    "the view lists them as mandatory/available, but the builder keeps them fixed and never places them"))
+def test_a_prerequisite_that_is_not_in_progress_still_locks(data):
+    view = build_view(fresh_state("s6"), context(data, 6), NOW)
+    assert next(c for c in view.courses if c.code == "INF451").status == "locked"
+
+
 def test_a_dropped_course_leaves_registered():
     base = context(load_demo())
     state = planned(base, PinOp(section_id="INF351-01N"), PinOp(section_id="INF351-01P")).state
     state, _ = finalize(state, base, confirmed=True, now=NOW)
-    state = sync_registered(state, context(load_demo("add_drop")))
-    assert sorted(state.registered) == ["INF351", "INF352"]
-    state = sync_registered(state, base)
-    assert state.registered == {}
+
+    registered = sync_registered(state, context(load_demo("add_drop")), NOW)
+    assert sorted(registered.registered) == ["INF351", "INF352"]
+    assert {r.section_id for r in registered.final.rows if r.registered} == {
+        s.id for secs in registered.registered.values() for s in secs}
+
+    dropped = sync_registered(registered, base, NOW)
+    assert dropped.registered == {} and dropped.version == registered.version + 1
+    view = build_view(dropped, base, NOW)
+    assert {c.code: (c.status, c.source) for c in view.courses} == {
+        "INF351": ("available", "mandatory"), "INF352": ("available", "mandatory"), "MAT351": ("available", "mandatory")}
+    assert placed_codes(view) == {"INF351", "INF352", "MAT351"} and not view.unplaced
+    assert not find_conflicts(held(dropped, base))
+    assert dropped.final and not any(r.registered for r in dropped.final.rows) and not dropped.final.outdated
+    assert sync_registered(dropped, base, NOW) is dropped
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "plan.py:299 drops the practice pins a new lecture pin contradicts, but not the lecture pin a new practice "
-    "pin contradicts. Input: pin INF351-01N, then pin INF351-03P (not its child) -> both pins stay, no bundle "
-    "satisfies them, INF351 is unplaced (filtered, pin:...). Pinning in the other order keeps only the lecture"))
-def test_pinning_a_practice_the_pinned_lecture_does_not_link_leaves_the_course_placeable(ctx):
-    result = planned(ctx, PinOp(section_id="INF351-01N"), PinOp(section_id="INF351-03P"))
+@pytest.mark.parametrize(("first", "second", "kept"), [
+    ("INF351-01N", "INF351-03P", ["INF351-03P"]),  # 03P is not a child of 01N: the newer pin wins
+    ("INF351-03P", "INF351-01N", ["INF351-01N"]),  # and the same in the other order
+    ("INF351-01N", "INF351-02P", ["INF351-01N", "INF351-02P"]),  # a linked pair is kept
+    ("INF351-02P", "INF351-01N", ["INF351-02P", "INF351-01N"]),
+])
+def test_a_pin_that_the_other_pin_cannot_link_to_replaces_it_in_both_orders(ctx, first, second, kept):
+    result = planned(ctx, PinOp(section_id=first), PinOp(section_id=second))
+    assert [r.status for r in result.results] == ["applied", "applied"]
+    assert result.state.pins == kept
     assert not result.build.unplaced
+    held_ids = set(result.state.timetable.section_ids)
+    assert set(kept) <= held_ids and not find_conflicts(held(result.state, ctx))
+
+
+def test_the_student_corrects_the_sections_they_are_registered_in():
+    ctx = context(load_demo("add_drop"))
+    unknown = sync_registered(fresh_state(), ctx, NOW)  # no checklist or timetable to take the sections from
+    assert unknown.registered == {}
+    assert [i.ref for i in build_view(unknown, ctx, NOW).issues if i.code == "registered_section_unknown"] == ["INF351", "INF352"]
+
+    fixed = planned(ctx, SetRegisteredOp(code="INF351", section_ids=["INF351-03N", "INF351-04P"]),
+                    SetRegisteredOp(code="INF352", section_ids=["INF352-01N", "INF352-01P", "INF352-01L"]), state=unknown)
+    assert [r.status for r in fixed.results] == ["applied", "applied"]
+    view = build_view(fixed.state, ctx, NOW, fixed.build)
+    assert not [i for i in view.issues if i.code == "registered_section_unknown"]
+    assert view.registered == {"INF351": ["INF351-03N", "INF351-04P"], "INF352": ["INF352-01N", "INF352-01P", "INF352-01L"]}
+    assert placed_codes(view) >= {"MAT351"} and not find_conflicts(held(fixed.state, ctx))
+    wrong = planned(ctx, SetRegisteredOp(code="INF351", section_ids=["INF351-03N", "INF351-01P"]), state=fixed.state)
+    assert [(r.status, r.reason) for r in wrong.results] == [("rejected", "not_a_bundle")]  # 01P is not linked to 03N
+
+
+# ---------- domain findings, kept visible as strict xfails ----------
+
+def _registered_through_the_slot(data):
+    """The portal shows the technical-elective slot as 'IP' with INF361 selected: the student takes INF361."""
+    slot = next(r for r in data.rows if r.code == TECH)
+    slot.grade, slot.passed, slot.in_progress, slot.selected_code, slot.choosable = "IP", False, True, "INF361", False
+    return data
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "plan.py:230 _provisional() collects r.code of the 'IP' rows, which for an 'IP' slot row is the slot code "
+    "(INF3XX), not the selected course. Spec 4.2: a prerequisite taken now counts provisionally. "
+    "Input: slot INF3XX is IP with selected_code INF361, semester 6, choose_elective INF4XX=INF456 "
+    "(needs INF361) -> rejected not_eligible 'Needs INF361, which you haven't passed yet'; expected applied, provisional"))
+def test_a_prerequisite_taken_through_a_slot_counts_conditionally(data):
+    ctx6 = context(_registered_through_the_slot(data), 6)
+    result = planned(ctx6, ChooseElectiveOp(slot="INF4XX", code="INF456"), state=fresh_state("s6"))
+    assert [(r.status, r.reason) for r in result.results] == [("applied", None)]
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "plan.py:181-182 composition() builds the registered entry of an 'IP' slot row from the slot row's own "
+    "title and credits ('Technical Elective', 4) instead of the selected course's. "
+    "Input: slot INF3XX is IP with selected_code INF361 -> PlanCourse(code='INF361', title='Technical Elective'); "
+    "expected 'Machine Learning'. The credits only agree here because the slot and the course are both 4"))
+def test_a_registered_slot_course_is_shown_under_its_own_title(data):
+    ctx = context(_registered_through_the_slot(data))
+    view = build_view(fresh_state(), ctx, NOW)
+    registered = next(c for c in view.courses if c.source == "registered")
+    assert (registered.code, registered.title) == ("INF361", "Machine Learning")
 
 
 # ---------- overlays ----------
@@ -414,7 +541,8 @@ def test_add_drop_registers_part_of_the_semester_and_opens_a_later_row():
     unknown = build_view(state, ctx, NOW)
     assert [i.ref for i in unknown.issues if i.code == "registered_section_unknown"] == ["INF351", "INF352"]
 
-    state = sync_registered(state, ctx)
+    assert default_semester(data.rows) == 5 and list_terms(data.rows, data.today, "demo").default_term_id == "s5"  # an IP semester with open rows
+    state = sync_registered(state, ctx, NOW)
     assert sorted(state.registered) == ["INF351", "INF352"]
     assert {s.id for s in state.registered["INF351"]} == {"INF351-01N", "INF351-01P"}
     rebuild(state, ctx, NOW)
@@ -434,3 +562,120 @@ def test_add_drop_registers_part_of_the_semester_and_opens_a_later_row():
     assert [(a.code, a.source) for a in added.state.added] == [("INF474", "ahead")]
     assert "INF474" in placed_codes(build_view(added.state, ctx, NOW, added.build))
     assert not find_conflicts(held(added.state, ctx))
+
+
+# ---------- the same journey through the real routes, as a demo (email) account ----------
+
+def ids_of(view):
+    return {c["code"] for c in view["courses"]}
+
+
+def test_terms_of_a_demo_account(signed_in):
+    body = signed_in.get("/api/terms").json()
+    assert body["default_term_id"] == "s5"
+    assert [(t["term_id"], t["mode"], t["is_default"], t["source"]) for t in body["terms"]] == [
+        ("s5", "live", True, "demo"), ("s6", "preview", False, "demo")]
+    assert [t["label"] for t in body["terms"]] == ["Fall 2027 · Semester 5", "Spring 2028 · Semester 6"]
+
+
+def test_plan_of_a_demo_account_is_served_from_demo_v2_not_503(signed_in):
+    response = signed_in.get("/api/plan?term=s5")
+    assert response.status_code == 200
+    view = response.json()
+    assert (view["term"]["term_id"], view["term"]["mode"], view["version"], view["stage"]) == ("s5", "live", 0, "courses")
+    assert ids_of(view) == {"INF351", "INF352", "MAT351"} and view["credits"] == 14 and view["credit_limit"] == 21
+    assert view["timetable"]["section_ids"] and view["unplaced"] == [] and view["can_undo"] is False
+    assert signed_in.get("/api/plan").json() == view  # no ?term= means the default one, and it is stored, not rebuilt
+    assert view["next_actions"] == [f"choose_elective:{TECH}", f"choose_elective:{HUM}", "decide_retake:INF271"]
+
+
+def test_preview_plan_has_no_timetable_over_http(signed_in):
+    view = signed_in.get("/api/plan?term=s6").json()
+    assert view["term"]["mode"] == "preview" and view["timetable"] is None and view["unplaced"] == []
+    locked = next(c for c in view["courses"] if c["code"] == "INF451")
+    assert (locked["status"], locked["reason"]) == ("locked", "Needs INF351, which you haven't passed yet")
+    result = signed_in.post("/api/plan/finalize?term=s6", json={"confirmed": True}).json()["result"]
+    assert result["status"] == "blocked" and [i["code"] for i in result["issues"]] == ["preview_term"]
+
+
+def test_electives_of_a_slot_come_from_the_options_of_its_own_semester(signed_in):
+    technical = signed_in.get(f"/api/plan/electives/{TECH}?term=s5")
+    assert technical.status_code == 200
+    body = technical.json()
+    assert body["slot"] == TECH
+    assert [f["code"] for f in body["ranked"]] == ["INF361", "INF372", "INF373", "INF380"] and body["unavailable"] == []
+    assert [f["code"] for f in signed_in.get(f"/api/plan/electives/{HUM}?term=s5").json()["ranked"]] == ["HUM351", "HUM352", "HUM353"]
+    spring = signed_in.get("/api/plan/electives/INF4XX?term=s6").json()
+    assert [f["code"] for f in spring["ranked"]] == ["INF457", "INF458"]
+    assert [(f["code"], f["reason_code"]) for f in spring["unavailable"]] == [("INF456", "missing_prereq")]
+    assert signed_in.get("/api/plan/electives/INF4XX?term=s5").status_code == 404  # the slot is not open in s5
+    assert signed_in.get("/api/plan/electives/NOPE?term=s5").status_code == 404
+
+
+def test_choose_an_elective_then_undo_it(signed_in):
+    before = signed_in.get("/api/plan?term=s5").json()
+    chosen = signed_in.post("/api/plan/ops?term=s5", json={
+        "expected_version": before["version"], "ops": [{"op": "choose_elective", "slot": TECH, "code": "INF361"}]})
+    assert chosen.status_code == 200
+    body = chosen.json()
+    assert [(r["status"], r["reason"]) for r in body["results"]] == [("applied", None)]
+    view = body["view"]
+    assert view["version"] == before["version"] + 1 and view["can_undo"] is True
+    assert next(s for s in view["slots"] if s["code"] == TECH)["choice"] == "INF361"
+    assert "INF361" in ids_of(view) and view["unplaced"] == []
+    assert body["diff"]["courses_added"] == ["INF361"] and body["diff"]["credits_after"] == 18
+    assert any(i.startswith("INF361-") for i in body["diff"]["sections_added"])
+    assert [i["code"] for i in view["issues"] if i["severity"] == "blocking"] == []
+    assert signed_in.get("/api/plan?term=s5").json()["version"] == view["version"]  # stored, not only returned
+
+    undone = signed_in.post("/api/plan/undo?term=s5")
+    assert undone.status_code == 200
+    back = undone.json()["view"]
+    assert back["version"] == view["version"] + 1 and back["can_undo"] is False
+    assert "INF361" not in ids_of(back) and next(s for s in back["slots"] if s["code"] == TECH)["choice"] is None
+    assert back["timetable"]["section_ids"] == before["timetable"]["section_ids"]
+    again = signed_in.post("/api/plan/undo?term=s5")
+    assert again.status_code == 409 and again.json()["error"] == "nothing_to_undo"
+
+
+def test_done_asks_about_the_warnings_then_gives_a_checklist_of_the_whole_plan(signed_in):
+    ops = [{"op": "choose_elective", "slot": TECH, "code": "INF361"}, {"op": "choose_elective", "slot": HUM, "code": "HUM352"},
+           {"op": "add", "code": "INF271"}]
+    edited = signed_in.post("/api/plan/ops?term=s5", json={"expected_version": 0, "ops": ops}).json()
+    assert [r["status"] for r in edited["results"]] == ["applied"] * 3
+    view = edited["view"]
+    assert view["credits"] == 26 > view["credit_limit"] and view["unplaced"] == []
+
+    asked = signed_in.post("/api/plan/finalize?term=s5", json={"confirmed": False})
+    assert asked.status_code == 200
+    result = asked.json()["result"]
+    assert result["status"] == "needs_confirmation" and [i["code"] for i in result["issues"]] == ["over_credit_limit"]
+    assert result["final"] is None and asked.json()["view"]["final"] is None and asked.json()["view"]["version"] == view["version"]
+
+    done = signed_in.post("/api/plan/finalize?term=s5", json={"confirmed": True, "expected_version": view["version"]})
+    assert done.status_code == 200
+    final = done.json()["result"]
+    assert final["status"] == "done" and done.json()["view"]["stage"] == "final"
+    rows = final["final"]["rows"]
+    in_plan = ids_of(done.json()["view"])
+    assert in_plan == {"INF351", "INF352", "MAT351", "INF361", "HUM352", "INF271"}
+    assert {r["course_code"] for r in rows} == in_plan
+    assert sorted(r["section_id"] for r in rows) == sorted(done.json()["view"]["timetable"]["section_ids"])
+    assert not any(r["registered"] or r["gone"] for r in rows)
+    assert [r["seats_left"] for r in rows] == sorted(r["seats_left"] for r in rows)  # the tightest one is first
+
+    ticked = signed_in.put("/api/plan/checklist?term=s5", json={"done": [rows[0]["section_id"]]}).json()
+    assert ticked["final"]["done"] == [rows[0]["section_id"]] and ticked["stage"] == "final"
+
+
+def test_a_stale_version_answers_409_with_the_current_plan(signed_in):
+    first = signed_in.post("/api/plan/ops?term=s5", json={
+        "expected_version": 0, "ops": [{"op": "choose_elective", "slot": HUM, "code": "HUM351"}]}).json()["view"]
+    stale = signed_in.post("/api/plan/ops?term=s5", json={
+        "expected_version": 0, "ops": [{"op": "choose_elective", "slot": TECH, "code": "INF361"}]})
+    assert stale.status_code == 409
+    body = stale.json()
+    assert body["error"] == "version_conflict" and body["view"]["version"] == first["version"]
+    assert "HUM351" in ids_of(body["view"]) and "INF361" not in ids_of(body["view"])  # the stale batch was not applied
+    assert signed_in.post("/api/plan/finalize?term=s5", json={"confirmed": True, "expected_version": 0}).status_code == 409
+    assert signed_in.get("/api/plan?term=s5").json()["version"] == first["version"]
