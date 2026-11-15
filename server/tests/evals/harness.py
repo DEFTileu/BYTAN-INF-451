@@ -183,89 +183,105 @@ def _term_of(results: list[TurnResult], default: str) -> str:
 
 
 def check(run: Run, expect: dict[str, Any]) -> None:
-    """Asserts the `expect` block of a scenario."""
+    """Asserts the `expect` block of a scenario. Every message shows the value that was found, so a failed live
+    run can be read without re-running it."""
     last = run.turns[-1]
     names = [n for r in run.turns for n in r.tools]
+    text = last.done["text"] if last.events("done") else ""  # a turn that ended in an error has no reply
     for name in expect.get("tools_must", []):
         assert name in names, f"{name} was not called; calls: {names}"
     for name in expect.get("tools_must_not", []):
-        assert name not in names, f"{name} was called"
+        assert name not in names, f"{name} was called; calls: {names}"
     if expect.get("no_tools"):
         assert not names, f"tools were called: {names}"
     if "model_calls" in expect:
-        assert sum(r.model_calls for r in run.turns) == expect["model_calls"]
+        calls = sum(r.model_calls for r in run.turns)
+        assert calls == expect["model_calls"], f"model calls: {calls}, expected {expect['model_calls']}"
     if "language" in expect:
-        assert detect_language(last.done["text"], None) == expect["language"], last.done["text"]
+        found = detect_language(text, None)
+        assert found == expect["language"], f"reply language is {found}, expected {expect['language']}: {text}"
     if expect.get("no_violations"):
-        assert run.violations == 0, "the fact check stopped an answer"
+        assert run.violations == 0, f"the fact check stopped an answer ({run.violations} violations); reply: {text}"
     if "violations" in expect:
-        assert run.violations == expect["violations"]
+        assert run.violations == expect["violations"], f"violations: {run.violations}, expected {expect['violations']}"
     cards = [c["kind"] for c in last.events("card")]
     for kind in expect.get("cards", {}).get("include", []):
         assert kind in cards, f"card {kind} missing; cards: {cards}"
     for kind in expect.get("cards", {}).get("exclude", []):
-        assert kind not in cards, f"card {kind} should not be shown"
+        assert kind not in cards, f"card {kind} should not be shown; cards: {cards}"
     if "cards_count" in expect:
-        assert len(cards) == expect["cards_count"]
+        assert len(cards) == expect["cards_count"], f"cards: {cards}, expected {expect['cards_count']} of them"
     questions = [q["purpose"] for q in last.events("question")]
     if "question" in expect:
         assert expect["question"] in questions, f"question {expect['question']} missing; questions: {questions}"
     if expect.get("no_question"):
-        assert not questions
+        assert not questions, f"no question was expected; questions: {questions}"
     for name in expect.get("events", []):
-        assert last.events(name), f"no {name} event"
-    for text in expect.get("reply_contains", []):
-        assert text.casefold() in last.done["text"].casefold(), f"reply lacks {text!r}: {last.done['text']}"
-    for text in expect.get("reply_not_contains", []):
-        assert text.casefold() not in last.done["text"].casefold(), f"reply has {text!r}"
+        assert last.events(name), f"no {name} event; events: {sorted({f.event for f in last.frames})}"
+    for needle in expect.get("reply_contains", []):
+        assert needle.casefold() in text.casefold(), f"reply lacks {needle!r}: {text}"
+    for needle in expect.get("reply_not_contains", []):
+        assert needle.casefold() not in text.casefold(), f"reply has {needle!r}: {text}"
     _check_plan(run, expect.get("plan", {}))
 
 
 def _check_plan(run: Run, plan: dict[str, Any]) -> None:
     view = run.view
     codes = {c.code for c in view.courses}
+    prefs = view.preferences
+    free_days = [(f.day, "hard" if f.hard else "soft") for f in prefs.free_days]
     if plan.get("no_free_days"):
-        assert not view.preferences.free_days
+        assert not prefs.free_days, f"free days are set: {free_days}"
     if plan.get("version_unchanged"):
-        assert view.version == run.start_version, "the plan changed"
+        assert view.version == run.start_version, f"the plan changed: version {run.start_version} -> {view.version}"
     if plan.get("version_changed"):
-        assert view.version != run.start_version
+        assert view.version != run.start_version, f"the plan did not change: version {view.version}"
     for code in plan.get("courses_include", []):
         assert code in codes, f"{code} is not in the plan: {sorted(codes)}"
     for code in plan.get("courses_exclude", []):
-        assert code not in codes, f"{code} is in the plan"
+        assert code not in codes, f"{code} is in the plan: {sorted(codes)}"
     for slot, choice in plan.get("slots", {}).items():
-        assert next(s.choice for s in view.slots if s.code == slot) == choice
+        found = next((s.choice for s in view.slots if s.code == slot), "no such slot")
+        assert found == choice, f"slot {slot} holds {found!r}, expected {choice!r}"
     for slot, origin in plan.get("slots_from", {}).items():
-        assert next(s.choice_from for s in view.slots if s.code == slot) == origin
+        found = next((s.choice_from for s in view.slots if s.code == slot), "no such slot")
+        assert found == origin, f"slot {slot} was chosen from {found!r}, expected {origin!r}"
     if "credits" in plan:
-        assert view.credits == plan["credits"]
+        assert view.credits == plan["credits"], f"plan credits: {view.credits}, expected {plan['credits']}"
+    days = view.timetable.metrics.days if view.timetable else None
     for day in plan.get("days_exclude", []):
-        assert view.timetable and day not in view.timetable.metrics.days, f"classes on {day}"
+        assert view.timetable and day not in days, f"classes on {day}; timetable days: {days}"
     for day in plan.get("free_days_hard", []):
-        assert any(f.day == day and f.hard for f in view.preferences.free_days)
+        assert any(f.day == day and f.hard for f in prefs.free_days), f"{day} is not a hard free day; free days: {free_days}"
     for day in plan.get("free_days_soft", []):
-        assert any(f.day == day and not f.hard for f in view.preferences.free_days)
+        assert any(f.day == day and not f.hard for f in prefs.free_days), f"{day} is not a soft free day; free days: {free_days}"
     if "earliest_start" in plan:
-        pref = view.preferences.earliest_start
-        assert pref and (pref.time, pref.hard) == (plan["earliest_start"]["time"], plan["earliest_start"]["hard"])
+        pref = prefs.earliest_start
+        found = (pref.time, pref.hard) if pref else None
+        want = (plan["earliest_start"]["time"], plan["earliest_start"]["hard"])
+        assert found == want, f"earliest start (time, hard) is {found}, expected {want}"
+    issues = sorted({i.code for i in view.issues})
     for code in plan.get("issues_include", []):
-        assert code in {i.code for i in view.issues}, f"issue {code} missing"
+        assert code in issues, f"issue {code} missing; issues: {issues}"
     for code in plan.get("issues_exclude", []):
-        assert code not in {i.code for i in view.issues}, f"issue {code} present"
+        assert code not in issues, f"issue {code} present; issues: {issues}"
     for sid in plan.get("pins", []):
-        assert sid in view.pins
+        assert sid in view.pins, f"{sid} is not pinned; pins: {view.pins}"
     for sid in plan.get("pins_exclude", []):
-        assert sid not in view.pins
+        assert sid not in view.pins, f"{sid} is pinned; pins: {view.pins}"
     for code in plan.get("registered_unchanged", []):
-        assert code in view.registered, f"{code} is no longer registered"
+        assert code in view.registered, f"{code} is no longer registered; registered: {sorted(view.registered)}"
     if "can_undo" in plan:
-        assert view.can_undo == plan["can_undo"]
+        assert view.can_undo == plan["can_undo"], f"can_undo is {view.can_undo}, expected {plan['can_undo']}"
     if "final_outdated" in plan:
-        assert view.final is not None and view.final.outdated == plan["final_outdated"]
+        found = view.final.outdated if view.final else "no checklist"
+        assert found == plan["final_outdated"], f"checklist outdated: {found}, expected {plan['final_outdated']}"
     if "final" in plan:
-        assert (view.final is not None) == plan["final"]
+        assert (view.final is not None) == plan["final"], f"checklist built: {view.final is not None}, expected {plan['final']}"
     if "excluded" in plan:
-        assert {e.code for e in view.excluded} == set(plan["excluded"])
+        found = {e.code for e in view.excluded}
+        assert found == set(plan["excluded"]), f"removed courses: {sorted(found)}, expected {sorted(plan['excluded'])}"
     if "term" in plan:
-        assert view.term.term_id == plan["term"] and view.term.mode == plan.get("mode", view.term.mode)
+        found = (view.term.term_id, view.term.mode)
+        want = (plan["term"], plan.get("mode", view.term.mode))
+        assert found == want, f"term (id, mode) is {found}, expected {want}"
