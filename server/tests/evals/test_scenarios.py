@@ -12,3 +12,10 @@ def test_scenario(path):
     with SessionLocal() as db:
         run = run_scenario(db, scenario)
         check(run, scenario["expect"])
+
+
+def test_the_offline_evals_cannot_reach_a_model():
+    from bytan.assistant import llm
+
+    with pytest.raises(AssertionError, match="real model"):
+        llm.stream_chat([], [])
