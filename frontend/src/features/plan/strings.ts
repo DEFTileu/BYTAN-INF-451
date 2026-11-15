@@ -32,6 +32,10 @@ const joined = (value: string | undefined) => listOf(value).join(', ')
 const ru = {
   title: 'План семестра',
   busy: 'Применяю изменение…',
+  sync: {
+    stale: 'План изменился, показываю актуальный.',
+    failed: 'Не удалось выполнить действие. Попробуйте ещё раз.',
+  },
   jump: 'Перейти к курсу',
 
   term: {
@@ -461,6 +465,10 @@ export type Strings = typeof ru
 const en: Strings = {
   title: 'Semester plan',
   busy: 'Applying the change…',
+  sync: {
+    stale: 'The plan changed, showing the current one.',
+    failed: 'The action did not go through. Try again.',
+  },
   jump: 'Go to course',
 
   term: {

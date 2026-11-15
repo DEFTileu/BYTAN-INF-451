@@ -5,6 +5,7 @@ import { CandidateGroups } from './CandidateGroups'
 import { Checklist } from './Checklist'
 import { CourseGroups } from './CourseGroups'
 import { FinalizeBar } from './FinalizeBar'
+import { Notice } from './Notice'
 import { PlanEmpty, PlanError, PlanSkeleton } from './PaneStates'
 import { PlanProvider } from './PlanContext'
 import { OpNotices } from './OpNotices'
@@ -27,6 +28,7 @@ export function PlanPane({
   terms,
   language,
   busy = false,
+  sync = null,
   results = NO_RESULTS,
   electiveOptions = NO_OPTIONS,
   compact = false,
@@ -56,6 +58,11 @@ export function PlanPane({
           {/* A disabled fieldset disables every control inside it while an operation is in flight. */}
           <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
             <PlanHeader terms={terms} />
+            {sync && (
+              <Notice tone={sync === 'failed' ? 'danger' : 'accent'} alert={sync === 'failed'}>
+                {t.sync[sync]}
+              </Notice>
+            )}
             <OpNotices results={results} />
             {view.courses.length + view.slots.length + view.candidates.length === 0 ? (
               <PlanEmpty t={t} />

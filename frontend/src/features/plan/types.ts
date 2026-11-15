@@ -28,6 +28,8 @@ export interface PlanPaneProps extends PlanActions {
   language: Lang
   /** A plan operation is in flight: every control is disabled until it settles. */
   busy?: boolean
+  /** The last operation hit a newer plan (shown instead), or failed. */
+  sync?: 'stale' | 'failed' | null
   /** What the last operation answered; rejected ones are shown, in the student's language. */
   results?: OpResult[]
   electiveOptions?: Record<string, ElectiveOptionsState>
