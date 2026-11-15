@@ -28,6 +28,8 @@ from bytan.catalog import Catalog, Student
 from bytan.config import settings
 from bytan.curriculum_data import CurriculumData
 from bytan.db import SduSession, now
+from bytan.domain.plan import slot_keys
+from bytan.domain.term import _open
 from bytan.schemas import Course, CurriculumRow, ElectiveOption, Section, Slot
 from bytan.sdu_crypto import SessionCipher
 from bytan.security import AuthContext, cleared_cookie_headers, fail, revoke_session
@@ -699,24 +701,16 @@ def map_elective_options(response: Any) -> list[tuple[ElectiveOption, Action | N
     return list(found.values())
 
 
-def slot_entries(entries: list[Entry]) -> dict[str, Entry]:
-    """Open slot rows by the key bytan.domain.plan.slot_keys gives them: the row code, #2, #3 when one semester
-    repeats a code. The domain numbers per semester, so the same key can come from two semesters; the lowest wins."""
-    keys: dict[str, Entry] = {}
-    for semester in sorted({e.row.semester for e in entries}):
-        local: dict[str, Entry] = {}
-        for e in entries:
-            row = e.row
-            if row.semester != semester or not row.is_slot or row.in_progress or row.grade:
-                continue
-            key, n = row.code, 1
-            while key in local:
-                n += 1
-                key = f"{row.code}#{n}"
-            local[key] = e
-        for key, e in local.items():
-            keys.setdefault(key, e)
-    return keys
+def slot_entries(entries: list[Entry]) -> dict[tuple[int, str], Entry]:
+    """Open slot rows by (curriculum semester, slot key), the key of SlotRef.options_key in bytan.domain.plan.
+    The key inside a semester comes from slot_keys, so a code a semester repeats gets #2, #3 and two semesters
+    with the same slot code stay apart."""
+    by_semester: dict[int, list[Entry]] = {}
+    for e in entries:
+        if e.row.is_slot and _open(e.row):  # the rows the domain turns into slots
+            by_semester.setdefault(e.row.semester, []).append(e)
+    return {(semester, key): e for semester, group in sorted(by_semester.items())
+            for key, e in zip(slot_keys([g.row for g in group]), group)}
 
 
 def _linked(sections: list[Section]) -> bool:
@@ -821,7 +815,7 @@ def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False) ->
         with ThreadPoolExecutor(max_workers=6) as pool:
             with_action = [(key, e) for key, e in slots.items() if e.electives is not None]
             loaded = pool.map(lambda ke: _options(row.id, token, ke[1].electives, relisted), with_action)
-            options: dict[str, list[ElectiveOption] | None] = {key: None for key in slots}
+            options: dict[tuple[int, str], list[ElectiveOption] | None] = {key: None for key in slots}
             section_actions: dict[str, Action] = {}
             for e in cur.entries:
                 if not e.row.is_slot and e.sections is not None:

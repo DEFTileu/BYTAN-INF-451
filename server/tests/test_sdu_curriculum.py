@@ -149,7 +149,7 @@ def test_options_are_fetched_with_the_actions_params_and_mapped(ctx, sdu):
     (path, params), = _asked(sdu, "/api/courses/electives/INF 3XX")
     assert params == {"muf_sq_id": "77", "sent_from": "ProgramByCode", "group_title": "Technical electives",
                       "prog_code": "10103", "prog_year": "2025", "prog_track": "TRACK0", "period_no": "1"}
-    ml, sec = data.elective_options["INF3XX"]
+    ml, sec = data.elective_options[(4, "INF3XX")]
     assert (ml.code, ml.title, ml.credits, ml.ects, ml.language, ml.available) == (
         "INF361", "Machine Learning", 5, 8, "English", True)
     assert (sec.credits, sec.ects, sec.available) == (3, 5, False)
@@ -158,16 +158,17 @@ def test_options_are_fetched_with_the_actions_params_and_mapped(ctx, sdu):
 def test_failed_options_are_none_and_slots_without_an_action_too(ctx, sdu):
     sdu.electives["HUM 2XX"] = 502
     options = load(ctx).elective_options
-    assert options["HUM2XX"] is None  # the endpoint answered 502
-    assert set(options) == {"INF3XX", "HUM2XX"}  # HUM1XX is graded; the 6th semester's INF3XX shares its key with the 4th's
+    assert options[(4, "HUM2XX")] is None  # the endpoint answered 502
+    assert options[(6, "INF3XX")] is None  # no action on the row: no options
+    assert set(options) == {(4, "INF3XX"), (4, "HUM2XX"), (6, "INF3XX")}  # HUM1XX is graded
 
 
 def test_empty_or_unreadable_options_are_none(ctx, sdu):
     sdu.electives["INF 3XX"] = []
-    assert load(ctx).elective_options["INF3XX"] is None
+    assert load(ctx).elective_options[(4, "INF3XX")] is None
     sdu_live.clear_caches()
     sdu.electives["INF 3XX"] = {"not": "a list"}
-    assert load(ctx).elective_options["INF3XX"] is None
+    assert load(ctx).elective_options[(4, "INF3XX")] is None
 
 
 def test_option_mapping_parses_strings_and_skips_unreadable_codes():
@@ -185,14 +186,26 @@ def test_option_mapping_parses_strings_and_skips_unreadable_codes():
     assert closed[0].credits == 0 and closed[0].ects is None and closed[1] is None  # a closed option has no action
 
 
-def test_slot_keys_follow_the_domains_numbering_and_the_lowest_semester_wins():
+def test_slot_keys_are_per_semester_and_the_domain_numbers_them():
     def entry(code, semester, grade=None):
         return map_curriculum_row(_row(code, code, semester, grade, course_type="elective"))
     entries = [entry("INF 3XX", 4), entry("INF 3XX", 4), entry("INF 3XX", 6), entry("HUM 1XX", 4, "A"),
-               entry("INF 3XX", 6), entry("INF 3XX", 6)]
+               entry("INF 3XX", 6), entry("INF 3XX", 6), entry("HUM 2XX", 6, "IP")]
     keys = slot_entries(entries)
-    assert list(keys) == ["INF3XX", "INF3XX#2", "INF3XX#3"]
-    assert keys["INF3XX"] is entries[0] and keys["INF3XX#3"] is entries[5]
+    assert list(keys) == [(4, "INF3XX"), (4, "INF3XX#2"), (6, "INF3XX"), (6, "INF3XX#2"), (6, "INF3XX#3")]
+    assert keys[(4, "INF3XX#2")] is entries[1] and keys[(6, "INF3XX")] is entries[2]
+    assert keys[(6, "INF3XX#3")] is entries[5]
+
+
+def test_a_slot_code_in_two_semesters_keeps_both_semesters_options(ctx, sdu):
+    rows = [dict(r) for r in ROWS]
+    rows[-1]["elective_action"] = _elective_action("INF 3XX", "Technical electives", muf_sq_id="99")
+    sdu.rows = rows
+    options = load(ctx).elective_options
+    assert [o.code for o in options[(4, "INF3XX")]] == ["INF361", "INF362"]
+    assert [o.code for o in options[(6, "INF3XX")]] == ["INF361", "INF362"]
+    assert options[(4, "INF3XX")] is not options[(6, "INF3XX")]
+    assert len(_asked(sdu, "/api/courses/electives/INF 3XX")) == 2  # one request per semester's slot
 
 
 # ---------- sections ----------
@@ -385,7 +398,7 @@ def test_actions_outside_the_allowlist_are_not_followed(ctx, sdu):
                    elective_action={"endpoint": "/api/courses/confirm", "params": {}})
     sdu.rows = rows
     data = load(ctx)
-    assert data.courses["INF351"].sections == [] and data.elective_options["INF3XX"] is None
+    assert data.courses["INF351"].sections == [] and data.elective_options[(4, "INF3XX")] is None
     assert not [path for path in sdu.calls if path in ("/api/courses/drop", "/api/courses/confirm")]
 
 
