@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
 from typing import Any, Callable
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlencode
 
 import httpx
 from sqlalchemy import select
@@ -26,8 +26,9 @@ from sqlalchemy.orm import Session
 from bytan import sdu_platform
 from bytan.catalog import Catalog, Student
 from bytan.config import settings
+from bytan.curriculum_data import CurriculumData
 from bytan.db import SduSession, now
-from bytan.schemas import Course, Section, Slot
+from bytan.schemas import Course, CurriculumRow, ElectiveOption, Section, Slot
 from bytan.sdu_crypto import SessionCipher
 from bytan.security import AuthContext, cleared_cookie_headers, fail, revoke_session
 
@@ -174,13 +175,33 @@ def clear_caches() -> None:
 
 # ---------- HTTP ----------
 
-def _get(path: str, token: str, missing_ok: bool = False) -> Any:
+class _Forbidden(_Unavailable):
+    """A request outside the read-only allowlist was refused before it was sent."""
+
+
+# BYTAN only ever reads (invariant 6). Every request, whatever built its path, is checked against this.
+_ALLOWED_PREFIXES = ("/api/student-courses", "/api/sdu/profile", "/api/courses/sections/", "/api/courses/electives/")
+
+
+def _check_allowed(method: str, path: str) -> None:
+    decoded = unquote(path)
+    under_prefix = any(decoded == p or decoded.startswith(p if p.endswith("/") else p + "/")
+                       for p in _ALLOWED_PREFIXES)
+    # An encoded slash or dot, a query or a fragment in the path could climb out of the prefix server-side.
+    smuggled = re.search(r"[?#\\]|%(?:2e|2f|5c)", path, re.I) or any(
+        part in ("", ".", "..") for part in decoded.split("/")[1:])
+    if method != "GET" or not under_prefix or smuggled:
+        raise _Forbidden("Blocked a request outside the read-only SDU allowlist.")
+
+
+def _get(path: str, token: str, missing_ok: bool = False, params: dict[str, str] | None = None) -> Any:
     """A bearer-authenticated GET. `missing_ok` turns a 404/422 ("no such course this term") into None."""
+    _check_allowed("GET", path)
     try:
         with httpx.Client(base_url=sdu_platform.base_url(), timeout=_TIMEOUT, follow_redirects=False,
                           transport=sdu_platform.transport) as client:
-            response = client.get(path, headers={"Authorization": f"Bearer {token}"})
-    except httpx.HTTPError:
+            response = client.get(path, params=params, headers={"Authorization": f"Bearer {token}"})
+    except (httpx.HTTPError, httpx.InvalidURL):
         raise _Unavailable("SDU Platform is unreachable right now.") from None
     if response.status_code in (401, 403):
         raise _Rejected
@@ -272,8 +293,11 @@ def map_section(node: dict, default_code: str = "") -> Section:
                    seats_left=max(0, capacity - enrolled), slots=parse_schedule(node.get("schedule")))
 
 
-def map_sections(response: Any) -> list[Section]:
-    """Every section of one /api/courses/sections/{code} response, nested labs and practices included."""
+def map_sections(response: Any, *, link: bool = False) -> list[Section]:
+    """Every section of one /api/courses/sections/{code} response, nested labs and practices included.
+
+    link=True also sets each lecture's `children` to its nested practices and labs, in the order SDU lists them.
+    A practice nested under several lectures is still one Section."""
     nodes = response.get("courses") if isinstance(response, dict) else None
     if not isinstance(nodes, list):
         raise ValueError("no courses list in the sections response")
@@ -284,14 +308,22 @@ def map_sections(response: Any) -> list[Section]:
         children = node.get("labs") or []
         if not isinstance(children, list) or not all(isinstance(c, dict) for c in children):
             raise ValueError("labs are not a list of objects")
+        parent: Section | None = None
+        child_ids: list[str] = []
         for item, default_code in [(node, ""), *((c, str(node.get("code") or "")) for c in children)]:
             try:
                 section = map_section(item, default_code)
             except ValueError:  # one unreadable section must not take the whole catalog down
                 logger.warning("skipping unreadable SDU section %s", item.get("id"))
                 continue
-            if found.setdefault(section.id, section) != section:
+            if found.setdefault(section.id, section).model_copy(update={"children": []}) != section:
                 raise ValueError(f"conflicting rows for section {section.id}")
+            if item is node:
+                parent = found[section.id]
+            else:
+                child_ids.append(section.id)
+        if link and parent is not None:
+            parent.children = list(dict.fromkeys([*parent.children, *child_ids]))
     return list(found.values())
 
 
@@ -370,8 +402,10 @@ def _read_prerequisites(courses: dict[str, Course]) -> None:
         course.prerequisites_known = not unread
 
 
-def _fetch_personal(token: str) -> _Personal:
-    payload = _get("/api/student-courses", token)  # read first: a dead token fails here, before anything else
+def _course_rows(token: str, refresh: bool = False) -> tuple[list[dict], str]:
+    """The raw /api/student-courses rows and the program name. refresh=true skips sdu-platform's own cache."""
+    payload = _get("/api/student-courses", token,  # read first: a dead token fails here, before anything else
+                   params={"refresh": "true"} if refresh else None)
     rows = payload.get("courses") if isinstance(payload, dict) else None
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         raise _Unavailable("SDU Platform returned no course list")
@@ -380,7 +414,22 @@ def _fetch_personal(token: str) -> _Personal:
         program = " ".join(str(profile.get("program") or "").split())[:120] if isinstance(profile, dict) else ""
     except (_Unavailable, _Rejected):
         program = ""  # the portal profile is a separate scrape; the transcript must still load
+    return rows, program
 
+
+def _course_from_row(row: dict, code: str) -> Course:
+    kind = "mandatory" if row.get("course_type") == "mandatory" else "elective"
+    semester = _int(row.get("semester"))
+    return Course(
+        prerequisites_known=False, code=code, title=str(row.get("course_name") or code),
+        credits=_int(row.get("credits")) or 0, kind=kind, department="", semester=semester,
+        year=(semester + 1) // 2 if semester else None, ects=_int(row.get("ects")),
+        theory_hours=_int(row.get("theory_hours")), practice_hours=_text(row.get("practice_hours"), 20),
+        elective_group=_text(row.get("elective_group"), 60), requisites_text=_text(row.get("requisites"), 300))
+
+
+def _fetch_personal(token: str) -> _Personal:
+    rows, program = _course_rows(token)
     courses: dict[str, Course] = {}
     raw_codes: dict[str, str] = {}
     transcript: list[dict] = []
@@ -400,15 +449,7 @@ def _fetch_personal(token: str) -> _Personal:
                 continue
             code = normalize_code(chosen)
         if code not in courses and isinstance(row.get("credits"), int):
-            kind = "mandatory" if row.get("course_type") == "mandatory" else "elective"
-            semester = _int(row.get("semester"))
-            requisites = row.get("requisites")
-            courses[code] = Course(
-                prerequisites_known=False, code=code, title=str(row.get("course_name") or code), credits=row["credits"],
-                kind=kind, department="", semester=semester, year=(semester + 1) // 2 if semester else None,
-                ects=_int(row.get("ects")), theory_hours=_int(row.get("theory_hours")),
-                practice_hours=_text(row.get("practice_hours"), 20), elective_group=_text(row.get("elective_group"), 60),
-                requisites_text=_text(requisites, 300))
+            courses[code] = _course_from_row(row, code)
             raw_codes[code] = raw
         if grade is not None:
             history.append({"code": code, "title": " ".join(str(row.get("course_name") or code).split())[:200],
@@ -454,6 +495,14 @@ def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
          headers=cleared_cookie_headers())
 
 
+def _open_session(db: Session, auth: AuthContext) -> tuple[SduSession, str]:
+    row = db.scalar(select(SduSession).where(SduSession.auth_session_id == auth.session.id))
+    token = SessionCipher.from_settings().decrypt(row.encrypted_token) if row is not None else None
+    if row is None or token is None or row.expires_at <= now():
+        _ended(db, auth, row)
+    return row, token
+
+
 def load(db: Session, auth: AuthContext, *, sections: bool = True) -> Loaded:
     """The signed-in SDU student's live data: personal data cached per SDU session, sections per course for all students.
     sections=False skips the per-course section calls (the profile shows none). A course whose sections SDU
@@ -461,10 +510,7 @@ def load(db: Session, auth: AuthContext, *, sections: bool = True) -> Loaded:
 
     A missing, expired or rejected token deletes the SDU session row, revokes the BYTAN session and answers 401 sdu_session_expired.
     """
-    row = db.scalar(select(SduSession).where(SduSession.auth_session_id == auth.session.id))
-    token = SessionCipher.from_settings().decrypt(row.encrypted_token) if row is not None else None
-    if row is None or token is None or row.expires_at <= now():
-        _ended(db, auth, row)
+    row, token = _open_session(db, auth)
     cfg = settings()
     try:
         personal = personal_cache.get(row.id, cfg.sdu_cache_seconds, cfg.sdu_stale_seconds,
