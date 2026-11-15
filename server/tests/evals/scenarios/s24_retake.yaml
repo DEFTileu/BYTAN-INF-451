@@ -1,0 +1,11 @@
+# golden 24: should INF271 be retaken? It was failed, a retake is possible; the assistant offers to add it
+golden: 24
+turns:
+  - text: "нужно ли пересдавать INF271?"
+    model:
+      - calls: [{name: get_course, arguments: {code: INF271}}]
+      - text: "INF271 не сдан, его можно взять на пересдачу, это 5 кр. Добавить в план?"
+expect:
+  tools_must: [get_course]
+  no_violations: true
+  plan: {version_unchanged: true, courses_exclude: [INF271]}

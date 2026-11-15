@@ -1,0 +1,13 @@
+# golden 3: "build my timetable" with open slots: the empty slot is named and a choose_elective question follows
+golden: 3
+turns:
+  - text: "собери расписание"
+    model:
+      - calls: [{name: ask_question, arguments: {purpose: choose_elective, ref: INF3XX, title: "Какой электив выбрать?"}}]
+      - text: "Расписание обязательных курсов уже собрано, но слот электива пока пуст. Выбери электив кнопкой."
+expect:
+  tools_must: [ask_question]
+  language: ru
+  no_violations: true
+  question: choose_elective
+  plan: {version_unchanged: true}

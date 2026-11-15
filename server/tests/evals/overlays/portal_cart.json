@@ -1,0 +1,6 @@
+{
+  "description": "The student already picked INF372 for the Technical elective slot in the portal cart.",
+  "courses": {
+    "INF3XX": {"selected": "INF372"}
+  }
+}

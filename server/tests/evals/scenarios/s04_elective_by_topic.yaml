@@ -1,0 +1,13 @@
+# golden 4: a topic in the student's words becomes a course through find_courses, then one edit_plan
+golden: 4
+turns:
+  - text: "возьму машинное обучение"
+    model:
+      - calls: [{name: find_courses, arguments: {query: "машинное обучение", scope: semester}}]
+      - calls: [{name: edit_plan, arguments: {electives: [{slot: INF3XX, code: INF361}]}}]
+      - text: "Поставил INF361 в слот INF3XX. В плане 18 кр."
+expect:
+  tools_must: [find_courses, edit_plan]
+  language: ru
+  no_violations: true
+  plan: {slots: {INF3XX: INF361}, credits: 18, can_undo: true}

@@ -1,0 +1,12 @@
+# golden 10: adding a locked course is refused with the rule's reason, and the plan does not change
+golden: 10
+turns:
+  - text: "добавь INF451"
+    model:
+      - calls: [{name: edit_plan, arguments: {add: [INF451]}}]
+      - text: "INF451 нельзя взять: сначала нужно сдать INF351."
+expect:
+  tools_must: [edit_plan]
+  no_violations: true
+  cards: {include: [locked]}
+  plan: {version_unchanged: true, courses_exclude: [INF451]}

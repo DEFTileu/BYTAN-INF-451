@@ -1,0 +1,15 @@
+# golden 27: another term is a choose_term question; the click switches the pane to the preview of that term
+golden: 27
+turns:
+  - text: "давай посмотрим весну"
+    model:
+      - calls: [{name: ask_question, arguments: {purpose: choose_term, title: "Какой семестр показать?"}}]
+      - text: "Выбери семестр кнопкой, панель переключится."
+    expect:
+      question: choose_term
+  - click: {purpose: choose_term, options: [s6]}
+expect:
+  tools_must: [ask_question]
+  model_calls: 2
+  no_violations: true
+  plan: {term: s6, mode: preview}

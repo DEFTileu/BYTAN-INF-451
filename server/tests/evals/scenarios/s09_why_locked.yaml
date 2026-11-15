@@ -1,0 +1,14 @@
+# golden 9: a locked course is explained through its missing prerequisite, with the locked card
+golden: 9
+turns:
+  - text: "почему INF451 недоступен?"
+    model:
+      - calls: [{name: get_course, arguments: {code: INF451}}]
+      - text: "INF451 недоступен: сначала нужно сдать INF351. Подробности в карточке."
+expect:
+  tools_must: [get_course]
+  tools_must_not: [edit_plan, set_preferences]
+  language: ru
+  no_violations: true
+  cards: {include: [locked]}
+  plan: {version_unchanged: true}

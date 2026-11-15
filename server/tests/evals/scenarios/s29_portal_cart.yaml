@@ -1,0 +1,11 @@
+# golden 29: a slot the student already filled in the portal cart is shown as chosen, with no slot_unchosen
+golden: 29
+overlay: portal_cart
+turns:
+  - text: "что у меня в слоте электива?"
+    model:
+      - text: "В слоте INF3XX уже выбран INF372, 4 кр."
+expect:
+  no_tools: true
+  no_violations: true
+  plan: {slots: {INF3XX: INF372}, slots_from: {INF3XX: portal}}

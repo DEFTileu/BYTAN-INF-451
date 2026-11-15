@@ -1,0 +1,13 @@
+# golden 25: several matches: a clarify question with labels built from find_courses
+golden: 25
+turns:
+  - text: "добавь математику"
+    model:
+      - calls: [{name: find_courses, arguments: {query: MAT, scope: all}}]
+      - calls: [{name: ask_question, arguments: {purpose: clarify, title: "Какую математику добавить?", options: [{label: "MAT351 Optimization Methods"}, {label: "MAT201 Probability and Statistics"}]}}]
+      - text: "Нашёл несколько математических курсов, выбери нужный."
+expect:
+  tools_must: [find_courses, ask_question]
+  no_violations: true
+  question: clarify
+  plan: {version_unchanged: true}

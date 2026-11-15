@@ -1,0 +1,11 @@
+# golden 6: "preferably not before 10" is a soft wish
+golden: 6
+turns:
+  - text: "желательно не раньше 10"
+    model:
+      - calls: [{name: set_preferences, arguments: {earliest_start: {time: "10", hard: false}}}]
+      - text: "Учёл как пожелание: начало не раньше 10:00 по возможности."
+expect:
+  tools_must: [set_preferences]
+  no_violations: true
+  plan: {earliest_start: {time: "10:00", hard: false}}

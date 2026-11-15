@@ -1,0 +1,12 @@
+# golden 15: a Kazakh message gets a Kazakh answer
+golden: 15
+turns:
+  - text: "кестемді құрастыр"
+    model:
+      - calls: [{name: get_alternatives, arguments: {}}]
+      - text: "Кесте дайын, басқа нұсқалар да бар. Олар карточкада."
+expect:
+  tools_must: [get_alternatives]
+  language: kk
+  no_violations: true
+  cards: {include: [alternatives]}

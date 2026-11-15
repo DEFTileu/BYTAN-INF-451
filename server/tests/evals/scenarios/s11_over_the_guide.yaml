@@ -1,0 +1,18 @@
+# golden 11: going over the credit guide is named as a warning and never blocks "done"
+golden: 11
+turns:
+  - text: "добавь INF271 и электив INF361"
+    model:
+      - calls: [{name: edit_plan, arguments: {add: [INF271], electives: [{slot: INF3XX, code: INF361}]}}]
+      - text: "Добавил INF271 и INF361. Теперь в плане 23 кр, это выше ориентира, но ориентир ничего не блокирует."
+    expect:
+      plan: {issues_include: [over_credit_limit], credits: 23}
+  - text: "готово"
+    model:
+      - calls: [{name: finalize_plan, arguments: {}}]
+      - text: "Подтверди кнопкой, и я соберу чеклист."
+expect:
+  tools_must: [edit_plan, finalize_plan]
+  no_violations: true
+  question: confirm
+  plan: {issues_include: [over_credit_limit]}
