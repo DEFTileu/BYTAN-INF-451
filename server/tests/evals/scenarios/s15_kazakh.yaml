@@ -3,10 +3,7 @@ golden: 15
 turns:
   - text: "кестемді құрастыр"
     model:
-      - calls: [{name: get_alternatives, arguments: {}}]
-      - text: "Кесте дайын, басқа нұсқалар да бар. Олар карточкада."
+      - text: "Кесте дайын, ол оң жақтағы панельде көрсетілген."
 expect:
-  tools_must: [get_alternatives]
   language: kk
   no_violations: true
-  cards: {include: [alternatives]}

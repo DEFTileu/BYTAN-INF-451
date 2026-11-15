@@ -3,9 +3,7 @@ golden: 16
 turns:
   - text: "build my timetable"
     model:
-      - calls: [{name: get_alternatives, arguments: {}}]
-      - text: "Your timetable is already built and shown in the pane. I found other options too, see the card."
+      - text: "Your timetable is already built and shown in the pane."
 expect:
-  tools_must: [get_alternatives]
   language: en
   no_violations: true

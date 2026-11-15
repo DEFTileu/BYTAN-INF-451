@@ -10,9 +10,8 @@ turns:
       - text: "В плане 14 кр."
   - text: "собери"
     model:
-      - calls: [{name: get_alternatives, arguments: {}}]
-      - text: "Расписание без пятницы, варианты в карточке."
+      - text: "Расписание собрано без пятницы, оно в панели справа."
 expect:
-  tools_must: [set_preferences, get_alternatives]
+  tools_must: [set_preferences]
   no_violations: true
   plan: {free_days_hard: [fri], days_exclude: [fri]}

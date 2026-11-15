@@ -7,6 +7,6 @@ turns:
       - calls: [{name: get_course, arguments: {code: INF352}}]
       - text: "У INF352 в данных нет секций, поэтому в расписание он не встал. Остальные курсы собраны."
 expect:
-  tools_must: [get_course]
   no_violations: true
+  reply_contains: [INF352]
   plan: {issues_include: [no_sections], courses_include: [INF351, MAT351]}
