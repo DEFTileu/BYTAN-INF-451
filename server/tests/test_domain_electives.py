@@ -22,7 +22,7 @@ def test_tags_come_from_the_title_in_three_languages():
 
 
 def test_ranking_uses_named_signals_and_puts_unknown_prerequisites_last():
-    view = rank("INF3XX", facts_for(OPTIONS["INF3XX"], interests=["ai_ml"]))
+    view = rank("INF3XX", facts_for(OPTIONS[(5, "INF3XX")], interests=["ai_ml"]))
     assert [f.code for f in view.ranked] == ["INF361", "INF372", "INF390"]
     top = view.ranked[0]
     assert {s.name for s in top.signals} == {"interest", "fits_unchanged", "seats_open"}

@@ -32,16 +32,26 @@ def window_semesters(rows: list[CurriculumRow]) -> list[int]:
     return sorted({r.semester for r in rows if r.choosable and r.semester > last})
 
 
-def default_semester(rows: list[CurriculumRow]) -> int:
-    window = window_semesters(rows)
-    if window:
-        # Open electives, slots and rows from later semesters do not move the default.
-        with_mandatory = [s for s in window
-                          if any(r.semester == s and r.choosable and r.kind == "mandatory" and not r.is_slot
-                                 and _open(r) for r in rows)]
-        return (with_mandatory or window)[0]
+def next_semester(rows: list[CurriculumRow]) -> int:
+    """The semester after the last one with a grade or 'IP'."""
     started = [r.semester for r in rows if _final(r) or r.in_progress]
     return max(started, default=0) + 1
+
+
+def default_semester(rows: list[CurriculumRow]) -> int:
+    """The first rule that applies (spec §4.1, decided 2026-11-15):
+    1. `next`, if one of its rows is choosable;
+    2. else the semester with 'IP' rows, if one of its rows is choosable (add/drop);
+    3. else the earliest window semester;
+    4. else `next`, as a preview."""
+    nxt = next_semester(rows)
+    if any(r.semester == nxt and r.choosable for r in rows):
+        return nxt
+    ip = [r.semester for r in rows if r.in_progress]
+    if ip and any(r.semester == max(ip) and r.choosable for r in rows):
+        return max(ip)
+    window = window_semesters(rows)
+    return window[0] if window else nxt
 
 
 def season_of(semester: int) -> Season:
@@ -124,9 +134,13 @@ def failed_codes(rows: list[CurriculumRow], transcript: list[dict] | None = None
 def requirements(rows: list[CurriculumRow], semester: int, transcript: list[dict] | None = None) -> TermRequirements:
     last = last_final_semester(rows)
     req = TermRequirements(semester=semester)
-    failed = failed_codes(rows, transcript)
+    # A failed course the student is taking again right now is neither a retake candidate nor a debt.
+    taking = {r.code for r in rows if r.in_progress}
+    failed = failed_codes(rows, transcript) - taking
     seen_retakes: set[str] = set()
     for r in rows:
+        if r.code in taking and _final(r):
+            continue
         if r.code in failed and _final(r):
             if r.code not in seen_retakes:
                 seen_retakes.add(r.code)

@@ -6,6 +6,8 @@ take part (ADR-0004, update 2026-10-07).
 
 from __future__ import annotations
 
+import re
+
 from bytan.catalog import Student
 from bytan.domain.eligibility import check_course
 from bytan.domain.timetable import HardFilters, build_v2, bundles, clash, intervals
@@ -23,37 +25,39 @@ from bytan.schemas import (
 WEIGHTS = {"interest": 2, "fits_unchanged": 3, "unlocks": 1, "seats_open": 1, "low_seats": -1}
 LOW_SEATS = 2
 
-# Titles only: the data has no course descriptions. Lowercase stems, matched as substrings.
+# Titles only: the data has no course descriptions. Lowercase stems, each matched from the start of a word,
+# so 'графи' finds 'графика' but not 'криптография'. A leading '=' means the whole word ('ux', not 'linux').
 KEYWORDS: dict[str, tuple[str, ...]] = {
     "ai_ml": ("machine learning", "artificial intelligence", "neural", "deep learning", "intelligent",
               "машинное обучение", "искусственный интеллект", "нейрон", "машиналық оқыту", "жасанды интеллект"),
-    "data": ("data", "database", "big data", "analytics", "statistic", "данных", "баз данных", "аналитик",
-             "деректер", "дерекқор"),
+    "data": ("data", "analytics", "statistic", "данных", "аналитик", "деректер", "дерекқор"),
     "web": ("web", "internet", "frontend", "backend", "веб", "интернет"),
-    "mobile": ("mobile", "android", "ios", "мобильн", "мобильді"),
+    "mobile": ("mobile", "android", "=ios", "мобильн", "мобильді"),
     "security": ("security", "cryptograph", "cyber", "безопасност", "криптограф", "қауіпсіздік"),
     "systems_networks": ("operating system", "network", "distributed", "cloud", "computer architecture",
                          "операционн", "сети", "сетев", "распределен", "облачн", "желі", "операциялық"),
-    "graphics_games": ("graphics", "game", "computer vision", "графи", "игр", "ойын"),
+    "graphics_games": ("graphics", "game", "gaming", "computer vision", "график", "графическ", "компьютерная графи",
+                       "игр", "ойын"),
     "math": ("math", "calculus", "algebra", "discrete", "probability", "математ", "алгебр", "дискретн",
              "вероятност", "ықтималдық"),
-    "business_management": ("management", "business", "project", "entrepreneur", "economics", "marketing",
-                            "менеджмент", "бизнес", "управлен", "проект", "экономик", "басқару", "кәсіпкер"),
-    "design_hci": ("design", "user interface", "interaction", "ux", "дизайн", "интерфейс"),
-    "humanities": ("history", "philosophy", "psychology", "sociology", "culture", "literature", "language",
-                   "истори", "философ", "психолог", "социолог", "культур", "литератур", "тарих", "мәдениет"),
+    "business_management": ("management", "business", "project management", "entrepreneur", "economics",
+                            "marketing", "менеджмент", "бизнес", "управлен", "управление проект", "экономик",
+                            "басқару", "кәсіпкер"),
+    "design_hci": ("design", "user interface", "interaction", "=ux", "дизайн", "интерфейс"),
+    "humanities": ("history", "philosophy", "psychology", "sociology", "culture", "literature", "foreign language",
+                   "linguistic", "истори", "философ", "психолог", "социолог", "культур", "литератур",
+                   "иностранный язык", "лингвист", "тарих", "мәдениет"),
+}
+_PATTERNS = {
+    tag: [re.compile(rf"(?<!\w){re.escape(stem[1:])}(?!\w)" if stem.startswith("=") else rf"(?<!\w){re.escape(stem)}")
+          for stem in stems]
+    for tag, stems in KEYWORDS.items()
 }
 
 
 def tags_for(title: str) -> list[InterestTag]:
-    low = title.casefold()
-    words = set(low.replace("-", " ").split())
-    found = []
-    for tag, stems in KEYWORDS.items():
-        # Very short stems ("ux", "ios") only count as whole words, so "linux" is not design.
-        if any((stem in words) if len(stem) <= 3 else (stem in low) for stem in stems):
-            found.append(tag)
-    return found
+    low = title.casefold().replace("-", " ")
+    return [tag for tag, patterns in _PATTERNS.items() if any(p.search(low) for p in patterns)]
 
 
 def option_facts(
@@ -68,17 +72,20 @@ def option_facts(
     timetable: list[str],
     registered: dict[str, list[Section]] | None = None,
     prefs: PlanPreferences | None = None,
+    provisional: frozenset[str] | set[str] = frozenset(),
 ) -> ElectiveFacts:
     prefs = prefs or PlanPreferences()
     registered = registered or {}
     sections = course.sections if course else []
+    why_code, why_params, waiting = "open", {}, []
     if course is None:
-        eligible, reason = None, "BYTAN has no course data for this option. Check it in the SDU portal"
+        eligible, reason, why_code = None, "BYTAN has no course data for this option. Check it in the SDU portal", "no_course_data"
     elif not option.available:
-        eligible, reason = False, "The portal does not offer this option right now"
+        eligible, reason, why_code = False, "The portal does not offer this option right now", "not_offered"
     else:
-        check = check_course(course, student, planned)
-        eligible, reason = check.eligible, check.reason
+        check = check_course(course, student, planned, provisional)
+        eligible, reason, why_code, why_params, waiting = (check.eligible, check.reason, check.reason_code,
+                                                           check.params, check.provisional_for)
 
     fits = fits_unchanged = False
     if course and sections and eligible is not False:
@@ -97,11 +104,11 @@ def option_facts(
     signals: list[Signal] = []
     for tag in tags:
         if tag in interests:
-            signals.append(Signal(name="interest", weight=WEIGHTS["interest"], detail=tag))
+            signals.append(Signal(name="interest", weight=WEIGHTS["interest"], detail=tag, params={"tag": tag}))
     if fits_unchanged:
         signals.append(Signal(name="fits_unchanged", weight=WEIGHTS["fits_unchanged"]))
     for code in unlocks:
-        signals.append(Signal(name="unlocks", weight=WEIGHTS["unlocks"], detail=code))
+        signals.append(Signal(name="unlocks", weight=WEIGHTS["unlocks"], detail=code, params={"course": code}))
     if any(s.seats_left > 0 for s in sections):
         signals.append(Signal(name="seats_open", weight=WEIGHTS["seats_open"]))
     if sections and all(s.seats_left <= LOW_SEATS for s in sections):
@@ -109,7 +116,8 @@ def option_facts(
     return ElectiveFacts(
         code=option.code, title=option.title or (course.title if course else option.code),
         credits=option.credits or (course.credits if course else 0), ects=option.ects, language=option.language,
-        eligible=eligible, reason=reason, has_sections=bool(sections),
+        eligible=eligible, reason=reason, reason_code=why_code, params=why_params, provisional_for=waiting,
+        has_sections=bool(sections),
         seats_left=sum(s.seats_left for s in sections), fits=fits, fits_unchanged=fits_unchanged,
         unlocks=unlocks, tags=tags, signals=signals, score=sum(s.weight for s in signals),
     )

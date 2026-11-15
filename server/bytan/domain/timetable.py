@@ -309,18 +309,21 @@ def build_v2(
     exclude: set[str] | frozenset[str] = frozenset(),
     slots: dict[str, str] | None = None,
     diagnose: bool = True,
+    keep: set[str] | frozenset[str] = frozenset(),
 ) -> BuildOutcome:
     """Build a timetable for the plan's courses.
 
     registered sections are fixed: other courses never overlap them and seat rules ignore them.
-    mode=repair adds a penalty per changed section of `current`; mode=alternatives returns up to
+    `keep` holds sections the build must not move the student off (an up-to-date checklist): they act as
+    pins, but diagnostics never offer to relax them. mode=repair adds a penalty per changed section of
+    `current`; mode=alternatives returns up to
     `limit` diverse options. A course that cannot be placed is reported in `unplaced` and the rest is
     still built. `slots` maps an elective's code to its slot, so diagnostics can offer another option.
     """
     registered = registered or {}
     fixed = [s for secs in registered.values() for s in secs]
     fixed_iv = intervals(fixed)
-    filters = HardFilters(prefs, set(pins), set(exclude))
+    filters = HardFilters(prefs, set(pins) | set(keep), set(exclude))
     unique = [c for c in {c.code: c for c in courses}.values() if c.code not in registered]
 
     choices: dict[str, list[Bundle]] = {}
@@ -397,6 +400,8 @@ def build_v2(
     scored.sort(key=lambda r: (r[0], r[1]))
     skipped = set(scored[0][4]) if scored else set()
     scored = [r for r in scored if r[4] == skipped]
+    if not scored and order and capped:
+        skipped = set(order)  # the search ran out before it found any timetable: say so, do not report an empty one
 
     picked_rows = []
     if mode == "alternatives":
@@ -421,7 +426,7 @@ def build_v2(
     outcome = BuildOutcome(timetables=timetables, unplaced=unplaced, search_complete=not capped)
     if diagnose and any(u.reason != "no_sections" for u in unplaced):
         outcome.diagnostics = _diagnose(courses, prefs, registered, set(pins), set(exclude), unplaced, pairs,
-                                        slots or {}, node_cap)
+                                        slots or {}, node_cap, set(keep))
     return outcome
 
 
@@ -435,7 +440,8 @@ def _incompatible_pairs(order: list[str], ivs: dict[str, list]) -> list[tuple[st
 
 
 def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclude: set[str],
-              unplaced: list[Unplaced], pairs, slots: dict[str, str], node_cap: int) -> Diagnostics:
+              unplaced: list[Unplaced], pairs, slots: dict[str, str], node_cap: int,
+              keep: set[str] = frozenset()) -> Diagnostics:
     stuck = {u.code for u in unplaced if u.reason != "no_sections"}
     with_sections = [c for c in courses if c.code not in {u.code for u in unplaced if u.reason == "no_sections"}]
     diag = Diagnostics(no_choice=[u for u in unplaced if u.reason in ("filtered", "no_sections")],
@@ -446,7 +452,7 @@ def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclu
 
     def run(p: PlanPreferences, pin_set: set[str], course_list=with_sections) -> BuildOutcome:
         outcome = build_v2(course_list, p, registered=registered, pins=pin_set, exclude=exclude, limit=1,
-                           node_cap=node_cap, diagnose=False)
+                           node_cap=node_cap, diagnose=False, keep=keep)
         if not outcome.search_complete:
             diag.search_complete = False
         return outcome
@@ -599,8 +605,10 @@ def propose_repair(current: list[str], courses: list[Course], prefs: PlanPrefere
     kept = {sid for sid in current if sid not in reg_ids and code_of(sid) in held and code_of(sid) is not None}
     new_ids = sorted(built | kept)
     added = [index[i] for i in new_ids if i not in current and i in index]
+    # Every section that goes, not only the full one: the student agrees to the whole proposal (R10).
+    moved = {sid for sid in current if sid not in reg_ids and sid not in new_ids}
     replaced = {}
-    for old in sorted(bad):
+    for old in sorted(bad | moved):
         old_code, old_kind = code_of(old), kind_of(old)
         replaced[old] = sorted(n.id for n in added if n.course_code == old_code
                                and (old_kind in (None, "lecture") or n.kind == old_kind))

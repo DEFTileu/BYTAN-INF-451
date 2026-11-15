@@ -128,12 +128,22 @@ class Course(BaseModel):
 
 # ---------- planning (deterministic domain) ----------
 
+ReasonCode = Literal[
+    "open", "retake_open", "already_passed", "in_progress", "missing_prereq", "missing_coreq",
+    "prereq_unknown", "no_course_data", "registered", "no_sections", "provisional", "not_offered",
+    "retake_failed", "debt_open", "earlier_open", "ahead_open", "elective_open",
+]
+
+
 class CourseCheck(BaseModel):
     code: str
     eligible: bool | None = Field(description="None when SDU does not publish prerequisites (unknown, not open)")
     retake: bool = False
     missing: list[str] = Field(default_factory=list, description="Prerequisites not passed")
+    provisional_for: list[str] = Field(default_factory=list, description="Prerequisites in progress in an earlier semester, counted as met for now")
     reason: str = Field(description="One plain sentence for the UI")
+    reason_code: ReasonCode = Field(default="open", description="The UI localises by this code; `reason` is the English fallback")
+    params: dict[str, str] = Field(default_factory=dict, description="Values for the localised text, e.g. codes, grade")
 
 
 class Conflict(BaseModel):
@@ -291,7 +301,6 @@ class AddOp(BaseModel):
 class RemoveOp(BaseModel):
     op: Literal["remove"] = "remove"
     code: str
-    confirmed: bool = Field(default=False, description="Set when the student confirmed removing a mandatory course")
 
 
 class RestoreOp(BaseModel):
@@ -330,6 +339,21 @@ class UnpinOp(BaseModel):
     section_id: str
 
 
+class DismissRepairOp(BaseModel):
+    """Keep the timetable as it is. The full or vanished section stays a warning that 'done' asks about."""
+
+    op: Literal["dismiss_repair"] = "dismiss_repair"
+    proposal_id: str
+
+
+class SetRegisteredOp(BaseModel):
+    """The student's own correction of the sections they are registered in (spec §4.4). Never sent by the assistant."""
+
+    op: Literal["set_registered"] = "set_registered"
+    code: str
+    section_ids: list[str] = Field(min_length=1, max_length=6)
+
+
 class TimeInput(BaseModel):
     time: str = Field(max_length=8, description="Free form: '10', '10.30', '9:30'")
     hard: bool = False
@@ -352,20 +376,31 @@ class SetPreferencesOp(BaseModel):
 
 PlanOp = Annotated[
     Union[AddOp, RemoveOp, RestoreOp, ChooseElectiveOp, ClearElectiveOp, SkipSlotOp, UnskipSlotOp,
-          PinOp, UnpinOp, SetPreferencesOp],
+          PinOp, UnpinOp, SetPreferencesOp, DismissRepairOp, SetRegisteredOp],
     Field(discriminator="op"),
 ]
 
 OpStatus = Literal["applied", "rejected", "needs_confirmation", "unchanged"]
+OpName = Literal[
+    "add", "remove", "restore", "choose_elective", "clear_elective", "skip_slot", "unskip_slot", "pin", "unpin",
+    "set_preferences", "dismiss_repair", "set_registered", "select_alternative", "apply_repair",
+]
+OpReason = Literal[
+    "already_in_plan", "not_in_curriculum", "already_passed", "in_progress", "not_eligible", "not_in_plan",
+    "registered", "mandatory", "not_excluded", "unknown_slot", "electives_unavailable", "not_an_option",
+    "unknown_section", "invalid_time", "unknown_alternative", "stale_proposal", "unknown_proposal",
+    "student_only", "not_registered", "not_a_bundle",
+]
 
 
 class OpResult(BaseModel):
-    op: str
+    op: OpName
     ref: str = Field(description="The course code, slot or section the op was about")
     status: OpStatus
-    reason: Optional[str] = Field(default=None, description="Rejection code, e.g. not_eligible, already_in_plan")
-    message: str = ""
-    confirm_id: Optional[str] = Field(default=None, description="needs_confirmation: re-send the op with confirmed=true")
+    reason: Optional[OpReason] = Field(default=None, description="Why it was rejected or needs confirmation; the UI localises by this code")
+    params: dict[str, str] = Field(default_factory=dict, description="Values for the localised reason, e.g. codes")
+    message: str = Field(default="", description="English fallback")
+    confirm_id: Optional[str] = Field(default=None, description="needs_confirmation: id of the deferred op, e.g. remove:INF351. The server asks the student with a card; only the student's own click on it (a remove sent as the student) applies it. The assistant can never confirm")
 
 
 class PlanOpsRequest(BaseModel):
@@ -377,7 +412,7 @@ IssueCode = Literal[
     "not_eligible", "timetable_conflict", "slot_unchosen", "over_credit_limit", "no_sections",
     "electives_unavailable", "unplaced", "section_full", "section_gone", "pinned_full",
     "registered_section_unknown", "final_outdated", "prereq_unknown", "slot_skipped",
-    "mandatory_excluded", "seats_unverified",
+    "mandatory_excluded", "seats_unverified", "preview_term",
 ]
 IssueSeverity = Literal["blocking", "warning", "info"]
 
@@ -423,7 +458,7 @@ class Timetable(BaseModel):
 
 class Unplaced(BaseModel):
     code: str
-    reason: Literal["no_sections", "filtered", "conflict", "search_limit"]
+    reason: Literal["no_sections", "filtered", "conflict", "search_limit", "not_built"]
     filters: list[str] = Field(default_factory=list, description="Filters that each alone remove every bundle, e.g. free_day:fri")
     conflicts_with: list[str] = Field(default_factory=list)
 
@@ -472,22 +507,16 @@ class RepairProposal(BaseModel):
     kinds: dict[str, SectionKind] = Field(default_factory=dict, description="Kind of each section in reasons, when known")
 
 
-# Plan state (§4.4): only the student's decisions; everything else is derived on read.
-
-class AddedCourse(BaseModel):
-    code: str
-    source: Literal["retake", "debt", "ahead", "added"]
-
-
-class TimetableRef(BaseModel):
-    section_ids: list[str] = Field(default_factory=list)
-    built_at: Optional[datetime] = None
-
+# Plan parts that reach the client. The stored plan state (PlanState) is not part of the contract:
+# it lives in bytan/domain/state.py.
 
 class AlternativeRef(BaseModel):
     id: str
     section_ids: list[str]
     labels: list[str] = Field(default_factory=list)
+    meetings: list[Meeting] = Field(default_factory=list, description="Includes the registered sections' meetings")
+    metrics: Optional[TimetableMetrics] = None
+    penalty: int = 0
 
 
 class ChecklistRow(BaseModel):
@@ -498,34 +527,18 @@ class ChecklistRow(BaseModel):
     instructor: str
     seats_left: Optional[int] = None
     registered: bool = Field(default=False, description="Already registered in the portal: shown checked, no backups")
+    gone: bool = Field(default=False, description="The section vanished from the SDU data; the row stays so the student sees the gap")
     backups: list[Backup] = Field(default_factory=list)
 
 
 class FinalSnapshot(BaseModel):
-    rows: list[ChecklistRow] = Field(description="Riskiest (fewest seats) first; registered rows last")
+    rows: list[ChecklistRow] = Field(description="Riskiest first: vanished sections, then fewest seats; registered rows last")
     seats_at: datetime
     done: list[str] = Field(default_factory=list, description="Section ids the student ticked")
     outdated: bool = False
 
 
-class PlanState(BaseModel):
-    term_id: str
-    excluded: list[str] = Field(default_factory=list)
-    added: list[AddedCourse] = Field(default_factory=list)
-    slot_choices: dict[str, Optional[str]] = Field(default_factory=dict, description="None clears the portal cart's pick")
-    skipped_slots: list[str] = Field(default_factory=list)
-    pins: list[str] = Field(default_factory=list)
-    registered: dict[str, list[Section]] = Field(default_factory=dict, description="IP course -> its sections with meeting times")
-    preferences: PlanPreferences = Field(default_factory=PlanPreferences)
-    interests: list[InterestTag] = Field(default_factory=list)
-    timetable: TimetableRef = Field(default_factory=TimetableRef)
-    alternatives: list[AlternativeRef] = Field(default_factory=list)
-    repair: Optional[RepairProposal] = None
-    final: Optional[FinalSnapshot] = None
-    version: int = 0
-
-
-CourseStatus = Literal["available", "locked", "prereq_unknown", "retake", "no_sections", "registered"]
+CourseStatus = Literal["available", "provisional", "locked", "prereq_unknown", "retake", "no_sections", "registered"]
 CourseSource = Literal["mandatory", "registered", "slot", "retake", "debt", "ahead", "added"]
 CandidateKind = Literal["retake", "debt", "earlier", "ahead", "elective"]
 
@@ -536,13 +549,18 @@ class PlanCourse(BaseModel):
     credits: int
     source: CourseSource
     status: CourseStatus
-    reason: str = ""
+    reason: str = Field(default="", description="English fallback")
+    reason_code: ReasonCode = "open"
+    params: dict[str, str] = Field(default_factory=dict)
+    missing: list[str] = Field(default_factory=list, description="Prerequisite codes the student has not passed")
+    provisional_for: list[str] = Field(default_factory=list, description="Prerequisites in progress that this course depends on")
     slot: Optional[str] = None
 
 
 class PlanSlot(BaseModel):
-    code: str
+    code: str = Field(description="The plan's key for the slot: the row code, or '<code>#2' for a repeat; '<code>@<semester>' for another semester's slot")
     group: Optional[str] = None
+    semester: int
     credits: int
     choice: Optional[str] = None
     choice_from: Optional[Literal["plan", "portal"]] = None
@@ -555,7 +573,34 @@ class PlanCandidate(BaseModel):
     credits: int
     kind: CandidateKind
     semester: int
+    slot_key: Optional[str] = Field(default=None, description="Slot rows only: the key to pass to choose_elective")
     check_in_portal: bool = Field(default=False, description="Not choosable now; the portal decides (§13 Q3)")
+    reason: str = Field(default="", description="English fallback")
+    reason_code: ReasonCode = "elective_open"
+    params: dict[str, str] = Field(default_factory=dict)
+
+
+class ExcludedCourse(BaseModel):
+    code: str
+    title: str
+    credits: int
+    source: CourseSource
+
+
+class LastStep(BaseModel):
+    actor: Literal["student", "assistant", "system"]
+    summary: str = Field(description="What the step did, e.g. '+INF271; fri free'")
+
+
+class PlanDiff(BaseModel):
+    """What one request changed, for the chat chips and the pane."""
+
+    courses_added: list[str] = Field(default_factory=list)
+    courses_removed: list[str] = Field(default_factory=list)
+    sections_added: list[str] = Field(default_factory=list)
+    sections_removed: list[str] = Field(default_factory=list)
+    credits_before: int = 0
+    credits_after: int = 0
 
 
 class PlanView(BaseModel):
@@ -567,24 +612,30 @@ class PlanView(BaseModel):
     courses: list[PlanCourse]
     slots: list[PlanSlot]
     candidates: list[PlanCandidate]
-    excluded: list[str]
+    excluded: list[ExcludedCourse]
+    pins: list[str] = Field(default_factory=list, description="Section ids the student pinned")
+    registered: dict[str, list[str]] = Field(default_factory=dict, description="Course -> section ids the student is registered in")
     preferences: PlanPreferences
     interests: list[InterestTag]
     timetable: Optional[Timetable] = None
     unplaced: list[Unplaced] = Field(default_factory=list)
     search_complete: bool = True
+    diagnostics: Optional[Diagnostics] = Field(default=None, description="Why the timetable cannot be built and what could give; set when something is unplaced")
     alternatives: list[AlternativeRef] = Field(default_factory=list)
     issues: list[PlanIssue]
     stage: Stage
     next_actions: list[str] = Field(description="Up to 3: choose_elective:<slot>, decide_retake:<code>, resolve_issue:<code>, show_timetable, show_alternatives, finalize, refresh_seats")
     repair: Optional[RepairProposal] = None
     final: Optional[FinalSnapshot] = None
+    can_undo: bool = False
+    last_step: Optional[LastStep] = None
     version: int
 
 
 class PlanOpsResult(BaseModel):
     view: PlanView
     results: list[OpResult]
+    diff: PlanDiff
 
 
 # Electives (§6.4)
@@ -592,7 +643,8 @@ class PlanOpsResult(BaseModel):
 class Signal(BaseModel):
     name: Literal["interest", "fits_unchanged", "unlocks", "seats_open", "low_seats"]
     weight: int
-    detail: str = ""
+    detail: str = Field(default="", description="English fallback")
+    params: dict[str, str] = Field(default_factory=dict, description="interest: tag; unlocks: course")
 
 
 class ElectiveFacts(BaseModel):
@@ -602,11 +654,14 @@ class ElectiveFacts(BaseModel):
     ects: Optional[int] = None
     language: Optional[str] = None
     eligible: Optional[bool] = Field(description="None: prerequisites could not be read")
-    reason: str
+    reason: str = Field(description="English fallback")
+    reason_code: ReasonCode = "open"
+    params: dict[str, str] = Field(default_factory=dict)
+    provisional_for: list[str] = Field(default_factory=list)
     has_sections: bool
     seats_left: int = Field(description="Sum over the course's sections")
     fits: bool = Field(description="A timetable with this option exists, possibly after changes")
-    fits_unchanged: bool = Field(description="It fits around the current timetable as is")
+    fits_unchanged: bool = Field(description="It fits around the current timetable as is, with the slot's current choice taken out")
     unlocks: list[str]
     tags: list[InterestTag]
     signals: list[Signal]

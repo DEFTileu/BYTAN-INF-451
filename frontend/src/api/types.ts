@@ -118,12 +118,37 @@ export interface Course {
   links_known?: boolean
 }
 
+/** The UI localises by `reason_code` and `params`; `reason` is the English fallback. */
+export type ReasonCode =
+  | 'open'
+  | 'retake_open'
+  | 'already_passed'
+  | 'in_progress'
+  | 'missing_prereq'
+  | 'missing_coreq'
+  | 'prereq_unknown'
+  | 'no_course_data'
+  | 'registered'
+  | 'no_sections'
+  | 'provisional'
+  | 'not_offered'
+  | 'retake_failed'
+  | 'debt_open'
+  | 'earlier_open'
+  | 'ahead_open'
+  | 'elective_open'
+
 export interface CourseCheck {
   code: string
   eligible: boolean | null
   retake: boolean
   missing: string[]
+  /** Prerequisites in progress in an earlier semester, counted as met for now. */
+  provisional_for: string[]
   reason: string
+  reason_code: ReasonCode
+  /** Values for the localised text, e.g. codes, grade. */
+  params: Record<string, string>
 }
 
 export interface Conflict {
@@ -280,7 +305,7 @@ export interface TimeInput {
 
 export type PlanOp =
   | { op: 'add'; code: string }
-  | { op: 'remove'; code: string; confirmed?: boolean }
+  | { op: 'remove'; code: string }
   | { op: 'restore'; code: string }
   | { op: 'choose_elective'; slot: string; code: string }
   | { op: 'clear_elective'; slot: string }
@@ -288,6 +313,8 @@ export type PlanOp =
   | { op: 'unskip_slot'; slot: string }
   | { op: 'pin'; section_id: string }
   | { op: 'unpin'; section_id: string }
+  | { op: 'dismiss_repair'; proposal_id: string }
+  | { op: 'set_registered'; code: string; section_ids: string[] }
   | {
       op: 'set_preferences'
       free_days?: FreeDayPref[] | null
@@ -309,14 +336,59 @@ export type PlanOp =
 
 export type OpStatus = 'applied' | 'rejected' | 'needs_confirmation' | 'unchanged'
 
+export type OpName =
+  | 'add'
+  | 'remove'
+  | 'restore'
+  | 'choose_elective'
+  | 'clear_elective'
+  | 'skip_slot'
+  | 'unskip_slot'
+  | 'pin'
+  | 'unpin'
+  | 'set_preferences'
+  | 'dismiss_repair'
+  | 'set_registered'
+  | 'select_alternative'
+  | 'apply_repair'
+
+export type OpReason =
+  | 'already_in_plan'
+  | 'not_in_curriculum'
+  | 'already_passed'
+  | 'in_progress'
+  | 'not_eligible'
+  | 'not_in_plan'
+  | 'registered'
+  | 'mandatory'
+  | 'not_excluded'
+  | 'unknown_slot'
+  | 'electives_unavailable'
+  | 'not_an_option'
+  | 'unknown_section'
+  | 'invalid_time'
+  | 'unknown_alternative'
+  | 'stale_proposal'
+  | 'unknown_proposal'
+  | 'student_only'
+  | 'not_registered'
+  | 'not_a_bundle'
+
 export interface OpResult {
-  op: string
+  op: OpName
   /** The course code, slot or section the op was about. */
   ref: string
   status: OpStatus
-  /** Rejection code, e.g. not_eligible, already_in_plan. */
-  reason: string | null
+  /** Why it was rejected or needs confirmation; the UI localises by this code. */
+  reason: OpReason | null
+  /** Values for the localised reason, e.g. codes. */
+  params: Record<string, string>
+  /** English fallback. */
   message: string
+  /**
+   * needs_confirmation: id of the deferred op, e.g. remove:INF351. The server asks the student with a card;
+   * only the student's own click on it (a remove sent as the student) applies it. The assistant never confirms.
+   */
   confirm_id: string | null
 }
 
@@ -342,6 +414,7 @@ export type IssueCode =
   | 'slot_skipped'
   | 'mandatory_excluded'
   | 'seats_unverified'
+  | 'preview_term'
 export type IssueSeverity = 'blocking' | 'warning' | 'info'
 
 export interface PlanIssue {
@@ -391,7 +464,7 @@ export interface Timetable {
 
 export interface Unplaced {
   code: string
-  reason: 'no_sections' | 'filtered' | 'conflict' | 'search_limit'
+  reason: 'no_sections' | 'filtered' | 'conflict' | 'search_limit' | 'not_built'
   filters: string[]
   conflicts_with: string[]
 }
@@ -446,6 +519,10 @@ export interface AlternativeRef {
   id: string
   section_ids: string[]
   labels: string[]
+  /** Includes the registered sections' meetings. */
+  meetings: Meeting[]
+  metrics: TimetableMetrics | null
+  penalty: number
 }
 
 export interface ChecklistRow {
@@ -457,11 +534,13 @@ export interface ChecklistRow {
   seats_left: number | null
   /** Already registered in the portal: shown checked, no backups. */
   registered: boolean
+  /** The section vanished from the SDU data; the row stays so the student sees the gap. */
+  gone: boolean
   backups: Backup[]
 }
 
 export interface FinalSnapshot {
-  /** Riskiest (fewest seats) first; registered rows last. */
+  /** Riskiest first: vanished sections, then fewest seats; registered rows last. */
   rows: ChecklistRow[]
   seats_at: string
   done: string[]
@@ -469,7 +548,13 @@ export interface FinalSnapshot {
 }
 
 export type CourseStatus =
-  'available' | 'locked' | 'prereq_unknown' | 'retake' | 'no_sections' | 'registered'
+  | 'available'
+  | 'provisional'
+  | 'locked'
+  | 'prereq_unknown'
+  | 'retake'
+  | 'no_sections'
+  | 'registered'
 export type CourseSource =
   'mandatory' | 'registered' | 'slot' | 'retake' | 'debt' | 'ahead' | 'added'
 export type CandidateKind = 'retake' | 'debt' | 'earlier' | 'ahead' | 'elective'
@@ -480,13 +565,22 @@ export interface PlanCourse {
   credits: number
   source: CourseSource
   status: CourseStatus
+  /** English fallback; localise by reason_code and params. */
   reason: string
+  reason_code: ReasonCode
+  params: Record<string, string>
+  /** Prerequisite codes the student has not passed. */
+  missing: string[]
+  /** Prerequisites in progress that this course depends on. */
+  provisional_for: string[]
   slot: string | null
 }
 
 export interface PlanSlot {
+  /** The plan's key for the slot: the row code, or '<code>#2' for a repeat; '<code>@<semester>' for another semester's slot. */
   code: string
   group: string | null
+  semester: number
   credits: number
   choice: string | null
   choice_from: 'plan' | 'portal' | null
@@ -499,8 +593,37 @@ export interface PlanCandidate {
   credits: number
   kind: CandidateKind
   semester: number
+  /** Slot rows only: the key to pass to choose_elective. */
+  slot_key: string | null
   /** Not choosable now; the portal decides. */
   check_in_portal: boolean
+  /** English fallback; localise by reason_code and params. */
+  reason: string
+  reason_code: ReasonCode
+  params: Record<string, string>
+}
+
+export interface ExcludedCourse {
+  code: string
+  title: string
+  credits: number
+  source: CourseSource
+}
+
+export interface LastStep {
+  actor: 'student' | 'assistant' | 'system'
+  /** What the step did, e.g. '+INF271; fri free'. */
+  summary: string
+}
+
+/** What one request changed, for the chat chips and the pane. */
+export interface PlanDiff {
+  courses_added: string[]
+  courses_removed: string[]
+  sections_added: string[]
+  sections_removed: string[]
+  credits_before: number
+  credits_after: number
 }
 
 export interface PlanView {
@@ -513,12 +636,18 @@ export interface PlanView {
   courses: PlanCourse[]
   slots: PlanSlot[]
   candidates: PlanCandidate[]
-  excluded: string[]
+  excluded: ExcludedCourse[]
+  /** Section ids the student pinned. */
+  pins: string[]
+  /** Course -> section ids the student is registered in. */
+  registered: Record<string, string[]>
   preferences: PlanPreferences
   interests: InterestTag[]
   timetable: Timetable | null
   unplaced: Unplaced[]
   search_complete: boolean
+  /** Why the timetable cannot be built and what could give; set when something is unplaced. */
+  diagnostics: Diagnostics | null
   alternatives: AlternativeRef[]
   issues: PlanIssue[]
   stage: Stage
@@ -526,18 +655,24 @@ export interface PlanView {
   next_actions: string[]
   repair: RepairProposal | null
   final: FinalSnapshot | null
+  can_undo: boolean
+  last_step: LastStep | null
   version: number
 }
 
 export interface PlanOpsResult {
   view: PlanView
   results: OpResult[]
+  diff: PlanDiff
 }
 
 export interface Signal {
   name: 'interest' | 'fits_unchanged' | 'unlocks' | 'seats_open' | 'low_seats'
   weight: number
+  /** English fallback. */
   detail: string
+  /** interest: tag; unlocks: course. */
+  params: Record<string, string>
 }
 
 export interface ElectiveFacts {
@@ -548,10 +683,15 @@ export interface ElectiveFacts {
   language: string | null
   /** null: prerequisites could not be read. */
   eligible: boolean | null
+  /** English fallback; localise by reason_code and params. */
   reason: string
+  reason_code: ReasonCode
+  params: Record<string, string>
+  provisional_for: string[]
   has_sections: boolean
   seats_left: number
   fits: boolean
+  /** It fits around the current timetable as is, with the slot's current choice taken out. */
   fits_unchanged: boolean
   unlocks: string[]
   tags: InterestTag[]

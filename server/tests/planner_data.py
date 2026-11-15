@@ -1,15 +1,16 @@
 """Small synthetic builders for the planner domain tests. No database, no SDU, no model."""
 
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
 from bytan.catalog import Student
 from bytan.domain.plan import PlanContext
+from bytan.domain.state import PlanState
 from bytan.domain.term import make_term, requirements
 from bytan.schemas import (
     Course,
     CurriculumRow,
     ElectiveOption,
-    PlanState,
     Section,
     Slot,
 )
@@ -92,7 +93,7 @@ def sem5_courses():
     }
 
 
-OPTIONS = {"INF3XX": [
+OPTIONS = {(5, "INF3XX"): [
     ElectiveOption(code="INF361", title="Machine Learning", credits=5, language="en"),
     ElectiveOption(code="INF372", title="Web Development", credits=5),
     ElectiveOption(code="INF380", title="Network Security", credits=5),
@@ -119,3 +120,15 @@ def context(rows=None, semester=5, courses=None, options=None, today=AUGUST, cre
 
 def fresh_state(term_id="s5"):
     return PlanState(term_id=term_id)
+
+
+@dataclass
+class FixtureData:
+    """A small curriculum data source: the shape the plan service reads (bytan.plan_service.CurriculumData)."""
+
+    rows: list = field(default_factory=sem5_rows)
+    courses: dict = field(default_factory=sem5_courses)
+    elective_options: dict = field(default_factory=lambda: dict(OPTIONS))
+    program: str = "Information Systems"
+    seats_checked_at: datetime | None = NOW
+    today: date | None = AUGUST

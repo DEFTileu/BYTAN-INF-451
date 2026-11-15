@@ -16,17 +16,20 @@ from pydantic import BaseModel
 from bytan.catalog import Student
 from bytan.domain.conflicts import find_conflicts
 from bytan.domain.eligibility import check_course
+from bytan.domain.state import AddedCourse, PlanState, TimetableRef
 from bytan.domain.term import TermRequirements
 from bytan.domain.timetable import backups, build_v2, bundles, measure, meetings_of
 from bytan.schemas import (
-    AddedCourse,
     AlternativeRef,
     BuildOutcome,
     ChecklistRow,
     Course,
     CurriculumRow,
     ElectiveOption,
+    ElectiveOptionsView,
+    ExcludedCourse,
     FreeDayPref,
+    LastStep,
     OpResult,
     PlanCandidate,
     PlanCourse,
@@ -34,23 +37,25 @@ from bytan.schemas import (
     PlanOp,
     PlanPreferences,
     PlanSlot,
-    PlanState,
     PlanView,
     Preferences,
+    ReasonCode,
     Section,
     SetPreferencesOp,
     Term,
     TimePref,
     Timetable,
-    TimetableRef,
+    Unplaced,
 )
 
 Actor = Literal["student", "assistant", "system"]
 HISTORY_LIMIT = 20
 SEATS_STALE_AFTER = timedelta(minutes=10)
-BLOCKING = {"not_eligible", "timetable_conflict"}
+BLOCKING = {"not_eligible", "timetable_conflict", "preview_term"}
+# Ops that change what the student sees but not the plan: no rebuild, no outdated checklist, no history step.
+VIEW_ONLY_OPS = {"dismiss_repair"}
 SEVERITY = {
-    "not_eligible": "blocking", "timetable_conflict": "blocking",
+    "not_eligible": "blocking", "timetable_conflict": "blocking", "preview_term": "blocking",
     "slot_unchosen": "warning", "over_credit_limit": "warning", "no_sections": "warning",
     "electives_unavailable": "warning", "unplaced": "warning", "section_full": "warning",
     "section_gone": "warning", "pinned_full": "warning", "registered_section_unknown": "warning",
@@ -69,12 +74,18 @@ class PlanContext:
     courses: dict[str, Course]
     student: Student
     credit_limit: int
-    elective_options: dict[str, list[ElectiveOption] | None] = field(default_factory=dict)
+    # Keyed (curriculum semester, slot key in that semester); None means the options could not be loaded.
+    elective_options: dict[tuple[int, str], list[ElectiveOption] | None] = field(default_factory=dict)
     seats_checked_at: datetime | None = None
 
     @property
     def live(self) -> bool:
         return self.term.mode == "live"
+
+
+def _check_term(state: PlanState, ctx: PlanContext) -> None:
+    if state.term_id != ctx.term.term_id:
+        raise ValueError(f"plan of {state.term_id} read against {ctx.term.term_id}")
 
 
 def slot_keys(slots: list[CurriculumRow]) -> dict[str, CurriculumRow]:
@@ -87,6 +98,31 @@ def slot_keys(slots: list[CurriculumRow]) -> dict[str, CurriculumRow]:
             key = f"{row.code}#{n}"
         keys[key] = row
     return keys
+
+
+@dataclass
+class SlotRef:
+    key: str  # what the plan calls the slot: bare for this semester's slots, '<key>@<semester>' for another's
+    local: str  # the key inside its own semester; with the semester it addresses the options
+    row: CurriculumRow
+    own: bool
+
+    @property
+    def options_key(self) -> tuple[int, str]:
+        return self.row.semester, self.local
+
+
+def plan_slots(ctx: PlanContext) -> dict[str, SlotRef]:
+    """This semester's open slots, then the open slots of other semesters that can be added (debt, earlier)."""
+    refs = {k: SlotRef(k, k, r, True) for k, r in slot_keys(ctx.req.slots).items()}
+    by_semester: dict[int, list[CurriculumRow]] = {}
+    for r in [*ctx.req.debts, *ctx.req.earlier]:
+        if r.is_slot:
+            by_semester.setdefault(r.semester, []).append(r)
+    for semester, rows in sorted(by_semester.items()):
+        for local, r in slot_keys(rows).items():
+            refs[f"{local}@{semester}"] = SlotRef(f"{local}@{semester}", local, r, False)
+    return refs
 
 
 def from_v1(prefs: Preferences) -> PlanPreferences:
@@ -119,49 +155,99 @@ class Entry:
     slot: str | None = None
 
 
+def _index(ctx: PlanContext) -> dict[str, Section]:
+    return {s.id: s for c in ctx.courses.values() for s in c.sections}
+
+
+def slot_choice(state: PlanState, key: str, ref: SlotRef) -> str | None:
+    """This semester's slot falls back to the portal cart's pick; another semester's slot is only what the student chose."""
+    if ref.own:
+        return state.slot_choices.get(key, ref.row.selected_code)
+    return state.slot_choices.get(key)
+
+
 def composition(state: PlanState, ctx: PlanContext) -> list[Entry]:
+    """What is in the plan. A course the student is registered for in the portal ('IP') counts as registered
+    whatever brought it into the plan: its own row in this semester, or a retake, debt, ahead or added course."""
     req = ctx.req
     entries: list[Entry] = []
+    seen: set[str] = set()
+
+    def put(entry: Entry) -> None:
+        if entry.code not in seen:
+            seen.add(entry.code)
+            entries.append(entry)
+
     for r in req.registered:
-        code = r.selected_code if r.is_slot and r.selected_code else r.code
-        entries.append(Entry(code, r.title, r.credits, "registered"))
+        put(Entry(r.selected_code if r.is_slot and r.selected_code else r.code, r.title, r.credits, "registered"))
+    for a in state.added:
+        ip = next((r for r in ctx.rows if r.code == a.code and r.in_progress), None)
+        if ip:
+            put(Entry(a.code, ip.title, ip.credits, "registered"))
     for r in req.mandatory:
         if r.code not in state.excluded:
-            entries.append(Entry(r.code, r.title, r.credits, "mandatory"))
-    for key, row in slot_keys(req.slots).items():
-        choice = slot_choice(state, key, row)
+            put(Entry(r.code, r.title, r.credits, "mandatory"))
+    for key, ref in plan_slots(ctx).items():
+        choice = slot_choice(state, key, ref)
         if choice:
-            entries.append(Entry(choice, _title(ctx, choice, key), _credits(ctx, choice, key, row), "slot", key))
+            put(Entry(choice, _title(ctx, choice, ref), _credits(ctx, choice, ref), "slot", key))
     for a in state.added:
         row = next((r for r in ctx.rows if r.code == a.code), None)
         course = ctx.courses.get(a.code)
-        entries.append(Entry(a.code, row.title if row else course.title if course else a.code,
-                             row.credits if row else course.credits if course else 0, a.source))
+        put(Entry(a.code, row.title if row else course.title if course else a.code,
+                  row.credits if row else course.credits if course else 0, a.source))
     return entries
 
 
-def slot_choice(state: PlanState, key: str, row: CurriculumRow) -> str | None:
-    return state.slot_choices.get(key, row.selected_code)
+def _option(ctx: PlanContext, ref: SlotRef, code: str) -> ElectiveOption | None:
+    return next((o for o in ctx.elective_options.get(ref.options_key) or [] if o.code == code), None)
 
 
-def _option(ctx: PlanContext, slot: str, code: str) -> ElectiveOption | None:
-    return next((o for o in ctx.elective_options.get(slot) or [] if o.code == code), None)
-
-
-def _title(ctx: PlanContext, code: str, slot: str) -> str:
-    opt, course = _option(ctx, slot, code), ctx.courses.get(code)
+def _title(ctx: PlanContext, code: str, ref: SlotRef) -> str:
+    opt, course = _option(ctx, ref, code), ctx.courses.get(code)
     return opt.title if opt else course.title if course else code
 
 
-def _credits(ctx: PlanContext, code: str, slot: str, row: CurriculumRow) -> int:
-    opt, course = _option(ctx, slot, code), ctx.courses.get(code)
-    return opt.credits if opt and opt.credits else course.credits if course else row.credits
+def _credits(ctx: PlanContext, code: str, ref: SlotRef) -> int:
+    opt, course = _option(ctx, ref, code), ctx.courses.get(code)
+    return opt.credits if opt and opt.credits else course.credits if course else ref.row.credits
+
+
+# ---------- eligibility with the plan's context ----------
+
+@dataclass
+class Elig:
+    eligible: bool | None
+    reason: str
+    code: ReasonCode
+    params: dict[str, str] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)
+    provisional_for: list[str] = field(default_factory=list)
+
+
+def _provisional(ctx: PlanContext) -> set[str]:
+    """Prerequisites being taken now in a semester before the planned one count as met for now (§4.2)."""
+    return {r.code for r in ctx.rows if r.in_progress and r.semester < ctx.term.semester}
+
+
+def _passed(ctx: PlanContext, code: str) -> bool:
+    return code in ctx.student.passed or any(r.code == code and r.passed for r in ctx.rows)
+
+
+def _eligibility(ctx: PlanContext, code: str, planned: set[str]) -> Elig:
+    course = ctx.courses.get(code)
+    if course is None:
+        return Elig(None, "BYTAN has no prerequisite data for this course. Check it in the SDU portal", "no_course_data")
+    check = check_course(course, ctx.student, planned | {code}, provisional=_provisional(ctx))
+    return Elig(check.eligible, check.reason, check.reason_code, check.params, check.missing, check.provisional_for)
 
 
 # ---------- operations ----------
 
-def _result(op, ref: str, status: str, reason: str | None = None, message: str = "", confirm_id: str | None = None) -> OpResult:
-    return OpResult(op=op if isinstance(op, str) else op.op, ref=ref, status=status, reason=reason, message=message, confirm_id=confirm_id)
+def _result(op, ref: str, status: str, reason: str | None = None, message: str = "",
+            confirm_id: str | None = None, params: dict[str, str] | None = None) -> OpResult:
+    return OpResult(op=op if isinstance(op, str) else op.op, ref=ref, status=status, reason=reason,
+                    message=message, confirm_id=confirm_id, params=params or {})
 
 
 def _drop_pins(state: PlanState, ctx: PlanContext, code: str) -> None:
@@ -170,22 +256,10 @@ def _drop_pins(state: PlanState, ctx: PlanContext, code: str) -> None:
     state.pins = [p for p in state.pins if p not in ids]
 
 
-def _passed(ctx: PlanContext, code: str) -> bool:
-    return code in ctx.student.passed or any(r.code == code and r.passed for r in ctx.rows)
-
-
-def _eligibility(ctx: PlanContext, code: str, planned: set[str]) -> tuple[bool | None, str]:
-    course = ctx.courses.get(code)
-    if course is None:
-        return None, "BYTAN has no prerequisite data for this course. Check it in the SDU portal"
-    check = check_course(course, ctx.student, planned | {code})
-    return check.eligible, check.reason
-
-
 def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult:
     entries = composition(state, ctx)
     in_plan = {e.code: e for e in entries}
-    slots = slot_keys(ctx.req.slots)
+    slots = plan_slots(ctx)
 
     if op.op == "add":
         code = op.code.strip().upper()
@@ -200,15 +274,15 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
                            f"{code} is not in your study plan; an elective goes into its slot with choose_elective")
         if _passed(ctx, code):
             return _result(op, code, "rejected", "already_passed", f"You have already passed {code}")
-        if row.in_progress:
+        if any(r.code == code and r.in_progress for r in ctx.rows):
             return _result(op, code, "rejected", "in_progress", f"You are taking {code} now")
-        eligible, reason = _eligibility(ctx, code, set(in_plan))
-        if eligible is False:
-            return _result(op, code, "rejected", "not_eligible", reason)
+        el = _eligibility(ctx, code, set(in_plan))
+        if el.eligible is False:
+            return _result(op, code, "rejected", "not_eligible", el.reason, params=el.params)
         kind = ctx.req.candidate_kind(code)
         source = {"retakes": "retake", "debts": "debt", "ahead": "ahead"}.get(kind or "", "added")
         state.added.append(AddedCourse(code=code, source=source))
-        return _result(op, code, "applied", message=reason if eligible is None else f"Added {code}")
+        return _result(op, code, "applied", message=f"Added {code}" if el.eligible and not el.provisional_for else el.reason)
 
     if op.op == "remove":
         code = op.code.strip().upper()
@@ -217,7 +291,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
             return _result(op, code, "rejected", "not_in_plan", f"{code} is not in the plan")
         if entry.source == "registered":
             return _result(op, code, "rejected", "registered", f"You are already registered for {code} in the portal")
-        # Only the student's own click confirms; the assistant's `confirmed` is ignored so it cannot self-approve.
+        # Only the student's own click confirms; nothing the assistant sends can, so it cannot self-approve.
         if entry.source == "mandatory" and actor == "assistant":
             return _result(op, code, "needs_confirmation", "mandatory",
                            f"{code} is a mandatory course of this semester", confirm_id=f"remove:{code}")
@@ -225,7 +299,10 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         if entry.source == "mandatory":
             state.excluded.append(code)
         elif entry.source == "slot":
-            state.slot_choices[entry.slot] = None
+            if slots[entry.slot].own:
+                state.slot_choices[entry.slot] = None
+            else:
+                state.slot_choices.pop(entry.slot, None)
         else:
             state.added = [a for a in state.added if a.code != code]
         return _result(op, code, "applied", message=f"Removed {code}")
@@ -238,14 +315,15 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         return _result(op, code, "applied", message=f"Restored {code}")
 
     if op.op in ("choose_elective", "clear_elective", "skip_slot", "unskip_slot"):
-        if op.slot not in slots:
+        ref = slots.get(op.slot)
+        if ref is None:
             return _result(op, op.slot, "rejected", "unknown_slot", f"There is no slot {op.slot} in this semester")
-        current = slot_choice(state, op.slot, slots[op.slot])
+        current = slot_choice(state, op.slot, ref)
         if op.op == "choose_elective":
             code = op.code.strip().upper()
             if current == code:
                 return _result(op, op.slot, "unchanged", message=f"{code} is already in this slot")
-            options = ctx.elective_options.get(op.slot)
+            options = ctx.elective_options.get(ref.options_key)
             if options is None:
                 return _result(op, op.slot, "rejected", "electives_unavailable", "The options of this slot did not load")
             option = next((o for o in options if o.code == code), None)
@@ -257,21 +335,34 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
                 return _result(op, op.slot, "rejected", "already_passed", f"You have already passed {code}")
             if not option.available:
                 return _result(op, op.slot, "rejected", "not_eligible", "The portal does not offer this option right now")
-            eligible, reason = _eligibility(ctx, code, set(in_plan))
-            if eligible is False:
-                return _result(op, op.slot, "rejected", "not_eligible", reason)
+            el = _eligibility(ctx, code, set(in_plan))
+            if el.eligible is False:
+                return _result(op, op.slot, "rejected", "not_eligible", el.reason, params=el.params)
             if current:
                 _drop_pins(state, ctx, current)
             state.slot_choices[op.slot] = code
             state.skipped_slots = [s for s in state.skipped_slots if s != op.slot]
-            return _result(op, op.slot, "applied", message=reason if eligible is None else f"{code} fills {op.slot}")
+            return _result(op, op.slot, "applied",
+                           message=f"{code} fills {op.slot}" if el.eligible and not el.provisional_for else el.reason)
         if op.op == "clear_elective":
             if current is None:
                 return _result(op, op.slot, "unchanged")
             _drop_pins(state, ctx, current)
-            state.slot_choices[op.slot] = None
+            if ref.own:
+                state.slot_choices[op.slot] = None
+            else:
+                state.slot_choices.pop(op.slot, None)
             return _result(op, op.slot, "applied", message=f"Cleared {op.slot}")
+        if not ref.own:
+            return _result(op, op.slot, "rejected", "unknown_slot", f"{op.slot} is not a slot of this semester")
         skipping = op.op == "skip_slot"
+        if skipping and current:
+            # A skipped slot is empty: the chosen course leaves the plan with its pins.
+            _drop_pins(state, ctx, current)
+            state.slot_choices[op.slot] = None
+            if op.slot not in state.skipped_slots:
+                state.skipped_slots = [*state.skipped_slots, op.slot]
+            return _result(op, op.slot, "applied", message=f"{op.slot} is left empty; {current} left the plan")
         if (op.slot in state.skipped_slots) == skipping:
             return _result(op, op.slot, "unchanged")
         state.skipped_slots = ([*state.skipped_slots, op.slot] if skipping
@@ -291,13 +382,19 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         if sid in state.pins:
             return _result(op, sid, "unchanged")
         course = ctx.courses[section.course_code]
-        kinds = {s.id: s.kind for s in course.sections}
+        by_id = {s.id: s for s in course.sections}
         keep = []
         for p in state.pins:
-            if p not in kinds:
+            other = by_id.get(p)
+            if other is None:
+                keep.append(p)  # another course's pin, or a section that vanished
+            elif other.kind == section.kind:
+                continue  # one pin per course and kind: the newest wins
+            elif course.links_known and "lecture" in (section.kind, other.kind):
+                lecture, part = (section, other) if section.kind == "lecture" else (other, section)
+                if lecture.kind == "lecture" and part.id not in lecture.children:
+                    continue  # the portal would refuse the pair; the newest pin wins in either order
                 keep.append(p)
-            elif kinds[p] == section.kind or section.kind == "lecture" and course.links_known and p not in section.children:
-                continue
             else:
                 keep.append(p)
         state.pins = keep + [sid]
@@ -313,7 +410,39 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
     if op.op == "set_preferences":
         return _set_preferences(state, op)
 
+    if op.op == "dismiss_repair":
+        if state.repair is None or state.repair.id != op.proposal_id:
+            return _result(op, op.proposal_id, "rejected", "unknown_proposal", "That replacement is no longer offered")
+        state.repair_dismissed = [*state.repair_dismissed, op.proposal_id][-10:]
+        state.repair = None
+        return _result(op, op.proposal_id, "applied", message="Kept the timetable as it is")
+
+    if op.op == "set_registered":
+        return _set_registered(state, op, ctx, actor, in_plan)
+
     raise ValueError(f"Unknown op {op.op}")
+
+
+def _set_registered(state: PlanState, op, ctx: PlanContext, actor: Actor, in_plan: dict[str, Entry]) -> OpResult:
+    code = op.code.strip().upper()
+    if actor != "student":
+        return _result(op, code, "rejected", "student_only", "Only the student can correct the sections they registered for")
+    entry = in_plan.get(code)
+    if entry is None or entry.source != "registered":
+        return _result(op, code, "rejected", "not_registered", f"You are not registered for {code} in the portal")
+    course = ctx.courses.get(code)
+    by_id = {s.id: s for s in course.sections} if course else {}
+    ids = list(dict.fromkeys(i.strip().upper() for i in op.section_ids))
+    unknown = [i for i in ids if i not in by_id]
+    if unknown:
+        return _result(op, code, "rejected", "unknown_section", f"{code} has no section {', '.join(unknown)}",
+                       params={"sections": ",".join(unknown)})
+    if frozenset(ids) not in {frozenset(s.id for s in b) for b in bundles(course)}:
+        return _result(op, code, "rejected", "not_a_bundle", "The portal does not accept that combination of sections")
+    if {s.id for s in state.registered.get(code, [])} == set(ids):
+        return _result(op, code, "unchanged")
+    state.registered[code] = [by_id[i].model_copy(deep=True) for i in ids]
+    return _result(op, code, "applied", message=f"Registered sections of {code} set")
 
 
 def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
@@ -346,6 +475,8 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             setattr(prefs, key, value)
     if op.interests is not None:
         interests = list(dict.fromkeys(op.interests))
+    if prefs == state.preferences and interests == state.interests:
+        return _result(op, "preferences", "unchanged")
     state.preferences, state.interests = prefs, interests
     return _result(op, "preferences", "applied", message="Preferences updated")
 
@@ -356,25 +487,31 @@ class OpsOutcome:
     results: list[OpResult]
     changed: bool
     build: BuildOutcome | None = None
+    plan_changed: bool = False  # false for an op that only touches what is offered; it writes no history step
 
 
 def apply_ops(state: PlanState, ops: list[PlanOp], ctx: PlanContext, actor: Actor, now: datetime) -> OpsOutcome:
-    """Apply what passes, report what does not. A change resets alternatives, outdates the checklist and
+    """Apply what passes, report what does not. A plan change resets alternatives, outdates the checklist and
     rebuilds the timetable with as few changes as possible (§6.2). The caller records one history step."""
+    _check_term(state, ctx)
     new = state.model_copy(deep=True)
     results = [_apply_one(new, op, ctx, actor) for op in ops]
-    changed = any(r.status == "applied" for r in results)
-    if not changed:
+    applied = [r for r in results if r.status == "applied"]
+    if not applied:
         return OpsOutcome(state, results, False)
+    if all(r.op in VIEW_ONLY_OPS for r in applied):
+        new.version += 1
+        return OpsOutcome(new, results, True)
     _after_plan_change(new)
     build = rebuild(new, ctx, now)
-    return OpsOutcome(new, results, True, build)
+    return OpsOutcome(new, results, True, build, plan_changed=True)
 
 
 def _after_plan_change(state: PlanState) -> None:
     state.version += 1
     state.alternatives = []
     state.repair = None
+    state.repair_dismissed = []
     if state.final:
         state.final.outdated = True
 
@@ -389,27 +526,42 @@ def _slot_map(state: PlanState, ctx: PlanContext) -> dict[str, str]:
     return {e.code: e.slot for e in composition(state, ctx) if e.slot}
 
 
+def _kept(state: PlanState, ctx: PlanContext) -> set[str]:
+    """Sections of an up-to-date checklist: a rebuild never moves the student off them without asking (§6.3 step 7)."""
+    if not state.final or state.final.outdated:
+        return set()
+    index = _index(ctx)
+    return {r.section_id for r in state.final.rows if not r.registered and r.section_id in index}
+
+
 def rebuild(state: PlanState, ctx: PlanContext, now: datetime) -> BuildOutcome | None:
     """Repair the stored timetable in place; a preview term has no sections, so nothing is built."""
     if not ctx.live:
         return None
     current = state.timetable.section_ids
     outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
-                       pins=set(state.pins), current=current, mode="repair" if current else "fresh", limit=1,
-                       slots=_slot_map(state, ctx))
-    ids = outcome.timetables[0].section_ids if outcome.timetables else []
+                       pins=set(state.pins), keep=_kept(state, ctx), current=current,
+                       mode="repair" if current else "fresh", limit=1, slots=_slot_map(state, ctx))
+    if outcome.timetables:
+        ids = outcome.timetables[0].section_ids
+    elif current and not outcome.search_complete:
+        ids = list(current)  # the search ran out before finding anything: keep what the student has
+    else:
+        ids = []
     state.timetable = TimetableRef(section_ids=ids, built_at=now)
     return outcome
 
 
 def make_alternatives(state: PlanState, ctx: PlanContext, limit: int = 3) -> tuple[PlanState, BuildOutcome | None]:
     """Up to `limit` diverse options. Offering them is not a change, so no history step and no version bump."""
+    _check_term(state, ctx)
     if not ctx.live:
         return state, None
     outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
                        pins=set(state.pins), mode="alternatives", limit=limit, slots=_slot_map(state, ctx))
     new = state.model_copy(deep=True)
-    new.alternatives = [AlternativeRef(id=t.id, section_ids=t.section_ids, labels=t.labels) for t in outcome.timetables]
+    new.alternatives = [AlternativeRef(id=t.id, section_ids=t.section_ids, labels=t.labels, meetings=t.meetings,
+                                       metrics=t.metrics, penalty=t.penalty) for t in outcome.timetables]
     return new, outcome
 
 
@@ -423,6 +575,7 @@ def select_alternative(state: PlanState, alternative_id: str, now: datetime) -> 
     _honor_registered(new)
     new.version += 1
     new.repair = None
+    new.repair_dismissed = []
     if new.final:
         new.final.outdated = True
     return new, _result(op, alternative_id, "applied")
@@ -437,7 +590,7 @@ def apply_repair(state: PlanState, proposal_id: str, ctx: PlanContext, now: date
         return state, _result(op, proposal_id, "rejected", "stale_proposal", "The timetable changed since this proposal")
     new = state.model_copy(deep=True)
     new.timetable = TimetableRef(section_ids=list(proposal.section_ids), built_at=now)
-    index = {s.id: s for c in ctx.courses.values() for s in c.sections}
+    index = _index(ctx)
     known = index | {r.section_id: r for r in (state.final.rows if state.final else [])}
     for old, replacement in proposal.replaced.items():
         if old in new.pins:
@@ -456,6 +609,7 @@ def apply_repair(state: PlanState, proposal_id: str, ctx: PlanContext, now: date
         new.final.rows = order_rows(kept + added)
         new.final.done = [d for d in new.final.done if d not in removed]
     new.repair = None
+    new.repair_dismissed = []
     new.version += 1
     return new, _result(op, proposal_id, "applied")
 
@@ -467,36 +621,92 @@ def checklist_row(section: Section, spare: list, registered: bool = False) -> Ch
                         backups=[] if registered else spare)
 
 
+ID_SUFFIX_KIND = {"N": "lecture", "P": "practice", "L": "lab"}  # SDU section ids end in 01N / 02P / 03L
+
+
+def gone_row(section_id: str, earlier: ChecklistRow | None) -> ChecklistRow:
+    """A timetable section that vanished from the SDU data keeps its checklist row, marked, so the student
+    sees the gap (§4.9). What is known about it comes from the last checklist."""
+    if earlier:
+        return earlier.model_copy(update={"gone": True, "seats_left": None, "backups": []})
+    return ChecklistRow(section_id=section_id, course_code=section_id.split("-")[0],
+                        kind=ID_SUFFIX_KIND.get(section_id[-1:].upper(), "lecture"), slots=[], instructor="", gone=True)
+
+
 def order_rows(rows: list[ChecklistRow]) -> list[ChecklistRow]:
-    """Riskiest first (fewest seats); registered rows last."""
-    return sorted(rows, key=lambda r: (r.registered, r.seats_left if r.seats_left is not None else 1 << 30, r.section_id))
+    """Riskiest first: vanished sections, then fewest seats; registered rows last."""
+    return sorted(rows, key=lambda r: (r.registered, not r.gone,
+                                       r.seats_left if r.seats_left is not None else 1 << 30, r.section_id))
 
 
 # ---------- registered sections (SDU sync, §4.4) ----------
 
-def sync_registered(state: PlanState, ctx: PlanContext) -> PlanState:
-    """Fill `registered` for courses that turned 'IP', from the checklist snapshot or the current timetable.
+def _section_of_row(r: ChecklistRow) -> Section:
+    return Section(id=r.section_id, course_code=r.course_code, kind=r.kind, number="", instructor=r.instructor,
+                   capacity=0, enrolled=0, seats_left=r.seats_left or 0, slots=r.slots)
 
-    A portal fact, not a decision: no history step, no version bump, and undo keeps it.
+
+def _held_sections(state: PlanState, code: str, index: dict[str, Section]) -> list[Section]:
+    """Which sections a course that turned 'IP' is registered in (§4.4): the checklist when it is up to date;
+    else the current timetable when there is no checklist or it agrees with the timetable for this course;
+    else unknown, and the student confirms them with 'Fix'."""
+    final = state.final
+    if final and not final.outdated:
+        return [_section_of_row(r) for r in final.rows if r.course_code == code and not r.gone]
+    mine = [index[i] for i in state.timetable.section_ids if i in index and index[i].course_code == code]
+    if final:
+        listed = {r.section_id for r in final.rows if r.course_code == code and not r.registered and not r.gone}
+        if listed != {s.id for s in mine}:
+            return []
+    return [s.model_copy(deep=True) for s in mine]
+
+
+def sync_registered(state: PlanState, ctx: PlanContext, now: datetime) -> PlanState:
+    """Make `registered` follow the portal: fill it for courses that turned 'IP', empty it for courses that left it.
+
+    A portal fact, not a decision: the version grows so other readers see it, but there is no history step and
+    undo does not take it back. The rest of the timetable is repaired around the registered sections, and a
+    checklist that is up to date stays up to date.
     """
-    codes = {e.code for e in composition(state, ctx) if e.source == "registered"}
-    missing = codes - set(state.registered)
-    if not missing:
+    _check_term(state, ctx)
+    entries = composition(state, ctx)
+    codes = {e.code for e in entries if e.source == "registered"}
+    missing = sorted(codes - set(state.registered))
+    left = sorted(set(state.registered) - codes)
+    if not missing and not left:
         return state
     new = state.model_copy(deep=True)
-    index = {s.id: s for c in ctx.courses.values() for s in c.sections}
-    for code in sorted(missing):
-        rows = [r for r in (state.final.rows if state.final else []) if r.course_code == code]
-        found = [Section(id=r.section_id, course_code=code, kind=r.kind, number="", instructor=r.instructor,
-                         capacity=0, enrolled=0, seats_left=r.seats_left or 0, slots=r.slots) for r in rows]
-        if not found:
-            found = [index[i] for i in state.timetable.section_ids if i in index and index[i].course_code == code]
+    index = _index(ctx)
+    still_planned = {e.code for e in entries if e.source != "registered"}
+    ordinary: set[str] = set()
+    for code in left:
+        released = new.registered.pop(code)
+        if code in still_planned:
+            ids = {s.id for s in released if s.id in index}
+            new.timetable.section_ids = sorted(ids | set(new.timetable.section_ids))
+            ordinary.add(code)
+        elif new.final:
+            new.final.rows = [r for r in new.final.rows if r.course_code != code]
+    for code in missing:
+        found = _held_sections(state, code, index)
         if found:
             new.registered[code] = found
-    if set(new.registered) != set(state.registered):
-        # Alternatives built before the registration would bring its sections back.
-        new.alternatives = []
+    new.alternatives = []  # built before the change; they would bring registered sections back
+    new.repair = None
+    new.version += 1
     _honor_registered(new)
+    # A registered course whose section is unknown is not BYTAN's to place either: its guessed sections go.
+    unknown = tuple(f"{code}-" for code in sorted(codes - set(new.registered)))
+    if unknown:
+        new.timetable.section_ids = [i for i in new.timetable.section_ids if not i.startswith(unknown)]
+    rebuild(new, ctx, now)
+    if ordinary and new.final:
+        spare = backups(new.timetable.section_ids, plan_courses(new, ctx), new.preferences, new.registered)
+        new.final.rows = order_rows([
+            r.model_copy(update={"registered": False, "backups": spare.get(r.section_id, []),
+                                 "seats_left": index[r.section_id].seats_left if r.section_id in index else None})
+            if r.registered and r.course_code in ordinary else r
+            for r in new.final.rows])
     return new
 
 
@@ -538,39 +748,50 @@ def record(history: list[HistoryStep], before: PlanState, turn_id: str, actor: A
 
 
 def undo(state: PlanState, history: list[HistoryStep]) -> tuple[PlanState, list[HistoryStep]] | None:
-    """Back to before the last step. Ticks, registered sections and the version counter move forward."""
+    """Back to before the last step: the plan's decisions and its timetable. The checklist and its ticks, the
+    registered sections and the version counter move forward and are never dropped (§4.4); a checklist that no
+    longer matches the restored timetable is marked outdated."""
     if not history:
         return None
-    restored = history[-1].state.model_copy(deep=True)
+    step = history[-1]
+    restored = step.state.model_copy(deep=True)
     restored.version = state.version + 1
     restored.registered = {k: [s.model_copy(deep=True) for s in v] for k, v in state.registered.items()}
-    _honor_registered(restored)
+    restored.final = state.final.model_copy(deep=True) if state.final else None
     restored.repair = None
-    if restored.final and state.final:
-        rows = {r.section_id for r in restored.final.rows}
-        restored.final.done = [d for d in state.final.done if d in rows]
+    restored.repair_dismissed = []
+    _honor_registered(restored)
+    if restored.final:
+        listed = {r.section_id for r in restored.final.rows if not r.registered}
+        before = step.state.final
+        if listed != set(restored.timetable.section_ids):
+            restored.final.outdated = True
+        elif restored.final.outdated and before and not before.outdated and before.seats_at == restored.final.seats_at:
+            restored.final.outdated = False  # the step that outdated this checklist is the one undone
     return restored, history[:-1]
 
 
 # ---------- the derived view (§4.4-4.8) ----------
 
-def _status(entry: Entry, ctx: PlanContext, planned: set[str], bundled: bool) -> tuple[str, str]:
+def _status(entry: Entry, ctx: PlanContext, planned: set[str], bundled: bool) -> tuple[str, Elig]:
     if entry.source == "registered":
-        return "registered", "You are registered for it in the portal"
-    eligible, reason = _eligibility(ctx, entry.code, planned)
-    if eligible is False:
-        return "locked", reason
-    if eligible is None:
-        return "prereq_unknown", reason
+        return "registered", Elig(True, "You are registered for it in the portal", "registered")
+    el = _eligibility(ctx, entry.code, planned)
+    if el.eligible is False:
+        return "locked", el
+    if el.eligible is None:
+        return "prereq_unknown", el
     if ctx.live and not bundled:
-        return "no_sections", "No sections are published for this course"
+        return "no_sections", Elig(True, "No sections are published for this course", "no_sections")
+    if el.provisional_for:
+        return "provisional", el
     if entry.code in ctx.student.failed:
-        return "retake", reason
-    return "available", reason
+        return "retake", el
+    return "available", el
 
 
 def describe(section_ids: list[str], state: PlanState, ctx: PlanContext) -> Timetable | None:
-    index = {s.id: s for c in ctx.courses.values() for s in c.sections}
+    index = _index(ctx)
     chosen = [index[i] for i in section_ids if i in index]
     fixed = [s for secs in state.registered.values() for s in secs]
     if not chosen and not fixed:
@@ -586,45 +807,56 @@ def _issue(code: str, ref: str | None, message: str) -> PlanIssue:
     return PlanIssue(code=code, severity=SEVERITY[code], ref=ref, message=message)
 
 
-def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: BuildOutcome | None = None) -> PlanView:
+def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: BuildOutcome | None = None,
+               history: list[HistoryStep] | None = None) -> PlanView:
+    _check_term(state, ctx)
     entries = composition(state, ctx)
     planned = {e.code for e in entries}
-    slots = slot_keys(ctx.req.slots)
+    refs = plan_slots(ctx)
     courses: list[PlanCourse] = []
     issues: list[PlanIssue] = []
 
     for e in entries:
         course = ctx.courses.get(e.code)
-        status, reason = _status(e, ctx, planned, bool(course and bundles(course)))
-        courses.append(PlanCourse(code=e.code, title=e.title, credits=e.credits, source=e.source,
-                                  status=status, reason=reason, slot=e.slot))
+        bundled = bool(course and bundles(course))
+        status, el = _status(e, ctx, planned, bundled)
+        courses.append(PlanCourse(code=e.code, title=e.title, credits=e.credits, source=e.source, status=status,
+                                  reason=el.reason, reason_code=el.code, params=el.params, missing=el.missing,
+                                  provisional_for=el.provisional_for, slot=e.slot))
         if status == "locked":
-            issues.append(_issue("not_eligible", e.code, reason))
+            issues.append(_issue("not_eligible", e.code, el.reason))
         elif status == "prereq_unknown":
-            issues.append(_issue("prereq_unknown", e.code, reason))
-        elif status == "no_sections":
+            issues.append(_issue("prereq_unknown", e.code, el.reason))
+        if ctx.live and e.source != "registered" and not bundled:
+            # Whatever the verdict on the course: 'done' must not drop it silently.
             issues.append(_issue("no_sections", e.code, f"{e.code} has no sections to build a timetable from"))
         if e.source == "registered" and e.code not in state.registered:
             issues.append(_issue("registered_section_unknown", e.code,
                                  f"BYTAN does not know which {e.code} section you are in, so clashes with it are not checked"))
 
-    plan_slots = []
-    for key, row in slots.items():
-        choice = slot_choice(state, key, row)
+    plan_slot_views = []
+    for key, ref in refs.items():
+        choice = slot_choice(state, key, ref)
+        if not ref.own and not choice:
+            continue  # another semester's slot is in the plan only once the student picked a course for it
         skipped = key in state.skipped_slots
-        plan_slots.append(PlanSlot(code=key, group=row.slot_group, credits=row.credits, choice=choice,
-                                   choice_from=None if not choice else "plan" if key in state.slot_choices else "portal",
-                                   skipped=skipped))
-        if not choice and skipped:
+        plan_slot_views.append(PlanSlot(
+            code=key, group=ref.row.slot_group, semester=ref.row.semester, credits=ref.row.credits, choice=choice,
+            choice_from=None if not choice else "plan" if key in state.slot_choices else "portal", skipped=skipped))
+        if ref.own and not choice and skipped:
             issues.append(_issue("slot_skipped", key, f"{key} is left empty on purpose"))
-        elif not choice:
-            issues.append(_issue("slot_unchosen", key, f"No course chosen for {row.slot_group or key}"))
-            if ctx.elective_options.get(key) is None:
+        elif ref.own and not choice:
+            issues.append(_issue("slot_unchosen", key, f"No course chosen for {ref.row.slot_group or key}"))
+            if ctx.elective_options.get(ref.options_key) is None:
                 issues.append(_issue("electives_unavailable", key, f"The options for {key} did not load"))
 
+    excluded = []
     for code in state.excluded:
+        row = next((r for r in ctx.rows if r.code == code), None)
         if any(r.code == code for r in ctx.req.mandatory):
             issues.append(_issue("mandatory_excluded", code, f"Mandatory course {code} is removed from the plan"))
+        excluded.append(ExcludedCourse(code=code, title=row.title if row else code, credits=row.credits if row else 0,
+                                       source="mandatory"))
 
     credits = sum(e.credits for e in entries)
     if credits > ctx.credit_limit:
@@ -632,21 +864,29 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
                              f"{credits} credits is above the guide of {ctx.credit_limit}; this is a warning, not a block"))
 
     timetable = describe(state.timetable.section_ids, state, ctx) if ctx.live else None
-    unplaced = []
+    unplaced: list[Unplaced] = []
+    diagnostics = None
     search_complete = True
     if ctx.live:
         if outcome is None:
             outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
-                               pins=set(state.pins), current=state.timetable.section_ids, mode="repair", limit=1,
-                               diagnose=False)
-        placed = {m.course_code for m in timetable.meetings} if timetable else set()
-        unplaced = [u for u in outcome.unplaced if u.code not in placed]
+                               pins=set(state.pins), keep=_kept(state, ctx), current=state.timetable.section_ids,
+                               mode="repair", limit=1, slots=_slot_map(state, ctx))
+        index = _index(ctx)
+        # Coverage is judged on the stored timetable, not on what a rebuild would give: a course counts as
+        # placed only when the student's timetable really holds one of its sections.
+        placed = {index[i].course_code for i in state.timetable.section_ids if i in index}
+        why = {u.code: u for u in outcome.unplaced}
+        for c in plan_courses(state, ctx):
+            if c.code in placed or not bundles(c):
+                continue
+            u = why.get(c.code) or Unplaced(code=c.code, reason="not_built")
+            unplaced.append(u)
+            reason = "it was never built into the timetable" if u.reason == "not_built" else u.reason
+            issues.append(_issue("unplaced", c.code, f"{c.code} does not fit the timetable ({reason})"))
+        diagnostics = outcome.diagnostics
         search_complete = outcome.search_complete
-        for u in unplaced:
-            if u.reason != "no_sections":
-                issues.append(_issue("unplaced", u.code, f"{u.code} does not fit the timetable ({u.reason})"))
         if timetable:
-            index = {s.id: s for c in ctx.courses.values() for s in c.sections}
             held = [index[i] for i in timetable.section_ids if i in index]
             fixed = [s for secs in state.registered.values() for s in secs]
             for c in find_conflicts(held + fixed):
@@ -663,19 +903,24 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
     if state.final and state.final.outdated:
         issues.append(_issue("final_outdated", None, "The plan changed after the checklist was made"))
 
-    stage = _stage(plan_slots, state)
+    stage = _stage(plan_slot_views, state)
+    last = history[-1] if history else None
     view = PlanView(
         term=ctx.term, seats_checked_at=ctx.seats_checked_at, credits=credits, credit_limit=ctx.credit_limit,
-        courses=courses, slots=plan_slots, candidates=_candidates(ctx, planned), excluded=list(state.excluded),
+        courses=courses, slots=plan_slot_views, candidates=_candidates(ctx, planned, refs, state), excluded=excluded,
+        pins=list(state.pins), registered={c: [s.id for s in secs] for c, secs in sorted(state.registered.items())},
         preferences=state.preferences, interests=state.interests, timetable=timetable, unplaced=unplaced,
-        search_complete=search_complete, alternatives=state.alternatives, issues=issues, stage=stage,
-        next_actions=[], repair=state.repair, final=state.final, version=state.version,
+        search_complete=search_complete, diagnostics=diagnostics, alternatives=state.alternatives, issues=issues,
+        stage=stage, next_actions=[], repair=state.repair, final=state.final,
+        can_undo=bool(history), last_step=LastStep(actor=last.actor, summary="; ".join(last.summary)) if last else None,
+        version=state.version,
     )
     view.next_actions = next_actions(view)
     return view
 
 
 def _stage(slots: list[PlanSlot], state: PlanState) -> str:
+    # Another semester's slot is listed only once it has a choice, so an empty one here is always this semester's.
     if any(not s.choice and not s.skipped for s in slots):
         return "courses"
     if state.final and not state.final.outdated:
@@ -683,15 +928,28 @@ def _stage(slots: list[PlanSlot], state: PlanState) -> str:
     return "timetable"
 
 
-def _candidates(ctx: PlanContext, planned: set[str]) -> list[PlanCandidate]:
+def _candidates(ctx: PlanContext, planned: set[str], refs: dict[str, SlotRef], state: PlanState) -> list[PlanCandidate]:
     req, out = ctx.req, []
+    key_of = {id(ref.row): key for key, ref in refs.items()}
+    chosen = {k for k, v in state.slot_choices.items() if v}
+    texts = {
+        "retake": ("retake_failed", "Failed earlier; you can take it again", {}),
+        "debt": ("debt_open", "Not taken in semester {semester}", None),
+        "earlier": ("earlier_open", "From semester {semester}, before the one you are planning", None),
+        "ahead": ("ahead_open", "From semester {semester}, open in the portal now", None),
+        "elective": ("elective_open", "An elective of this semester", {}),
+    }
     for kind, rows in (("retake", req.retakes), ("debt", req.debts), ("earlier", req.earlier),
                        ("ahead", req.ahead), ("elective", req.electives)):
         for r in rows:
-            if r.code in planned or r.is_slot and kind not in ("debt", "earlier"):
+            key = key_of.get(id(r)) if r.is_slot else None
+            if r.code in planned or r.is_slot and (kind not in ("debt", "earlier") or key in chosen):
                 continue
+            code, text, params = texts[kind]
+            params = {"semester": str(r.semester)} if params is None else params
             out.append(PlanCandidate(code=r.code, title=r.title, credits=r.credits, kind=kind, semester=r.semester,
-                                     check_in_portal=kind in ("retake", "debt") and not r.choosable))
+                                     slot_key=key, check_in_portal=kind in ("retake", "debt") and not r.choosable,
+                                     reason=text.format(**params), reason_code=code, params=params))
     return out
 
 
@@ -712,3 +970,28 @@ def next_actions(view: PlanView) -> list[str]:
         acts.append("refresh_seats")
     return list(dict.fromkeys(acts))[:3]
 
+
+# ---------- electives of one slot (§6.4) ----------
+
+def elective_view(state: PlanState, ctx: PlanContext, slot: str) -> ElectiveOptionsView | None:
+    """Ranked options of a slot, each judged as if the slot's current choice were not there: choosing an option
+    replaces it, so its sections are not an obstacle and its course is not a prerequisite partner. None when the
+    slot is unknown or its options did not load."""
+    from bytan.domain.electives import option_facts, rank
+
+    _check_term(state, ctx)
+    ref = plan_slots(ctx).get(slot)
+    options = ctx.elective_options.get(ref.options_key) if ref else None
+    if ref is None or options is None:
+        return None
+    current = slot_choice(state, slot, ref)
+    entries = [e for e in composition(state, ctx) if e.code != current]
+    planned = {e.code for e in entries}
+    courses = [ctx.courses[e.code] for e in entries if e.source != "registered" and e.code in ctx.courses]
+    own = {s.id for s in ctx.courses[current].sections} if current in ctx.courses else set()
+    timetable = [i for i in state.timetable.section_ids if i not in own]
+    facts = [option_facts(o, ctx.courses.get(o.code), student=ctx.student, planned=planned, interests=list(state.interests),
+                          curriculum=list(ctx.courses.values()), plan_courses=courses, timetable=timetable,
+                          registered=state.registered, prefs=state.preferences, provisional=_provisional(ctx))
+             for o in options]
+    return rank(slot, facts)

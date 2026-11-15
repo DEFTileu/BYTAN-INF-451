@@ -1,3 +1,5 @@
+import pytest
+
 from bytan.domain.checklist import finalize, set_done
 from bytan.domain.conflicts import find_conflicts
 from bytan.domain.plan import (
@@ -24,6 +26,7 @@ from bytan.schemas import (
     RemoveOp,
     RestoreOp,
     SetPreferencesOp,
+    SetRegisteredOp,
     SkipSlotOp,
     TimeInput,
 )
@@ -83,11 +86,15 @@ def test_preview_term_has_no_timetable_and_no_seat_issues():
     assert "not_eligible" in issue_codes(view)
 
 
-def test_plans_of_different_terms_do_not_mix():
+def test_a_plan_cannot_be_read_or_changed_against_another_term():
+    seven = context(rows=sem5_rows() + [row("INF471", 7, choosable=True)], semester=7)
     s5 = run(fresh_state("s5"), context(), AddOp(code="INF271")).state
-    s7 = build_view(fresh_state("s7"), context(rows=sem5_rows() + [row("INF471", 7, choosable=True)], semester=7), NOW)
-    assert s5.term_id == "s5" and s7.term.term_id == "s7"
-    assert "INF271" not in codes(s7)
+    for call in (lambda: build_view(s5, seven, NOW), lambda: run(s5, seven, AddOp(code="INF271")),
+                 lambda: finalize(s5, seven, True, NOW), lambda: sync_registered(s5, seven, NOW)):
+        with pytest.raises(ValueError, match="s5 read against s7"):
+            call()
+    own = build_view(fresh_state("s7"), seven, NOW)
+    assert own.term.term_id == "s7" and "INF271" not in codes(own)
 
 
 # ---------- operations ----------
@@ -166,9 +173,7 @@ def test_assistant_removing_a_mandatory_course_needs_confirmation_and_a_click_do
     asked = run(fresh_state(), ctx, RemoveOp(code="INF351"), actor="assistant")
     assert asked.results[0].status == "needs_confirmation" and asked.results[0].confirm_id == "remove:INF351"
     assert asked.state.excluded == [] and asked.changed is False
-    # The confirm button is the student's click, carrying confirmed=true.
-    confirmed = run(fresh_state(), ctx, RemoveOp(code="INF351", confirmed=True), actor="student")
-    assert confirmed.state.excluded == ["INF351"]
+    # The confirm card is the student's own click: the same remove, sent as the student, applies at once.
     clicked = run(fresh_state(), ctx, RemoveOp(code="INF351"))
     assert clicked.state.excluded == ["INF351"]
     view = build_view(clicked.state, ctx, NOW)
@@ -254,9 +259,9 @@ def test_sync_moves_an_ip_course_s_sections_from_the_checklist_into_registered()
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
     later = context(rows=rows)
-    synced = sync_registered(state, later)
+    synced = sync_registered(state, later, NOW)
     assert {s.id for s in synced.registered["INF351"]} == {i for i in state.timetable.section_ids if i.startswith("INF351")}
-    assert synced.version == state.version  # a portal fact, not a decision
+    assert synced.version == state.version + 1  # a portal fact: no history step, but readers must see the change
     assert not any(i.startswith("INF351") for i in synced.timetable.section_ids)
 
 
@@ -443,7 +448,7 @@ def test_undo_strips_sections_of_courses_registered_since_from_the_timetable():
     history = record([], before, "click-1", "student", "+INF271")
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
-    after = sync_registered(after, context(rows=rows))
+    after = sync_registered(after, context(rows=rows), NOW)
     assert "INF351" in after.registered
     restored, _ = undo(after, history)
     assert not any(i.startswith("INF351") for i in restored.timetable.section_ids)
@@ -453,16 +458,26 @@ def test_undo_strips_sections_of_courses_registered_since_from_the_timetable():
 
 
 def test_assistant_cannot_confirm_its_own_removal_of_a_mandatory_course():
-    out = run(fresh_state(), context(), RemoveOp(code="INF351", confirmed=True), actor="assistant")
-    assert out.results[0].status == "needs_confirmation" and out.state.excluded == []
+    assert "confirmed" not in RemoveOp.model_fields  # nothing in the op can approve it
+    first = run(fresh_state(), context(), RemoveOp(code="INF351"), actor="assistant")
+    again = run(first.state, context(), RemoveOp(code="INF351"), actor="assistant")  # following confirm_id
+    assert again.results[0].status == "needs_confirmation" and again.state.excluded == []
 
 
-def test_current_behaviour_in_progress_prerequisite_does_not_unlock_pending_owner_decision_r1():
-    """Owner question R1: should a prerequisite being taken now (IP) count? Today it does not."""
+def test_in_progress_prerequisite_counts_provisionally_and_blocks_nothing():
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
-    view = build_view(fresh_state("s6"), context(rows=rows, semester=6), NOW)
-    assert next(c for c in view.courses if c.code == "INF451").status == "locked"
+    ctx = context(rows=rows, semester=6)
+    view = build_view(fresh_state("s6"), ctx, NOW)
+    inf451 = next(c for c in view.courses if c.code == "INF451")
+    assert (inf451.status, inf451.provisional_for, inf451.missing) == ("provisional", ["INF351"], [])
+    assert (inf451.reason_code, inf451.params) == ("provisional", {"codes": "INF351"})
+    assert "INF351" in inf451.reason
+    assert "not_eligible" not in issue_codes(view)
+    assert run(fresh_state("s6"), ctx, AddOp(code="INF452")).results[0].status == "rejected"  # already in the plan
+    # A prerequisite in progress in the same semester does not count: it has no result by the time it starts.
+    same = context(rows=[r.model_copy(update={"semester": 6}) if r.code == "INF351" else r for r in rows], semester=6)
+    assert next(c for c in build_view(fresh_state("s6"), same, NOW).courses if c.code == "INF451").status == "locked"
 
 
 def test_sync_marks_matching_checklist_rows_registered_without_outdating_it():
@@ -470,7 +485,7 @@ def test_sync_marks_matching_checklist_rows_registered_without_outdating_it():
     state = _finalized(ctx)
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
-    synced = sync_registered(state, context(rows=rows))
+    synced = sync_registered(state, context(rows=rows), NOW)
     flipped = [r for r in synced.final.rows if r.course_code == "INF351"]
     assert flipped and all(r.registered and r.backups == [] for r in flipped)
     assert not synced.final.outdated
@@ -515,7 +530,7 @@ def test_backups_of_kept_rows_are_recomputed_after_a_replacement():
     assert next(r for r in new.final.rows if r.section_id == "AAA-01N").backups == []
 
 
-def test_sync_strips_every_section_of_a_newly_registered_course_even_when_the_timetable_diverged():
+def test_sync_with_a_checklist_that_disagrees_leaves_the_section_unknown_and_strips_the_guess():
     ctx = context()
     state = _finalized(ctx)
     assert {"INF351-01N", "INF351-02P"} <= {r.section_id for r in state.final.rows}
@@ -524,11 +539,20 @@ def test_sync_strips_every_section_of_a_newly_registered_course_even_when_the_ti
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
     later = context(rows=rows)
-    synced = sync_registered(state, later)
-    held = {s.id for s in synced.registered["INF351"]}
+    synced = sync_registered(state, later, NOW)
+    # The checklist is outdated and names another bundle than the timetable does: BYTAN cannot tell which one
+    # the student is in, so it says so instead of picking (decided 2026-11-15); the student confirms with 'Fix'.
+    assert "INF351" not in synced.registered
     assert not any(i.startswith("INF351-") for i in synced.timetable.section_ids)
     view = build_view(synced, later, NOW)
+    assert "registered_section_unknown" in issue_codes(view)
+    fixed = run(synced, later, SetRegisteredOp(code="INF351", section_ids=["INF351-02N", "INF351-03P"]))
+    assert fixed.results[0].status == "applied"
+    held = {s.id for s in fixed.state.registered["INF351"]}
+    assert held == {"INF351-02N", "INF351-03P"}
+    view = build_view(fixed.state, later, NOW, fixed.build)
     assert {m.section_id for m in view.timetable.meetings if m.course_code == "INF351"} == held
+    assert "registered_section_unknown" not in issue_codes(view)
 
 
 def test_pin_on_a_practice_that_vanished_before_the_first_done_moves_to_its_replacement():
@@ -557,7 +581,7 @@ def test_alternatives_from_before_a_registration_cannot_bring_its_sections_back(
     assert any(i.startswith("INF351-") for a in stale for i in a.section_ids)
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
-    synced = sync_registered(state, context(rows=rows))
+    synced = sync_registered(state, context(rows=rows), NOW)
     assert synced.alternatives == []
     # Even an alternative that survived elsewhere (e.g. a concurrent client) cannot re-add them.
     chosen, result = select_alternative(synced.model_copy(update={"alternatives": stale}), stale[1].id, NOW)
@@ -577,7 +601,7 @@ def test_undo_to_a_checklist_with_another_bundle_of_a_registered_course_shows_on
     assert first != second  # the pin changed INF351's bundle between the two checklists
     rows = [r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False}) if r.code == "INF351" else r
             for r in sem5_rows()]
-    synced = sync_registered(f2, context(rows=rows))
+    synced = sync_registered(f2, context(rows=rows), NOW)
     held = {x.id for x in synced.registered["INF351"]}
     assert held == second
     restored, _ = undo(synced, history)

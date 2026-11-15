@@ -137,8 +137,28 @@ def test_elective_with_a_concrete_code_is_a_candidate_not_a_default():
     assert ids(req.electives) == ["CSC201"] and "CSC201" not in ids(req.mandatory)
 
 
-def test_current_behaviour_slot_only_window_with_a_later_mandatory_defaults_to_the_later_one_pending_owner_r2():
-    """Owner question R2: a window with only a slot in 5 and a choosable mandatory in 7 defaults to 7 today."""
+def test_slot_in_5_and_a_mandatory_row_in_7_both_open_defaults_to_the_next_semester_5():
     rows = graded_history() + [row("INF3XX", 5, kind="elective", slot=True, choosable=True),
                                row("INF471", 7, choosable=True)]
-    assert default_semester(rows) == 7
+    assert default_semester(rows) == 5
+
+
+def test_default_rules_in_order():
+    base = graded_history()
+    # 1: next has a choosable row, even when an earlier window row also exists
+    assert default_semester(base + [row("A", 5, choosable=True), row("B", 7, choosable=True)]) == 5
+    # 2: nothing choosable in next (6), but the semester with IP rows (5) has a choosable row: add/drop
+    assert default_semester(base + [row("A", 5, ip=True), row("B", 5, choosable=True), row("C", 6)]) == 5
+    # 3: no choosable row in next or in the IP semester; the earliest window semester wins
+    assert default_semester(base + [row("A", 5, ip=True), row("C", 6), row("D", 8, choosable=True),
+                                    row("E", 7, choosable=True)]) == 7
+    # 4: no window at all: next, as a preview
+    assert default_semester(base + [row("A", 5, ip=True), row("C", 6)]) == 6
+    assert default_semester(base + [row("C", 5)]) == 5
+
+
+def test_a_course_being_retaken_now_is_not_a_retake_candidate_or_a_debt():
+    rows = graded_history() + [row("INF271", 5, ip=True), row("INF351", 5, choosable=True)]
+    req = requirements(rows, 5)
+    assert req.retakes == [] and ids(req.debts) == [] and ids(req.registered) == ["INF271"]
+    assert ids(requirements(graded_history() + [row("INF351", 5, choosable=True)], 5).retakes) == ["INF271"]
