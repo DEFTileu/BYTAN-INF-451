@@ -81,6 +81,12 @@ class Settings:
     openrouter_key: str = os.getenv("BYTAN_LLM_API_KEY") or os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("BYTAN_LLM_MODEL") or os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-v4.1-flash")
 
+    # Assistant v2 (spec docs/plans/semester-planner-agent.md §8): the agent that works on the server-side plan.
+    # Off by default, so production keeps the v1 agent until the owner switches it on.
+    assistant_v2: bool = os.getenv("BYTAN_ASSISTANT_V2", "false").lower() in ("1", "true", "yes", "on")
+    assistant_temperature: float = float(os.getenv("BYTAN_ASSISTANT_TEMPERATURE", "0.2"))
+    assistant_max_tokens: int = int(os.getenv("BYTAN_ASSISTANT_MAX_TOKENS", "700"))
+
     def check(self) -> None:
         """Refuse to run production with development secrets."""
         if self.env == "production":

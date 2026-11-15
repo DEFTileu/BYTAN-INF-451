@@ -33,15 +33,21 @@ class LLMError(RuntimeError):
 
 
 async def stream_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-                      session_id: str | None = None) -> AsyncIterator[dict[str, Any]]:
+                      session_id: str | None = None, *, temperature: float | None = None,
+                      max_tokens: int | None = None, usage_sink: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
     """Yields {"type": "text", "text"} parts while streaming, then at most one
     {"type": "tool_calls", "calls": [{"id", "name", "arguments"}]} part. `session_id` (the chat id)
-    keeps a chat on one provider so its prompt prefix stays cached. Logs usage, never content."""
+    keeps a chat on one provider so its prompt prefix stays cached. Logs usage, never content.
+    `usage_sink`, when given, receives the call's usage dict (the v2 agent sums it per turn)."""
     s = settings()
     body = {"model": s.openrouter_model, "messages": messages, "tools": tools, "stream": True,
             "reasoning": REASONING, "provider": PROVIDER}
     if session_id:
         body["session_id"] = session_id
+    if temperature is not None:
+        body["temperature"] = temperature
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
     started, first = time.monotonic(), None
     usage: dict[str, Any] = {}
     provider = None
@@ -82,6 +88,8 @@ async def stream_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]
     except (httpx.HTTPError, ValueError) as exc:
         raise LLMError(f"OpenRouter call failed: {type(exc).__name__}") from exc
     finally:
+        if usage_sink is not None:
+            usage_sink.update(usage)
         _log_usage(s.openrouter_model, provider, usage, started, first)
     if calls:
         yield {"type": "tool_calls", "calls": [calls[k] for k in sorted(calls)]}
