@@ -29,7 +29,7 @@ from bytan.config import settings
 from bytan.curriculum_data import CurriculumData
 from bytan.db import SduSession, now
 from bytan.domain.plan import slot_keys
-from bytan.domain.term import _open
+from bytan.domain.term import is_open_row
 from bytan.schemas import Course, CurriculumRow, ElectiveOption, Section, Slot
 from bytan.sdu_crypto import SessionCipher
 from bytan.security import AuthContext, cleared_cookie_headers, fail, revoke_session
@@ -707,7 +707,7 @@ def slot_entries(entries: list[Entry]) -> dict[tuple[int, str], Entry]:
     with the same slot code stay apart."""
     by_semester: dict[int, list[Entry]] = {}
     for e in entries:
-        if e.row.is_slot and _open(e.row):  # the rows the domain turns into slots
+        if e.row.is_slot and is_open_row(e.row):  # the rows the domain turns into slots
             by_semester.setdefault(e.row.semester, []).append(e)
     return {(semester, key): e for semester, group in sorted(by_semester.items())
             for key, e in zip(slot_keys([g.row for g in group]), group)}
