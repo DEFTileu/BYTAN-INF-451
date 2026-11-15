@@ -1,0 +1,9 @@
+{
+  "description": "Every practice of the mandatory INF351 is on Friday, so 'Friday free' cannot be met without giving something up.",
+  "sections": {
+    "INF351-01P": {"slots": ["fri P3 B-210"]},
+    "INF351-02P": {"slots": ["fri P6 B-210"]},
+    "INF351-03P": {"slots": ["fri P4 B-212"]},
+    "INF351-04P": {"slots": ["fri P3 B-212"]}
+  }
+}
