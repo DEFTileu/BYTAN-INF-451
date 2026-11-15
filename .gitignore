@@ -27,6 +27,7 @@ npm-debug.log*
 # --- local data ---------------------------------------------------------------
 # Real, un-anonymized SDU exports never enter git. Only fixtures/synthetic/ is committed.
 fixtures/local/
+fixtures/sdu-recorded/
 *.sqlite3
 *.db
 
