@@ -157,6 +157,12 @@ class SwrCache:
             self._entries.pop(key, None)
             self._generation += 1
 
+    def drop_prefix(self, prefix: str) -> None:
+        with self._lock:
+            for key in [k for k in self._entries if k.startswith(prefix)]:
+                del self._entries[key]
+            self._generation += 1
+
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
@@ -533,7 +539,7 @@ def _fetch_sections(raw_code: str, code: str, token: str) -> list[Section]:
 def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
     """The SDU token is dead, so the BYTAN session that only exists through it ends too, cookies included."""
     if row is not None:
-        personal_cache.drop(row.id)
+        personal_cache.drop_prefix(row.id)  # the course list and slot options are keyed under the session id too
         _forced.forget(row.id)
     revoke_session(db, auth.session.id)  # also deletes the sdu_sessions row
     fail(401, "sdu_session_expired", "Your SDU session ended. Sign in with SDU again",

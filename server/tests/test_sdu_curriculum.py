@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from bytan import sdu_live
-from bytan.db import Account, AuthSession, SessionLocal
+from bytan.db import Account, AuthSession, SduSession, SessionLocal
 from bytan.sdu_live import (_Forbidden, _check_allowed, map_curriculum_row, map_elective_options, map_sections,
                             slot_entries)
 from bytan.security import AuthContext
@@ -396,6 +396,18 @@ def test_a_dead_token_ends_the_session_with_a_401(ctx, sdu):
     with pytest.raises(HTTPException) as caught:
         load(ctx)
     assert caught.value.status_code == 401 and caught.value.detail["error"] == "sdu_session_expired"
+
+
+def test_an_ended_session_leaves_nothing_of_the_student_behind(ctx, sdu, clock):
+    load(ctx, refresh=True)
+    row_id = ctx[0].scalar(select(SduSession.id))
+    assert any(k.startswith(row_id) for k in sdu_live.personal_cache._entries) and sdu_live._forced._entries
+    sdu.reject = True
+    clock[0] += 3600
+    with pytest.raises(HTTPException):
+        load(ctx, refresh=True)
+    assert not any(k.startswith(row_id) for k in sdu_live.personal_cache._entries)
+    assert not [k for k in sdu_live._forced._entries if k[1] == row_id]
 
 
 def test_an_unreachable_sdu_is_a_502_without_the_token(ctx, monkeypatch, caplog):
