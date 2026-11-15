@@ -1,0 +1,154 @@
+"""Which semester the student is planning, and what that semester asks of them (spec §4.1-4.2, §6.1).
+
+Pure: the date comes in as a parameter, never from the clock.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Literal
+
+from bytan.schemas import CurriculumRow, Season, Term, TermList
+
+
+def _final(row: CurriculumRow) -> bool:
+    """A result that closes the row. 'IP' is not one."""
+    return bool(row.grade) and not row.in_progress and row.grade.strip().upper() != "IP"
+
+
+def _open(row: CurriculumRow) -> bool:
+    """No result and not in progress: the row still has to be taken."""
+    return not _final(row) and not row.in_progress
+
+
+def last_final_semester(rows: list[CurriculumRow]) -> int:
+    return max((r.semester for r in rows if _final(r)), default=0)
+
+
+def window_semesters(rows: list[CurriculumRow]) -> list[int]:
+    last = last_final_semester(rows)
+    return sorted({r.semester for r in rows if r.choosable and r.semester > last})
+
+
+def default_semester(rows: list[CurriculumRow]) -> int:
+    window = window_semesters(rows)
+    if window:
+        # Open electives, slots and rows from later semesters do not move the default.
+        with_mandatory = [s for s in window
+                          if any(r.semester == s and r.choosable and r.kind == "mandatory" and not r.is_slot
+                                 and _open(r) for r in rows)]
+        return (with_mandatory or window)[0]
+    started = [r.semester for r in rows if _final(r) or r.in_progress]
+    return max(started, default=0) + 1
+
+
+def season_of(semester: int) -> Season:
+    return "fall" if semester % 2 else "spring"
+
+
+def _default_year(season: Season, today: date) -> int:
+    """Nearest current or future start of the season: fall starts in September, spring in January."""
+    if season == "fall":
+        return today.year
+    return today.year if today.month <= 5 else today.year + 1
+
+
+def _year(semester: int, default: int, today: date) -> int:
+    # Half-year index: spring Y = 2Y, fall Y = 2Y + 1. One semester step is one half year.
+    base_season = season_of(default)
+    base = 2 * _default_year(base_season, today) + (1 if base_season == "fall" else 0)
+    index = base + (semester - default)
+    return (index - 1) // 2 if index % 2 else index // 2
+
+
+def term_id(semester: int) -> str:
+    return f"s{semester}"
+
+
+def make_term(semester: int, rows: list[CurriculumRow], today: date, source: Literal["sdu", "demo"],
+              default: int | None = None) -> Term:
+    default = default_semester(rows) if default is None else default
+    season, year = season_of(semester), _year(semester, default, today)
+    live = any(r.semester == semester and r.choosable for r in rows)
+    return Term(
+        term_id=term_id(semester), semester=semester, season=season, year=year,
+        label=f"{'Fall' if season == 'fall' else 'Spring'} {year} · Semester {semester}",
+        year_of_study=math.ceil(semester / 2), mode="live" if live else "preview", source=source,
+        is_default=semester == default, in_window=semester in window_semesters(rows),
+    )
+
+
+def list_terms(rows: list[CurriculumRow], today: date, source: Literal["sdu", "demo"]) -> TermList:
+    """The window's semesters, the default one and the one after it."""
+    default = default_semester(rows)
+    last_in_plan = max((r.semester for r in rows), default=default)
+    wanted = set(window_semesters(rows)) | {default}
+    if default + 1 <= max(last_in_plan, default):
+        wanted.add(default + 1)
+    terms = [make_term(s, rows, today, source, default) for s in sorted(wanted)]
+    return TermList(terms=terms, default_term_id=term_id(default))
+
+
+@dataclass
+class TermRequirements:
+    """The rows of the curriculum sorted by what they mean for semester T (§4.2)."""
+
+    semester: int
+    mandatory: list[CurriculumRow] = field(default_factory=list)
+    registered: list[CurriculumRow] = field(default_factory=list)
+    slots: list[CurriculumRow] = field(default_factory=list)
+    electives: list[CurriculumRow] = field(default_factory=list)
+    retakes: list[CurriculumRow] = field(default_factory=list)
+    debts: list[CurriculumRow] = field(default_factory=list)
+    earlier: list[CurriculumRow] = field(default_factory=list)
+    ahead: list[CurriculumRow] = field(default_factory=list)
+
+    def candidate_kind(self, code: str) -> str | None:
+        for kind in ("retakes", "debts", "earlier", "ahead", "electives"):
+            if any(r.code == code for r in getattr(self, kind)):
+                return kind
+        return None
+
+
+def failed_codes(rows: list[CurriculumRow], transcript: list[dict] | None = None) -> set[str]:
+    """Courses with a failing result and no later pass. The transcript, when given, adds attempts the rows hide."""
+    attempts = [(r.code, r.passed, _final(r)) for r in rows]
+    attempts += [(t["code"], bool(t.get("passed")), (t.get("grade") or "").upper() not in ("", "IP"))
+                 for t in transcript or []]
+    passed = {code for code, ok, _ in attempts if ok}
+    return {code for code, ok, final in attempts if final and not ok and code not in passed}
+
+
+def requirements(rows: list[CurriculumRow], semester: int, transcript: list[dict] | None = None) -> TermRequirements:
+    last = last_final_semester(rows)
+    req = TermRequirements(semester=semester)
+    failed = failed_codes(rows, transcript)
+    seen_retakes: set[str] = set()
+    for r in rows:
+        if r.code in failed and _final(r):
+            if r.code not in seen_retakes:
+                seen_retakes.add(r.code)
+                req.retakes.append(r)
+            continue
+        if r.semester == semester:
+            if r.in_progress:
+                req.registered.append(r)
+            elif not _open(r):
+                continue
+            elif r.is_slot:
+                req.slots.append(r)
+            elif r.kind == "mandatory":
+                req.mandatory.append(r)
+            else:
+                req.electives.append(r)
+        elif not _open(r):
+            continue
+        elif r.semester <= last:
+            req.debts.append(r)
+        elif r.semester < semester:
+            req.earlier.append(r)
+        elif r.semester > semester and r.choosable:
+            req.ahead.append(r)
+    return req

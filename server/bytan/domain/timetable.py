@@ -1,9 +1,34 @@
-from itertools import product
+from __future__ import annotations
+
+from hashlib import sha1
+from itertools import pairwise, product
 from string import ascii_uppercase
+from typing import Literal
 
 from bytan.domain.conflicts import find_conflicts
 from bytan.domain.periods import EARLY_CUTOFF, period_span, to_minutes
-from bytan.schemas import BuildResult, Course, Meeting, Preferences, Section, Variant, VariantMetrics
+from bytan.schemas import (
+    Backup,
+    BuildOutcome,
+    BuildResult,
+    Course,
+    Diagnostics,
+    Drop,
+    FreeDayPref,
+    Meeting,
+    PenaltyItem,
+    PlanPreferences,
+    Preferences,
+    Relaxation,
+    RepairProposal,
+    Section,
+    TimePref,
+    Timetable,
+    TimetableMetrics,
+    Unplaced,
+    Variant,
+    VariantMetrics,
+)
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat"]
 NODE_CAP = 20000  # shortcut: plain backtracking, fine for one student's ~5 courses; add pruning if catalogs grow
@@ -20,7 +45,7 @@ def _options(course: Course) -> list[tuple[Section, ...]]:
     return [combo for combo in product(*per_kind) if not find_conflicts(list(combo))]
 
 
-def _meetings(sections: list[Section]) -> list[Meeting]:
+def meetings_of(sections: list[Section]) -> list[Meeting]:
     rows = [Meeting(section_id=s.id, course_code=s.course_code, kind=s.kind, weekday=sl.weekday,
                     start=sl.start, end=sl.end, room=sl.room)
             for s in sections for sl in s.slots]
@@ -28,7 +53,7 @@ def _meetings(sections: list[Section]) -> list[Meeting]:
 
 
 def _measure(sections: list[Section], prefs: Preferences) -> tuple[int, VariantMetrics]:
-    meetings = _meetings(sections)
+    meetings = meetings_of(sections)
     earliest = to_minutes(prefs.earliest_start or EARLY_CUTOFF)
     free = set(prefs.free_days)
     by_day: dict[str, list[Meeting]] = {}
@@ -82,5 +107,537 @@ def build_variants(courses: list[Course], prefs: Preferences, limit: int = 3) ->
     variants = []
     for i, (_, metrics, sections) in enumerate(scored[:limit]):
         variants.append(Variant(id=ascii_uppercase[i], section_ids=sorted(s.id for s in sections),
-                                meetings=_meetings(sections), metrics=metrics))
+                                meetings=meetings_of(sections), metrics=metrics))
     return BuildResult(variants=variants, unplaced=unplaced)
+
+
+# ---------- v2 (docs/plans/semester-planner-agent.md §6.3) ----------
+# build_variants above stays for the v1 routes and tools until the planner replaces them.
+
+Bundle = tuple[Section, ...]
+
+WEIGHTS = {  # proposal from the spec; the Product Owner approves weights (ADR-0004, §13 Q12)
+    "soft_free_day": 4, "soft_early_start": 3, "soft_late_end": 2, "gap": 1,
+    "missed_instructor": 1, "low_seats": 2, "changed_section": 5,
+}
+LOW_SEATS = 2
+MAX_RELAX_RUNS = 6
+ID_SUFFIX_KIND = {"N": "lecture", "P": "practice", "L": "lab"}  # SDU section ids end in 01N / 02P / 03L
+
+
+def _norm(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def intervals(sections) -> list[tuple[str, int, int]]:
+    return [(sl.weekday, to_minutes(sl.start), to_minutes(sl.end)) for s in sections for sl in s.slots]
+
+
+def clash(a: list[tuple[str, int, int]], b: list[tuple[str, int, int]]) -> bool:
+    return any(d1 == d2 and max(s1, s2) < min(e1, e2) for d1, s1, e1 in a for d2, s2, e2 in b)
+
+
+def bundles(course: Course) -> list[Bundle]:
+    """Every pick the portal accepts: a lecture with a practice and a lab from its children (§4.3).
+
+    Without link data any lecture x practice x lab is allowed, as in v1. Picks that clash with
+    themselves are dropped.
+    """
+    by_kind = {k: [s for s in course.sections if s.kind == k] for k in ("lecture", "practice", "lab")}
+    if course.links_known:
+        combos = []
+        for lec in by_kind["lecture"]:
+            parts = [[lec]]
+            for kind in ("practice", "lab"):
+                if by_kind[kind]:
+                    parts.append([s for s in by_kind[kind] if s.id in lec.children])
+            combos += list(product(*parts))
+    else:
+        kinds = [v for v in by_kind.values() if v]
+        combos = list(product(*kinds)) if kinds else []
+    return [c for c in combos if not find_conflicts(list(c))]
+
+
+class HardFilters:
+    """Hard filters for one build. Each violation is named so diagnostics can say which one cut a course."""
+
+    def __init__(self, prefs: PlanPreferences, pins: set[str], exclude: set[str]):
+        self.pins, self.exclude = pins, exclude
+        self.free = {f.day for f in prefs.free_days if f.hard}
+        self.earliest = prefs.earliest_start.time if prefs.earliest_start and prefs.earliest_start.hard else None
+        self.latest = prefs.latest_end.time if prefs.latest_end and prefs.latest_end.hard else None
+        self.avoid = {_norm(n) for n in prefs.avoid_instructors}
+
+    def section_violations(self, s: Section) -> set[str]:
+        found = set()
+        if s.id in self.exclude:
+            found.add("excluded")
+        for sl in s.slots:
+            if sl.weekday in self.free:
+                found.add(f"free_day:{sl.weekday}")
+            if self.earliest and to_minutes(sl.start) < to_minutes(self.earliest):
+                found.add("earliest_start")
+            if self.latest and to_minutes(sl.end) > to_minutes(self.latest):
+                found.add("latest_end")
+        if s.instructor and _norm(s.instructor) in self.avoid:
+            found.add(f"avoid_instructor:{s.instructor}")
+        return found
+
+    def violations(self, course: Course, bundle: Bundle) -> set[str]:
+        found = set().union(*(self.section_violations(s) for s in bundle))
+        course_pins = {s.id for s in course.sections if s.id in self.pins}
+        if course_pins - {s.id for s in bundle}:
+            found.add(f"pin:{','.join(sorted(course_pins))}")
+        return found
+
+
+def _choices(course: Course, filters: HardFilters, fixed_iv: list) -> tuple[list[Bundle], list[str], bool]:
+    """(bundles that pass, filters that alone cut every bundle, whether only full bundles are left).
+
+    Removing one filter at a time is the same as asking which bundles fail on exactly that filter.
+    """
+    marked = [(b, filters.violations(course, b)) for b in bundles(course)]
+    passing = [b for b, v in marked if not v]
+    if not passing:
+        names = sorted({n for _, v in marked for n in v})
+        culprits = [n for n in names if n != "excluded" and any(v == {n} for _, v in marked)]
+        return [], culprits or names, False
+    passing = [b for b in passing if not clash(intervals(b), fixed_iv)]
+    open_ = [b for b in passing if all(s.seats_left > 0 or s.id in filters.pins for s in b)]
+    return (open_, [], False) if open_ else (passing, [], True)
+
+
+def measure(chosen: list[Section], fixed: list[Section], prefs: PlanPreferences, choices: dict[str, list[Bundle]],
+            current: dict[str, str | None] | None) -> tuple[int, list[PenaltyItem], TimetableMetrics]:
+    """Penalty, its named breakdown, and metrics. `current` (section id -> course) turns on the repair penalty."""
+    meetings = meetings_of(chosen + fixed)
+    by_day: dict[str, list[Meeting]] = {}
+    for m in meetings:
+        by_day.setdefault(m.weekday, []).append(m)
+    counts: dict[str, int] = {}
+
+    def add(signal: str, n: int = 1) -> None:
+        if n:
+            counts[signal] = counts.get(signal, 0) + n
+
+    soft_free = {f.day for f in prefs.free_days if not f.hard}
+    add("soft_free_day", sum(1 for d in soft_free if d in by_day))
+    if prefs.earliest_start and not prefs.earliest_start.hard:
+        limit = to_minutes(prefs.earliest_start.time)
+        add("soft_early_start", sum(1 for ms in by_day.values() if min(to_minutes(m.start) for m in ms) < limit))
+    if prefs.latest_end and not prefs.latest_end.hard:
+        limit = to_minutes(prefs.latest_end.time)
+        add("soft_late_end", sum(1 for ms in by_day.values() if max(to_minutes(m.end) for m in ms) > limit))
+    gaps = 0
+    for ms in by_day.values():
+        for a, b in pairwise(ms):
+            a_first, a_count = period_span(a.start, a.end)
+            b_first, _ = period_span(b.start, b.end)
+            gaps += max(0, b_first - (a_first + a_count))
+    if prefs.minimize_gaps:
+        add("gap", gaps)
+    preferred = {_norm(n) for n in prefs.prefer_instructors}
+    if preferred:
+        chosen_ids = {s.id for s in chosen}
+        for options in choices.values():
+            if any(_norm(s.instructor) in preferred for b in options for s in b):
+                picked = next((b for b in options if all(s.id in chosen_ids for s in b)), None)
+                if picked and not any(_norm(s.instructor) in preferred for s in picked):
+                    add("missed_instructor")
+    add("low_seats", sum(1 for s in chosen if s.seats_left <= LOW_SEATS))
+    if current is not None:
+        placed = {s.course_code for s in chosen}
+        chosen_ids = {s.id for s in chosen}
+        add("changed_section", sum(1 for sid, code in current.items() if code in placed and sid not in chosen_ids))
+
+    breakdown = [PenaltyItem(signal=k, weight=WEIGHTS[k], count=v) for k, v in counts.items()]
+    metrics = TimetableMetrics(
+        gaps=gaps, days=[d for d in DAYS if d in by_day],
+        earliest_start=min((m.start for m in meetings), key=to_minutes, default=None),
+        latest_end=max((m.end for m in meetings), key=to_minutes, default=None),
+        min_seats=min((s.seats_left for s in chosen), default=None),
+    )
+    return sum(WEIGHTS[k] * v for k, v in counts.items()), breakdown, metrics
+
+
+def _differs(a: set[str], b: set[str], days_a: list[str], days_b: list[str]) -> bool:
+    return max(len(a - b), len(b - a)) >= 2 or days_a != days_b
+
+
+def _label(timetables: list[Timetable]) -> None:
+    """1-2 labels each, in comparison with the others."""
+    if not timetables:
+        return
+    if len(timetables) == 1:
+        timetables[0].labels = ["best_match"]
+        return
+    keys = {
+        "fewest_gaps": lambda t: t.metrics.gaps,
+        "starts_latest": lambda t: -to_minutes(t.metrics.earliest_start or "00:00"),
+        "most_seats": lambda t: -(t.metrics.min_seats or 0),
+        "fewest_days": lambda t: len(t.metrics.days),
+    }
+    for t in timetables:
+        others = [o for o in timetables if o is not t]
+        won = [name for name, key in keys.items() if all(key(t) < key(o) for o in others)]
+        free = [f"free_day:{d}" for d in DAYS[:5]
+                if d not in t.metrics.days and all(d in o.metrics.days for o in others)]
+        t.labels = (free + won)[:2]
+    for t in timetables:
+        if not t.labels:
+            others = [o for o in timetables if o is not t]
+            t.labels = ["best_match"] if all(t.penalty < o.penalty for o in others) else ["alternative"]
+
+
+def _timetable(tid: str, chosen: list[Section], fixed: list[Section], score: tuple, full: set[str]) -> Timetable:
+    penalty, breakdown, metrics = score
+    return Timetable(id=tid, section_ids=sorted(s.id for s in chosen), meetings=meetings_of(chosen + fixed),
+                     penalty=penalty, breakdown=breakdown, metrics=metrics,
+                     full_sections=sorted(s.id for s in chosen if s.id in full))
+
+
+def build_v2(
+    courses: list[Course],
+    prefs: PlanPreferences,
+    *,
+    registered: dict[str, list[Section]] | None = None,
+    pins: set[str] | frozenset[str] = frozenset(),
+    current: list[str] | None = None,
+    mode: Literal["fresh", "repair", "alternatives"] = "fresh",
+    limit: int = 3,
+    node_cap: int = NODE_CAP,
+    exclude: set[str] | frozenset[str] = frozenset(),
+    slots: dict[str, str] | None = None,
+    diagnose: bool = True,
+) -> BuildOutcome:
+    """Build a timetable for the plan's courses.
+
+    registered sections are fixed: other courses never overlap them and seat rules ignore them.
+    mode=repair adds a penalty per changed section of `current`; mode=alternatives returns up to
+    `limit` diverse options. A course that cannot be placed is reported in `unplaced` and the rest is
+    still built. `slots` maps an elective's code to its slot, so diagnostics can offer another option.
+    """
+    registered = registered or {}
+    fixed = [s for secs in registered.values() for s in secs]
+    fixed_iv = intervals(fixed)
+    filters = HardFilters(prefs, set(pins), set(exclude))
+    unique = [c for c in {c.code: c for c in courses}.values() if c.code not in registered]
+
+    choices: dict[str, list[Bundle]] = {}
+    full: set[str] = set()
+    unplaced: list[Unplaced] = []
+    for c in unique:
+        if not bundles(c):
+            unplaced.append(Unplaced(code=c.code, reason="no_sections"))
+            continue
+        fitting, culprits, only_full = _choices(c, filters, fixed_iv)
+        if culprits:
+            unplaced.append(Unplaced(code=c.code, reason="filtered", filters=culprits))
+            continue
+        if not fitting:
+            hit = sorted(code for code, secs in registered.items()
+                         if any(clash(intervals(b), intervals(secs)) for b in bundles(c)))
+            unplaced.append(Unplaced(code=c.code, reason="conflict", conflicts_with=hit))
+            continue
+        if only_full:
+            full |= {s.id for b in fitting for s in b if s.seats_left <= 0}
+        choices[c.code] = fitting
+
+    order = sorted(choices, key=lambda code: (len(choices[code]), code))
+    ivs = {code: [intervals(b) for b in choices[code]] for code in order}
+    nodes = 0
+    capped = False
+
+    def search(allow_skip: bool) -> list[list[Bundle | None]]:
+        nonlocal nodes, capped
+        leaves: list[list[Bundle | None]] = []
+        best = [0]
+
+        def walk(i: int, picked: list[Bundle | None], occupied: list, placed: int) -> None:
+            nonlocal nodes, capped
+            nodes += 1
+            if nodes > node_cap:
+                capped = True
+                return
+            if allow_skip and placed + (len(order) - i) < best[0]:
+                return
+            if i == len(order):
+                if allow_skip:
+                    if placed > best[0]:
+                        best[0] = placed
+                        leaves.clear()
+                    if placed == best[0]:
+                        leaves.append(list(picked))
+                else:
+                    leaves.append(list(picked))
+                return
+            code = order[i]
+            for b, iv in zip(choices[code], ivs[code]):
+                if not clash(iv, occupied):
+                    walk(i + 1, picked + [b], occupied + iv, placed + 1)
+            if allow_skip:
+                walk(i + 1, picked + [None], occupied, placed)
+
+        walk(0, [], list(fixed_iv), 0)
+        return leaves
+
+    leaves = search(False) if order else ([[]] if fixed else [])
+    if not leaves and order:
+        nodes = 0
+        leaves = search(True)
+
+    owner = {s.id: c.code for c in courses for s in c.sections}
+    cur = {sid: owner.get(sid) for sid in current} if mode == "repair" and current is not None else None
+    scored = []
+    for leaf in leaves:
+        chosen = [s for b in leaf if b for s in b]
+        score = measure(chosen, fixed, prefs, choices, cur)
+        skips = frozenset(order[i] for i, b in enumerate(leaf) if b is None)
+        scored.append((score[0], sorted(s.id for s in chosen), chosen, score, skips))
+    scored.sort(key=lambda r: (r[0], r[1]))
+    skipped = set(scored[0][4]) if scored else set()
+    scored = [r for r in scored if r[4] == skipped]
+
+    picked_rows = []
+    if mode == "alternatives":
+        for row in scored:
+            ids = set(row[1])
+            if all(_differs(ids, set(p[1]), row[3][2].days, p[3][2].days) for p in picked_rows):
+                picked_rows.append(row)
+            if len(picked_rows) == limit:
+                break
+    else:
+        picked_rows = scored[:1]
+    timetables = [_timetable(ascii_uppercase[i] if mode == "alternatives" else "current", r[2], fixed, r[3], full)
+                  for i, r in enumerate(picked_rows)]
+    if mode == "alternatives":
+        _label(timetables)
+
+    pairs = _incompatible_pairs(order, ivs) if skipped or (not picked_rows and order) else []
+    for code in sorted(skipped):
+        partners = sorted({b for a, b in pairs if a == code} | {a for a, b in pairs if b == code})
+        unplaced.append(Unplaced(code=code, reason="search_limit" if capped else "conflict", conflicts_with=partners))
+
+    outcome = BuildOutcome(timetables=timetables, unplaced=unplaced, search_complete=not capped)
+    if diagnose and any(u.reason != "no_sections" for u in unplaced):
+        outcome.diagnostics = _diagnose(courses, prefs, registered, set(pins), set(exclude), unplaced, pairs,
+                                        slots or {}, node_cap)
+    return outcome
+
+
+def _incompatible_pairs(order: list[str], ivs: dict[str, list]) -> list[tuple[str, str]]:
+    pairs = []
+    for i, a in enumerate(order):
+        for b in order[i + 1:]:
+            if all(clash(x, y) for x in ivs[a] for y in ivs[b]):
+                pairs.append(tuple(sorted((a, b))))
+    return sorted(pairs)
+
+
+def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclude: set[str],
+              unplaced: list[Unplaced], pairs, slots: dict[str, str], node_cap: int) -> Diagnostics:
+    stuck = {u.code for u in unplaced if u.reason != "no_sections"}
+    with_sections = [c for c in courses if c.code not in {u.code for u in unplaced if u.reason == "no_sections"}]
+    diag = Diagnostics(no_choice=[u for u in unplaced if u.reason in ("filtered", "no_sections")],
+                       incompatible_pairs=pairs)
+
+    def placed_all(outcome: BuildOutcome) -> bool:
+        return not any(u.reason != "no_sections" for u in outcome.unplaced) and bool(outcome.timetables)
+
+    def run(p: PlanPreferences, pin_set: set[str], course_list=with_sections) -> BuildOutcome:
+        outcome = build_v2(course_list, p, registered=registered, pins=pin_set, exclude=exclude, limit=1,
+                           node_cap=node_cap, diagnose=False)
+        if not outcome.search_complete:
+            diag.search_complete = False
+        return outcome
+
+    relaxed: list[tuple[str, str, PlanPreferences, set[str]]] = []
+    for f in prefs.free_days:
+        if f.hard:
+            p = prefs.model_copy(deep=True)
+            p.free_days = [x if x.day != f.day else FreeDayPref(day=x.day, hard=False) for x in p.free_days]
+            relaxed.append(("free_day", f.day, p, pins))
+    for key in ("earliest_start", "latest_end"):
+        value = getattr(prefs, key)
+        if value and value.hard:
+            p = prefs.model_copy(deep=True)
+            setattr(p, key, TimePref(time=value.time, hard=False))
+            relaxed.append((key, value.time, p, pins))
+    for name in prefs.avoid_instructors:
+        p = prefs.model_copy(deep=True)
+        p.avoid_instructors = [n for n in p.avoid_instructors if n != name]
+        relaxed.append(("avoid_instructor", name, p, pins))
+    for pin in sorted(pins):
+        relaxed.append(("pin", pin, prefs, pins - {pin}))
+
+    for kind, ref, p, pin_set in relaxed[:MAX_RELAX_RUNS]:
+        outcome = run(p, pin_set)
+        if placed_all(outcome):
+            best = outcome.timetables[0]
+            if kind == "free_day":
+                cost = sum(1 for m in best.meetings if m.weekday == ref)
+            elif kind == "earliest_start":
+                cost = sum(1 for d in best.metrics.days
+                           if min(to_minutes(m.start) for m in best.meetings if m.weekday == d) < to_minutes(ref))
+            elif kind == "latest_end":
+                cost = sum(1 for d in best.metrics.days
+                           if max(to_minutes(m.end) for m in best.meetings if m.weekday == d) > to_minutes(ref))
+            elif kind == "pin":
+                cost = 0 if ref in best.section_ids else 1
+            else:
+                index = {s.id: s for c in with_sections for s in c.sections}
+                cost = sum(1 for i in best.section_ids if i in index and _norm(index[i].instructor) == _norm(ref))
+            diag.relaxations.append(Relaxation(kind=kind, ref=ref, cost=cost, section_ids=best.section_ids))
+
+    if not diag.relaxations:
+        # Either side of a clash can go, so offer both: the student decides which one to keep.
+        partners = {p for u in unplaced for p in u.conflicts_with if p not in registered}
+        partners |= {x for pair in pairs for x in pair if stuck & set(pair)}
+        for code in sorted(stuck | partners):
+            if placed_all(run(prefs, pins, [c for c in with_sections if c.code != code])):
+                diag.drops.append(Drop(code=code, slot=slots.get(code)))
+    return diag
+
+
+def backups(section_ids: list[str], courses: list[Course], prefs: PlanPreferences,
+            registered: dict[str, list[Section]] | None = None, per_section: int = 2) -> dict[str, list[Backup]]:
+    """1-2 replacements per timetable section: same course and kind, fits the rest, has seats (§6.3 step 10)."""
+    registered = registered or {}
+    index = {s.id: s for c in courses for s in c.sections}
+    by_code = {c.code: c for c in courses}
+    chosen = [index[i] for i in section_ids if i in index]
+    fixed = [s for secs in registered.values() for s in secs]
+    filters = HardFilters(prefs, set(), set())
+    result: dict[str, list[Backup]] = {}
+    for s in chosen:
+        course = by_code[s.course_code]
+        mine = [x for x in chosen if x.course_code == s.course_code]
+        found: list[Backup] = []
+        if s.kind == "lecture" and course.links_known:
+            rest = intervals([x for x in chosen if x.course_code != s.course_code] + fixed)
+            for b in bundles(course):
+                if b[0].id == s.id or filters.violations(course, b) or any(x.seats_left <= 0 for x in b):
+                    continue
+                if not clash(intervals(b), rest):
+                    ids = {x.id for x in b}
+                    found.append(Backup(for_section=s.id, section_ids=sorted(ids),
+                                        replaces=sorted(x.id for x in mine if x.id not in ids),
+                                        seats_left=min(x.seats_left for x in b)))
+        else:
+            rest = intervals([x for x in chosen if x.id != s.id] + fixed)
+            lecture = next((x for x in mine if x.kind == "lecture"), None)
+            for cand in course.sections:
+                if cand.kind != s.kind or cand.id == s.id or cand.seats_left <= 0:
+                    continue
+                if course.links_known and s.kind != "lecture" and lecture and cand.id not in lecture.children:
+                    continue
+                if filters.section_violations(cand) or clash(intervals([cand]), rest):
+                    continue
+                found.append(Backup(for_section=s.id, section_ids=[cand.id], replaces=[s.id], seats_left=cand.seats_left))
+        found.sort(key=lambda b: (-b.seats_left, b.section_ids))
+        result[s.id] = found[:per_section]
+    return result
+
+
+def propose_repair(current: list[str], courses: list[Course], prefs: PlanPreferences, *,
+                   registered: dict[str, list[Section]] | None = None, pins: set[str] | frozenset[str] = frozenset(),
+                   previous: list[Section] | None = None, node_cap: int = NODE_CAP) -> RepairProposal | None:
+    """A minimal-change fix for timetable sections that filled up or vanished; never applied here (§6.3 step 11).
+
+    `previous` holds the sections as last seen (e.g. checklist rows), to name the course of a vanished one.
+    """
+    registered = registered or {}
+    index = {s.id: s for c in courses for s in c.sections}
+    known = {s.id: s for s in previous or []} | index
+    reg_ids = {s.id for secs in registered.values() for s in secs}
+    reasons: dict[str, str] = {}
+    for sid in current:
+        if sid in reg_ids:
+            continue
+        if sid not in index:
+            reasons[sid] = "gone"
+        elif index[sid].seats_left <= 0:
+            reasons[sid] = "full"
+    if not reasons:
+        return None
+    owner = _owners_of_gone([sid for sid, why in reasons.items() if why == "gone" and sid not in known],
+                            current, courses)
+
+    def code_of(sid: str) -> str | None:
+        return known[sid].course_code if sid in known else owner.get(sid, (None, None))[0]
+
+    def kind_of(sid: str) -> str | None:
+        return known[sid].kind if sid in known else owner.get(sid, (None, None))[1]
+
+    before = {code_of(sid) for sid in current if sid not in reg_ids}
+    # A course with no open replacement is held exactly as it is (§4.8: section_full stays a warning), so a
+    # proposal never swaps one full section for another or drops a course that 'done' would put back.
+    held: dict[str | None, list[Section]] = {}
+    for _ in range(len(courses) + 1):
+        bad = {sid for sid in reasons if code_of(sid) not in held}
+        if not bad:
+            return None
+        outcome = build_v2([c for c in courses if c.code not in held], prefs,
+                           registered=registered | {k: v for k, v in held.items() if k}, pins=set(pins) - bad,
+                           current=current, mode="repair", limit=1, exclude=bad, node_cap=node_cap, diagnose=False)
+        built = set(outcome.timetables[0].section_ids) if outcome.timetables else set()
+        stuck = set()
+        for code in before - set(held):
+            picked = [index[i] for i in built if index[i].course_code == code]
+            touched = [sid for sid in bad if code_of(sid) == code]
+            lost_kind = any(kind_of(sid) and kind_of(sid) not in {x.kind for x in picked} for sid in touched)
+            if not picked or lost_kind or touched and any(x.seats_left <= 0 and x.id not in pins for x in picked):
+                stuck.add(code)
+        if not stuck:
+            break
+        for code in stuck:
+            held[code] = [index[i] for i in current if i in index and index[i].course_code == code]
+    else:
+        return None
+    # A held course keeps every current id, a vanished one too, so 'done' warns about it (section_gone)
+    # instead of the proposal quietly leaving the course without its practice.
+    kept = {sid for sid in current if sid not in reg_ids and code_of(sid) in held and code_of(sid) is not None}
+    new_ids = sorted(built | kept)
+    added = [index[i] for i in new_ids if i not in current and i in index]
+    replaced = {}
+    for old in sorted(bad):
+        old_code, old_kind = code_of(old), kind_of(old)
+        replaced[old] = sorted(n.id for n in added if n.course_code == old_code
+                               and (old_kind in (None, "lecture") or n.kind == old_kind))
+    unresolved = sorted(code for code in held if code and any(code_of(sid) == code for sid in reasons))
+    digest = sha1(("|".join(sorted(current)) + ">" + "|".join(new_ids)).encode()).hexdigest()[:10]
+    kinds = {sid: kind_of(sid) for sid in reasons if kind_of(sid)}
+    return RepairProposal(id=f"r-{digest}", base_section_ids=sorted(current), section_ids=new_ids,
+                          replaced=replaced, reasons=reasons, unresolved=unresolved, kinds=kinds)
+
+
+def _owners_of_gone(gone: list[str], current: list[str], courses: list[Course]) -> dict[str, tuple[str, str | None]]:
+    """Course and kind of timetable sections that vanished from the data, when nothing older names them.
+
+    First a lecture that still lists the id as a child; then the course code the id starts with (SDU ids
+    are '{code}-{number}{type}'); only then the one course whose current picks now miss a kind it has.
+    The id's last letter gives the kind whenever it maps; inference is the fallback.
+    """
+    found: dict[str, tuple[str, str | None]] = {}
+    cur = set(current)
+    for sid in gone:
+        for c in courses:
+            mine = [s for s in c.sections if s.id in cur]
+            missing = sorted({s.kind for s in c.sections} - {s.kind for s in mine}) if mine else []
+            if any(s.kind == "lecture" and sid in s.children for s in c.sections):
+                found[sid] = (c.code, missing[0] if len(missing) == 1 else None)
+                break
+        else:
+            prefix = sid.split("-")[0]
+            incomplete = [c for c in courses
+                          if (mine := {s.kind for s in c.sections if s.id in cur})
+                          and {s.kind for s in c.sections} - mine]
+            if any(c.code == prefix for c in courses):
+                found[sid] = (prefix, None)
+            elif len(incomplete) == 1 and incomplete[0].code not in {v[0] for v in found.values()}:
+                c = incomplete[0]
+                missing = sorted({s.kind for s in c.sections} - {s.kind for s in c.sections if s.id in cur})
+                found[sid] = (c.code, missing[0] if len(missing) == 1 else None)
+        if sid in found and sid[-1:].upper() in ID_SUFFIX_KIND:
+            found[sid] = (found[sid][0], ID_SUFFIX_KIND[sid[-1:].upper()])
+    return found

@@ -1,0 +1,70 @@
+"""'Done': from the plan to the registration checklist (spec §4.9, §6.5).
+
+The caller refreshes seats first (forced, §5.3) and passes that data in `ctx`; this module decides.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from bytan.domain.plan import (
+    BLOCKING,
+    PlanContext,
+    build_view,
+    checklist_row,
+    order_rows,
+    plan_courses,
+)
+from bytan.domain.timetable import backups, propose_repair
+from bytan.schemas import FinalizeResult, FinalSnapshot, PlanState, Section
+
+# Finalizing again is the answer to an outdated checklist. A full or vanished section reaches the warnings
+# only when no open replacement exists, and then the student confirms it like any other warning.
+NOT_CONFIRMED = {"final_outdated"}
+
+
+def finalize(state: PlanState, ctx: PlanContext, confirmed: bool, now: datetime) -> tuple[PlanState, FinalizeResult]:
+    """Blocking issues stop it; a full or vanished section stops it with a replacement proposal; warnings need
+    confirmation; otherwise the checklist snapshot is saved. Registered sections never stop it."""
+    view = build_view(state, ctx, now)
+    blocking = [i for i in view.issues if i.code in BLOCKING]
+    if blocking:
+        return state, FinalizeResult(status="blocked", issues=blocking)
+
+    previous = [Section(id=r.section_id, course_code=r.course_code, kind=r.kind, number="", instructor=r.instructor,
+                        capacity=0, enrolled=0, seats_left=r.seats_left or 0, slots=r.slots)
+                for r in (state.final.rows if state.final else [])]
+    courses = plan_courses(state, ctx)
+    proposal = propose_repair(state.timetable.section_ids, courses, state.preferences, registered=state.registered,
+                              pins=set(state.pins), previous=previous)
+    if proposal:
+        new = state.model_copy(deep=True)
+        new.repair = proposal
+        return new, FinalizeResult(status="repair_needed", repair=proposal)
+
+    warnings = [i for i in view.issues if i.severity == "warning" and i.code not in NOT_CONFIRMED]
+    if warnings and not confirmed:
+        return state, FinalizeResult(status="needs_confirmation", issues=warnings)
+
+    index = {s.id: s for c in courses for s in c.sections}
+    spare = backups(state.timetable.section_ids, courses, state.preferences, state.registered)
+    rows = [checklist_row(index[i], spare.get(i, [])) for i in state.timetable.section_ids if i in index]
+    rows += [checklist_row(s, [], registered=True) for secs in state.registered.values() for s in secs]
+    kept_done = set(state.final.done) if state.final else set()
+    ids = {r.section_id for r in rows}
+    new = state.model_copy(deep=True)
+    new.final = FinalSnapshot(rows=order_rows(rows), seats_at=now,
+                              done=sorted(kept_done & ids), outdated=False)
+    new.repair = None
+    new.version += 1
+    return new, FinalizeResult(status="done", issues=warnings, final=new.final)
+
+
+def set_done(state: PlanState, done: list[str]) -> PlanState:
+    """Ticks are a view change: no history step, no version bump, nothing outdated (§4.4)."""
+    if not state.final:
+        return state
+    new = state.model_copy(deep=True)
+    ids = {r.section_id for r in new.final.rows}
+    new.final.done = [d for d in dict.fromkeys(done) if d in ids]
+    return new
