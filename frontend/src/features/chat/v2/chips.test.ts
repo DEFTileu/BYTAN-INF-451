@@ -99,5 +99,8 @@ describe('changeChips', () => {
     const step = assistant({ code: 'choose_elective', params: { slot: 'HUM3XX', code: 'HUM351' } })
     const chosen = after(step)
     expect(changeChips(chosen, { ...chosen, version: chosen.version + 1 }, 'ru')).toEqual([])
+    // The same step read back from the database, its params keys in another order.
+    const reread = assistant({ code: 'choose_elective', params: { code: 'HUM351', slot: 'HUM3XX' } })
+    expect(changeChips(chosen, after(reread, { version: chosen.version + 1 }), 'ru')).toEqual([])
   })
 })

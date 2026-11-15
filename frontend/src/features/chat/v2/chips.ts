@@ -1,4 +1,4 @@
-import type { PlanView } from '@/api/types'
+import type { LastStep, PlanView } from '@/api/types'
 import type { PaneTarget } from '@/features/plan/focus'
 import { prefChips } from '@/features/plan/prefChips'
 import { STRINGS } from '@/features/plan/strings'
@@ -13,6 +13,10 @@ export interface ChangeChip {
 
 const TIMETABLE: PaneTarget = { kind: 'timetable' }
 
+// A step read back from the database has its params keys in another order than the one the turn sent.
+const stepKey = (s: LastStep) =>
+  JSON.stringify([s.actor, s.summary, s.items.map((i) => [i.code, Object.entries(i.params).sort()])])
+
 /**
  * What the turn changed, from the plan before it and the plan after. The plan event carries the new
  * view and its last history step (a whole turn is one step), not a diff, so the chips are the step's
@@ -23,7 +27,7 @@ export function changeChips(before: PlanView | null, after: PlanView, lang: Lang
   const step = after.last_step
   if (!before || after.version <= before.version || !step) return []
   // A newer version with the same last step (a finalize, a seat refresh) changed nothing in the plan.
-  if (JSON.stringify(before.last_step) === JSON.stringify(step)) return []
+  if (before.last_step && stepKey(before.last_step) === stepKey(step)) return []
   const t = STRINGS[lang]
   const worded = (code: keyof typeof t.undo.items, params: Record<string, string>) =>
     t.undo.items[code](params)

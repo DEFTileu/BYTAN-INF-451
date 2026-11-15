@@ -18,7 +18,8 @@ const json = (body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const MIDWAY = fixtureView('midway')
+// The plan before the turn: its last step is not the INF271 the turn adds.
+const MIDWAY: PlanView = { ...fixtureView('midway'), last_step: null }
 const SPRING = fixtureView('preview')
 
 const QUESTION: QuestionV2 = {
