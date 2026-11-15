@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from hashlib import sha1
 from itertools import pairwise, product
 from string import ascii_uppercase
@@ -31,7 +32,7 @@ from bytan.schemas import (
 )
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat"]
-NODE_CAP = 20000  # shortcut: plain backtracking, fine for one student's ~5 courses; add pruning if catalogs grow
+NODE_CAP = 60_000  # default search limit; the plan service passes the BYTAN_PLANNER_NODE_CAP setting. 7 courses x 9 bundles take about 10 000
 
 
 def _options(course: Course) -> list[tuple[Section, ...]]:
@@ -296,6 +297,167 @@ def _timetable(tid: str, chosen: list[Section], fixed: list[Section], score: tup
                      full_sections=sorted(s.id for s in chosen if s.id in full))
 
 
+# ---------- the search (branch and bound on the penalty, spec §6.3 step 3) ----------
+
+WEEK = {d: i for i, d in enumerate(DAYS)}
+
+
+@dataclass
+class _Info:
+    """What the search needs to know about one bundle, computed once."""
+
+    bundle: Bundle
+    ids: tuple[str, ...]
+    mask: int  # one bit per minute of the week: a clash is one AND
+    days: tuple[tuple[str, int, int, int, int, int], ...]  # (day, first start, last end, first period, end period, periods)
+    own: int  # the penalty this bundle carries alone: low seats, changed sections, a missed preferred instructor
+    periods: int
+
+
+@dataclass
+class _Pick:
+    key: tuple[int, int]  # (courses left out, penalty)
+    ids: list[str]
+    chosen: list[Section]
+    score: tuple
+    skips: frozenset[str]
+
+
+def _info(bundle: Bundle, own: int) -> _Info:
+    per_day: dict[str, list[int]] = {}
+    mask = 0
+    for s in bundle:
+        for sl in s.slots:
+            start, end = to_minutes(sl.start), to_minutes(sl.end)
+            first, count = period_span(sl.start, sl.end)
+            mask |= ((1 << (end - start)) - 1) << (WEEK[sl.weekday] * 1440 + start)
+            d = per_day.setdefault(sl.weekday, [start, end, first, first + count, 0])
+            d[0], d[1] = min(d[0], start), max(d[1], end)
+            d[2], d[3] = min(d[2], first), max(d[3], first + count)
+            d[4] += count
+    days = tuple((day, *v) for day, v in sorted(per_day.items()))
+    return _Info(bundle, tuple(s.id for s in bundle), mask, days, own, sum(v[4] for v in per_day.values()))
+
+
+def _merge(agg: dict, days: tuple) -> dict:
+    out = dict(agg)
+    for day, start, end, first, last, count in days:
+        if day in out:
+            s0, e0, f0, l0, c0 = out[day]
+            out[day] = (min(s0, start), max(e0, end), min(f0, first), max(l0, last), c0 + count)
+        else:
+            out[day] = (start, end, first, last, count)
+    return out
+
+
+def _search(order: list[str], choices: dict[str, list[Bundle]], fixed: list[Section], prefs: PlanPreferences,
+            cur: dict[str, str | None] | None, node_cap: int, want: int) -> tuple[list[_Pick], bool, int]:
+    """Up to `want` timetables, best first, each different enough from the earlier ones (`_differs`).
+
+    Depth-first, fewest-choices course first, the cheapest child first. A node is cut when its lower bound
+    cannot beat the best timetable found so far. The bound is the penalty that is already certain: what the
+    chosen bundles carry alone, the cheapest each remaining course can still do, the soft-day, early-start and
+    late-end penalties of the days used so far (adding classes never removes them), and the gaps so far less
+    the periods the remaining courses could still put into them. Ties go to the first one found, which the
+    fixed order makes deterministic. The result is optimal unless `capped` (the node limit stopped the search).
+    """
+    soft_free = {f.day for f in prefs.free_days if not f.hard}
+    early = to_minutes(prefs.earliest_start.time) if prefs.earliest_start and not prefs.earliest_start.hard else None
+    late = to_minutes(prefs.latest_end.time) if prefs.latest_end and not prefs.latest_end.hard else None
+    preferred = {_norm(n) for n in prefs.prefer_instructors}
+    infos: dict[str, list[_Info]] = {}
+    for code in order:
+        liked = bool(preferred) and any(_norm(s.instructor) in preferred for b in choices[code] for s in b)
+        rows = []
+        for b in choices[code]:
+            own = WEIGHTS["low_seats"] * sum(1 for s in b if s.seats_left <= LOW_SEATS)
+            if liked and not any(_norm(s.instructor) in preferred for s in b):
+                own += WEIGHTS["missed_instructor"]
+            if cur is not None:
+                ids = {s.id for s in b}
+                own += WEIGHTS["changed_section"] * sum(1 for sid, c in cur.items() if c == code and sid not in ids)
+            rows.append(_info(b, own))
+        infos[code] = rows
+    n = len(order)
+    rest_own = [0] * (n + 1)
+    rest_periods = [0] * (n + 1)
+    for i in range(n - 1, -1, -1):
+        rest_own[i] = rest_own[i + 1] + min(x.own for x in infos[order[i]])
+        rest_periods[i] = rest_periods[i + 1] + max(x.periods for x in infos[order[i]])
+
+    base: dict = {}
+    base_mask = 0
+    for s in fixed:
+        base = _merge(base, _info((s,), 0).days)
+        base_mask |= _info((s,), 0).mask
+
+    def bound(agg: dict, own: int, i: int) -> int:
+        total = own + rest_own[i]
+        gaps = 0
+        for day, (start, end, first, last, count) in agg.items():
+            if day in soft_free:
+                total += WEIGHTS["soft_free_day"]
+            if early is not None and start < early:
+                total += WEIGHTS["soft_early_start"]
+            if late is not None and end > late:
+                total += WEIGHTS["soft_late_end"]
+            gaps += last - first - count
+        if prefs.minimize_gaps and gaps > rest_periods[i]:
+            total += WEIGHTS["gap"] * (gaps - rest_periods[i])
+        return total
+
+    nodes = 0
+    capped = False
+    picks: list[_Pick] = []
+
+    def solve(only_skips: frozenset[str] | None) -> _Pick | None:
+        nonlocal nodes, capped
+        best: _Pick | None = None
+
+        def walk(i: int, picked: list, mask: int, agg: dict, own: int, skipped: int) -> None:
+            nonlocal nodes, capped, best
+            nodes += 1
+            if nodes > node_cap:
+                capped = True
+                return
+            if i == n:
+                chosen = [s for x in picked if x for s in x.bundle]
+                score = measure(chosen, fixed, prefs, choices, cur)
+                key = (skipped, score[0])
+                ids = sorted(s.id for s in chosen)
+                if (best is None or key < best.key) and all(
+                        _differs(set(ids), set(p.ids), score[2].days, p.score[2].days) for p in picks):
+                    best = _Pick(key, ids, chosen, score,
+                                 frozenset(order[j] for j, x in enumerate(picked) if x is None))
+                return
+            code = order[i]
+            kids = []
+            if only_skips is None or code not in only_skips:
+                for idx, x in enumerate(infos[code]):
+                    if not x.mask & mask:
+                        agg2, own2 = _merge(agg, x.days), own + x.own
+                        kids.append(((skipped, bound(agg2, own2, i + 1)), idx, x, agg2, own2))
+            if only_skips is None or code in only_skips:
+                kids.append(((skipped + 1, bound(agg, own, i + 1)), len(infos[code]), None, agg, own))
+            kids.sort(key=lambda k: (k[0], k[1]))
+            for key, _, x, agg2, own2 in kids:
+                if best is not None and key >= best.key:
+                    break  # sorted by bound: nothing after this one can beat the best either
+                walk(i + 1, [*picked, x], mask | (x.mask if x else 0), agg2, own2, skipped + (x is None))
+
+        walk(0, [], base_mask, base, 0, 0)
+        return best
+
+    only: frozenset[str] | None = None
+    for _ in range(want):
+        pick = solve(only)
+        if pick is None:
+            break
+        picks.append(pick)
+        only = pick.skips if only is None else only  # every option leaves out the same courses
+    return picks, capped, nodes
+
+
 def build_v2(
     courses: list[Course],
     prefs: PlanPreferences,
@@ -310,6 +472,7 @@ def build_v2(
     slots: dict[str, str] | None = None,
     diagnose: bool = True,
     keep: set[str] | frozenset[str] = frozenset(),
+    stats: dict | None = None,
 ) -> BuildOutcome:
     """Build a timetable for the plan's courses.
 
@@ -319,6 +482,7 @@ def build_v2(
     `current`; mode=alternatives returns up to
     `limit` diverse options. A course that cannot be placed is reported in `unplaced` and the rest is
     still built. `slots` maps an elective's code to its slot, so diagnostics can offer another option.
+    `stats`, when given, receives the number of search nodes visited ("nodes").
     """
     registered = registered or {}
     fixed = [s for secs in registered.values() for s in secs]
@@ -348,71 +512,19 @@ def build_v2(
 
     order = sorted(choices, key=lambda code: (len(choices[code]), code))
     ivs = {code: [intervals(b) for b in choices[code]] for code in order}
-    nodes = 0
-    capped = False
-
-    def search(allow_skip: bool) -> list[list[Bundle | None]]:
-        nonlocal nodes, capped
-        leaves: list[list[Bundle | None]] = []
-        best = [0]
-
-        def walk(i: int, picked: list[Bundle | None], occupied: list, placed: int) -> None:
-            nonlocal nodes, capped
-            nodes += 1
-            if nodes > node_cap:
-                capped = True
-                return
-            if allow_skip and placed + (len(order) - i) < best[0]:
-                return
-            if i == len(order):
-                if allow_skip:
-                    if placed > best[0]:
-                        best[0] = placed
-                        leaves.clear()
-                    if placed == best[0]:
-                        leaves.append(list(picked))
-                else:
-                    leaves.append(list(picked))
-                return
-            code = order[i]
-            for b, iv in zip(choices[code], ivs[code]):
-                if not clash(iv, occupied):
-                    walk(i + 1, picked + [b], occupied + iv, placed + 1)
-            if allow_skip:
-                walk(i + 1, picked + [None], occupied, placed)
-
-        walk(0, [], list(fixed_iv), 0)
-        return leaves
-
-    leaves = search(False) if order else ([[]] if fixed else [])
-    if not leaves and order:
-        nodes = 0
-        leaves = search(True)
 
     owner = {s.id: c.code for c in courses for s in c.sections}
     cur = {sid: owner.get(sid) for sid in current} if mode == "repair" and current is not None else None
-    scored = []
-    for leaf in leaves:
-        chosen = [s for b in leaf if b for s in b]
-        score = measure(chosen, fixed, prefs, choices, cur)
-        skips = frozenset(order[i] for i, b in enumerate(leaf) if b is None)
-        scored.append((score[0], sorted(s.id for s in chosen), chosen, score, skips))
-    scored.sort(key=lambda r: (r[0], r[1]))
-    skipped = set(scored[0][4]) if scored else set()
-    scored = [r for r in scored if r[4] == skipped]
-    if not scored and order and capped:
+    found, capped, nodes = _search(order, choices, fixed, prefs, cur, node_cap, limit if mode == "alternatives" else 1)
+    if stats is not None:
+        stats["nodes"] = nodes
+    if not order:  # nothing to place: only the registered sections, if any, make a timetable
+        found = [_Pick((0, 0), [], [], measure([], fixed, prefs, choices, cur), frozenset())] if fixed else []
+    skipped = set(found[0].skips) if found else set()
+    if not found and order and capped:
         skipped = set(order)  # the search ran out before it found any timetable: say so, do not report an empty one
 
-    picked_rows = []
-    if mode == "alternatives":
-        for row in scored:
-            ids = set(row[1])
-            if all(_differs(ids, set(p[1]), row[3][2].days, p[3][2].days) for p in picked_rows):
-                picked_rows.append(row)
-            if len(picked_rows) == limit:
-                break
-    else:
-        picked_rows = scored[:1]
+    picked_rows = [(p.key[1], p.ids, p.chosen, p.score, p.skips) for p in found]
     timetables = [_timetable(ascii_uppercase[i] if mode == "alternatives" else "current", r[2], fixed, r[3], full)
                   for i, r in enumerate(picked_rows)]
     if mode == "alternatives":

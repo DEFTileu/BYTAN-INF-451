@@ -74,6 +74,9 @@ class Settings:
     sdu_personal_cache_max: int = int(os.getenv("SDU_PERSONAL_CACHE_MAX", "1024"))  # sessions
     sdu_sections_cache_max: int = int(os.getenv("SDU_SECTIONS_CACHE_MAX", "512"))  # courses
 
+    # Timetable search limit (nodes); the search says search_complete=false when it stops there.
+    planner_node_cap: int = int(os.getenv("BYTAN_PLANNER_NODE_CAP", "60000"))
+
     # Same variables and model as the old backend, so the deployed OpenRouter key works unchanged.
     openrouter_key: str = os.getenv("BYTAN_LLM_API_KEY") or os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("BYTAN_LLM_MODEL") or os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-v4.1-flash")
