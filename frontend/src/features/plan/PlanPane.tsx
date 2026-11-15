@@ -1,0 +1,73 @@
+import { cn } from '@/lib/cn'
+
+import { CandidateGroups } from './CandidateGroups'
+import { Checklist } from './Checklist'
+import { CourseGroups } from './CourseGroups'
+import { FinalizeBar } from './FinalizeBar'
+import { PlanEmpty, PlanError, PlanSkeleton } from './PaneStates'
+import { PlanProvider } from './PlanContext'
+import { PlanHeader } from './PlanHeader'
+import { PreferenceChips } from './PreferenceChips'
+import { STRINGS } from './strings'
+import { TimetableSection } from './TimetableSection'
+import type { PlanActions, PlanPaneProps } from './types'
+
+const NO_OPTIONS = {}
+
+/**
+ * The right-hand plan pane. Everything comes in as props and every decision goes out as a
+ * callback: there is no fetching here, so the same pane runs on fixtures and on the API.
+ */
+export function PlanPane({
+  status = 'ready',
+  view,
+  terms,
+  language,
+  busy = false,
+  undoLabel = null,
+  electiveOptions = NO_OPTIONS,
+  compact = false,
+  now,
+  onRetry,
+  ...callbacks
+}: PlanPaneProps) {
+  const t = STRINGS[language]
+  const actions: PlanActions = callbacks
+
+  return (
+    <section
+      aria-label={t.title}
+      aria-busy={status === 'loading' || busy}
+      className={cn('flex min-w-0 flex-col gap-5', compact ? 'px-4 py-4' : 'px-6 py-5')}
+    >
+      <h2 className="sr-only">{t.title}</h2>
+      {status === 'loading' ? (
+        <PlanSkeleton t={t} />
+      ) : status === 'error' || !view ? (
+        <PlanError t={t} onRetry={onRetry} />
+      ) : (
+        <PlanProvider value={{ t, view, actions, compact, now: now ?? new Date() }}>
+          <p role="status" className="sr-only">
+            {busy ? t.busy : ''}
+          </p>
+          {/* A disabled fieldset disables every control inside it while an operation is in flight. */}
+          <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+            <PlanHeader terms={terms} undoLabel={undoLabel} />
+            {view.courses.length + view.slots.length + view.candidates.length === 0 ? (
+              <PlanEmpty t={t} />
+            ) : (
+              <>
+                <CourseGroups electiveOptions={electiveOptions} />
+                <CandidateGroups />
+              </>
+            )}
+            <PreferenceChips />
+            <TimetableSection />
+            <FinalizeBar />
+            {view.final && <Checklist final={view.final} />}
+          </fieldset>
+        </PlanProvider>
+      )}
+    </section>
+  )
+}
