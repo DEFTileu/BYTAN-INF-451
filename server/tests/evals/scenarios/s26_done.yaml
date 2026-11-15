@@ -1,16 +1,15 @@
-# golden 26: "done" with open slots: finalize_plan, the server asks, the click builds the checklist
+# golden 26: "done" with open slots: finalize_plan with no model, the server asks, the click builds the checklist
 golden: 26
 turns:
   - text: "готово"
-    model:
-      - calls: [{name: finalize_plan, arguments: {}}]
-      - text: "В плане два слота без электива, поэтому подтверди кнопкой."
     expect:
       question: confirm
+      model_calls: 0
       plan: {final: false}
   - click: {purpose: confirm, ref: finalize, options: ["yes"]}
 expect:
   tools_must: [finalize_plan]
+  model_calls: 0
   no_violations: true
   reply_contains: [рискованная]
   plan: {final: true}

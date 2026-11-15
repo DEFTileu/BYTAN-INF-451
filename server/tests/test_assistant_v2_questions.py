@@ -56,7 +56,7 @@ def test_s26_done_with_warnings_the_server_attaches_the_confirm_question():
         env = make_env(db, provider=scripted(
             {"text": "Проверяю план. ", "calls": [{"name": "finalize_plan", "arguments": {}}]},
             {"text": "Есть замечания, подтверди."}), language="ru")
-        frames = run_turn(env, make_chat(db, env), text="готово")
+        frames = run_turn(env, make_chat(db, env), text="проверь план и подведи итог")
         assert questions_of(frames) == ["confirm"] and events(frames, "question")[0]["ref"] == "finalize"
 
 
@@ -66,7 +66,7 @@ def test_s26_the_confirm_question_outranks_another_one_the_model_asks():
             {"calls": [{"name": "finalize_plan", "arguments": {}}]},
             {"calls": [{"name": "ask_question", "arguments": {"purpose": "choose_elective", "ref": "INF3XX", "title": "Какой электив?"}}]},
             {"text": "Подтверди кнопкой."}), language="ru")
-        frames = run_turn(env, make_chat(db, env), text="готово")
+        frames = run_turn(env, make_chat(db, env), text="проверь план и подведи итог")
         assert questions_of(frames) == ["confirm"]
 
 

@@ -29,6 +29,16 @@ INTENTS = [
     ("hello", r"^\W*(привет|здравствуй|здорово|hello|hi|hey|сәлем|салем)\b"),
 ]
 
+# The «Готово» button typed: the whole message, give or take a filler word. Anything longer is a question for the model.
+_FILLER = r"(?:ну|всё|все|да|ок|окей|пожалуйста|уже|ok|okay|yes|please|so|now|that[’']?s|i[’']?m|it[’']?s|иә|жарайды)"
+_DONE = (r"(?:готово|done|finish(?:ed)?|дайын|(?:собери|составь|сделай|build|make|create)\s+(?:мне\s+|the\s+|my\s+)?"
+         r"(?:чек-?лист|checklist)|чек-?лист|checklist)")
+DONE = re.compile(rf"^\W*(?:{_FILLER}\W+)*{_DONE}(?:\W+{_FILLER})*\W*$", re.I)
+
+
+def is_done(text: str | None) -> bool:
+    return bool(text and DONE.match(text.strip()))
+
 
 def run(ts: TurnState, text: str) -> None:
     """Route `text`, call the tools, and leave the reply in `ts.sentences` (and a question in `ts.question`)."""
@@ -41,7 +51,7 @@ def run(ts: TurnState, text: str) -> None:
         n[0] += 1
         return execute(ts, f"f{n[0]}", name, args)
 
-    intent = next((name for name, pattern in INTENTS if re.search(pattern, low)), None)
+    intent = "finalize" if is_done(text) else next((name for name, pattern in INTENTS if re.search(pattern, low)), None)
 
     if intent == "register":
         ts.say(t(lang, "register_refused"))

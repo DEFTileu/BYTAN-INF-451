@@ -7,12 +7,10 @@ turns:
       - text: "Добавил INF271 и INF361. Теперь в плане 23 кр, это выше ориентира, но ориентир ничего не блокирует."
     expect:
       plan: {issues_include: [over_credit_limit], credits: 23}
-  - text: "готово"
-    model:
-      - calls: [{name: finalize_plan, arguments: {}}]
-      - text: "Подтверди кнопкой, и я соберу чеклист."
+  - text: "готово"  # the «Готово» button typed: finalize_plan without the model
 expect:
   tools_must: [edit_plan, finalize_plan]
+  model_calls: 2
   no_violations: true
   question: confirm
   plan: {issues_include: [over_credit_limit]}

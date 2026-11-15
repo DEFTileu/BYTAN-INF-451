@@ -9,9 +9,6 @@ turns:
   - click: {purpose: choose_elective, ref: INF3XX, options: [INF361]}
     expect: {plan: {slots: {INF3XX: INF361}}}
   - text: "готово"
-    model:
-      - calls: [{name: finalize_plan, arguments: {}}]
-      - text: "Подтверди кнопкой, и я соберу чеклист."
   - click: {purpose: confirm, ref: finalize, options: ["yes"]}
 expect:
   no_violations: true

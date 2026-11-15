@@ -207,8 +207,9 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             provider = env.provider or (llm.stream_chat if settings().openrouter_key else None)
             await _in_thread(ts.current_view)
             ts.facts.absorb_text(text)
-            fell_back = provider is None
-            if provider is not None:
+            done = fallback_v2.is_done(text)  # the «Готово» button, typed: no model, the same path as the click
+            fell_back = provider is None or done
+            if not fell_back:
                 path = "text"
                 async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
                     yield event
@@ -216,7 +217,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                 answer = gate.text
                 fell_back = ts.fallback
             if fell_back:
-                path, answer = "fallback", ""
+                path, answer = ("done" if done else "fallback"), ""
                 await _in_thread(fallback_v2.run, ts, text)
                 for call in ts.calls:
                     yield "tool", trace(call.id, call.name, call.status, call.note)
