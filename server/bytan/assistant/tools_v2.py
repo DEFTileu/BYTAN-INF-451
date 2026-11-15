@@ -12,7 +12,7 @@ import logging
 import math
 from typing import Annotated, Any, Callable, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from bytan.assistant import questions, templates
 from bytan.assistant.contract import Purpose, SourceCard
@@ -33,9 +33,14 @@ from bytan.schemas import (
 log = logging.getLogger(__name__)
 VERDICT_OF_STATUS = {**STATUS_VERDICT, "passed": "neutral", "in_progress": "neutral", "no_data": "neutral"}
 
-Code = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Z]{2,4}\d{3}[A-Z]?$")]
-SlotKey = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Z0-9]{3,10}(?:[#@]\d{1,2})?$")]
-SectionId = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Z]{2,4}\d{3}-\d{2}[NPL]$")]
+def _norm(value: Any) -> Any:
+    return value.strip().upper() if isinstance(value, str) else value
+
+
+# The pattern is checked on what the model wrote, so normalise first: " inf271 " is INF271.
+Code = Annotated[str, BeforeValidator(_norm), StringConstraints(pattern=r"^[A-Z]{2,4}\d{3}[A-Z]?$")]
+SlotKey = Annotated[str, BeforeValidator(_norm), StringConstraints(pattern=r"^[A-Z0-9]{3,10}(?:[#@]\d{1,2})?$")]
+SectionId = Annotated[str, BeforeValidator(_norm), StringConstraints(pattern=r"^[A-Z]{2,4}\d{3}-\d{2}[NPL]$")]
 
 
 class Strict(BaseModel):
