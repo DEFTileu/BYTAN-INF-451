@@ -24,7 +24,8 @@ export function scrollPaneTo(target: PaneTarget): boolean {
     document.getElementById(anchorOf(target)) ??
     (target.kind === 'course' ? document.getElementById(ANCHORS.timetable) : null)
   if (!el) return false
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  // A row of the pane sits in the middle, as jumping to a course does; a section starts at the top.
+  el.scrollIntoView({ block: target.kind === 'course' ? 'center' : 'start', behavior: 'smooth' })
   if (el.tabIndex >= 0) el.focus({ preventScroll: true })
   return true
 }

@@ -15,7 +15,7 @@ const QUESTION: QuestionV2 = {
   ref: null,
   title: 'С чего начнём?',
   options: [
-    { id: 'choose_elective:INF3XX', label: 'Выбрать электив · Technical elective', meta: '' },
+    { id: 'choose_elective:INF3XX', label: 'Выбрать электив: Technical elective', meta: '' },
     { id: 'show_timetable', label: 'Показать расписание', meta: '' },
   ],
   multi: false,
@@ -94,7 +94,7 @@ describe('ChatViewV2', () => {
 
     const steps = within(screen.getByRole('group', { name: /Нажмите шаг/ })).getAllByRole('button')
     expect(steps.map((b) => b.textContent)).toEqual([
-      'Выбрать электив · Technical elective',
+      'Выбрать электив: Technical elective',
       'Добавить пересдачу INF271',
       'Показать расписание',
     ])
@@ -121,6 +121,14 @@ describe('ChatViewV2', () => {
       { question_id: 'next_step', option_ids: ['show_timetable'] },
       'Показать расписание',
     )
+  })
+
+  it('a reply that was only a question, once answered, leaves no empty row', () => {
+    const bare: MessageV2 = { ...ASSISTANT, id: 'm-0', text: '', tools: [] }
+    const newer: MessageV2 = { ...ASSISTANT, id: 'm-2', tools: [], question: null }
+    view({ messages: [bare, newer] })
+    expect(screen.getAllByText(/Осень 2027\. В плане 2 курса\./)).toHaveLength(1)
+    expect(document.querySelectorAll('.bg-brand')).toHaveLength(1)
   })
 
   it('an older question is not asked again, and none shows while a turn runs', () => {

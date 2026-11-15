@@ -73,23 +73,28 @@ export function ChatViewV2({
           {empty && (
             <EmptyStateV2 view={view} lang={lang} disabled={streaming || !ready} onStep={onStep} />
           )}
-          {messages.map((m) =>
-            m.role === 'user' ? (
-              <div key={m.id} className={BUBBLE}>
-                {m.text}
-              </div>
-            ) : (
+          {messages.map((m) => {
+            if (m.role === 'user')
+              return (
+                <div key={m.id} className={BUBBLE}>
+                  {m.text}
+                </div>
+              )
+            // A question already answered leaves an empty reply (a click made it): nothing to show.
+            const question = m.id === lastAssistant && !live ? m.question : null
+            if (!m.text && !m.tools.length && !m.cards.length && !question) return null
+            return (
               <AssistantTurnV2
                 key={m.id}
                 text={m.text}
                 tools={m.tools}
                 cards={m.cards}
-                question={m.id === lastAssistant && !live ? m.question : null}
+                question={question}
                 changes={changes?.messageId === m.id ? changes.chips : []}
                 {...turn}
               />
-            ),
-          )}
+            )
+          })}
           {live && (
             <>
               {live.said && !echoed && <div className={BUBBLE}>{live.said}</div>}

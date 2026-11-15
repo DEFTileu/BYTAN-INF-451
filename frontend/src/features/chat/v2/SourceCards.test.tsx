@@ -24,7 +24,7 @@ const LOCKED: SourceCard = {
     credits: 6,
     status: 'locked',
     reason_code: 'missing_prereq',
-    params: { codes: 'INF353' },
+    params: { missing: 'INF353' },
     missing: [{ code: 'INF353', title: 'Information Security' }],
     chain: [
       {
@@ -168,7 +168,7 @@ describe('SourceCardView', () => {
               eligible: false,
               reason: '',
               reason_code: 'missing_prereq',
-              params: { codes: 'INF353' },
+              params: { missing: 'INF353' },
               seats_left: 0,
               fits: false,
               fits_unchanged: false,
