@@ -156,7 +156,12 @@ describe('SourceCardView', () => {
               fits: true,
               fits_unchanged: true,
               unlocks: ['INF470'],
-              signals: [{ name: 'interest', weight: 2, detail: 'interest ai_ml' }],
+              signals: [
+                { name: 'interest', weight: 2, detail: 'interest ai_ml' },
+                { name: 'fits_unchanged', weight: 1, detail: 'fits' },
+                { name: 'unlocks', weight: 1, detail: 'INF470' },
+                { name: 'seats_open', weight: 1, detail: 'seats' },
+              ],
               score: 3,
             },
           ],
@@ -185,9 +190,11 @@ describe('SourceCardView', () => {
       screen.getByRole('heading', { name: /Elective options · Technical elective/ }),
     ).toBeInTheDocument()
     expect(screen.getByText('chosen now')).toBeInTheDocument()
-    expect(screen.getByText(/no changes/)).toBeInTheDocument()
+    // Fit, seats and unlocks are said once, not again as rank signals.
+    expect(screen.getByText(/fits as is/)).toBeInTheDocument()
     expect(screen.getByText(/interest/)).toBeInTheDocument()
     expect(screen.getByText(/opens INF470/)).toBeInTheDocument()
+    expect(screen.queryByText(/unlocks a course|seats open/)).not.toBeInTheDocument()
     // An option the student cannot take says why, in the plan pane's words.
     expect(screen.getByText(/needs INF353, not passed yet/)).toBeInTheDocument()
   })

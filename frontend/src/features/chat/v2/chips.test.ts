@@ -94,4 +94,10 @@ describe('changeChips', () => {
     expect(changeChips(null, after(step), 'ru')).toEqual([])
     expect(changeChips(BEFORE, after(step, { last_step: null }), 'ru')).toEqual([])
   })
+
+  it('a newer version whose last step is the one before (a finalize) repeats no chips', () => {
+    const step = assistant({ code: 'choose_elective', params: { slot: 'HUM3XX', code: 'HUM351' } })
+    const chosen = after(step)
+    expect(changeChips(chosen, { ...chosen, version: chosen.version + 1 }, 'ru')).toEqual([])
+  })
 })

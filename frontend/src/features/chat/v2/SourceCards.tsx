@@ -255,7 +255,7 @@ function OptionRow({ o, current, w }: { o: ElectiveOption; current: boolean; w: 
     o.eligible === null
       ? p.slot.prereqUnknown
       : o.fits_unchanged
-        ? p.slot.fitsUnchanged
+        ? p.slot.signals.fits_unchanged
         : o.fits
           ? p.slot.fits
           : p.slot.notFit
@@ -263,7 +263,10 @@ function OptionRow({ o, current, w }: { o: ElectiveOption; current: boolean; w: 
     t.cards.credits(o.credits),
     p.slot.seats(o.seats_left),
     o.eligible === false ? reasonText(o, p) : fit,
-    ...o.signals.map((s) => signalText({ ...s, params: {} }, p)),
+    // Fit, seats and unlocks have their own words above and below; only these signals add something.
+    ...o.signals
+      .filter((s) => s.name === 'interest' || s.name === 'low_seats')
+      .map((s) => signalText({ ...s, params: {} }, p)),
     o.unlocks.length > 0 ? t.cards.electives.unlocks(o.unlocks.join(', ')) : null,
   ].filter(Boolean)
   return (

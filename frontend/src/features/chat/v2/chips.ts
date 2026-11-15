@@ -22,6 +22,8 @@ const TIMETABLE: PaneTarget = { kind: 'timetable' }
 export function changeChips(before: PlanView | null, after: PlanView, lang: Lang): ChangeChip[] {
   const step = after.last_step
   if (!before || after.version <= before.version || !step) return []
+  // A newer version with the same last step (a finalize, a seat refresh) changed nothing in the plan.
+  if (JSON.stringify(before.last_step) === JSON.stringify(step)) return []
   const t = STRINGS[lang]
   const worded = (code: keyof typeof t.undo.items, params: Record<string, string>) =>
     t.undo.items[code](params)
