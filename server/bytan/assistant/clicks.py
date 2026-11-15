@@ -118,7 +118,14 @@ def _dispatch(ts: TurnState, purpose: str, ref: str, option: str, view: PlanView
         return Click(f"[click: switched to {option}]", term_label(lang, terms[option]))
 
     if purpose == "choose_elective":
-        _student_ops(ts, [ChooseElectiveOp(slot=ref.upper(), code=option.upper())])
+        after = _student_ops(ts, [ChooseElectiveOp(slot=ref.upper(), code=option.upper())])
+        # The next empty slot is the next decision, as after a text turn (questions.settle).
+        slot = next((s.code for s in after.slots if not s.choice and not s.skipped), None)
+        if after.stage == "courses" and slot:
+            try:
+                ts.ask(questions.build(ts, "choose_elective", slot))
+            except questions.QuestionError:
+                pass
         return Click(f"[click: chose {option} for slot {ref}]", option)
 
     if purpose == "choose_alternative":

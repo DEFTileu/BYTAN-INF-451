@@ -14,6 +14,7 @@ from bytan.assistant.turn_v2 import SYSTEM_PROMPT, run_turn_v2
 from bytan.config import Settings
 from bytan.db import MessageRow, SessionLocal
 from bytan.plan_service import PlanService
+from bytan.schemas import SkipSlotOp
 from tests.assistant_v2 import events, make_chat, make_env, run_turn, scripted
 
 
@@ -469,3 +470,11 @@ def test_a_second_stopped_first_sentence_ends_in_the_summary():
         frames = run_turn(env, make_chat(db, env), text="очисти слот")
     done = events(frames, "done")[0]["text"]
     assert "Ответ остановлен" in done and "98" not in done
+
+
+def test_choosing_one_elective_by_click_asks_about_the_next_empty_slot():
+    with SessionLocal() as db:
+        _, frames = clicked(db, ("choose_elective:INF3XX", ["INF361"]))
+        assert [(q["purpose"], q["ref"]) for q in events(frames, "question")] == [("choose_elective", "HUM3XX")]
+        _, frames = clicked(db, ("choose_elective:INF3XX", ["INF361"]), setup=[[SkipSlotOp(slot="HUM3XX")]])
+        assert events(frames, "question") == []

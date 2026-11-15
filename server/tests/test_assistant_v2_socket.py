@@ -70,8 +70,8 @@ def test_a_click_is_one_action_frame_and_never_calls_the_model(signed_in, client
     monkeypatch.setattr(llm, "stream_chat", forbidden)
     frames = raw_turn(client, new_chat(client), {
         "term_id": "s5", "action": {"question_id": "choose_elective:INF3XX", "option_ids": ["INF361"]}})
-    assert [f["event"] for f in frames] == ["plan", "delta", "done"]
-    assert "INF361" in frames[1]["data"]["text"]
+    assert [f["event"] for f in frames] == ["plan", "delta", "question", "done"]
+    assert "INF361" in frames[1]["data"]["text"] and frames[2]["data"]["ref"] == "HUM3XX"
 
 
 def test_the_greeting_is_an_action_too(signed_in, client, v2):
