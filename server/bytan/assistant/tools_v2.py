@@ -18,19 +18,20 @@ from bytan.assistant import questions, templates
 from bytan.assistant.contract import Purpose, SourceCard
 from bytan.assistant.facts import STATUS_VERDICT, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
-from bytan.assistant.templates import join, t
+from bytan.assistant.templates import join, step_phrase, t
 from bytan.domain.electives import tags_for
-from bytan.domain.eligibility import check_course
 from bytan.domain.grades import gpa
-from bytan.domain.plan import plan_slots
+from bytan.domain.plan import plan_slots, step_text
 from bytan.domain.term import last_final_semester, next_semester
 from bytan.plan_service import PlanError, describe_op
 from bytan.schemas import (
-    AddOp, ChooseElectiveOp, ClearElectiveOp, FreeDayPref, InterestTag, OpResult, PinOp, PlanOp, PlanOpsResult,
-    PlanView, RemoveOp, RestoreOp, SetPreferencesOp, SkipSlotOp, TimeInput, UnpinOp, Weekday,
+    AddOp, ChooseElectiveOp, ClearElectiveOp, CourseFacts, CourseSections, FreeDayPref, InterestTag, OpResult, PinOp,
+    PlanOp, PlanOpsResult, PlanView, RemoveOp, RestoreOp, Section, SetPreferencesOp, SkipSlotOp, TimeInput, UnpinOp,
+    Weekday,
 )
 
 log = logging.getLogger(__name__)
+MAX_BUNDLES = 12
 VERDICT_OF_STATUS = {**STATUS_VERDICT, "passed": "neutral", "in_progress": "neutral", "no_data": "neutral"}
 
 def _norm(value: Any) -> Any:
@@ -236,17 +237,13 @@ def envelope(out: ToolOut) -> dict[str, Any]:
 
 def _versioned(ts: TurnState, call: Callable[[int | None], Any]) -> Any:
     """Run `call(expected_version)` against the version this turn last saw (§7.5). A conflict means the student
-    changed the plan: the turn is told (StaleVersion), nothing is overwritten. One exception: a plan whose only
-    news is its version number. Opening a plan with a registered course whose section is unknown bumps the
-    version on every read (a PlanService gap), so such a conflict is retried on the newest plan."""
+    changed the plan: the turn is told (StaleVersion), nothing is overwritten."""
     try:
         return call(ts.version)
     except PlanError as error:
-        if error.error != "version_conflict" or error.view is None:
-            raise
-        if ts.view is None or ts.view.model_dump(exclude={"version"}) != error.view.model_dump(exclude={"version"}):
+        if error.error == "version_conflict" and error.view is not None:
             raise StaleVersion(error.view) from error
-        return call(None)
+        raise
 
 
 def _apply(ts: TurnState, ops: list[PlanOp]) -> PlanOpsResult:
@@ -283,22 +280,22 @@ def _issues(view: PlanView) -> list[dict[str, Any]]:
     return [{"code": i.code, "severity": i.severity, "ref": i.ref} for i in view.issues if i.severity != "info"]
 
 
-def _remember_refs(ts: TurnState, results: list[OpResult]) -> None:
+def _remember_refs(ts: TurnState, ops: list[PlanOp], results: list[OpResult]) -> None:
     """Name what the operations were about, so the answer may mention it; a refused course keeps its verdict."""
-    courses = ts.data().courses
-    for r in results:
+    for op, r in zip(ops, results, strict=True):
         ts.facts.name(r.ref, "ops")
-        if r.status == "rejected" and r.reason == "not_eligible" and r.ref in courses:
-            missing = [(c, courses[c].title if c in courses else "") for c in r.params.get("codes", "").split(",") if c]
-            c = courses[r.ref]
-            ts.facts.course(r.ref, f"c{len(ts.calls) + 1}", title=c.title, credits=c.credits, verdict="locked",
-                            missing=missing or None)
-        for code in r.params.get("codes", "").split(","):
-            if code:
-                ts.facts.name(code, "ops")
+        code = getattr(op, "code", None) or r.ref  # a refused elective names the slot as its ref
+        if r.status == "rejected" and r.reason == "not_eligible":
+            found = _lookup(ts, code)
+            if found:
+                ts.facts.course(code, f"c{len(ts.calls) + 1}", title=found.title, credits=found.credits, verdict="locked",
+                                missing=[(m.code, m.title) for m in found.missing] or None)
+        for named in ",".join(r.params.get(k, "") for k in ("missing", "missing_co", "codes")).split(","):
+            if named:
+                ts.facts.name(named, "ops")
 
 
-def _item(op: PlanOp | None, r: OpResult) -> dict[str, Any]:
+def _item(ts: TurnState, op: PlanOp | None, r: OpResult) -> dict[str, Any]:
     item = {"op": r.op, "ref": r.ref, "status": r.status}
     if op is not None and getattr(op, "code", None) and op.code != r.ref:
         item["code"] = op.code
@@ -310,6 +307,9 @@ def _item(op: PlanOp | None, r: OpResult) -> dict[str, Any]:
         item["message"] = r.message
     if r.confirm_id:
         item["confirm_id"] = r.confirm_id
+    fact = ts.facts.courses.get(getattr(op, "code", None) or r.ref) if r.reason == "not_eligible" else None
+    if fact and fact.missing:  # _remember_refs found them: the prerequisites not passed, with titles
+        item["missing"] = [{"code": c, "title": title} for c, title in fact.missing]
     return item
 
 
@@ -332,7 +332,7 @@ def _record(ts: TurnState, ops: list[PlanOp], results: list[OpResult], changed: 
 
 def _action(op: PlanOp) -> str:
     if op.op != "set_preferences":
-        return describe_op(op)
+        return step_text(describe_op(op))
     parts = []
     for f in op.free_days or []:
         parts.append(f"{f.day} free ({'hard' if f.hard else 'soft'})")
@@ -361,21 +361,43 @@ def _changed(result: PlanOpsResult) -> int:
     return len(set(result.diff.sections_added) | set(result.diff.sections_removed))
 
 
-def _verdict(ts: TurnState, view: PlanView, code: str):
-    """(status, reason, reason_code, params, missing) of a course, from the plan view or the rules."""
-    pc = next((c for c in view.courses if c.code == code), None)
+def _lookup(ts: TurnState, code: str) -> CourseFacts | None:
+    """The core's facts and verdict for a course; None when the data has no such course."""
+    try:
+        return ts.service.course(ts.term_id, code)
+    except PlanError as error:
+        if error.status == 404 and error.error == "not_found":
+            return None
+        raise
+
+
+def _status(found: CourseFacts) -> str:
+    """A course outside the plan, in the words the plan view uses for the ones inside it."""
+    if found.reason_code == "already_passed":
+        return "passed"
+    if found.reason_code == "in_progress":
+        return "in_progress"
+    if found.eligible is False:
+        return "locked"
+    if found.eligible is None:
+        return "prereq_unknown"
+    return "provisional" if found.provisional_for else "retake" if found.reason_code == "retake_open" else "available"
+
+
+def _plan_course(view: PlanView, code: str):
+    return next((c for c in view.courses if c.code == code), None)
+
+
+def _course_status(ts: TurnState, view: PlanView, code: str) -> str:
+    pc = _plan_course(view, code)
     if pc:
-        return pc.status, pc.reason, pc.reason_code, pc.params, pc.missing
-    ctx = ts.ctx()
-    course = ctx.courses.get(code)
-    if course is None:
-        return "no_data", "No course data", "no_course_data", {}, []
-    provisional = {r.code for r in ctx.rows if r.in_progress and r.semester < ctx.term.semester}
-    check = check_course(course, ctx.student, {c.code for c in view.courses} | {code}, provisional)
-    status = ("passed" if check.reason_code == "already_passed" else "in_progress" if check.reason_code == "in_progress"
-              else "locked" if check.eligible is False else "prereq_unknown" if check.eligible is None
-              else "provisional" if check.provisional_for else "retake" if check.retake else "available")
-    return status, check.reason, check.reason_code, check.params, check.missing
+        return pc.status
+    found = _lookup(ts, code)
+    return _status(found) if found else "no_data"
+
+
+def _refs(refs) -> list[dict[str, str]]:
+    return [{"code": r.code, "title": r.title} for r in refs]
 
 
 # ---------- reading ----------
@@ -383,19 +405,18 @@ def _verdict(ts: TurnState, view: PlanView, code: str):
 @tool(Nothing, "The student's academic record: program, year, semesters closed, credits earned, GPA estimate, failed "
                "and current courses. No per-course grades.")
 def get_academic_record(ts: TurnState, args: Nothing) -> ToolOut:
-    data = ts.data()
-    graded = [r for r in data.rows if r.grade and not r.in_progress]
+    ctx = ts.ctx()
+    graded = [r for r in ctx.rows if r.grade and not r.in_progress]
     if not graded:
         return ToolOut("insufficient_data", "The study plan has no results yet, so there is no record to show.")
-    ctx = ts.ctx()
     source = f"c{len(ts.calls) + 1}"
-    earned = sum(r.credits for r in data.rows if r.passed)
-    titles = {r.code: r.title for r in data.rows}
-    failed = sorted(ctx.student.failed - {r.code for r in data.rows if r.in_progress})
-    current = sorted(r.code for r in data.rows if r.in_progress)
-    year = ts.env.account.year or math.ceil(next_semester(data.rows) / 2)
-    record = {"program": data.program or ts.env.account.program, "year": year,
-              "semesters_closed": last_final_semester(data.rows), "credits_earned": earned,
+    earned = sum(r.credits for r in ctx.rows if r.passed)
+    titles = {r.code: r.title for r in ctx.rows}
+    failed = sorted(ctx.student.failed - {r.code for r in ctx.rows if r.in_progress})
+    current = sorted(r.code for r in ctx.rows if r.in_progress)
+    year = ts.env.account.year or math.ceil(next_semester(ctx.rows) / 2)
+    record = {"program": ctx.student.program, "year": year,
+              "semesters_closed": last_final_semester(ctx.rows), "credits_earned": earned,
               "gpa": gpa((r.grade, r.credits) for r in graded), "failed": failed, "in_progress": current}
     ts.facts.credits(earned, source)
     for code in failed + current:
@@ -451,7 +472,7 @@ def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
     hits.sort(key=lambda c: (c["code"] not in planned, q not in c["code"].casefold(), c["code"]))
     source, out = f"c{len(ts.calls) + 1}", []
     for c in hits[:8]:
-        status = _verdict(ts, view, c["code"])[0]
+        status = _course_status(ts, view, c["code"])
         ts.facts.course(c["code"], source, title=c["title"], credits=c["credits"], verdict=VERDICT_OF_STATUS[status])
         out.append({**c, "in_plan": c["code"] in planned, "status": status})
     return ToolOut(data={"matches": out, "total": len(hits)}, note="" if out else "no course matches the query")
@@ -459,14 +480,24 @@ def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
 
 def _course_facts(ts: TurnState, view: PlanView, code: str, source: str) -> tuple[dict[str, Any], SourceCard]:
     ctx = ts.ctx()
-    course = ctx.courses.get(code)
-    row = next((r for r in ctx.rows if r.code == code and not r.is_slot), None)
-    option = next((o for opts in ctx.elective_options.values() for o in opts or [] if o.code == code), None)
-    if course is None and row is None and option is None:
-        raise questions.QuestionError(f"there is no course {code}; use find_courses to look it up")
-    title = course.title if course else row.title if row else option.title
-    credits = course.credits if course else row.credits if row else option.credits
-    status, reason, reason_code, params, missing = _verdict(ts, view, code)
+    found = _lookup(ts, code)
+    if found is None:  # the study plan or an elective list names it, but the data has no course record for it
+        row = next((r for r in ctx.rows if r.code == code and not r.is_slot), None)
+        option = next((o for opts in ctx.elective_options.values() for o in opts or [] if o.code == code), None)
+        named = row or option
+        if named is None:
+            raise questions.QuestionError(f"there is no course {code}; use find_courses to look it up")
+        ts.facts.course(code, source, title=named.title, credits=named.credits)
+        facts = {"code": code, "title": named.title, "credits": named.credits, "kind": row.kind if row else "elective",
+                 "semester": row.semester if row else None, "in_plan": _plan_course(view, code) is not None,
+                 "status": "no_data", "reason": "No course data", "reason_code": "no_course_data", "params": {},
+                 "missing": []}
+        return facts, SourceCard(kind="course", tool="get_course", ref=code, data={
+            "code": code, "title": named.title, "credits": named.credits, "status": "no_data",
+            "reason_code": "no_course_data"})
+    pc = _plan_course(view, code)
+    status = pc.status if pc else _status(found)
+    verdict = VERDICT_OF_STATUS[status]
 
     def node(c: str, depth: int) -> dict[str, Any]:
         prereq = ctx.courses.get(c)
@@ -477,36 +508,42 @@ def _course_facts(ts: TurnState, view: PlanView, code: str, source: str) -> tupl
             out["requires"] = [node(r, depth + 1) for r in prereq.requires]
         return out
 
-    chain = [node(c, 1) for c in (course.requires if course else []) if status == "locked"]
-    opens = [{"code": c.code, "title": c.title} for c in ctx.courses.values()
-             if code in c.requires and c.code not in ctx.student.passed][:6]
-    sections = course.sections if course else []
-    facts = {"code": code, "title": title, "credits": credits, "kind": course.kind if course else (row.kind if row else "elective"),
-             "semester": course.semester if course else (row.semester if row else None),
-             "in_plan": any(c.code == code for c in view.courses), "status": status, "reason": reason,
-             "reason_code": reason_code, "params": params, "missing": missing, "prerequisite_chain": chain, "opens": opens,
-             "sections": {"lectures": sum(s.kind == "lecture" for s in sections),
-                          "practices": sum(s.kind == "practice" for s in sections),
-                          "labs": sum(s.kind == "lab" for s in sections),
-                          "with_seats": sum(s.seats_left > 0 for s in sections),
-                          "seats_left": sum(s.seats_left for s in sections)}}
-    if course:
-        ts.facts.course_data(course, source, VERDICT_OF_STATUS[status])
-    titles = {m: (ctx.courses[m].title if m in ctx.courses else "") for m in missing}
-    ts.facts.course(code, source, title=title, credits=credits, verdict=VERDICT_OF_STATUS[status],
-                    missing=[(m, titles[m]) for m in missing] if status == "locked" else None)
-    for c in opens:
-        ts.facts.course(c["code"], source, title=c["title"])
-    kind = "locked" if status == "locked" else "course"
-    card = SourceCard(kind=kind, tool="get_course", ref=code, data={
-        "code": code, "title": title, "credits": credits, "status": status, "reason_code": reason_code, "params": params,
-        "missing": [{"code": m, "title": titles[m]} for m in missing], "chain": chain, "opens": opens[:3],
-        "sections": facts["sections"], "semester": facts["semester"]})
+    chain = [node(r.code, 1) for r in found.requires if status == "locked"]
+    opens = _refs(found.unlocks[:6])
+    summary = _section_counts(found.sections)
+    facts = {"code": code, "title": found.title, "credits": found.credits, "kind": found.kind,
+             "semester": found.semester, "in_plan": found.in_plan, "source": found.source, "status": status,
+             "reason": found.reason, "reason_code": found.reason_code, "params": found.params,
+             "missing": _refs(found.missing), "provisional_for": _refs(found.provisional_for),
+             "corequires": _refs(found.corequires), "prerequisite_chain": chain, "opens": opens, "sections": summary}
+    ts.facts.course(code, source, title=found.title, credits=found.credits, verdict=verdict,
+                    missing=[(m.code, m.title) for m in found.missing] if status == "locked" else None)
+    if found.sections:
+        ts.facts.course_sections(found.sections, source)
+    for ref in [*found.requires, *found.corequires, *found.provisional_for, *found.unlocks[:6]]:
+        ts.facts.course(ref.code, source, title=ref.title)
+    card = SourceCard(kind="locked" if status == "locked" else "course", tool="get_course", ref=code, data={
+        "code": code, "title": found.title, "credits": found.credits, "status": status, "reason_code": found.reason_code,
+        "params": found.params, "missing": facts["missing"], "chain": chain, "opens": opens[:3], "sections": summary,
+        "semester": found.semester})
     return facts, card
 
 
-@tool(CourseIn, "Facts about one course: credits, the verdict for this student and why, the chain of missing "
-                "prerequisites when it is locked, what it opens, and a summary of its sections.")
+def _unique_sections(sections: CourseSections | None) -> list[Section]:
+    """Every section some bundle the portal accepts uses, once."""
+    return list({s.id: s for b in (sections.bundles if sections else []) for s in b.sections}.values())
+
+
+def _section_counts(sections: CourseSections | None) -> dict[str, int]:
+    unique = _unique_sections(sections)
+    return {"lectures": sum(s.kind == "lecture" for s in unique), "practices": sum(s.kind == "practice" for s in unique),
+            "labs": sum(s.kind == "lab" for s in unique), "with_seats": sum(s.seats_left > 0 for s in unique),
+            "seats_left": sum(s.seats_left for s in unique)}
+
+
+@tool(CourseIn, "Facts about one course: credits, the verdict for this student and why (missing prerequisites come "
+                "with titles), the chain of missing prerequisites when it is locked, what it opens, and a summary "
+                "of its sections.")
 def get_course(ts: TurnState, args: CourseIn) -> ToolOut:
     view = ts.view or ts.current_view()
     data, card = _course_facts(ts, view, args.code, f"c{len(ts.calls) + 1}")
@@ -548,20 +585,32 @@ def get_elective_options(ts: TurnState, args: SlotIn) -> ToolOut:
 
 
 def _sections(ts: TurnState, view: PlanView, code: str, source: str) -> tuple[dict[str, Any], SourceCard] | None:
-    course = ts.ctx().courses.get(code)
-    if course is None or not course.sections:
+    try:
+        found = ts.service.sections(ts.term_id, code)
+    except PlanError as error:
+        if error.status == 404 and error.error == "not_found":
+            return None
+        raise
+    if not found.bundles:
         return None
-    ts.facts.course_data(course, source)
+    ts.facts.course_sections(found, source)
     held = set(view.timetable.section_ids) if view.timetable else set()
     items = [{"id": s.id, "kind": s.kind, "instructor": s.instructor, "seats_left": s.seats_left,
               "meetings": [{"day": sl.weekday, "start": sl.start, "end": sl.end, "room": sl.room} for sl in s.slots],
-              "children": s.children, "in_timetable": s.id in held, "pinned": s.id in view.pins} for s in course.sections]
-    data = {"code": code, "sections": items, "links_known": course.links_known}
+              "children": s.children, "in_timetable": s.id in held, "pinned": s.id in view.pins}
+             for s in _unique_sections(found)]
+    # The combinations the portal accepts, the ones that fit the timetable first.
+    ranked = sorted(found.bundles, key=lambda b: (not b.current, not b.fits, -b.seats_left))
+    bundles = [{"sections": b.section_ids, "seats_left": b.seats_left, "fits": b.fits, "current": b.current,
+                "pinned": b.pinned} for b in ranked[:MAX_BUNDLES]]
+    data = {"code": code, "sections": items, "bundles": bundles, "bundles_total": len(found.bundles),
+            "registered": found.registered, "links_known": found.links_known}
     return data, SourceCard(kind="sections", tool="get_sections", ref=code, data=data)
 
 
 @tool(CourseIn, "The sections of a course (lectures with their practices and labs): times, instructors, seats, "
-                "and which ones are in the timetable now.")
+                "which ones are in the timetable now, and the combinations the portal accepts with whether each "
+                "fits the rest of the timetable.")
 def get_sections(ts: TurnState, args: CourseIn) -> ToolOut:
     view = ts.view or ts.current_view()
     built = _sections(ts, view, args.code, f"c{len(ts.calls) + 1}")
@@ -582,12 +631,12 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
     ops += [ClearElectiveOp(slot=s) for s in args.clear_electives] + [SkipSlotOp(slot=s) for s in args.skip_slots]
     ops += [PinOp(section_id=s) for s in args.pin] + [UnpinOp(section_id=s) for s in args.unpin]
     result = _apply(ts, ops)
-    _remember_refs(ts, result.results)
+    _remember_refs(ts, ops, result.results)
     changed = _changed(result)
     confirms = _record(ts, ops, result.results, changed)
     for ref in confirms:
         _ask_confirm(ts, ref)
-    items = [_item(op, r) for op, r in zip(ops, result.results, strict=True)]
+    items = [_item(ts, op, r) for op, r in zip(ops, result.results, strict=True)]
     view = result.view
     data = {"items": items, "diff": result.diff.model_dump(mode="json"), "credits": view.credits,
             "credit_limit": view.credit_limit, "stage": view.stage, "issues": _issues(view),
@@ -617,7 +666,7 @@ def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
     view = result.view
     if r.status == "rejected":
         return ToolOut("validation_error", r.message or "the wishes were not accepted", view=view,
-                       data={"items": [_item(op, r)]})
+                       data={"items": [_item(ts, op, r)]})
     data: dict[str, Any] = {"preferences": view.preferences.model_dump(mode="json", exclude_defaults=False),
                             "interests": view.interests, "timetable": timetable_summary(view, changed),
                             "credits": view.credits}
@@ -655,7 +704,7 @@ def get_alternatives(ts: TurnState, args: Nothing) -> ToolOut:
 
 @tool(AlternativeIn, "Make one of the alternatives from get_alternatives the plan's timetable.")
 def select_alternative(ts: TurnState, args: AlternativeIn) -> ToolOut:
-    result = _versioned(ts, lambda version: ts.service.select(ts.term_id, args.alternative_id.upper(), version, ts.turn_id))
+    result = _versioned(ts, lambda version: ts.service.select(ts.term_id, args.alternative_id.upper(), version, ts.turn_id, "assistant"))
     ts.set_view(result.view)
     r = result.results[0]
     ts.ops_log.append(f"select:{r.ref}:{r.status}")
@@ -674,20 +723,18 @@ def refresh_seats(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.view or ts.current_view()
     if view.term.mode != "live":
         return ToolOut("insufficient_data", "This semester is a preview: it has no sections, so there are no seats.")
-    before = {s.id: s.seats_left for c in ts.data().courses.values() for s in c.sections}
-    fresh = ts.service.refresh_seats(ts.term_id)
+    refreshed = ts.service.refresh_seats(ts.term_id)
     ts.reload()
+    fresh = ts.set_view(refreshed.view)
     source = f"c{len(ts.calls) + 1}"
     held = set(fresh.timetable.section_ids) if fresh.timetable else set()
     held |= {r.section_id for r in (fresh.final.rows if fresh.final else [])}
-    after = {s.id: (c.code, s.seats_left) for c in ts.data().courses.values() for s in c.sections}
-    changes = [{"section": i, "before": before.get(i), "after": after[i][1]} for i in sorted(held)
-               if i in after and before.get(i) != after[i][1]]
-    ts.set_view(fresh)
-    for i in held:
-        if i in after:
-            ts.facts.section(i, after[i][0], source, seats=after[i][1])
-    full = [i for i in sorted(held) if i in after and after[i][1] == 0]
+    seats = {s.id: s for c in ts.ctx().courses.values() for s in c.sections}
+    changes = [{"section": c.section_id, "before": c.seats_before, "after": c.seats_after} for c in refreshed.changed]
+    for i in held | {c["section"] for c in changes}:
+        if i in seats:
+            ts.facts.section(i, seats[i].course_code, source, seats=seats[i].seats_left)
+    full = [i for i in sorted(held) if i in seats and seats[i].seats_left == 0]
     ts.say(t(ts.lang, "seats_done"), "seats refreshed")
     if changes:
         ts.say(t(ts.lang, "seats_changed", changes=join([f"{c['section']}: {c['after']}" for c in changes])))
@@ -748,16 +795,18 @@ def _issue_list(issues) -> list[dict[str, Any]]:
 def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.view or ts.current_view()
     try:
-        result = ts.service.undo(ts.term_id)
+        result = ts.service.undo(ts.term_id, "assistant")
     except PlanError as error:
         if error.error == "nothing_to_undo":
             ts.say(t(ts.lang, "undo_none"))
             return _error("There is nothing to undo.")
         raise
-    summary = view.last_step.summary if view.last_step else ""
+    step = view.last_step
+    summary = step.summary if step else ""
     ts.set_view(result.view)
     ts.ops_log.append("undo")
-    ts.say(t(ts.lang, "undo_done", summary=summary), f"undo ({summary})")
+    ts.say(t(ts.lang, "undo_done", summary=join([step_phrase(ts.lang, i) for i in step.items]) if step else ""),
+           f"undo ({summary})")
     return ToolOut(data={"undone": summary, "diff": result.diff.model_dump(mode="json"), "credits": result.view.credits,
                          "timetable": timetable_summary(result.view, _changed(result))}, view=result.view)
 

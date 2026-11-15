@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 from bytan.assistant.runtime import TurnState
@@ -23,9 +23,15 @@ def esc(text: str, limit: int = 2000) -> str:
     return " ".join(text.split())[:limit].replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _names(refs) -> str:
+    return ", ".join(f"{r.code} {esc(r.title, 60)}" for r in refs)
+
+
 def _status(c) -> str:
     if c.status == "locked":
-        return f"locked (needs {', '.join(c.missing)})" if c.missing else "locked"
+        return f"locked (needs {_names(c.missing)})" if c.missing else "locked"
+    if c.status == "provisional" and c.provisional_for:
+        return f"eligible (opens if {_names(c.provisional_for)} is passed)"
     return STATUS_TEXT.get(c.status, c.status)
 
 
@@ -35,17 +41,17 @@ def _ago(then: datetime, now: datetime) -> str:
 
 
 def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
-    data = ts.data()
+    ctx = ts.ctx()
     now = ts.env.clock()
-    grades = {r.code: r.grade for r in data.rows if r.grade and not r.in_progress}
+    grades = {r.code: r.grade for r in ctx.rows if r.grade and not r.in_progress}
     account = ts.env.account
     year = account.year or math.ceil(view.term.semester / 2)
-    earned = sum(r.credits for r in data.rows if r.passed)
+    earned = sum(r.credits for r in ctx.rows if r.passed)
     seats = (f"seats refreshed {view.seats_checked_at:%H:%M} ({_ago(view.seats_checked_at, now)})"
              if view.seats_checked_at else "seats not refreshed")
-    lines = [f'<state version="{view.version}" today="{(data.today or date.today()).isoformat()}">',
+    lines = [f'<state version="{view.version}" today="{ts.today().isoformat()}">',
              f"term: {view.term.label} · curriculum semester {view.term.semester} · mode={view.term.mode} · {seats}",
-             f"student: {esc(data.program or account.program)} · year {year} · earned {earned} cr · "
+             f"student: {esc(ctx.student.program)} · year {year} · earned {earned} cr · "
              f"credit guide {view.credit_limit} (informational, never blocks)",
              f"reply_language: {ts.lang}",
              f"stage: {view.stage} · next: " + ("; ".join(a.replace(":", " ") for a in view.next_actions) or "none"),

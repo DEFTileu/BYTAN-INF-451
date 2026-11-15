@@ -39,7 +39,7 @@ class Click:
 def brief(ts: TurnState, view: PlanView) -> None:
     """The term's opening summary, from the plan view alone (§8.2)."""
     lang = ts.lang
-    rows = {r.code: r.grade for r in ts.data().rows if r.grade and not r.in_progress}
+    rows = {r.code: r.grade for r in ts.ctx().rows if r.grade and not r.in_progress}
     ts.say(t(lang, "brief_live" if view.term.mode == "live" else "brief_preview", label=term_label(lang, view.term)))
     ts.say(t(lang, "brief_plan", n=len(view.courses), credits=view.credits, limit=view.credit_limit))
     open_slots = [s.group or s.code for s in view.slots if not s.choice and not s.skipped]
@@ -119,7 +119,7 @@ def _dispatch(ts: TurnState, purpose: str, ref: str, option: str, view: PlanView
         return Click(f"[click: chose {option} for slot {ref}]", option)
 
     if purpose == "choose_alternative":
-        result = ts.service.select(ts.term_id, option.upper(), None, ts.turn_id)
+        result = ts.service.select(ts.term_id, option.upper(), None, ts.turn_id, "student")
         ts.set_view(result.view)
         r = result.results[0]
         ts.ops_log.append(f"select:{r.ref}:{r.status}")
@@ -184,7 +184,7 @@ def _confirm(ts: TurnState, ref: str, option: str, view: PlanView) -> Click:
             ts.say(t(lang, "no_changes"))
     elif kind == "repair":
         if option == "replace":
-            result = ts.service.apply_repair(ts.term_id, rest, None, ts.turn_id)
+            result = ts.service.apply_repair(ts.term_id, rest, None, ts.turn_id, "student")
             ts.set_view(result.view)
             r = result.results[0]
             ts.say(templates.render_op(lang, None, r), "replaced sections" if r.status == "applied" else None)

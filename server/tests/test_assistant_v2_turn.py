@@ -338,13 +338,32 @@ def test_confirm_repair_keep_dismisses_and_others_offers_alternatives():
         service.apply("s5", [ChooseElectiveOp(slot="INF3XX", code="INF361"), PinOp(section_id="INF361-01P")], "student", None, "s")
         service.finalize("s5", True)
         env.loader.seats["INF361-01P"] = 0
-        view = service.refresh_seats("s5")
+        view = service.refresh_seats("s5").view
         ref = f"repair:{view.repair.id}"
         others = run_turn(env, chat, action=(f"confirm:{ref}", ["others"]))
         assert events(others, "question")[0]["purpose"] == "choose_alternative"
         kept = run_turn(env, chat, action=(f"confirm:{ref}", ["keep"]))
         assert "Kept the timetable" in events(kept, "done")[0]["text"]
         assert service.view("s5").repair is None
+
+
+def test_a_click_on_an_alternative_or_a_replacement_is_the_students_step_in_the_history():
+    from bytan.schemas import ChooseElectiveOp, PinOp
+    with SessionLocal() as db:
+        env = make_env(db)
+        service = PlanService(db, env.account, env.loader)
+        chosen = service.alternatives("s5").alternatives[-1].id
+        run_turn(env, make_chat(db, env), action=("choose_alternative", [chosen]))
+        step = service.view("s5").last_step
+        assert step.actor == "student" and [i.code for i in step.items] == ["select_alternative"]
+
+        service.apply("s5", [ChooseElectiveOp(slot="INF3XX", code="INF361"), PinOp(section_id="INF361-01P")], "student", None, "s")
+        service.finalize("s5", True)
+        env.loader.seats["INF361-01P"] = 0
+        ref = f"repair:{service.refresh_seats('s5').view.repair.id}"
+        run_turn(env, make_chat(db, env), action=(f"confirm:{ref}", ["replace"]))
+        step = service.view("s5").last_step
+        assert step.actor == "student" and [i.code for i in step.items] == ["apply_repair"]
 
 
 def test_a_clarify_click_goes_to_the_model_as_the_students_words():

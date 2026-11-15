@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from bytan.assistant.contract import QuestionV2, SourceCard
 from bytan.assistant.facts import Facts
 from bytan.db import Account
 from bytan.domain.plan import PlanContext
-from bytan.plan_service import CurriculumData, CurriculumLoader, PlanService, context_from
+from bytan.plan_service import CurriculumLoader, PlanService
 from bytan.schemas import PlanView
 
 # §8.2: at most 5 rounds and 8 tool calls in a text turn; §8.10: a tool that keeps failing is given up on.
@@ -72,7 +72,7 @@ class TurnState:
         self.facts = Facts()
         self.view: PlanView | None = None
         self.version_start: int | None = None
-        self._data: CurriculumData | None = None
+        self._ctx: dict[str, PlanContext] = {}
         self.calls: list[Call] = []
         self.candidates: list[Candidate] = []
         self.question: QuestionV2 | None = None
@@ -91,17 +91,20 @@ class TurnState:
 
     # ---------- data ----------
 
-    def data(self) -> CurriculumData:
-        if self._data is None:
-            self._data = self.env.loader(False)
-        return self._data
+    def ctx(self, term_id: str | None = None) -> PlanContext:
+        """The curriculum, student and courses of a term, from the service. It holds until the seats are refreshed."""
+        term_id = term_id or self.term_id
+        if term_id not in self._ctx:
+            self._ctx[term_id] = self.service.context(term_id)
+        return self._ctx[term_id]
+
+    def today(self) -> date:
+        """The data's own "today" (the demo pins it); PlanContext does not carry it."""
+        return self.env.loader(False).today or date.today()
 
     def reload(self) -> None:
         """Seats were force-refreshed: read the data again."""
-        self._data = None
-
-    def ctx(self, term_id: str | None = None) -> PlanContext:
-        return context_from(self.data(), self.env.account, term_id or self.term_id)
+        self._ctx.clear()
 
     # ---------- the plan as the turn last saw it ----------
 
@@ -114,7 +117,7 @@ class TurnState:
         self.view = view
         if self.version_start is None:
             self.version_start = view.version
-        self.facts.view(view, self.data().courses)
+        self.facts.view(view, self.ctx().courses)
         return view
 
     def current_view(self) -> PlanView:

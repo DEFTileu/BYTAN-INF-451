@@ -5,10 +5,12 @@ import json
 import pytest
 
 from bytan.assistant import questions
+from bytan.assistant.runtime import TurnState
 from bytan.assistant.tools_v2 import TOOLS, envelope, openai_tools, run_tool
 from bytan.db import SessionLocal
 from bytan.schemas import ChooseElectiveOp
-from tests.assistant_v2 import make_ts
+from tests.assistant_v2 import make_env, make_ts
+from tests.evals.harness import DemoLoader
 
 EXPECTED = {"get_academic_record", "find_courses", "get_course", "get_elective_options", "get_sections", "edit_plan",
             "set_preferences", "get_alternatives", "select_alternative", "refresh_seats", "finalize_plan",
@@ -88,6 +90,16 @@ def test_a_refused_course_is_a_validation_error_with_the_rule(ts):
     assert out.data["items"][0]["reason"] == "not_eligible"
 
 
+def test_a_refused_course_names_its_missing_prerequisites_with_titles_even_for_a_slot():
+    with SessionLocal() as db:
+        ts = make_ts(db, term="s6")
+        out = run_tool(ts, "edit_plan", '{"electives": [{"slot": "INF4XX", "code": "INF456"}]}')
+        item = out.data["items"][0]
+        assert item["ref"] == "INF4XX" and item["params"] == {"missing": "INF361"}
+        assert item["missing"] == [{"code": "INF361", "title": "Machine Learning"}]
+        assert ts.facts.courses["INF456"].missing == [("INF361", "Machine Learning")]  # the answer may name them
+
+
 def test_one_edit_with_several_items_reports_each(ts):
     out = run_tool(ts, "edit_plan", '{"add": ["INF271", "INF451"]}')
     assert out.status == "ok"
@@ -99,6 +111,27 @@ def test_the_academic_record_has_no_per_course_grades(ts):
     assert set(out.data) == {"program", "year", "semesters_closed", "credits_earned", "gpa", "failed", "in_progress"}
     assert out.data["failed"] == ["INF271"] and out.data["semesters_closed"] == 4
     assert out.card.kind == "record"
+
+
+def test_a_slot_row_in_progress_counts_as_the_course_it_names():
+    class Taken(DemoLoader):
+        """The portal shows the technical-elective slot as 'IP' with INF361 selected."""
+
+        def __call__(self, refresh):
+            data = super().__call__(refresh)
+            slot = next(r for r in data.rows if r.code == "INF3XX")
+            slot.grade, slot.passed, slot.in_progress, slot.selected_code, slot.choosable = "IP", False, True, "INF361", False
+            return data
+
+    with SessionLocal() as db:
+        env = make_env(db)
+        env.loader = Taken()
+        ts = TurnState(env, "s5", "en")
+        ts.current_view()
+        assert run_tool(ts, "get_academic_record", "{}").data["in_progress"] == ["INF361"]
+        course = run_tool(ts, "get_course", '{"code": "INF361"}').data
+        assert (course["status"], course["title"], course["source"]) == ("registered", "Machine Learning", "registered")
+        assert "INF3XX" not in [s.code for s in ts.view.slots]
 
 
 def test_find_courses_reads_a_topic_in_russian_and_gives_the_slot(ts):
@@ -114,9 +147,28 @@ def test_find_courses_by_code_in_the_plan(ts):
 
 def test_get_course_explains_a_locked_course_with_its_chain(ts):
     out = run_tool(ts, "get_course", '{"code": "INF451"}')
-    assert out.data["status"] == "locked" and out.data["missing"] == ["INF351"]
+    assert out.data["status"] == "locked" and [m["code"] for m in out.data["missing"]] == ["INF351"]
+    assert out.data["missing"][0]["title"] and out.card.data["missing"] == out.data["missing"]
     assert out.data["prerequisite_chain"][0]["code"] == "INF351"
     assert out.card.kind == "locked"
+
+
+def test_a_course_outside_the_plan_gets_the_cores_verdict_in_the_plans_words():
+    with SessionLocal() as db:
+        ts = make_ts(db, overlay="add_drop", term="s6")  # INF351 is 'IP' in an earlier semester
+        provisional = run_tool(ts, "get_course", '{"code": "INF451"}').data
+        assert provisional["status"] == "provisional" and provisional["missing"] == []
+        assert provisional["provisional_for"] == [{"code": "INF351", "title": "Software Engineering"}]
+        assert run_tool(ts, "get_course", '{"code": "INF351"}').data["status"] == "in_progress"
+        found = run_tool(ts, "find_courses", '{"query": "INF45", "scope": "curriculum"}').data["matches"]
+        statuses = {m["code"]: m["status"] for m in found}
+        assert (statuses["INF451"], statuses["INF455"], statuses["INF453"]) == ("provisional", "locked", "available")
+
+
+def test_a_passed_course_is_passed_and_one_that_opens_others_names_them(ts):
+    assert run_tool(ts, "get_course", '{"code": "INF101"}').data["status"] == "passed"
+    opens = run_tool(ts, "get_course", '{"code": "INF372"}').data["opens"]
+    assert opens == [{"code": "INF455", "title": "Advanced Web Engineering"}]
 
 
 def test_get_course_for_an_unknown_code_points_to_find_courses(ts):
@@ -144,6 +196,14 @@ def test_get_sections_lists_times_seats_and_what_is_in_the_timetable(ts):
     assert run_tool(ts, "get_sections", '{"code": "INF451"}').status == "insufficient_data"
 
 
+def test_get_sections_names_the_combinations_the_portal_accepts_and_whether_they_fit(ts):
+    data = run_tool(ts, "get_sections", '{"code": "INF351"}').data
+    assert data["bundles_total"] == len(data["bundles"]) == 5
+    assert data["bundles"][0] == {"sections": ["INF351-03N", "INF351-03P"], "seats_left": 9, "fits": True,
+                                  "current": True, "pinned": False}
+    assert all(set(b["sections"]) <= {s["id"] for s in data["sections"]} for b in data["bundles"])
+
+
 def test_set_preferences_normalizes_times_and_reports_the_timetable(ts):
     out = run_tool(ts, "set_preferences", '{"earliest_start": {"time": "10", "hard": true}}')
     assert out.status == "ok" and out.data["preferences"]["earliest_start"] == {"time": "10:00", "hard": True}
@@ -161,6 +221,7 @@ def test_get_alternatives_then_select(ts):
     chosen = out.data["alternatives"][-1]["id"]
     picked = run_tool(ts, "select_alternative", json.dumps({"alternative_id": chosen}))
     assert picked.status == "ok" and picked.view.can_undo
+    assert picked.view.last_step.actor == "assistant"  # the history says who did it
     assert run_tool(ts, "select_alternative", '{"alternative_id": "Z"}').status == "validation_error"
 
 
@@ -169,6 +230,28 @@ def test_refresh_seats_and_finalize_in_a_preview_term_say_there_is_nothing_to_do
         preview = make_ts(db, term="s6")
         assert run_tool(preview, "refresh_seats", "{}").status == "insufficient_data"
         assert run_tool(preview, "finalize_plan", "{}").status == "validation_error"
+
+
+def test_refresh_seats_reports_the_seat_changes_the_core_found():
+    class Drifted(DemoLoader):
+        """The portal moved a section to no seats since the cache was filled."""
+
+        def __call__(self, refresh):
+            data = super().__call__(refresh)
+            for course in data.courses.values():
+                for s in course.sections:
+                    if refresh and s.id == "INF351-02P":
+                        s.seats_left = 0
+            return data
+
+    with SessionLocal() as db:
+        env = make_env(db)
+        env.loader = Drifted()
+        ts = TurnState(env, "s5", "en")
+        ts.current_view()
+        out = run_tool(ts, "refresh_seats", "{}")
+        assert out.status == "ok" and out.data["changes"] == [{"section": "INF351-02P", "before": 1, "after": 0}]
+        assert "Seats changed: INF351-02P: 0." in ts.sentences
 
 
 def test_finalize_asks_before_it_builds_with_warnings(ts):
@@ -184,6 +267,14 @@ def test_finalize_builds_the_checklist_when_nothing_is_open(ts):
     out = run_tool(ts, "finalize_plan", "{}")
     assert out.data["status"] == "done" and out.card.kind == "checklist"
     assert ts.service.view("s5").final is not None
+
+
+def test_undo_tells_the_student_what_was_undone_in_their_language():
+    with SessionLocal() as db:
+        ts = make_ts(db, lang="ru")
+        run_tool(ts, "edit_plan", '{"add": ["INF271"]}')
+        out = run_tool(ts, "undo_last_change", "{}")
+        assert out.data["undone"] == "+INF271" and "Откатил: добавлен INF271." in ts.sentences
 
 
 def test_undo_with_nothing_to_undo_is_a_validation_error(ts):
@@ -233,12 +324,13 @@ def test_show_attaches_a_card_the_student_asked_for(ts):
     assert run_tool(ts, "show", '{"kind": "checklist"}').status == "insufficient_data"
 
 
-def test_a_version_that_only_moves_by_itself_does_not_block_the_turn():
-    """With a registered course whose section is unknown, every read of the plan bumps its version (a PlanService
-    gap). The turn must still work on it, while a real change by the student is still reported."""
+def test_a_registered_section_that_stays_unknown_does_not_move_the_version():
+    """The plan of a registered course whose section is unknown settles: reading it keeps its version, so a turn
+    works on it, and a real change by the student is still reported."""
     with SessionLocal() as db:
         ts = make_ts(db, overlay="add_drop")
         assert [i.code for i in ts.view.issues if i.code == "registered_section_unknown"]
+        assert ts.current_view().version == ts.current_view().version == ts.version
         out = run_tool(ts, "edit_plan", '{"electives": [{"slot": "INF3XX", "code": "INF361"}]}')
         assert out.status == "ok" and out.data["items"][0]["status"] == "applied"
         ts.service.apply("s5", [ChooseElectiveOp(slot="HUM3XX", code="HUM352")], "student", None, "click")

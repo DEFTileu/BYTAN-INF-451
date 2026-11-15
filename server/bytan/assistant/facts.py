@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from bytan.schemas import Course, PlanView
+from bytan.schemas import Course, CourseSections, PlanView
 
 Verdict = str  # open | locked | unknown | neutral
 STATUS_VERDICT = {"available": "open", "provisional": "open", "retake": "open", "locked": "locked",
@@ -102,11 +102,18 @@ class Facts:
         for s in course.sections:
             self.section(s.id, course.code, source, [(sl.weekday, sl.start, sl.end) for sl in s.slots], s.seats_left)
 
+    def course_sections(self, found: CourseSections, source: str) -> None:
+        """A course's title and every section of the combinations the portal accepts."""
+        self.course(found.code, source, title=found.title)
+        for b in found.bundles:
+            for s in b.sections:
+                self.section(s.id, s.course_code, source, [(sl.weekday, sl.start, sl.end) for sl in s.slots], s.seats_left)
+
     def view(self, view: PlanView, courses: dict[str, Course], source: str = STATE) -> None:
         """Everything a plan view shows, plus the sections of its courses straight from the data."""
         for c in view.courses:
             self.course(c.code, source, title=c.title, credits=c.credits, verdict=STATUS_VERDICT.get(c.status, "neutral"),
-                        missing=[(m, courses[m].title if m in courses else "") for m in c.missing] or None)
+                        missing=[(m.code, m.title) for m in c.missing] or None)
             if c.code in courses:
                 self.course_data(courses[c.code], source, STATUS_VERDICT.get(c.status, "neutral"))
         for c in view.candidates:

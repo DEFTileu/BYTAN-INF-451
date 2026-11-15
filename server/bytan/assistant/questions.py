@@ -9,7 +9,6 @@ from __future__ import annotations
 from bytan.assistant.contract import QuestionOptionV2, QuestionV2
 from bytan.assistant.runtime import TurnState
 from bytan.assistant.templates import DAYS, DAYS_FULL, KINDS, S, issue_text, join, t, term_label
-from bytan.domain.timetable import bundles, clash, intervals
 from bytan.plan_service import PlanError
 from bytan.schemas import PlanView, Section
 
@@ -103,26 +102,22 @@ def _pick_section(ts: TurnState, view: PlanView, ref: str | None) -> QuestionV2:
     code, kind = code.upper(), kind.lower()
     if not code or kind not in KINDS["en"]:
         raise QuestionError("pick_section needs ref like INF351:practice (course code, then lecture, practice or lab)")
-    ctx = ts.ctx()
-    course = ctx.courses.get(code)
-    if course is None or not any(c.code == code for c in view.courses):
+    if not any(c.code == code for c in view.courses):
         raise QuestionError(f"{code} is not a course of the plan, so it has no section to pick")
-    index = {s.id: s for c in ctx.courses.values() for s in c.sections}
-    held = [index[i] for i in (view.timetable.section_ids if view.timetable else []) if i in index
-            and index[i].course_code != code]
-    held += [index[i] for ids in view.registered.values() for i in ids if i in index]
-    usable = {s.id for b in bundles(course) for s in b}
-    current = {i for i in (view.timetable.section_ids if view.timetable else [])}
-    out = []
-    for s in course.sections:
-        if s.kind != kind or s.id not in usable or clash(intervals([s]), intervals(held)):
-            continue
-        out.append(opt(s.id, s.id, " · ".join(filter(None, [
-            s.instructor, _slots(lang, s), t(lang, "m_seats", n=s.seats_left),
-            t(lang, "m_current_section") if s.id in current else ""]))))
-        ts.facts.course_data(course, "question")
+    try:
+        found = ts.service.sections(ts.term_id, code)
+    except PlanError as error:
+        raise QuestionError(error.message) from error
+    # Offered: the sections of that kind in a combination that fits around the rest of the timetable.
+    usable = sorted({s.id: s for b in found.bundles if b.fits for s in b.sections if s.kind == kind}.values(),
+                    key=lambda s: s.id)
+    current = set(view.timetable.section_ids) if view.timetable else set()
+    out = [opt(s.id, s.id, " · ".join(filter(None, [
+        s.instructor, _slots(lang, s), t(lang, "m_seats", n=s.seats_left),
+        t(lang, "m_current_section") if s.id in current else ""]))) for s in usable]
     if not out:
         raise QuestionError(f"{code} has no {kind} section that fits the rest of the timetable")
+    ts.facts.course_sections(found, "question")
     return QuestionV2(id="", purpose="pick_section", ref=f"{code}:{kind}", options=out[:MAX_OPTIONS],
                       title=t(lang, "q_pick_section", code=code, kind=KINDS[lang][kind]))
 
