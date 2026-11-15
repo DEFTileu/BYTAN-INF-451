@@ -15,6 +15,7 @@ import { IconButton, Segmented } from '@/components/ui/primitives'
 import { useAuth } from '@/features/auth/useAuth'
 import { ChatView } from '@/features/chat/ChatView'
 import { useChatStream } from '@/features/chat/useChatStream'
+import { PlanPaneContainer } from '@/features/plan/PlanPaneContainer'
 import { ProfileDialog } from '@/features/profile/ProfileDialog'
 import { TimetablePane } from '@/features/timetable/TimetablePane'
 import type { TimetableStatus } from '@/features/timetable/types'
@@ -116,7 +117,12 @@ export function WorkspacePage() {
     navigate(chatPath(id))
   }
 
-  const pane = (
+  // Read per render, not at import, so a test can switch the flag.
+  const plannerV2 = import.meta.env.VITE_PLANNER_V2 === 'true'
+
+  const pane = plannerV2 ? (
+    <PlanPaneContainer compact={!desktop} />
+  ) : (
     <TimetablePane
       compact={!desktop}
       status={status}
@@ -176,6 +182,7 @@ export function WorkspacePage() {
             subtitle={subtitle}
             credits={shownCredits}
             limit={limit}
+            showCredits={!plannerV2}
           />
           {demoNotice}
           {conversation}
@@ -200,9 +207,11 @@ export function WorkspacePage() {
         </IconButton>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate font-display text-[17px] leading-snug font-medium">{title}</h1>
-          <span className={cn('text-xs', over ? 'text-danger' : 'text-fg-muted')}>
-            {shownCredits} / {limit} credits
-          </span>
+          {!plannerV2 && (
+            <span className={cn('text-xs', over ? 'text-danger' : 'text-fg-muted')}>
+              {shownCredits} / {limit} credits
+            </span>
+          )}
         </div>
         <IconButton label="New chat" onClick={goNew}>
           <Icon name="newChat" size={20} />
