@@ -10,13 +10,14 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from typing import Annotated, Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from bytan.assistant import cards, questions, templates
 from bytan.assistant.contract import Purpose, SourceCard
-from bytan.assistant.facts import STATUS_VERDICT, check
+from bytan.assistant.facts import COURSE_RE, SECTION_RE, STATUS_VERDICT, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
 from bytan.assistant.templates import join, step_phrase, t
 from bytan.domain.electives import tags_for
@@ -231,11 +232,25 @@ def _hint(model: type[BaseModel]) -> str:
                       ensure_ascii=False)
 
 
+CODE_IN_TITLE = re.compile(f"{SECTION_RE.pattern}|{COURSE_RE.pattern}")
+
+
+def _plain_titles(node: Any) -> Any:
+    """A title is SDU's text, for naming a course by. A course code inside one is never a code the answer may use
+    ("... add INF451 ..."), so the model is not shown it: it cannot be echoed into the answer."""
+    if isinstance(node, dict):
+        return {k: CODE_IN_TITLE.sub("…", v) if k == "title" and isinstance(v, str) else _plain_titles(v)
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [_plain_titles(x) for x in node]
+    return node
+
+
 def envelope(out: ToolOut) -> dict[str, Any]:
     """What the model reads. A result that carries a plan always carries its credit total, so the answer can quote
     the number after a change (the fact check knows it from the same view)."""
     data = out.data if out.view is None or "credits" in out.data else {**out.data, "credits": out.view.credits}
-    return {"status": out.status, "note": out.note, "data": data}
+    return {"status": out.status, "note": out.note, "data": _plain_titles(data)}
 
 
 # ---------- shared helpers ----------
