@@ -50,7 +50,8 @@ class FakeSdu:
         self.requests: list[tuple[str, dict[str, str]]] = []  # (decoded path, query) of every data call
         self.rows = ROWS
         self.sections = SECTIONS  # by course code, or by (course code, prog_code) for one program's answer
-        self.electives: dict[str, object] = {}  # elective code -> the option list, or an int status to fail with
+        # elective code -> the option list, an int status to fail with, or {muf_sq_id: option list} for one per slot
+        self.electives: dict[str, object] = {}
         self.challenge: str | None = None
         self.reject = False  # answer every data call with 401
         self.email = SDU_EMAIL.upper()
@@ -93,6 +94,8 @@ class FakeSdu:
             return httpx.Response(200, json=found) if found else httpx.Response(404)
         if path.startswith("/api/courses/electives/"):
             found = self.electives.get(path.rsplit("/", 1)[1])
+            if isinstance(found, dict):
+                found = found.get(request.url.params.get("muf_sq_id"))
             if isinstance(found, int):
                 return httpx.Response(found)
             return httpx.Response(200, json=found) if found is not None else httpx.Response(404)
