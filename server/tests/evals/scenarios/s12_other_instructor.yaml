@@ -1,16 +1,15 @@
-# golden 12: another practice instructor: get_sections, a pick_section question built by the server, a pin
+# golden 12: another practice instructor: get_sections, then the server itself asks pick_section, a pin
 golden: 12
 turns:
   - text: "хочу практику INF351 у другого преподавателя"
     model:
       - calls: [{name: get_sections, arguments: {code: INF351}}]
-      - calls: [{name: ask_question, arguments: {purpose: pick_section, ref: "INF351:practice", title: "Какую практику INF351 закрепить?"}}]
       - text: "У INF351 есть несколько практик, выбери нужную кнопкой."
     expect:
       question: pick_section
       cards: {include: [sections]}
   - click: {purpose: pick_section, ref: "INF351:practice", options: [INF351-01P]}
 expect:
-  tools_must: [get_sections, ask_question]
+  tools_must: [get_sections]
   no_violations: true
   plan: {pins: [INF351-01P]}

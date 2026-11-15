@@ -132,3 +132,8 @@ class TurnState:
         """One question per turn; a confirmation outranks a question the model chose."""
         if self.question is None or priority >= self._q_priority:
             self.question, self._q_priority = question, priority
+
+    def drop_question(self, purpose: str) -> None:
+        """A question that no longer fits what the turn did since (the concessions of a timetable that is built now)."""
+        if self.question is not None and self.question.purpose == purpose:
+            self.question, self._q_priority = None, 0

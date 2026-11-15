@@ -1,12 +1,13 @@
 """The 14 tools of assistant v2 (spec §8.3): arguments, envelopes, and what each does to the plan."""
 
 import json
+from collections import Counter
 
 import pytest
 
-from bytan.assistant import questions
+from bytan.assistant import cards, questions
 from bytan.assistant.runtime import TurnState
-from bytan.assistant.tools_v2 import TOOLS, envelope, openai_tools, run_tool
+from bytan.assistant.tools_v2 import TOOLS, envelope, execute, openai_tools, run_tool
 from bytan.db import SessionLocal
 from bytan.schemas import ChooseElectiveOp
 from tests.assistant_v2 import make_env, make_ts
@@ -315,6 +316,65 @@ def test_pick_section_offers_only_compatible_sections(ts):
     q = questions.build(ts, "pick_section", "INF351:practice")
     assert {o.id for o in q.options} <= {"INF351-01P", "INF351-02P", "INF351-03P", "INF351-04P"}
     assert any(o.id == "INF351-03P" for o in q.options)
+
+
+def test_a_wish_that_cannot_be_met_gets_its_relax_question_from_the_server():
+    with SessionLocal() as db:
+        ts = make_ts(db, overlay="friday_trap")
+        out = execute(ts, 'c', "set_preferences", '{"free_days": [{"day": "fri", "hard": true}]}')
+        assert out.data["diagnostics"]["relaxations"] and "question_shown" in out.data
+        assert ts.question.purpose == "relax" and ts.question.options
+        server_made = ts.question
+        # the model asking it too does not make a second question: the turn still has one, with the model's wording
+        execute(ts, 'c', "ask_question", json.dumps({"purpose": "relax", "title": "Чем уступим?"}))
+        assert ts.question.purpose == "relax" and ts.question.options == server_made.options
+        assert ts.question.title == "Чем уступим?"
+
+
+def test_the_relax_question_lapses_when_a_later_change_builds_the_timetable():
+    with SessionLocal() as db:
+        ts = make_ts(db, overlay="friday_trap")
+        execute(ts, 'c', "set_preferences", '{"free_days": [{"day": "fri", "hard": true}]}')
+        assert ts.question.purpose == "relax"
+        execute(ts, 'c', "set_preferences", '{"free_days": [{"day": "fri", "hard": false}]}')
+        assert ts.question is None
+
+
+def test_the_server_does_not_replace_a_question_the_turn_already_asks():
+    with SessionLocal() as db:
+        ts = make_ts(db, overlay="friday_trap")
+        execute(ts, 'c', "ask_question", json.dumps({"purpose": "choose_term", "title": "Какой семестр?"}))
+        execute(ts, 'c', "set_preferences", '{"free_days": [{"day": "fri", "hard": true}]}')
+        assert ts.question.purpose == "choose_term"
+
+
+def test_a_refused_locked_course_gets_its_card_even_when_the_answer_names_nothing(ts):
+    out = run_tool(ts, "edit_plan", '{"add": ["INF451"]}')
+    assert out.status == "validation_error" and out.data["items"][0]["reason"] == "not_eligible"
+    shown = cards.select(ts, Counter(), False, [])  # no sentence relied on anything, none named INF451
+    assert [(c.kind, c.ref) for c in shown] == [("locked", "INF451")]
+    assert [m["code"] for m in shown[0].data["missing"]] == ["INF351"]
+
+
+def test_get_sections_of_a_course_in_the_plan_gets_the_pick_section_question(ts):
+    out = run_tool(ts, "get_sections", '{"code": "INF351"}')
+    assert ts.question.purpose == "pick_section" and ts.question.ref == "INF351:practice"
+    assert "question_shown" in out.data and "question_shown" not in out.card.data
+    assert out.card.kind == "sections"
+
+
+def test_get_sections_asks_nothing_for_a_course_outside_the_plan_or_when_a_question_is_open(ts):
+    run_tool(ts, "get_sections", '{"code": "INF372"}')  # an elective option, not in the plan
+    assert ts.question is None
+    run_tool(ts, "edit_plan", '{"remove": ["INF351"]}')  # asks to confirm
+    run_tool(ts, "get_sections", '{"code": "INF351"}')
+    assert ts.question.purpose == "confirm"
+
+
+def test_get_course_gives_only_counts_of_sections(ts):
+    data = run_tool(ts, "get_course", '{"code": "INF351"}').data
+    assert set(data["sections"]) == {"lectures", "practices", "labs", "with_seats", "seats_left"}
+    assert ts.question is None  # sections details and their question belong to get_sections
 
 
 def test_show_attaches_a_card_the_student_asked_for(ts):

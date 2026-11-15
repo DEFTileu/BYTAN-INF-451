@@ -14,7 +14,7 @@ from typing import Annotated, Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-from bytan.assistant import questions, templates
+from bytan.assistant import cards, questions, templates
 from bytan.assistant.contract import Purpose, SourceCard
 from bytan.assistant.facts import STATUS_VERDICT, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
@@ -288,8 +288,12 @@ def _remember_refs(ts: TurnState, ops: list[PlanOp], results: list[OpResult]) ->
         if r.status == "rejected" and r.reason == "not_eligible":
             found = _lookup(ts, code)
             if found:
-                ts.facts.course(code, f"c{len(ts.calls) + 1}", title=found.title, credits=found.credits, verdict="locked",
+                source = f"c{len(ts.calls) + 1}"
+                ts.facts.course(code, source, title=found.title, credits=found.credits, verdict="locked",
                                 missing=[(m.code, m.title) for m in found.missing] or None)
+                card = cards.locked_card(ts.facts, code)  # the refusal is explained on a card, whatever the answer names
+                if card:
+                    ts.candidates.append(Candidate(source, card, explicit=True))
         for named in ",".join(r.params.get(k, "") for k in ("missing", "missing_co", "codes")).split(","):
             if named:
                 ts.facts.name(named, "ops")
@@ -542,8 +546,9 @@ def _section_counts(sections: CourseSections | None) -> dict[str, int]:
 
 
 @tool(CourseIn, "Facts about one course: credits, the verdict for this student and why (missing prerequisites come "
-                "with titles), the chain of missing prerequisites when it is locked, what it opens, and a summary "
-                "of its sections.")
+                "with titles), the chain of missing prerequisites when it is locked, and what it opens. Sections only "
+                "as counts (how many, how many have seats); for times, instructors, practices or another teacher use "
+                "get_sections.")
 def get_course(ts: TurnState, args: CourseIn) -> ToolOut:
     view = ts.view or ts.current_view()
     data, card = _course_facts(ts, view, args.code, f"c{len(ts.calls) + 1}")
@@ -610,13 +615,34 @@ def _sections(ts: TurnState, view: PlanView, code: str, source: str) -> tuple[di
 
 @tool(CourseIn, "The sections of a course (lectures with their practices and labs): times, instructors, seats, "
                 "which ones are in the timetable now, and the combinations the portal accepts with whether each "
-                "fits the rest of the timetable.")
+                "fits the rest of the timetable. Use it for any question about sections, instructors, practice or "
+                "lecture times and 'another teacher'; for a course in the plan the server then asks the student "
+                "which section to take, so do not ask that yourself.")
 def get_sections(ts: TurnState, args: CourseIn) -> ToolOut:
     view = ts.view or ts.current_view()
     built = _sections(ts, view, args.code, f"c{len(ts.calls) + 1}")
     if built is None:
         return ToolOut("insufficient_data", f"No sections are published for {args.code}.")
-    return ToolOut(data=built[0], card=built[1])
+    data = built[0]  # the card keeps its own data: the hint below is for the model only
+    if _offer_sections(ts, view, args.code):
+        data = {**data, "question_shown": "the server shows the student the sections to pick from; do not ask again"}
+    return ToolOut(data=data, card=built[1])
+
+
+def _offer_sections(ts: TurnState, view: PlanView, code: str) -> bool:
+    """A course of the plan has sections to choose between: the server asks which one, unless the turn already asks
+    something. The first kind with a choice (practice, lab, lecture) is offered; the model may ask another."""
+    if ts.question is not None or not any(c.code == code for c in view.courses):
+        return False
+    for kind in ("practice", "lab", "lecture"):
+        try:
+            q = questions.build(ts, "pick_section", f"{code}:{kind}")
+        except questions.QuestionError:
+            continue
+        if len(q.options) > 1:
+            ts.ask(q)
+            return True
+    return False
 
 
 # ---------- changing ----------
@@ -643,6 +669,8 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
             "timetable": timetable_summary(view, changed), "next": view.next_actions}
     if confirms:
         data["note"] = "needs_confirmation: the server asks the student with a card; do not repeat the question"
+    if view.diagnostics and view.unplaced:
+        data["diagnostics"] = _diagnostics(view)
     statuses = {r.status for r in result.results}
     if statuses <= {"rejected", "unchanged"} and "rejected" in statuses:
         why = "; ".join(f"{r.ref}: {r.message}" for r in result.results if r.status == "rejected")
@@ -867,12 +895,24 @@ def show(ts: TurnState, args: ShowIn) -> ToolOut:
 
 # ---------- the loop's entry point ----------
 
+def _offer_relax(ts: TurnState, out: ToolOut) -> None:
+    """A result with diagnostics means the request cannot be met as asked: the server offers the concessions it
+    computed (§8.4), unless the turn already asks something. Once a later change builds the timetable, they lapse."""
+    d = ts.view.diagnostics if ts.view else None
+    if d is None or not (d.relaxations or d.drops):
+        ts.drop_question("relax")
+    elif out.data.get("diagnostics") and ts.question is None:
+        ts.ask(questions.build(ts, "relax"))
+        out.data["question_shown"] = "the server shows the student the concessions to pick from; do not ask again"
+
+
 def execute(ts: TurnState, call_id: str, name: str, raw: str | dict[str, Any]) -> ToolOut:
     """Run one tool call and record it on the turn, with its card as a candidate for the answer."""
     out = run_tool(ts, name, raw)
     ts.calls.append(Call(id=call_id, name=name, status=out.status, note=out.note))
     if out.view is not None:
         ts.dirty = True
+        _offer_relax(ts, out)
     if out.card is not None:
         ts.candidates.append(Candidate(f"c{len(ts.calls)}", out.card, out.explicit))
     return out

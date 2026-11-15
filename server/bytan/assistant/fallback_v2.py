@@ -75,7 +75,7 @@ def run(ts: TurnState, text: str) -> None:
         call("edit_plan", remove=codes[:3])
     elif codes and re.search(r"добав|\badd\b|взять|take|қос\b|қосу", low):
         _add(ts, call, codes[:3])
-    elif _prefs(ts, call, low):
+    elif _prefs(call, low):
         pass
     elif re.search(r"электив|elective|курс по выбору|таңдау курс", low) or tags_for(text) or ALIASES["ai_ml"].search(text):
         _elective(ts, call, text, view)
@@ -129,7 +129,7 @@ def _add(ts: TurnState, call, codes: list[str]) -> None:
     call("edit_plan", **args)
 
 
-def _prefs(ts: TurnState, call, low: str) -> bool:
+def _prefs(call, low: str) -> bool:
     days = [d for d, p in DAYS.items() if re.search(p, low)]
     free = re.search(r"без пар|без\b|свободн|free|no classes|бос|болмасын", low)
     start = re.search(r"не раньше\s*(\d{1,2})(?:[:.](\d{2}))?|not (?:before|earlier than)\s*(\d{1,2})(?:[:.](\d{2}))?"
@@ -144,17 +144,8 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
         hour = next(g for g in start.groups()[::2] if g)
         minutes = next((g for g in start.groups()[1::2] if g), "00")
         args["earliest_start"] = {"time": f"{int(hour):02d}:{minutes}", "hard": hard}
-    out = call("set_preferences", **args)
-    if out.status == "ok" and out.data.get("diagnostics"):
-        _relax(ts)
+    call("set_preferences", **args)  # with diagnostics, the tool itself offers the concessions
     return True
-
-
-def _relax(ts: TurnState) -> None:
-    try:
-        ts.ask(questions.build(ts, "relax"))
-    except questions.QuestionError:
-        pass
 
 
 # Short forms students write that the title keywords (domain/electives.py) do not know.
