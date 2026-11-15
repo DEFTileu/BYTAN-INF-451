@@ -1,12 +1,22 @@
 import { vi } from 'vitest'
 
-type Frame = [event: string, data: unknown]
+/** The v2 frames carry `turn_id` and `seq` next to `event` and `data`; v1 frames have neither. */
+export interface FrameMeta {
+  turn_id: string
+  seq: number
+}
+
+type Frame = [event: string, data: unknown, meta?: FrameMeta]
 
 /** A chat turn the test drives frame by frame. The next WebSocket the app opens is bound to it. */
 export interface LiveSocket {
-  emit: (event: string, data: unknown) => void
+  emit: (event: string, data: unknown, meta?: FrameMeta) => void
   close: () => void
 }
+
+/** A message frame: v1 sends `text`, v2 sends `text` or `action`. The ticket frame has neither. */
+const isMessage = (frame: unknown) =>
+  typeof frame === 'object' && frame !== null && ('text' in frame || 'action' in frame)
 
 class FakeSocket {
   static opened: FakeSocket[] = []
@@ -37,14 +47,14 @@ class FakeSocket {
     const frame = JSON.parse(raw) as Record<string, unknown>
     this.sent.push(frame)
     // The greeting with the ticket: the server answers "ready" and waits for messages.
-    if (!('text' in frame)) return queueMicrotask(() => this.deliver('ready', {}))
+    if (!isMessage(frame)) return queueMicrotask(() => this.deliver('ready', {}))
     if (this.live) return this.live.flush()
-    for (const [event, data] of FakeSocket.script) this.deliver(event, data)
+    for (const [event, data, meta] of FakeSocket.script) this.deliver(event, data, meta)
     this.close()
   }
 
-  deliver(event: string, data: unknown) {
-    this.onmessage?.({ data: JSON.stringify({ event, data }) })
+  deliver(event: string, data: unknown, meta?: FrameMeta) {
+    this.onmessage?.({ data: JSON.stringify({ event, ...meta, data }) })
   }
 
   close() {
@@ -59,8 +69,8 @@ class Live implements LiveSocket {
   private buffered: Frame[] = []
   private ended = false
 
-  emit = (event: string, data: unknown) => {
-    this.buffered.push([event, data])
+  emit = (event: string, data: unknown, meta?: FrameMeta) => {
+    this.buffered.push([event, data, meta])
     this.flush()
   }
 
@@ -71,12 +81,8 @@ class Live implements LiveSocket {
 
   flush() {
     const socket = this.socket
-    if (
-      !socket ||
-      !socket.sent.some((frame) => typeof frame === 'object' && frame && 'text' in frame)
-    )
-      return
-    for (const [event, data] of this.buffered.splice(0)) socket.deliver(event, data)
+    if (!socket || !socket.sent.some(isMessage)) return
+    for (const [event, data, meta] of this.buffered.splice(0)) socket.deliver(event, data, meta)
     if (this.ended) socket.close()
   }
 }
@@ -95,4 +101,22 @@ export function liveSocket(): LiveSocket {
   const live = new Live()
   FakeSocket.pending.push(live)
   return live
+}
+
+/**
+ * Emits one v2 turn's frames: each gets the next `seq` of the turn. `again` sends the last frame a
+ * second time with the same `seq`, as a server replaying after a reconnect would.
+ */
+export function v2Turn(live: LiveSocket, turnId = 'turn-1') {
+  let seq = 0
+  let last: [string, unknown, FrameMeta] | null = null
+  return {
+    emit(event: string, data: unknown) {
+      last = [event, data, { turn_id: turnId, seq: ++seq }]
+      live.emit(...last)
+    },
+    again() {
+      if (last) live.emit(...last)
+    },
+  }
 }
