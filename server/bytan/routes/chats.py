@@ -20,7 +20,7 @@ from bytan.assistant.runtime import Env
 from bytan.assistant.tools import Ctx
 from bytan.assistant.turn_v2 import chat_v2, run_turn_v2
 from bytan.data_source import get_catalog, get_student, live_data
-from bytan.db import Account, ChatRow, SessionLocal, get_db
+from bytan.db import DEFAULT_CHAT_TITLE, Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
 )
@@ -61,7 +61,7 @@ def list_chats(account: Account = Depends(current_account), db: Session = Depend
 @router.post("", response_model=Chat, status_code=201)
 def create_chat(body: ChatCreate | None = None, account: Account = Depends(current_account),
                 db: Session = Depends(get_db)) -> Chat:
-    row = ChatRow(account_id=account.id, title=(body.title if body and body.title else "New chat"))
+    row = ChatRow(account_id=account.id, title=(body.title if body and body.title else DEFAULT_CHAT_TITLE))
     db.add(row)
     db.commit()
     return _chat(row)

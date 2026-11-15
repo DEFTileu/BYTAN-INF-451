@@ -93,7 +93,7 @@ def run(ts: TurnState, action: ActionV2, previous_question=None) -> Click:
 
     option = _option(action)
     try:
-        return _dispatch(ts, purpose, ref, option, view)
+        click = _dispatch(ts, purpose, ref, option, view)
     except StaleVersion as stale:  # tools reached from a click (finalize, refresh) work on the newest plan too
         ts.set_view(stale.view)
         raise ClickError("version_conflict", "The plan changed; try again.") from stale
@@ -101,6 +101,9 @@ def run(ts: TurnState, action: ActionV2, previous_question=None) -> Click:
         raise ClickError(error.error, error.message) from error
     except questions.QuestionError as error:  # e.g. a confirm id nothing is waiting under
         raise ClickError("invalid", str(error)) from error
+    if previous_question and previous_question.id == action.question_id and click.label == option:
+        click.label = next((o.label for o in previous_question.options if o.id == option), option)
+    return click
 
 
 def _dispatch(ts: TurnState, purpose: str, ref: str, option: str, view: PlanView) -> Click:

@@ -340,12 +340,13 @@ def _item(ts: TurnState, op: PlanOp | None, r: OpResult) -> dict[str, Any]:
 def _record(ts: TurnState, ops: list[PlanOp], results: list[OpResult], changed: int | None) -> list[str]:
     """Write down what the operations did: sentences for the summary, a line for history, codes for the log."""
     confirms = []
+    groups = {s.code: s.group for s in ts.view.slots} if ts.view else {}
     for op, r in zip(ops, results, strict=True):
         ts.ops_log.append(f"{r.op}:{r.ref}:{r.status}")
         if r.status == "applied":
-            ts.say(templates.render_op(ts.lang, op, r), _action(op))
+            ts.say(templates.render_op(ts.lang, op, r, groups), _action(op))
         elif r.status in ("rejected", "unchanged"):
-            ts.say(templates.render_op(ts.lang, op, r))
+            ts.say(templates.render_op(ts.lang, op, r, groups))
         elif r.status == "needs_confirmation" and r.confirm_id:
             confirms.append(r.confirm_id)
             ts.actions.append(f"asked to confirm {r.confirm_id}")

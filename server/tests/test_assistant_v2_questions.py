@@ -154,3 +154,18 @@ def test_s27_the_router_without_a_model_asks_too(monkeypatch):
     with SessionLocal() as db:
         env = make_env(db, provider=None, language="ru")
         assert questions_of(run_turn(env, make_chat(db, env), text="давай посмотрим весну")) == ["choose_term"]
+
+
+def test_every_elective_option_in_the_question_says_whether_it_fits():
+    from bytan.assistant import questions
+    from bytan.schemas import ChooseElectiveOp, FreeDayPref, SetPreferencesOp, TimeInput
+    from tests.assistant_v2 import make_ts
+
+    with SessionLocal() as db:
+        ts = make_ts(db, lang="ru")
+        ts.set_view(ts.service.apply("s5", [ChooseElectiveOp(slot="INF3XX", code="INF361"), SetPreferencesOp(
+            free_days=[FreeDayPref(day="fri", hard=True)], earliest_start=TimeInput(time="10:00", hard=True))],
+            "student", None, "setup").view)
+        metas = [o.meta for o in questions.build(ts, "choose_elective", "HUM3XX").options]
+        assert all(any(w in m for w in ("встаёт", "пререквизиты не подтверждены")) for m in metas), metas
+        assert any("сдвинуть" in m or "не встаёт" in m for m in metas), metas

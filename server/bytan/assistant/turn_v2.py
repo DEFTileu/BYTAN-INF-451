@@ -28,7 +28,7 @@ from bytan.assistant.runtime import MAX_ROUNDS, MAX_TOOL_CALLS, MAX_TOOL_RETRIES
 from bytan.assistant.templates import detect_language, t
 from bytan.assistant.tools_v2 import envelope, execute, openai_tools
 from bytan.config import settings
-from bytan.db import ChatRow, MessageRow, now
+from bytan.db import DEFAULT_CHAT_TITLE, ChatRow, MessageRow, now
 from bytan.plan_service import PlanError
 from bytan.schemas import ApiError, PlanView
 
@@ -169,7 +169,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
     history = context.history(messages[:-1] if retry else messages)
     user_row: MessageRow | None = messages[-1] if retry else None
     if text is not None and not retry:
-        if not messages:
+        if chat.title == DEFAULT_CHAT_TITLE:  # a chat opened by the greeting has messages but no title yet
             chat.title = text.strip()[:60]
         user_row = MessageRow(chat_id=chat.id, role="user", text=text, term_id=body.term_id, payload={"v2": {}})
         env.db.add(user_row)

@@ -76,7 +76,7 @@ S: dict[str, dict[str, str]] = {
         "x_free_day": "{day} — только пожелание", "x_earliest_start": "Начало не раньше {time} — только пожелание",
         "x_latest_end": "Конец не позже {time} — только пожелание", "x_avoid_instructor": "Не исключать преподавателя {name}",
         "x_pin": "Открепить {sid}", "x_drop": "Убрать {code}", "x_drop_slot": "Заменить {code} в слоте {slot}",
-        "m_classes": "пар: {n}", "m_seats": "мест: {n}", "m_fits": "встаёт в расписание", "m_locked": "пререквизиты не сданы",
+        "m_classes": "пар: {n}", "m_seats": "мест: {n}", "m_fits": "встаёт в расписание", "m_fits_moved": "встаёт, если сдвинуть другие секции", "m_no_fit": "не встаёт в расписание", "m_locked": "пререквизиты не сданы",
         "m_unknown": "пререквизиты не подтверждены", "m_current": "сейчас в слоте",
         "op_add": "Добавил {code}.", "op_restore": "Вернул {code} в план.", "op_remove": "Убрал {code} из плана.",
         "op_choose_elective": "Поставил {code} в слот {slot}.", "op_clear_elective": "Освободил слот {slot}.",
@@ -192,7 +192,7 @@ S: dict[str, dict[str, str]] = {
         "x_free_day": "{day} as a wish only", "x_earliest_start": "Start not before {time} as a wish only",
         "x_latest_end": "End not after {time} as a wish only", "x_avoid_instructor": "Allow instructor {name}",
         "x_pin": "Unpin {sid}", "x_drop": "Remove {code}", "x_drop_slot": "Replace {code} in slot {slot}",
-        "m_classes": "classes: {n}", "m_seats": "seats: {n}", "m_fits": "fits the timetable", "m_locked": "prerequisites not passed",
+        "m_classes": "classes: {n}", "m_seats": "seats: {n}", "m_fits": "fits the timetable", "m_fits_moved": "fits if other sections move", "m_no_fit": "does not fit the timetable", "m_locked": "prerequisites not passed",
         "m_unknown": "prerequisites unconfirmed", "m_current": "currently in the slot",
         "op_add": "Added {code}.", "op_restore": "Put {code} back in the plan.", "op_remove": "Removed {code} from the plan.",
         "op_choose_elective": "Put {code} in the slot {slot}.", "op_clear_elective": "Cleared the slot {slot}.",
@@ -308,7 +308,7 @@ S: dict[str, dict[str, str]] = {
         "x_free_day": "{day} — тек қалау", "x_earliest_start": "{time}-ден ерте емес бастау — тек қалау",
         "x_latest_end": "{time}-ден кеш емес аяқтау — тек қалау", "x_avoid_instructor": "{name} оқытушысын қалдыру",
         "x_pin": "{sid} бекітуін алу", "x_drop": "{code} алып тастау", "x_drop_slot": "{slot} слотында {code} ауыстыру",
-        "m_classes": "сабақ: {n}", "m_seats": "орын: {n}", "m_fits": "кестеге сияды", "m_locked": "пререквизиттер тапсырылмаған",
+        "m_classes": "сабақ: {n}", "m_seats": "орын: {n}", "m_fits": "кестеге сияды", "m_fits_moved": "басқа секцияларды жылжытса сияды", "m_no_fit": "кестеге сыймайды", "m_locked": "пререквизиттер тапсырылмаған",
         "m_unknown": "пререквизиттер расталмаған", "m_current": "қазір слотта",
         "op_add": "{code} қостым.", "op_restore": "{code} жоспарға қайтарылды.", "op_remove": "{code} жоспардан алынды.",
         "op_choose_elective": "{code} {slot} слотына қойылды.", "op_clear_elective": "{slot} слоты босатылды.",
@@ -443,11 +443,12 @@ def why_not_eligible(lang: str, params: dict[str, str]) -> str:
     return "; ".join(parts) or t(lang, "why_rules")
 
 
-def render_op(lang: str, op: Any, result: OpResult) -> str:
+def render_op(lang: str, op: Any, result: OpResult, groups: dict[str, str] | None = None) -> str:
     """One sentence for one plan operation: what was done, or why it was not. `op` is the operation sent."""
     name, ref = result.op, result.ref
     code = getattr(op, "code", ref) if op is not None else ref
     slot = getattr(op, "slot", ref) if op is not None else ref
+    slot = (groups or {}).get(slot, slot)
     if result.status == "applied":
         if name == "set_preferences":
             what = join(_op_prefs(lang, op)) if op is not None else ""

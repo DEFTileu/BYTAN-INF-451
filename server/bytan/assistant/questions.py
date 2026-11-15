@@ -72,7 +72,8 @@ def _choose_elective(ts: TurnState, view: PlanView, ref: str | None) -> Question
     out = []
     for f in shown:
         meta = [t(lang, "m_credits", n=f.credits), t(lang, "m_seats", n=f.seats_left)]
-        meta.append(t(lang, "m_unknown") if f.eligible is None else t(lang, "m_fits") if f.fits_unchanged else "")
+        fit = "m_unknown" if f.eligible is None else "m_fits" if f.fits_unchanged else "m_fits_moved" if f.fits else "m_no_fit"
+        meta.append(t(lang, fit))
         out.append(opt(f.code, f"{f.code} {f.title}", " · ".join(m for m in meta if m)))
         ts.facts.course(f.code, "question", title=f.title, credits=f.credits)
     return QuestionV2(id="", purpose="choose_elective", ref=options.slot, title=t(lang, "q_choose_elective", group=group),

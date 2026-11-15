@@ -398,7 +398,7 @@ def test_a_click_that_makes_no_sense_is_an_error_frame_and_changes_nothing(actio
 def test_a_rejected_click_is_explained_in_the_students_language():
     with SessionLocal() as db:
         _, frames = clicked(db, ("choose_elective:INF3XX", ["INF999"]), language="ru")
-        assert "не входит в варианты слота INF3XX" in events(frames, "done")[0]["text"]
+        assert "не входит в варианты слота Technical elective" in events(frames, "done")[0]["text"]
 
 
 def test_clicks_after_the_student_wrote_russian_answer_in_russian():
@@ -407,7 +407,7 @@ def test_clicks_after_the_student_wrote_russian_answer_in_russian():
         chat = make_chat(db, env)
         run_turn(env, chat, text="привет")
         frames = run_turn(env, chat, action=("choose_elective:INF3XX", ["INF361"]))
-    assert "Поставил INF361 в слот INF3XX." in events(frames, "done")[0]["text"]
+    assert "Поставил INF361 в слот Technical elective." in events(frames, "done")[0]["text"]
 
 
 def test_a_click_is_its_own_undo_step_after_an_agent_turn():
@@ -435,3 +435,18 @@ def test_source_cards_are_at_most_two_and_a_locked_course_always_gets_its_card()
 
 def test_the_age_of_a_seat_check_is_written_in_minutes():
     assert context._ago(datetime(2027, 8, 12, 9, 58, tzinfo=UTC), datetime(2027, 8, 12, 10, 0, tzinfo=UTC)) == "2 min ago"
+
+
+def test_a_greeting_chat_is_titled_by_the_first_message_and_a_click_shows_the_buttons_words():
+    from bytan.assistant.clicks import GREETING
+
+    with SessionLocal() as db:
+        env = make_env(db, provider=scripted({"text": "Слот электива пуст, выбери его."}), language="ru")
+        chat = make_chat(db, env)
+        run_turn(env, chat, action=(GREETING, []))
+        frames = run_turn(env, chat, text="собери расписание")
+        assert events(frames, "question")[0]["id"] == "choose_elective:INF3XX"
+        run_turn(env, chat, action=("choose_elective:INF3XX", ["INF361"]))
+        db.refresh(chat)
+        assert chat.title == "собери расписание"
+        assert [m.text for m in chat.messages if m.role == "user"][-1] == "INF361 Machine Learning"
