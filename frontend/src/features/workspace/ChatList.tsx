@@ -32,7 +32,10 @@ export function ChatList({
               current && 'bg-muted',
             )}
           >
-            <span className="w-full truncate font-medium">{c.title}</span>
+            <span className="w-full truncate font-medium">
+              {/* "New chat" is the server's default title, not one the student chose. */}
+              {c.title === 'New chat' ? words.newChat : c.title}
+            </span>
             {c.meta && <span className="w-full truncate text-xs text-fg-muted">{c.meta}</span>}
           </button>
         )
