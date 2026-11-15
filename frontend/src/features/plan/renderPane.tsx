@@ -3,7 +3,9 @@ import { vi, type Mock } from 'vitest'
 
 import { fixture, NOW } from './fixtures'
 import { PlanPane } from './PlanPane'
-import type { PlanActions, PlanPaneProps, PlanViewX } from './types'
+import type { PlanView } from '@/api/types'
+
+import type { PlanActions, PlanPaneProps } from './types'
 
 type Spies = { [K in keyof PlanActions]-?: Mock }
 
@@ -15,12 +17,10 @@ export function spies(): Spies {
     onFinalize: vi.fn(),
     onRefreshSeats: vi.fn(),
     onApplyRepair: vi.fn(),
-    onDismissRepair: vi.fn(),
     onShowAlternatives: vi.fn(),
     onSelectAlternative: vi.fn(),
     onToggleChecklistRow: vi.fn(),
     onRequestElectiveOptions: vi.fn(),
-    onEditRegistered: vi.fn(),
   }
 }
 
@@ -28,7 +28,7 @@ export function spies(): Spies {
 export function renderPane(
   id = 'midway',
   overrides: Partial<PlanPaneProps> = {},
-  view: Partial<PlanViewX> = {},
+  view: Partial<PlanView> = {},
 ) {
   const f = fixture(id)
   const actions = spies()
@@ -38,7 +38,7 @@ export function renderPane(
     view: f.view && { ...f.view, ...view },
     terms: f.terms,
     language: 'ru',
-    undoLabel: f.undoLabel ?? null,
+    results: f.results,
     now: NOW,
     ...overrides,
   }

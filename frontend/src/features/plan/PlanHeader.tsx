@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
-import { creditsOver, minutesAgo, termLabel } from './format'
+import { creditsOver, lastStepText, minutesAgo, termLabel } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH } from './tone'
@@ -13,13 +13,7 @@ import { TOUCH } from './tone'
 const SELECT =
   'h-10 min-w-0 max-w-full cursor-pointer rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] font-medium text-fg outline-none focus:border-accent max-sm:h-11'
 
-export function PlanHeader({
-  terms,
-  undoLabel,
-}: {
-  terms: TermList | null
-  undoLabel: string | null
-}) {
+export function PlanHeader({ terms }: { terms: TermList | null }) {
   const { t, view, actions, now } = usePlan()
   const selectId = useId()
   const preview = view.term.mode === 'preview'
@@ -92,14 +86,16 @@ export function PlanHeader({
         <Button
           variant="ghost"
           size="sm"
-          disabled={!undoLabel}
+          disabled={!view.can_undo}
           className={TOUCH}
           onClick={actions.onUndo}
         >
           <Icon name="back" size={14} />
           {t.undo.button}
         </Button>
-        <span>{undoLabel ?? t.undo.none}</span>
+        <span>
+          {!view.can_undo ? t.undo.none : view.last_step ? lastStepText(view.last_step, t) : null}
+        </span>
       </div>
     </header>
   )

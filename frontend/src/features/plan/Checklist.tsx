@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ChecklistRow, FinalSnapshot } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
 
 import { checklistOrder, minutesAgo } from './format'
 import { Notice } from './Notice'
@@ -20,7 +21,7 @@ export function Checklist({ final }: { final: FinalSnapshot }) {
   const done = rows.filter((r) => r.registered || final.done.includes(r.section_id)).length
 
   const copyCodes = async () => {
-    const codes = rows.filter((r) => !r.registered).map((r) => r.section_id)
+    const codes = rows.filter((r) => !r.registered && !r.gone).map((r) => r.section_id)
     try {
       await navigator.clipboard.writeText(codes.join('\n'))
       setCopy('copied')
@@ -74,9 +75,15 @@ function ChecklistItem({ row, ticked }: { row: ChecklistRow; ticked: boolean }) 
   const when = row.slots.map((s) => `${t.days.short[s.weekday]} ${s.start}–${s.end}`).join(', ')
   const rooms = [...new Set(row.slots.map((s) => s.room))].join(', ')
   const low = row.seats_left !== null && row.seats_left <= LOW_SEATS
+  const gone = row.gone && !row.registered
 
   return (
-    <li className="flex gap-3 rounded-xl border border-line bg-surface p-3">
+    <li
+      className={cn(
+        'flex gap-3 rounded-xl border bg-surface p-3',
+        gone ? 'border-danger-line' : 'border-line',
+      )}
+    >
       <input
         id={`check-${row.section_id}`}
         type="checkbox"
@@ -104,7 +111,11 @@ function ChecklistItem({ row, ticked }: { row: ChecklistRow; ticked: boolean }) 
           </StatusLine>
         ) : (
           <>
-            {row.seats_left === null ? (
+            {gone ? (
+              <StatusLine icon="alert" tone="danger">
+                <b className="font-semibold">{t.checklist.gone}</b> · {t.checklist.goneHint}
+              </StatusLine>
+            ) : row.seats_left === null ? (
               <StatusLine icon="alert" tone="muted">
                 {t.checklist.seatsUnknown}
               </StatusLine>

@@ -1,21 +1,30 @@
 import type {
+  AlternativeRef,
   Backup,
+  CandidateKind,
   ChecklistRow,
   ElectiveFacts,
   ElectiveOptionsView,
+  ExcludedCourse,
   FinalSnapshot,
   Meeting,
+  OpResult,
   PlanCandidate,
+  PlanCourse,
   PlanPreferences,
   PlanSlot,
+  PlanView,
   SectionKind,
   Term,
   TermList,
   Timetable,
+  TimetableMetrics,
   Weekday,
 } from '@/api/types'
+import { dayIndex } from '@/features/timetable/layout'
+import { toMinutes } from '@/lib/periods'
 
-import type { PlanCourseX, PlanPaneStatus, PlanViewX } from './types'
+import type { PlanPaneStatus } from './types'
 
 /** The clock the fixtures are written against. */
 export const NOW = new Date('2027-08-20T09:30:00Z')
@@ -79,6 +88,13 @@ const meeting = (
   room,
 })
 
+const INF361_P2 = meeting('INF361-02P', 'practice', 'thu', '15:30', '17:20', 'C-110')
+const INF351_N2 = meeting('INF351-02N', 'lecture', 'tue', '15:30', '17:20', 'C-202')
+const INF351_P3 = meeting('INF351-03P', 'practice', 'thu', '15:30', '17:20', 'B-110')
+const INF361_N2 = meeting('INF361-02N', 'lecture', 'wed', '13:30', '15:20', 'C-306')
+const INF361_P3 = meeting('INF361-03P', 'practice', 'tue', '13:30', '15:20', 'C-109')
+const INF357_N = meeting('INF357-01N', 'lecture', 'tue', '13:30', '15:20', 'D-101')
+
 const INF351_N = meeting('INF351-01N', 'lecture', 'mon', '10:30', '12:20', 'C-201')
 const INF351_P = meeting('INF351-02P', 'practice', 'wed', '13:30', '15:20', 'B-204')
 const MAT271_N = meeting('MAT271-01N', 'lecture', 'tue', '10:30', '12:20', 'A-105')
@@ -89,23 +105,55 @@ const INF271_N = meeting('INF271-01N', 'lecture', 'wed', '10:30', '12:20', 'C-20
 const INF271_P = meeting('INF271-02P', 'practice', 'thu', '10:30', '12:20', 'B-204')
 const INF353_N = meeting('INF353-01N', 'lecture', 'wed', '10:30', '11:20', 'C-104')
 
+const clock =
+  (pick: (a: string, b: string) => string) => (meetings: Meeting[], key: 'start' | 'end') =>
+    meetings.map((m) => m[key]).reduce(pick)
+
+function metricsOf(meetings: Meeting[], gaps = 1, min_seats: number | null = 5): TimetableMetrics {
+  return {
+    gaps,
+    days: [...new Set(meetings.map((m) => m.weekday))].sort((a, b) => dayIndex(a) - dayIndex(b)),
+    earliest_start: meetings.length
+      ? clock((a, b) => (toMinutes(a) <= toMinutes(b) ? a : b))(meetings, 'start')
+      : null,
+    latest_end: meetings.length
+      ? clock((a, b) => (toMinutes(a) >= toMinutes(b) ? a : b))(meetings, 'end')
+      : null,
+    min_seats,
+  }
+}
+
+const sectionsOf = (meetings: Meeting[]) => [...new Set(meetings.map((m) => m.section_id))]
+
 function timetable(meetings: Meeting[], over: Partial<Timetable> = {}): Timetable {
   return {
     id: 'current',
-    section_ids: [...new Set(meetings.map((m) => m.section_id))],
+    section_ids: sectionsOf(meetings),
     meetings,
     penalty: 0,
     breakdown: [],
-    metrics: {
-      gaps: 1,
-      days: [...new Set(meetings.map((m) => m.weekday))],
-      earliest_start: '10:30',
-      latest_end: '15:20',
-      min_seats: 5,
-    },
+    metrics: metricsOf(meetings),
     labels: ['best_match'],
     full_sections: [],
     ...over,
+  }
+}
+
+function alternative(
+  id: string,
+  meetings: Meeting[],
+  labels: string[],
+  gaps: number,
+  min_seats: number | null,
+  penalty: number,
+): AlternativeRef {
+  return {
+    id,
+    section_ids: sectionsOf(meetings),
+    labels,
+    meetings,
+    metrics: metricsOf(meetings, gaps, min_seats),
+    penalty,
   }
 }
 
@@ -113,36 +161,43 @@ const course = (
   code: string,
   title: string,
   credits: number,
-  over: Partial<PlanCourseX> = {},
-): PlanCourseX => ({
+  over: Partial<PlanCourse> = {},
+): PlanCourse => ({
   code,
   title,
   credits,
   source: 'mandatory',
   status: 'available',
   reason: 'Open to you',
+  reason_code: 'open',
+  params: {},
+  missing: [],
+  provisional_for: [],
   slot: null,
   ...over,
 })
 
 const INF351 = course('INF351', 'Project Management', 6)
 const MAT271 = course('MAT271', 'Probability and Statistics', 6)
-const INF361 = (over: Partial<PlanCourseX> = {}) =>
+const INF361 = (over: Partial<PlanCourse> = {}) =>
   course('INF361', 'Machine Learning', 6, { source: 'slot', slot: 'INF3XX', ...over })
 const INF271_RETAKE = course('INF271', 'Operating Systems', 6, {
   source: 'retake',
   status: 'retake',
   reason: 'Retake: you can register again',
+  reason_code: 'retake_open',
 })
 const INF353_REGISTERED = course('INF353', 'Information Security', 3, {
   source: 'registered',
   status: 'registered',
-  reason: 'You are taking it this semester',
+  reason: 'You are registered for it in the portal',
+  reason_code: 'registered',
 })
 
 const SLOT_OPEN: PlanSlot = {
   code: 'INF3XX',
   group: 'Technical elective',
+  semester: 5,
   credits: 6,
   choice: null,
   choice_from: null,
@@ -150,34 +205,72 @@ const SLOT_OPEN: PlanSlot = {
 }
 const SLOT_CHOSEN: PlanSlot = { ...SLOT_OPEN, choice: 'INF361', choice_from: 'plan' }
 
+const WHY: Record<
+  CandidateKind,
+  (semester: number) => Pick<PlanCandidate, 'reason' | 'reason_code' | 'params'>
+> = {
+  retake: () => ({
+    reason: 'Failed earlier; you can take it again',
+    reason_code: 'retake_failed',
+    params: {},
+  }),
+  debt: (n) => ({
+    reason: `Not taken in semester ${n}`,
+    reason_code: 'debt_open',
+    params: { semester: String(n) },
+  }),
+  earlier: (n) => ({
+    reason: `From semester ${n}, before the one you are planning`,
+    reason_code: 'earlier_open',
+    params: { semester: String(n) },
+  }),
+  ahead: (n) => ({
+    reason: `From semester ${n}, open in the portal now`,
+    reason_code: 'ahead_open',
+    params: { semester: String(n) },
+  }),
+  elective: () => ({
+    reason: 'An elective of this semester',
+    reason_code: 'elective_open',
+    params: {},
+  }),
+}
+
+const candidate = (
+  code: string,
+  title: string,
+  credits: number,
+  kind: CandidateKind,
+  semester: number,
+  over: Partial<PlanCandidate> = {},
+): PlanCandidate => ({
+  code,
+  title,
+  credits,
+  kind,
+  semester,
+  slot_key: null,
+  check_in_portal: false,
+  ...WHY[kind](semester),
+  ...over,
+})
+
+const RETAKE_INF271 = candidate('INF271', 'Operating Systems', 6, 'retake', 4)
 const CANDIDATES: PlanCandidate[] = [
-  {
-    code: 'INF271',
-    title: 'Operating Systems',
-    credits: 6,
-    kind: 'retake',
-    semester: 4,
-    check_in_portal: false,
-  },
-  {
-    code: 'HUM101',
-    title: 'History of Kazakhstan',
-    credits: 3,
-    kind: 'debt',
-    semester: 2,
-    check_in_portal: true,
-  },
-  {
-    code: 'INF481',
-    title: 'Distributed Systems',
-    credits: 6,
-    kind: 'ahead',
-    semester: 7,
-    check_in_portal: true,
-  },
+  RETAKE_INF271,
+  candidate('HUM101', 'History of Kazakhstan', 3, 'debt', 2, { check_in_portal: true }),
+  candidate('INF2XX', 'Free elective', 3, 'debt', 3, { slot_key: 'INF2XX@3' }),
+  candidate('INF481', 'Distributed Systems', 6, 'ahead', 7, { check_in_portal: true }),
 ]
 
-function view(over: Partial<PlanViewX>): PlanViewX {
+const HUM201: ExcludedCourse = {
+  code: 'HUM201',
+  title: 'Kazakh Language',
+  credits: 3,
+  source: 'mandatory',
+}
+
+function view(over: Partial<PlanView>): PlanView {
   return {
     term: S5,
     seats_checked_at: null,
@@ -188,20 +281,23 @@ function view(over: Partial<PlanViewX>): PlanViewX {
     slots: [],
     candidates: [],
     excluded: [],
+    pins: [],
+    registered: {},
     preferences: PREFS,
     interests: [],
     timetable: null,
     unplaced: [],
     search_complete: true,
+    diagnostics: null,
     alternatives: [],
     issues: [],
     stage: 'courses',
     next_actions: [],
     repair: null,
     final: null,
+    can_undo: false,
+    last_step: null,
     version: 1,
-    pins: [],
-    diagnostics: null,
     ...over,
   }
 }
@@ -216,6 +312,9 @@ const facts = (
   language: 'English',
   eligible: true,
   reason: 'Open to you',
+  reason_code: 'open',
+  params: {},
+  provisional_for: [],
   has_sections: true,
   seats_left: 14,
   fits: true,
@@ -236,10 +335,10 @@ export const ELECTIVE_OPTIONS: ElectiveOptionsView = {
       seats_left: 9,
       tags: ['ai_ml'],
       signals: [
-        { name: 'interest', weight: 2, detail: 'ML' },
-        { name: 'fits_unchanged', weight: 3, detail: '' },
-        { name: 'unlocks', weight: 1, detail: 'INF462' },
-        { name: 'seats_open', weight: 1, detail: '' },
+        { name: 'interest', weight: 2, detail: 'ai_ml', params: { tag: 'ai_ml' } },
+        { name: 'fits_unchanged', weight: 3, detail: '', params: {} },
+        { name: 'unlocks', weight: 1, detail: 'INF462', params: { course: 'INF462' } },
+        { name: 'seats_open', weight: 1, detail: '', params: {} },
       ],
       score: 7,
     }),
@@ -248,9 +347,13 @@ export const ELECTIVE_OPTIONS: ElectiveOptionsView = {
       title: 'Web Development',
       language: 'Russian',
       seats_left: 22,
+      reason: 'Open to you if you pass INF355',
+      reason_code: 'provisional',
+      params: { codes: 'INF355' },
+      provisional_for: ['INF355'],
       signals: [
-        { name: 'fits_unchanged', weight: 3, detail: '' },
-        { name: 'seats_open', weight: 1, detail: '' },
+        { name: 'fits_unchanged', weight: 3, detail: '', params: {} },
+        { name: 'seats_open', weight: 1, detail: '', params: {} },
       ],
       score: 4,
     }),
@@ -259,10 +362,12 @@ export const ELECTIVE_OPTIONS: ElectiveOptionsView = {
       title: 'Computer Security',
       eligible: null,
       reason: "BYTAN can't confirm the prerequisites for this course",
+      reason_code: 'prereq_unknown',
+      params: { requisites: '' },
       seats_left: 2,
       fits: false,
       fits_unchanged: false,
-      signals: [{ name: 'low_seats', weight: -1, detail: '' }],
+      signals: [{ name: 'low_seats', weight: -1, detail: '', params: {} }],
       score: -1,
     }),
   ],
@@ -272,6 +377,8 @@ export const ELECTIVE_OPTIONS: ElectiveOptionsView = {
       title: 'Computer Graphics',
       eligible: false,
       reason: "Needs MAT281, which you haven't passed yet",
+      reason_code: 'missing_prereq',
+      params: { codes: 'MAT281' },
       seats_left: 12,
     }),
   ],
@@ -290,6 +397,7 @@ const row = (
   seats_left: number | null,
   backups: Backup[] = [],
   registered = false,
+  gone = false,
 ): ChecklistRow => ({
   section_id,
   course_code: section_id.split('-')[0] ?? '',
@@ -298,6 +406,7 @@ const row = (
   instructor,
   seats_left,
   registered,
+  gone,
   backups,
 })
 
@@ -374,8 +483,21 @@ const MIDWAY = view({
     },
   ],
   next_actions: ['choose_elective:INF3XX', 'decide_retake:INF271', 'show_timetable'],
+  can_undo: true,
+  last_step: { actor: 'assistant', summary: '+INF271' },
   version: 3,
 })
+
+const OVER_LIMIT_MEETINGS = [
+  INF351_N,
+  INF351_P,
+  MAT271_N,
+  MAT271_P,
+  INF361_N,
+  INF361_P,
+  INF271_N,
+  INF271_P,
+]
 
 const OVER_LIMIT = view({
   credits: 24,
@@ -385,41 +507,24 @@ const OVER_LIMIT = view({
   preferences: FRI_AND_TEN,
   interests: ['ai_ml'],
   pins: ['INF361-01P'],
-  timetable: timetable(
-    [INF351_N, INF351_P, MAT271_N, MAT271_P, INF361_N, INF361_P, INF271_N, INF271_P],
-    {
-      labels: ['best_match', 'fewest_gaps'],
-    },
-  ),
+  timetable: timetable(OVER_LIMIT_MEETINGS, { labels: ['best_match', 'fewest_gaps'] }),
   alternatives: [
-    {
-      id: 'A',
-      section_ids: [
-        'INF351-01N',
-        'INF351-02P',
-        'MAT271-01N',
-        'MAT271-01P',
-        'INF361-01N',
-        'INF361-02P',
-        'INF271-01N',
-        'INF271-02P',
-      ],
-      labels: ['starts_latest'],
-    },
-    {
-      id: 'B',
-      section_ids: [
-        'INF351-01N',
-        'INF351-03P',
-        'MAT271-01N',
-        'MAT271-01P',
-        'INF361-02N',
-        'INF361-03P',
-        'INF271-01N',
-        'INF271-02P',
-      ],
-      labels: ['most_seats', 'free_day:mon'],
-    },
+    alternative(
+      'A',
+      OVER_LIMIT_MEETINGS.map((m) => (m.section_id === 'INF361-01P' ? INF361_P2 : m)),
+      ['starts_latest'],
+      2,
+      5,
+      3,
+    ),
+    alternative(
+      'B',
+      [INF351_N2, INF351_P3, MAT271_N, MAT271_P, INF361_N2, INF361_P3, INF271_N, INF271_P],
+      ['most_seats', 'free_day:mon'],
+      0,
+      8,
+      5,
+    ),
   ],
   issues: [
     {
@@ -431,6 +536,8 @@ const OVER_LIMIT = view({
   ],
   stage: 'timetable',
   next_actions: ['show_alternatives', 'finalize'],
+  can_undo: true,
+  last_step: { actor: 'student', summary: 'INF361 → INF3XX' },
   version: 9,
 })
 
@@ -441,26 +548,21 @@ const PREVIEW = view({
     course('INF352', 'Software Engineering', 6),
     course('INF356', 'Computer Networks', 6, {
       status: 'provisional',
-      reason: 'Counts INF355 as passed while it is in progress',
-      provisional_for: [{ code: 'INF355', title: 'Database Systems' }],
+      reason: 'Open to you if you pass INF355',
+      reason_code: 'provisional',
+      params: { codes: 'INF355' },
+      provisional_for: ['INF355'],
     }),
     course('INF372', 'Operating Systems Security', 6, {
       status: 'locked',
       reason: "Needs INF271, which you haven't passed yet",
-      missing: [{ code: 'INF271', title: 'Operating Systems' }],
+      reason_code: 'missing_prereq',
+      params: { codes: 'INF271' },
+      missing: ['INF271'],
     }),
   ],
-  slots: [{ ...SLOT_OPEN, code: 'INF4XX' }],
-  candidates: [
-    {
-      code: 'INF271',
-      title: 'Operating Systems',
-      credits: 6,
-      kind: 'retake',
-      semester: 4,
-      check_in_portal: true,
-    },
-  ],
+  slots: [{ ...SLOT_OPEN, code: 'INF4XX', semester: 6 }],
+  candidates: [{ ...RETAKE_INF271, check_in_portal: true }],
   issues: [
     {
       code: 'not_eligible',
@@ -478,6 +580,49 @@ const PREVIEW = view({
   version: 1,
 })
 
+/** A preview term with nothing wrong but the term: «Готово» is blocked by `preview_term` alone. */
+const PREVIEW_BLOCKED = view({
+  term: S6,
+  credits: 12,
+  courses: [course('INF352', 'Software Engineering', 6), course('INF354', 'Compilers', 6)],
+  issues: [
+    {
+      code: 'preview_term',
+      severity: 'blocking',
+      ref: 's6',
+      message:
+        'Sections of this semester are not published yet, so there is nothing to register for',
+    },
+  ],
+  version: 2,
+})
+
+/** A live term where one course counts on a registered course being passed. */
+const PROVISIONAL = view({
+  credits: 15,
+  courses: [
+    INF351,
+    course('INF353', 'Information Security', 3, {
+      source: 'registered',
+      status: 'registered',
+      reason: 'You are registered for it in the portal',
+      reason_code: 'registered',
+    }),
+    course('INF357', 'Cloud Security', 6, {
+      source: 'added',
+      status: 'provisional',
+      reason: 'Open to you if you pass INF353',
+      reason_code: 'provisional',
+      params: { codes: 'INF353' },
+      provisional_for: ['INF353'],
+    }),
+  ],
+  registered: { INF353: ['INF353-01N'] },
+  timetable: timetable([INF351_N, INF351_P, INF353_N, INF357_N]),
+  next_actions: ['finalize'],
+  version: 6,
+})
+
 const ADD_DROP = view({
   credits: 15,
   seats_checked_at: ago(18),
@@ -485,18 +630,22 @@ const ADD_DROP = view({
     course('INF351', 'Project Management', 6, {
       source: 'registered',
       status: 'registered',
-      reason: 'You are taking it this semester',
+      reason: 'You are registered for it in the portal',
+      reason_code: 'registered',
     }),
     course('MAT271', 'Probability and Statistics', 6, {
       source: 'registered',
       status: 'registered',
-      reason: 'You are taking it this semester',
+      reason: 'You are registered for it in the portal',
+      reason_code: 'registered',
     }),
     course('INF353', 'Information Security', 3),
   ],
   slots: [SLOT_OPEN],
   candidates: CANDIDATES.filter((c) => c.kind !== 'ahead'),
-  excluded: ['HUM201'],
+  excluded: [HUM201],
+  // MAT271's section is not known: the pane says clashes with it are not checked.
+  registered: { INF351: ['INF351-01N', 'INF351-02P'], MAT271: [] },
   preferences: { ...PREFS, free_days: [{ day: 'fri', hard: false }] },
   timetable: timetable([INF351_N, INF351_P, INF353_N]),
   issues: [
@@ -515,6 +664,8 @@ const ADD_DROP = view({
     { code: 'mandatory_excluded', severity: 'info', ref: 'HUM201', message: 'HUM201 was removed' },
   ],
   next_actions: ['choose_elective:INF3XX', 'resolve_issue:MAT271'],
+  can_undo: true,
+  last_step: { actor: 'student', summary: '-HUM201' },
   version: 14,
 })
 
@@ -556,6 +707,8 @@ const UNPLACED = view({
   ],
   stage: 'timetable',
   next_actions: ['resolve_issue:INF361'],
+  can_undo: true,
+  last_step: { actor: 'assistant', summary: '+INF271' },
   version: 11,
 })
 
@@ -566,9 +719,12 @@ const FINALIZED = view({
   slots: [SLOT_CHOSEN],
   preferences: FRI_AND_TEN,
   timetable: timetable(FINAL_MEETINGS),
+  registered: { INF353: ['INF353-01N'] },
   stage: 'final',
   final: FINAL,
   next_actions: ['refresh_seats'],
+  can_undo: true,
+  last_step: { actor: 'student', summary: 'finalize' },
   version: 17,
 })
 
@@ -609,6 +765,57 @@ const REPAIR = view({
   version: 18,
 })
 
+/** MAT271-01P vanished from the SDU data: its row heads the checklist, and a replacement is proposed. */
+const VANISHED = view({
+  ...FINALIZED,
+  seats_checked_at: ago(1),
+  issues: [
+    {
+      code: 'section_gone',
+      severity: 'warning',
+      ref: 'MAT271-01P',
+      message: 'MAT271-01P is no longer in the SDU data',
+    },
+  ],
+  repair: {
+    id: 'rp-2',
+    base_section_ids: [
+      'INF351-01N',
+      'INF351-02P',
+      'MAT271-01N',
+      'MAT271-01P',
+      'INF361-01N',
+      'INF361-01P',
+    ],
+    section_ids: [
+      'INF351-01N',
+      'INF351-02P',
+      'MAT271-01N',
+      'MAT271-02P',
+      'INF361-01N',
+      'INF361-01P',
+    ],
+    replaced: { 'MAT271-01P': ['MAT271-02P'] },
+    reasons: { 'MAT271-01P': 'gone' },
+    unresolved: [],
+    kinds: { 'MAT271-01P': 'practice' },
+  },
+  final: {
+    ...FINAL,
+    seats_at: ago(1),
+    done: [],
+    rows: [
+      ...CHECKLIST_ROWS.filter((r) => r.section_id === 'MAT271-01P').map((r) => ({
+        ...r,
+        gone: true,
+        seats_left: null,
+      })),
+      ...CHECKLIST_ROWS.filter((r) => r.section_id !== 'MAT271-01P'),
+    ],
+  },
+  version: 19,
+})
+
 const DEMO = view({
   ...MIDWAY,
   term: { ...S5, source: 'demo' },
@@ -621,54 +828,49 @@ export interface PlanFixture {
   id: string
   label: string
   status?: PlanPaneStatus
-  view: PlanViewX | null
+  view: PlanView | null
   terms: TermList
-  undoLabel?: string | null
+  /** What the last operation answered, for the notices above the plan. */
+  results?: OpResult[]
+}
+
+const REJECTED_ADD: OpResult = {
+  op: 'add',
+  ref: 'INF372',
+  status: 'rejected',
+  reason: 'not_eligible',
+  params: { codes: 'INF271' },
+  message: "Needs INF271, which you haven't passed yet",
+  confirm_id: null,
 }
 
 export const FIXTURES: PlanFixture[] = [
-  {
-    id: 'midway',
-    label: 'Live, slot not chosen',
-    view: MIDWAY,
-    terms: TERMS,
-    undoLabel: 'ассистент: +INF271',
-  },
+  { id: 'midway', label: 'Live, slot not chosen', view: MIDWAY, terms: TERMS },
   {
     id: 'over-limit',
-    label: 'Over the credit guide',
+    label: 'Over the credit guide, alternatives',
     view: OVER_LIMIT,
     terms: TERMS,
-    undoLabel: 'вы: INF361 в слот',
   },
   {
     id: 'preview',
-    label: 'Preview term',
+    label: 'Preview term, locked and provisional',
     view: PREVIEW,
     terms: { ...TERMS, default_term_id: 's6' },
+    results: [REJECTED_ADD],
   },
   {
-    id: 'add-drop',
-    label: 'Add/drop, registered courses',
-    view: ADD_DROP,
-    terms: TERMS,
-    undoLabel: 'вы: убрал HUM201',
+    id: 'preview-blocked',
+    label: 'Preview term, «Готово» blocked',
+    view: PREVIEW_BLOCKED,
+    terms: { ...TERMS, default_term_id: 's6' },
   },
-  {
-    id: 'unplaced',
-    label: 'Unplaced + diagnostics',
-    view: UNPLACED,
-    terms: TERMS,
-    undoLabel: 'ассистент: +INF271',
-  },
+  { id: 'provisional', label: 'Provisional course, live term', view: PROVISIONAL, terms: TERMS },
+  { id: 'add-drop', label: 'Registered courses, unknown section', view: ADD_DROP, terms: TERMS },
+  { id: 'unplaced', label: 'Unplaced + diagnostics', view: UNPLACED, terms: TERMS },
   { id: 'repair', label: 'Repair proposal pending', view: REPAIR, terms: TERMS },
-  {
-    id: 'finalized',
-    label: 'Finalized, checklist',
-    view: FINALIZED,
-    terms: TERMS,
-    undoLabel: 'вы: «Готово»',
-  },
+  { id: 'vanished', label: 'Vanished section in the checklist', view: VANISHED, terms: TERMS },
+  { id: 'finalized', label: 'Finalized, checklist', view: FINALIZED, terms: TERMS },
   { id: 'demo', label: 'Demo data', view: DEMO, terms: DEMO_TERMS },
   { id: 'loading', label: 'Loading', status: 'loading', view: null, terms: TERMS },
   { id: 'empty', label: 'Empty plan', view: view({ credits: 0, term: S7 }), terms: TERMS },

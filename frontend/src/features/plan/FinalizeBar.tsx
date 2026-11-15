@@ -13,19 +13,26 @@ export function FinalizeBar() {
   const { t, view, actions } = usePlan()
   const [confirming, setConfirming] = useState(false)
   const reasonId = useId()
-  const { blocking, warnings: all } = splitIssues(view.issues)
+  const { blocking: listed, warnings: all } = splitIssues(view.issues)
+  const preview = view.term.mode === 'preview'
+  // The server lists preview_term only after a refused «Готово»; the term already says it is a preview.
+  const blocking: PlanIssue[] =
+    preview && !listed.some((i) => i.code === 'preview_term')
+      ? [{ code: 'preview_term', severity: 'blocking', ref: null, message: '' }, ...listed]
+      : listed
   // Outdated is what rebuilding the checklist fixes; asking about it first would be circular.
   const warnings = all.filter((i) => i.code !== 'final_outdated')
-  const line = (i: PlanIssue) => `${t.issue[i.code]}${i.ref ? `: ${i.ref}` : ''}`
+  // preview_term's ref is the term id, which says nothing the line does not.
+  const line = (i: PlanIssue) =>
+    `${t.issue[i.code]}${i.ref && i.code !== 'preview_term' ? `: ${i.ref}` : ''}`
 
-  const reason =
-    view.term.mode === 'preview'
-      ? t.finalize.previewReason
-      : blocking.length > 0
-        ? t.finalize.blockedReason(blocking.map(line).join('; '))
-        : view.final && !view.final.outdated && warnings.length === 0
-          ? t.finalize.doneReason
-          : null
+  const reason = preview
+    ? t.finalize.previewReason
+    : blocking.length > 0
+      ? t.finalize.blockedReason(blocking.map(line).join('; '))
+      : view.final && !view.final.outdated && warnings.length === 0
+        ? t.finalize.doneReason
+        : null
   const asking = confirming && reason === null
 
   return (

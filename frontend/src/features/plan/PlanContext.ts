@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react'
 
+import type { PlanView } from '@/api/types'
+
 import type { Strings } from './strings'
-import type { PlanActions, PlanViewX } from './types'
+import type { PlanActions } from './types'
 
 export interface PlanContextValue {
   t: Strings
-  view: PlanViewX
+  view: PlanView
   actions: PlanActions
   compact: boolean
   now: Date

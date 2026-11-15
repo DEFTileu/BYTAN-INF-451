@@ -1,5 +1,3 @@
-import { useId, useState } from 'react'
-
 import type { PlanSlot } from '@/api/types'
 import { Button, Tag } from '@/components/ui/primitives'
 
@@ -9,6 +7,7 @@ import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH } from './tone'
 import type { ElectiveOptionsState } from './types'
+import { useOptionsPanel } from './useOptionsPanel'
 
 export function ElectiveSlots({
   electiveOptions,
@@ -27,16 +26,9 @@ export function ElectiveSlots({
 
 function SlotRow({ slot, options }: { slot: PlanSlot; options: ElectiveOptionsState | undefined }) {
   const { t, view, actions } = usePlan()
-  const [open, setOpen] = useState(false)
-  const panel = useId()
+  const { open, panel, toggle } = useOptionsPanel(slot.code, options)
   const name = slot.group ?? slot.code
   const chosen = slot.choice ? view.courses.find((c) => c.code === slot.choice) : undefined
-
-  const toggle = () => {
-    if (!open && (!options || options.status === 'error'))
-      actions.onRequestElectiveOptions?.(slot.code)
-    setOpen((o) => !o)
-  }
   const panelNode = open && (
     <div id={panel} className="flex flex-col gap-2 border-t border-line-2 pt-3">
       <ElectiveOptions slot={slot.code} state={options} />
@@ -73,6 +65,9 @@ function SlotRow({ slot, options }: { slot: PlanSlot; options: ElectiveOptionsSt
             {change}
             {clear}
             {slot.choice_from === 'portal' && <Tag>{t.slot.fromPortal}</Tag>}
+            {slot.semester !== view.term.semester && (
+              <Tag>{t.course.slotSemester(slot.semester)}</Tag>
+            )}
           </>
         }
       >
@@ -87,6 +82,9 @@ function SlotRow({ slot, options }: { slot: PlanSlot; options: ElectiveOptionsSt
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{name}</span>
           <code className="font-mono text-[13px] text-fg-muted">{slot.code}</code>
+          {slot.semester !== view.term.semester && (
+            <Tag>{t.course.slotSemester(slot.semester)}</Tag>
+          )}
         </span>
         <span className="shrink-0 text-[13px] text-fg-muted">{t.course.credits(slot.credits)}</span>
       </div>

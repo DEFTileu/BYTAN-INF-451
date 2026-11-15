@@ -6,7 +6,9 @@ import { useTheme } from '@/hooks/useTheme'
 
 import { ELECTIVE_OPTIONS, FIXTURES, NOW, fixture } from './fixtures'
 import { PlanPane } from './PlanPane'
-import type { ElectiveOptionsState, Lang, PlanActions, PlanViewX } from './types'
+import type { PlanView } from '@/api/types'
+
+import type { ElectiveOptionsState, Lang, PlanActions } from './types'
 
 type Width = 'desktop' | 'phone'
 const FIELD =
@@ -32,7 +34,7 @@ export function PlanPreviewPage() {
     )
 
   // Only the checklist ticks are kept: everything else would need the server to answer.
-  const view: PlanViewX | null =
+  const view: PlanView | null =
     current.view && current.view.final
       ? {
           ...current.view,
@@ -47,10 +49,8 @@ export function PlanPreviewPage() {
     onFinalize: (confirmed) => record('onFinalize', confirmed),
     onRefreshSeats: () => record('onRefreshSeats'),
     onApplyRepair: (proposal) => record('onApplyRepair', proposal),
-    onDismissRepair: (proposal) => record('onDismissRepair', proposal),
     onShowAlternatives: () => record('onShowAlternatives'),
     onSelectAlternative: (alt) => record('onSelectAlternative', alt),
-    onEditRegistered: (code) => record('onEditRegistered', code),
     onToggleChecklistRow: (section, done) => {
       record('onToggleChecklistRow', { section, done })
       const base = view?.final?.done ?? []
@@ -153,7 +153,7 @@ export function PlanPreviewPage() {
             view={view}
             terms={current.terms}
             language={language}
-            undoLabel={current.undoLabel ?? null}
+            results={current.results}
             electiveOptions={options}
             compact={width === 'phone'}
             now={NOW}

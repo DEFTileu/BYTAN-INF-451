@@ -71,7 +71,7 @@ export function VariantCompare({
 }
 
 /** A thumbnail of the week: 5 columns of 13 periods at 10px each, solid tone bars. */
-function MiniWeek({ placed, plan }: { placed: Placed[]; plan: string[] }) {
+export function MiniWeek({ placed, plan }: { placed: Placed[]; plan: string[] }) {
   return (
     <span
       aria-hidden="true"

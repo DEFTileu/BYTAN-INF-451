@@ -1,19 +1,18 @@
 import type { ReactNode } from 'react'
 
-import type { CourseSource } from '@/api/types'
+import type { CourseSource, PlanCourse } from '@/api/types'
 import type { IconName } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
 
-import { jumpToCourse, meetingsOf, sectionTimes } from './format'
+import { courseTitle, jumpToCourse, reasonText, registeredSections } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH, type PlanTone } from './tone'
-import type { CourseRef, PlanCourseX } from './types'
 
 /** Sources the group heading and status line do not already say. */
 const TAGGED_SOURCES: CourseSource[] = ['debt', 'ahead', 'added']
 
-const STATUS_STYLE: Record<PlanCourseX['status'], { icon: IconName; tone: PlanTone }> = {
+const STATUS_STYLE: Record<PlanCourse['status'], { icon: IconName; tone: PlanTone }> = {
   available: { icon: 'check', tone: 'success' },
   provisional: { icon: 'wait', tone: 'warning' },
   locked: { icon: 'lock', tone: 'danger' },
@@ -28,7 +27,7 @@ export function CourseRow({
   actions,
   children,
 }: {
-  course: PlanCourseX
+  course: PlanCourse
   actions?: ReactNode
   /** Under the actions: an expandable panel that belongs to this row. */
   children?: ReactNode
@@ -36,8 +35,8 @@ export function CourseRow({
   const { t, view, actions: cb } = usePlan()
   const style = STATUS_STYLE[course.status]
   const registered = course.status === 'registered'
-  const sections = registered ? sectionTimes(meetingsOf(view, course.code), t) : []
-  const pinned = (view.pins ?? []).filter(
+  const sections = registered ? registeredSections(view, course.code, t) : []
+  const pinned = view.pins.filter(
     (id) =>
       view.timetable?.meetings.some((m) => m.section_id === id && m.course_code === course.code) ||
       id.startsWith(`${course.code}-`),
@@ -94,7 +93,7 @@ export function CourseRow({
   )
 }
 
-function StatusText({ course, sections }: { course: PlanCourseX; sections: string[] }) {
+function StatusText({ course, sections }: { course: PlanCourse; sections: string[] }) {
   const { t } = usePlan()
   switch (course.status) {
     case 'available':
@@ -114,49 +113,51 @@ function StatusText({ course, sections }: { course: PlanCourseX; sections: strin
         <>
           {t.status.locked}
           {' · '}
-          {course.missing?.length ? (
-            <Refs prefix={t.status.lockedMissing} refs={course.missing} />
+          {course.missing.length > 0 ? (
+            <Refs prefix={t.status.lockedMissing} codes={course.missing} />
           ) : (
-            course.reason
+            reasonText(course, t)
           )}
         </>
       )
     case 'provisional':
-      return course.provisional_for?.length ? (
-        <Refs prefix={t.status.provisional} refs={course.provisional_for} />
+      return course.provisional_for.length > 0 ? (
+        <Refs prefix={t.status.provisional} codes={course.provisional_for} />
       ) : (
-        course.reason || t.status.provisional
+        reasonText(course, t)
       )
   }
 }
 
-/** "не хватает INF271 Operating Systems, MAT101 Calculus", each a jump to its own row when it has one. */
-function Refs({ prefix, refs }: { prefix: string; refs: CourseRef[] }) {
+/** "не хватает INF271 Operating Systems, MAT101", each a jump to its own row when it has one. */
+function Refs({ prefix, codes }: { prefix: string; codes: string[] }) {
   const { t, view } = usePlan()
   const known = (code: string) =>
     view.courses.some((c) => c.code === code) || view.candidates.some((c) => c.code === code)
   return (
     <>
       {prefix}{' '}
-      {refs.map((r, i) => (
-        <span key={r.code}>
-          {i > 0 && ', '}
-          {known(r.code) ? (
-            <button
-              type="button"
-              title={t.jump}
-              onClick={() => jumpToCourse(r.code)}
-              className="cursor-pointer font-medium underline underline-offset-2"
-            >
-              {r.code} {r.title}
-            </button>
-          ) : (
-            <b className="font-medium">
-              {r.code} {r.title}
-            </b>
-          )}
-        </span>
-      ))}
+      {codes.map((code, i) => {
+        // The contract gives codes only: a prerequisite the plan holds nowhere shows as a bare code.
+        const label = [code, courseTitle(view, code)].filter(Boolean).join(' ')
+        return (
+          <span key={code}>
+            {i > 0 && ', '}
+            {known(code) ? (
+              <button
+                type="button"
+                title={t.jump}
+                onClick={() => jumpToCourse(code)}
+                className="cursor-pointer font-medium underline underline-offset-2"
+              >
+                {label}
+              </button>
+            ) : (
+              <b className="font-medium">{label}</b>
+            )}
+          </span>
+        )
+      })}
     </>
   )
 }

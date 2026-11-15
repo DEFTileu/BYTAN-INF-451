@@ -1,13 +1,19 @@
 import type {
   AlternativeRef,
   ChecklistRow,
-  Meeting,
+  InterestTag,
+  LastStep,
+  OpResult,
+  PlanCourse,
   PlanIssue,
   PlanOp,
   PlanPreferences,
+  PlanView,
+  ReasonCode,
   Relaxation,
   RepairProposal,
   SectionKind,
+  Signal,
   Term,
   Unplaced,
   Weekday,
@@ -15,7 +21,6 @@ import type {
 import { dayIndex } from '@/features/timetable/layout'
 
 import type { Strings } from './strings'
-import type { PlanCourseX, PlanViewX } from './types'
 
 export function termLabel(term: Term, t: Strings): string {
   return t.term.label(t.term.seasons[term.season] ?? term.season, term.year, term.semester)
@@ -25,7 +30,7 @@ export function minutesAgo(iso: string, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60000))
 }
 
-export const creditsOver = (view: PlanViewX) => Math.max(0, view.credits - view.credit_limit)
+export const creditsOver = (view: PlanView) => Math.max(0, view.credits - view.credit_limit)
 
 export function splitIssues(issues: PlanIssue[]) {
   return {
@@ -34,9 +39,9 @@ export function splitIssues(issues: PlanIssue[]) {
   }
 }
 
-/** Server order is the contract; this only guards it: registered rows last, fewest seats first. */
+/** Server order is the contract; this only guards it: vanished sections first, then fewest seats, registered last. */
 export function checklistOrder(rows: ChecklistRow[]): ChecklistRow[] {
-  const rank = (r: ChecklistRow) => (r.registered ? 2 : r.seats_left === null ? 1 : 0)
+  const rank = (r: ChecklistRow) => (r.registered ? 3 : r.gone ? 0 : r.seats_left === null ? 2 : 1)
   return rows
     .map((row, i) => ({ row, i }))
     .sort(
@@ -98,7 +103,7 @@ export function relaxOp(prefs: PlanPreferences, r: Relaxation): PlanOp {
 }
 
 /** The plan's unplaced courses; diagnostics fill in any the plan did not list. */
-export function unplacedCourses(view: PlanViewX): Unplaced[] {
+export function unplacedCourses(view: PlanView): Unplaced[] {
   const listed = new Set(view.unplaced.map((u) => u.code))
   return [
     ...view.unplaced,
@@ -106,36 +111,34 @@ export function unplacedCourses(view: PlanViewX): Unplaced[] {
   ]
 }
 
-export function courseTitle(view: PlanViewX, code: string): string | null {
+/** The plan names courses it holds in `courses`, `candidates` and `excluded`; a prerequisite may be in none. */
+export function courseTitle(view: PlanView, code: string): string | null {
   return (
     view.courses.find((c) => c.code === code)?.title ??
     view.candidates.find((c) => c.code === code)?.title ??
+    view.excluded.find((c) => c.code === code)?.title ??
     null
   )
 }
 
-export function meetingsOf(view: PlanViewX, courseCode: string): Meeting[] {
-  return (view.timetable?.meetings ?? []).filter((m) => m.course_code === courseCode)
-}
-
-/** "INF351-01N · пн 10:30": one entry per section, at its earliest meeting. */
-export function sectionTimes(meetings: Meeting[], t: Strings): string[] {
-  const first = new Map<string, Meeting>()
-  for (const m of [...meetings].sort(
+/** "INF351-01N · пн 10:30": each registered section, at its earliest meeting when the timetable has one. */
+export function registeredSections(view: PlanView, code: string, t: Strings): string[] {
+  const meetings = [...(view.timetable?.meetings ?? [])].sort(
     (a, b) => dayIndex(a.weekday) - dayIndex(b.weekday) || a.start.localeCompare(b.start),
-  )) {
-    if (!first.has(m.section_id)) first.set(m.section_id, m)
-  }
-  return [...first.values()].map((m) => `${m.section_id} · ${t.days.short[m.weekday]} ${m.start}`)
+  )
+  return (view.registered[code] ?? []).map((id) => {
+    const first = meetings.find((m) => m.section_id === id)
+    return first ? `${id} · ${t.days.short[first.weekday]} ${first.start}` : id
+  })
 }
 
 export interface CourseGroups {
-  required: PlanCourseX[]
-  registered: PlanCourseX[]
-  added: PlanCourseX[]
+  required: PlanCourse[]
+  registered: PlanCourse[]
+  added: PlanCourse[]
 }
 
-export function groupCourses(courses: PlanCourseX[]): CourseGroups {
+export function groupCourses(courses: PlanCourse[]): CourseGroups {
   const groups: CourseGroups = { required: [], registered: [], added: [] }
   for (const c of courses) {
     if (c.source === 'slot') continue
@@ -187,4 +190,36 @@ export function labelText(label: string, t: Strings): string {
     return t.days.free[label.slice('free_day:'.length) as Weekday] ?? label
   }
   return t.alternatives.labels[label] ?? label
+}
+
+/** Server reasons come as a code and its values; the English text is only for a code this build does not know. */
+export function reasonText(
+  x: { reason: string; reason_code: ReasonCode; params: Record<string, string> },
+  t: Strings,
+): string {
+  const build: ((p: Record<string, string>) => string) | undefined = t.reason[x.reason_code]
+  return build ? build(x.params) : x.reason
+}
+
+export function opResultText(r: OpResult, t: Strings): string {
+  const build: ((p: Record<string, string>) => string) | undefined = r.reason
+    ? t.opReason[r.reason]
+    : undefined
+  return build ? build(r.params) : r.message
+}
+
+/** "интерес · ИИ и ML": the signal's name, then the tag or course it is about. */
+export function signalText(s: Signal, t: Strings): string {
+  const about =
+    s.name === 'interest'
+      ? (t.prefs.interests[s.params.tag as InterestTag] ?? s.params.tag)
+      : s.name === 'unlocks'
+        ? s.params.course
+        : undefined
+  return about ? `${t.slot.signals[s.name]} · ${about}` : t.slot.signals[s.name]
+}
+
+/** "ассистент: +INF271": who took the step and what it did. */
+export function lastStepText(step: LastStep, t: Strings): string {
+  return t.undo.step(t.undo.actor[step.actor], step.summary)
 }

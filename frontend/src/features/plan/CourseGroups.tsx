@@ -1,3 +1,4 @@
+import type { PlanCourse } from '@/api/types'
 import { Button } from '@/components/ui/primitives'
 
 import { CourseRow } from './CourseRow'
@@ -5,8 +6,9 @@ import { ElectiveSlots } from './ElectiveSlots'
 import { groupCourses } from './format'
 import { PaneSection } from './PaneSection'
 import { usePlan } from './PlanContext'
+import { RegisteredRow } from './RegisteredRow'
 import { TOUCH } from './tone'
-import type { ElectiveOptionsState, PlanCourseX } from './types'
+import type { ElectiveOptionsState } from './types'
 
 const LIST = 'm-0 flex list-none flex-col gap-2 p-0'
 
@@ -19,7 +21,7 @@ export function CourseGroups({
   const { t, view, actions } = usePlan()
   const groups = groupCourses(view.courses)
 
-  const removeButton = (c: PlanCourseX) => (
+  const removeButton = (c: PlanCourse) => (
     <Button
       size="sm"
       className={TOUCH}
@@ -45,22 +47,7 @@ export function CourseGroups({
         <PaneSection title={t.groups.registered}>
           <ul className={LIST}>
             {groups.registered.map((c) => (
-              <CourseRow
-                key={c.code}
-                course={c}
-                actions={
-                  actions.onEditRegistered && (
-                    <Button
-                      size="sm"
-                      className={TOUCH}
-                      aria-label={t.course.fixLabel(c.code)}
-                      onClick={() => actions.onEditRegistered?.(c.code)}
-                    >
-                      {t.course.fix}
-                    </Button>
-                  )
-                }
-              />
+              <RegisteredRow key={c.code} course={c} />
             ))}
           </ul>
         </PaneSection>

@@ -2,8 +2,9 @@ import type { ElectiveFacts } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
 
-import { usePlan } from './PlanContext'
+import { signalText, reasonText } from './format'
 import { Notice } from './Notice'
+import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH } from './tone'
 import type { ElectiveOptionsState } from './types'
@@ -68,7 +69,7 @@ export function ElectiveOptions({
                   <span>{o.title}</span>
                 </span>
                 <StatusLine icon="lock" tone="danger">
-                  {o.reason}
+                  {reasonText(o, t)}
                 </StatusLine>
               </li>
             ))}
@@ -94,10 +95,9 @@ function RankedOption({ option: o, slot }: { option: ElectiveFacts; slot: string
       {o.signals.length > 0 && (
         <ul aria-label={t.slot.reasonsLabel} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {o.signals.map((s) => (
-            <li key={s.name}>
+            <li key={`${s.name}-${s.params.tag ?? s.params.course ?? ''}`}>
               <Tag>
-                {t.slot.signals[s.name]}
-                {s.detail ? ` · ${s.detail}` : ''} {signed(s.weight)}
+                {signalText(s, t)} {signed(s.weight)}
               </Tag>
             </li>
           ))}
@@ -122,6 +122,11 @@ function RankedOption({ option: o, slot }: { option: ElectiveFacts; slot: string
         {o.eligible === null && (
           <StatusLine icon="alert" tone="warning">
             {t.slot.prereqUnknown}
+          </StatusLine>
+        )}
+        {o.provisional_for.length > 0 && (
+          <StatusLine icon="wait" tone="warning">
+            {t.status.provisional} {o.provisional_for.join(', ')}
           </StatusLine>
         )}
         <span className="text-[13px] text-fg-muted">{t.slot.seats(o.seats_left)}</span>

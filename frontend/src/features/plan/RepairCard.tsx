@@ -64,7 +64,11 @@ export function RepairCard() {
         >
           {t.repair.apply}
         </Button>
-        <Button size="sm" className={TOUCH} onClick={() => actions.onDismissRepair(repair.id)}>
+        <Button
+          size="sm"
+          className={TOUCH}
+          onClick={() => actions.onOp({ op: 'dismiss_repair', proposal_id: repair.id })}
+        >
           {t.repair.dismiss}
         </Button>
         <Button variant="ghost" size="sm" className={TOUCH} onClick={actions.onShowAlternatives}>

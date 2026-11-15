@@ -1,3 +1,4 @@
+import type { OpResult } from '@/api/types'
 import { cn } from '@/lib/cn'
 
 import { CandidateGroups } from './CandidateGroups'
@@ -6,6 +7,7 @@ import { CourseGroups } from './CourseGroups'
 import { FinalizeBar } from './FinalizeBar'
 import { PlanEmpty, PlanError, PlanSkeleton } from './PaneStates'
 import { PlanProvider } from './PlanContext'
+import { OpNotices } from './OpNotices'
 import { PlanHeader } from './PlanHeader'
 import { PreferenceChips } from './PreferenceChips'
 import { STRINGS } from './strings'
@@ -13,6 +15,7 @@ import { TimetableSection } from './TimetableSection'
 import type { PlanActions, PlanPaneProps } from './types'
 
 const NO_OPTIONS = {}
+const NO_RESULTS: OpResult[] = []
 
 /**
  * The right-hand plan pane. Everything comes in as props and every decision goes out as a
@@ -24,7 +27,7 @@ export function PlanPane({
   terms,
   language,
   busy = false,
-  undoLabel = null,
+  results = NO_RESULTS,
   electiveOptions = NO_OPTIONS,
   compact = false,
   now,
@@ -52,13 +55,14 @@ export function PlanPane({
           </p>
           {/* A disabled fieldset disables every control inside it while an operation is in flight. */}
           <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
-            <PlanHeader terms={terms} undoLabel={undoLabel} />
+            <PlanHeader terms={terms} />
+            <OpNotices results={results} />
             {view.courses.length + view.slots.length + view.candidates.length === 0 ? (
               <PlanEmpty t={t} />
             ) : (
               <>
                 <CourseGroups electiveOptions={electiveOptions} />
-                <CandidateGroups />
+                <CandidateGroups electiveOptions={electiveOptions} />
               </>
             )}
             <PreferenceChips />

@@ -3,8 +3,11 @@ import type {
   CourseSource,
   InterestTag,
   IssueCode,
+  OpReason,
+  ReasonCode,
   SectionKind,
   Signal,
+  Unplaced,
   Weekday,
 } from '@/api/types'
 
@@ -19,6 +22,12 @@ function ruPlural(n: number, one: string, few: string, many: string): string {
 }
 
 const enPlural = (n: number, one: string, many: string) => (n === 1 ? one : many)
+
+type Params = Record<string, string>
+
+/** A server list param: codes come comma-joined, `INF271,MAT101`. */
+const listOf = (value: string | undefined) => (value ?? '').split(',').filter(Boolean)
+const joined = (value: string | undefined) => listOf(value).join(', ')
 
 const ru = {
   title: 'План семестра',
@@ -50,7 +59,63 @@ const ru = {
   undo: {
     button: 'Отменить',
     none: 'Нечего отменять',
+    actor: { student: 'вы', assistant: 'ассистент', system: 'система' } as Record<
+      'student' | 'assistant' | 'system',
+      string
+    >,
+    step: (actor: string, summary: string) => `${actor}: ${summary}`,
   },
+  ops: {
+    rejected: 'Не получилось',
+  },
+  opReason: {
+    already_in_plan: () => 'уже в плане',
+    not_in_curriculum: () => 'нет в вашем учебном плане',
+    already_passed: () => 'уже сдан',
+    in_progress: () => 'вы уже проходите его',
+    not_eligible: (p: Params) => (p.codes ? `недоступен: нужны ${joined(p.codes)}` : 'недоступен'),
+    not_in_plan: () => 'нет в плане',
+    registered: () => 'вы уже записаны на него в портале',
+    mandatory: () => 'обязательный курс семестра',
+    not_excluded: () => 'его не убирали из плана',
+    unknown_slot: () => 'такого слота в семестре нет',
+    electives_unavailable: () => 'варианты слота не загрузились',
+    not_an_option: () => 'не входит в варианты слота',
+    unknown_section: (p: Params) => `нет такой секции: ${joined(p.sections)}`,
+    invalid_time: () => 'это не время суток',
+    unknown_alternative: () => 'этот вариант больше не предлагается',
+    stale_proposal: () => 'расписание изменилось с тех пор, как предложили замену',
+    unknown_proposal: () => 'эта замена больше не предлагается',
+    student_only: () => 'секции, в которые вы записаны, поправляете только вы сами',
+    not_registered: () => 'вы не записаны на этот курс в портале',
+    not_a_bundle: () => 'портал не принимает такую комбинацию секций',
+  } as Record<OpReason, (p: Params) => string>,
+  reason: {
+    open: () => 'доступен',
+    retake_open: () => 'пересдача: можно записаться снова',
+    already_passed: (p: Params) => `уже сдан, оценка ${p.grade ?? '—'}`,
+    in_progress: () => 'вы проходите его в этом семестре',
+    missing_prereq: (p: Params) =>
+      listOf(p.codes).length > 1
+        ? `нужны ${joined(p.codes)}, они ещё не сданы`
+        : `нужен ${joined(p.codes)}, он ещё не сдан`,
+    missing_coreq: (p: Params) =>
+      listOf(p.codes).length > 1
+        ? `нужны вместе с ним ${joined(p.codes)}, их нет в плане`
+        : `нужен вместе с ним ${joined(p.codes)}, его нет в плане`,
+    prereq_unknown: (p: Params) =>
+      `пререквизиты не подтверждены${p.requisites ? `: SDU пишет «${p.requisites}»` : ''}. Проверьте их в портале`,
+    no_course_data: () => 'данных о курсе нет: проверьте пререквизиты в портале',
+    registered: () => 'вы записаны в портале',
+    no_sections: () => 'секции курса не опубликованы',
+    provisional: (p: Params) => `доступен, если вы сдадите ${joined(p.codes)}`,
+    not_offered: () => 'портал сейчас не предлагает этот вариант',
+    retake_failed: () => 'не сдан ранее, можно пересдать',
+    debt_open: (p: Params) => `не пройден в ${p.semester ?? '?'}-м семестре`,
+    earlier_open: (p: Params) => `из ${p.semester ?? '?'}-го семестра, раньше планируемого`,
+    ahead_open: (p: Params) => `из ${p.semester ?? '?'}-го семестра, в портале открыт уже сейчас`,
+    elective_open: () => 'элективный курс семестра',
+  } as Record<ReasonCode, (p: Params) => string>,
 
   groups: {
     required: 'Обязательные',
@@ -80,6 +145,12 @@ const ru = {
     mandatoryRemoved: 'обязательный курс убран',
     registeredSection: (sections: string) => `записан: ${sections}`,
     registeredUnknown: 'секция неизвестна — пересечения с этим курсом не проверяются',
+    sections: 'Секции курса',
+    sectionsHint: 'Коды через запятую, например INF353-01N, INF353-02P',
+    sectionsRequired: 'Укажите хотя бы одну секцию',
+    save: 'Сохранить',
+    cancel: 'Отмена',
+    slotSemester: (n: number) => `слот из ${n}-го семестра`,
     pinned: (id: string) => `${id} закреплена`,
     unpin: 'Открепить',
     unpinLabel: (id: string) => `Открепить секцию ${id}`,
@@ -142,7 +213,7 @@ const ru = {
     signals: {
       interest: 'интерес',
       fits_unchanged: 'встаёт без правок',
-      unlocks: 'открывает курсы',
+      unlocks: 'открывает курс',
       seats_open: 'есть места',
       low_seats: 'мало мест',
     } as Record<Signal['name'], string>,
@@ -242,7 +313,8 @@ const ru = {
       filtered: 'ни одна секция не подходит под ваши условия',
       conflict: 'не находится места без пересечений',
       search_limit: 'поиск остановлен по лимиту',
-    },
+      not_built: 'в расписание он пока не попал: оно ещё не пересобрано',
+    } as Record<Unplaced['reason'], string>,
     filters: (list: string) => `мешает: ${list}`,
     conflictsWith: (list: string) => `пересекается с ${list}`,
   },
@@ -300,6 +372,12 @@ const ru = {
     selectLabel: (id: string) => `Выбрать вариант ${id}`,
     change: (added: string, removed: string) => `добавляет ${added}, убирает ${removed}`,
     sameSections: 'те же секции',
+    days: (list: string) => `дни: ${list}`,
+    minSeats: (n: number) => `мин. мест: ${n}`,
+    showGrid: 'Показать на сетке',
+    hideGrid: 'Скрыть сетку',
+    gridLabel: (id: string) => `Показать вариант ${id} на сетке`,
+    gridCaption: (name: string) => `${name}: так выглядит неделя`,
     labels: {
       fewest_gaps: 'меньше всего окон',
       fewest_days: 'меньше учебных дней',
@@ -343,6 +421,7 @@ const ru = {
     slot_skipped: 'слот пропущен',
     mandatory_excluded: 'обязательный курс убран',
     seats_unverified: 'места давно не проверялись',
+    preview_term: 'секции семестра ещё не опубликованы',
   } as Record<IssueCode, string>,
 
   checklist: {
@@ -357,6 +436,8 @@ const ru = {
     copied: 'Коды скопированы',
     copyFailed: 'Не удалось скопировать, выделите коды вручную',
     alreadyRegistered: 'уже записан',
+    gone: 'секция пропала',
+    goneHint: 'её больше нет в данных SDU: возьмите запасную или другую секцию',
     backup: (forSection: string, ids: string, seats: number) =>
       `Запасная вместо ${forSection}: ${ids} · ${seats} ${ruPlural(seats, 'место', 'места', 'мест')}`,
     alsoChanges: (ids: string) => `меняется также: ${ids}`,
@@ -405,6 +486,53 @@ const en: Strings = {
   undo: {
     button: 'Undo',
     none: 'Nothing to undo',
+    actor: { student: 'you', assistant: 'assistant', system: 'system' },
+    step: (actor, summary) => `${actor}: ${summary}`,
+  },
+  ops: {
+    rejected: 'Could not do that',
+  },
+  opReason: {
+    already_in_plan: () => 'already in the plan',
+    not_in_curriculum: () => 'not in your study plan',
+    already_passed: () => 'already passed',
+    in_progress: () => 'you are taking it now',
+    not_eligible: (p) => (p.codes ? `not available: needs ${joined(p.codes)}` : 'not available'),
+    not_in_plan: () => 'not in the plan',
+    registered: () => 'you are already registered for it in the portal',
+    mandatory: () => 'a required course of this semester',
+    not_excluded: () => 'was not removed from the plan',
+    unknown_slot: () => 'no such slot this semester',
+    electives_unavailable: () => 'the slot options did not load',
+    not_an_option: () => 'not one of the slot options',
+    unknown_section: (p) => `no such section: ${joined(p.sections)}`,
+    invalid_time: () => 'not a time of day',
+    unknown_alternative: () => 'this variant is no longer offered',
+    stale_proposal: () => 'the timetable changed since the replacement was proposed',
+    unknown_proposal: () => 'this replacement is no longer offered',
+    student_only: () => 'only you can correct the sections you registered for',
+    not_registered: () => 'you are not registered for this course in the portal',
+    not_a_bundle: () => 'the portal does not accept that combination of sections',
+  },
+  reason: {
+    open: () => 'available',
+    retake_open: () => 'retake: you can register again',
+    already_passed: (p) => `already passed, grade ${p.grade ?? '—'}`,
+    in_progress: () => 'you are taking it this semester',
+    missing_prereq: (p) => `needs ${joined(p.codes)}, not passed yet`,
+    missing_coreq: (p) => `needs ${joined(p.codes)} alongside it, not in your plan`,
+    prereq_unknown: (p) =>
+      `prerequisites not confirmed${p.requisites ? `: SDU lists "${p.requisites}"` : ''}. Check them in the portal`,
+    no_course_data: () => 'no course data: check the prerequisites in the portal',
+    registered: () => 'you are registered in the portal',
+    no_sections: () => 'the course has no published sections',
+    provisional: (p) => `available if you pass ${joined(p.codes)}`,
+    not_offered: () => 'the portal does not offer this option right now',
+    retake_failed: () => 'failed earlier, you can take it again',
+    debt_open: (p) => `not taken in semester ${p.semester ?? '?'}`,
+    earlier_open: (p) => `from semester ${p.semester ?? '?'}, before the one you are planning`,
+    ahead_open: (p) => `from semester ${p.semester ?? '?'}, open in the portal now`,
+    elective_open: () => 'an elective of this semester',
   },
 
   groups: {
@@ -435,6 +563,12 @@ const en: Strings = {
     mandatoryRemoved: 'required course removed',
     registeredSection: (sections) => `registered: ${sections}`,
     registeredUnknown: 'section unknown — clashes with this course are not checked',
+    sections: 'Course sections',
+    sectionsHint: 'Codes separated by commas, for example INF353-01N, INF353-02P',
+    sectionsRequired: 'Enter at least one section',
+    save: 'Save',
+    cancel: 'Cancel',
+    slotSemester: (n) => `slot from semester ${n}`,
     pinned: (id) => `${id} pinned`,
     unpin: 'Unpin',
     unpinLabel: (id) => `Unpin section ${id}`,
@@ -497,7 +631,7 @@ const en: Strings = {
     signals: {
       interest: 'interest',
       fits_unchanged: 'fits as is',
-      unlocks: 'unlocks courses',
+      unlocks: 'unlocks a course',
       seats_open: 'seats open',
       low_seats: 'few seats',
     },
@@ -593,6 +727,7 @@ const en: Strings = {
       filtered: 'no section fits your conditions',
       conflict: 'no room without a clash',
       search_limit: 'the search hit its limit',
+      not_built: 'not in the timetable yet: it has not been rebuilt',
     },
     filters: (list) => `blocked by: ${list}`,
     conflictsWith: (list) => `clashes with ${list}`,
@@ -651,6 +786,12 @@ const en: Strings = {
     selectLabel: (id) => `Choose variant ${id}`,
     change: (added, removed) => `adds ${added}, removes ${removed}`,
     sameSections: 'same sections',
+    days: (list) => `days: ${list}`,
+    minSeats: (n) => `fewest seats: ${n}`,
+    showGrid: 'Show on the grid',
+    hideGrid: 'Hide the grid',
+    gridLabel: (id) => `Show variant ${id} on the grid`,
+    gridCaption: (name) => `${name}: what the week looks like`,
     labels: {
       fewest_gaps: 'fewest gaps',
       fewest_days: 'fewest days',
@@ -694,6 +835,7 @@ const en: Strings = {
     slot_skipped: 'slot skipped',
     mandatory_excluded: 'required course removed',
     seats_unverified: 'seats not checked for a while',
+    preview_term: 'sections of this semester are not published yet',
   },
 
   checklist: {
@@ -707,6 +849,8 @@ const en: Strings = {
     copied: 'Codes copied',
     copyFailed: 'Could not copy, select the codes by hand',
     alreadyRegistered: 'already registered',
+    gone: 'section is gone',
+    goneHint: 'it is no longer in the SDU data: take a backup or another section',
     backup: (forSection, ids, seats) =>
       `Backup for ${forSection}: ${ids} · ${seats} ${enPlural(seats, 'seat', 'seats')}`,
     alsoChanges: (ids) => `also changes: ${ids}`,
