@@ -76,6 +76,7 @@ class TurnState:
         self.calls: list[Call] = []
         self.candidates: list[Candidate] = []
         self.question: QuestionV2 | None = None
+        self.matches: list[dict[str, Any]] = []  # the last find_courses result, for a clarify question the server builds
         self.pending: set[str] = set()  # confirm ids the server already asked
         self.actions: list[str] = []  # the "[actions: ...]" line for history, English
         self.sentences: list[str] = []  # the same, as ru/en/kk sentences for the template summary

@@ -7,6 +7,9 @@ against it; `SentenceSplitter` cuts the stream into sentences so each is checked
 What it catches: course and section codes that no server data knows, times and weekdays that are not the
 section's, credits and seats that are not the course's or section's, and an "available" or "locked" verdict that
 disagrees with the course's status. What it cannot catch: claims without codes or numbers ("an easy course").
+
+A code is known when the plan view, a tool result or the student's own message names it, whatever the surrounding
+words say (`absorb`, `absorb_text`).
 """
 
 from __future__ import annotations
@@ -49,6 +52,8 @@ class Facts:
         self.known: set[str] = set()  # codes a tool named without giving facts (a refused 'INF999')
         self.times: dict[str, set[str]] = {}
         self.credit_numbers: dict[int, set[str]] = {}
+        self.slot_credits: dict[str, int] = {}
+        self.plan_credits: int | None = None
         self.seat_numbers: dict[int, set[str]] = {}
 
     # ---------- filling ----------
@@ -83,6 +88,31 @@ class Facts:
     def name(self, token: str, source: str) -> None:
         """A code (or slot) a tool result mentioned, e.g. the ref of a refused operation."""
         self.known.add(token.upper())
+
+    def absorb(self, data: object) -> None:
+        """Every course, slot and section code a structure holds, at any depth. Only a value (or key) that is
+        nothing but code tokens counts, so a title or a message that merely mentions a code teaches nothing."""
+        stack = [data]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    self._token(key)
+                    stack.append(value)
+            elif isinstance(node, (list, tuple, set)):
+                stack.extend(node)
+            else:
+                self._token(node)
+
+    def _token(self, value: object) -> None:
+        if isinstance(value, str) and len(value) < 120:
+            parts = [p for p in re.split(r"[,;\s]+", value) if p]
+            if parts and all(CODE_TOKEN.match(p) for p in parts):
+                self.known.update(re.sub(r"[#@]\d+$", "", p).upper() for p in parts)
+
+    def absorb_text(self, text: str) -> None:
+        """The codes the student typed: the answer may repeat them (it still needs facts for anything it adds)."""
+        self.known.update(m.code for m in mentions(text))
 
     def time(self, hhmm: str | None, source: str) -> None:
         if hhmm:
@@ -122,6 +152,7 @@ class Facts:
             self.course(c.code, source, title=c.title, credits=c.credits)
         for slot in view.slots:
             self.known.add(slot.code.upper())
+            self.slot_credits[slot.code.upper()] = slot.credits
             self.credits(slot.credits, source)
             if slot.choice:
                 self.known.add(slot.choice)
@@ -138,6 +169,8 @@ class Facts:
                 self.time(pref.time, source)
         self.credits(view.credits, source)
         self.credits(view.credit_limit, source)
+        self.plan_credits = view.credits
+        self.absorb(view.model_dump(mode="json"))
         for r in (view.final.rows if view.final else []):
             self.section(r.section_id, r.course_code, source, [(sl.weekday, sl.start, sl.end) for sl in r.slots],
                          r.seats_left)
@@ -216,6 +249,7 @@ class SentenceSplitter:
 
 SECTION_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{3}\d{3}-\d{2}[NPLnpl])(?![A-Za-z0-9])")
 COURSE_RE = re.compile(r"(?<![A-Za-z0-9-])([A-Za-z]{3}(?:\d{3}|\dXX|\dxx))(?![A-Za-z0-9])")
+CODE_TOKEN = re.compile(r"^[A-Za-z]{3}(?:\d{3}|\dXX|\dxx)(?:-\d{2}[NPLnpl])?(?:[#@]\d{1,2})?$")
 TIME_RE = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 CREDIT_RE = re.compile(r"(\d+)\s*(?:кр(?![а-яё])|кредит\w*|credits?\b|cr\b)", re.I)
 SEAT_RE = re.compile(r"(\d+)\s*(?:мест\w*|орын\w*|seats?\b)", re.I)
@@ -237,18 +271,30 @@ DAY_FREE_AFTER = re.compile(r"^\W*(?:свободн|free|бос|нет\s+пар|
 
 HEDGE_BEFORE = re.compile(r"(?<!\w)(?:почти|almost|nearly|not|не|жартылай)\W*$", re.I)
 
+# Verdict words are the predicate of a course ("INF451 доступен", "можно взять INF361"), not any word of the
+# family: "доступность", "доступные секции", "нельзя собрать", "open slots" and "seats available" say nothing about it.
 NEGATIVE_RE = re.compile(
-    r"недоступ\w*|не\s+доступ\w*|заблокирова\w*|нельзя(?!\s+(?:подтвердить|проверить|точно|сказать))|"
-    r"не\s+(?:могу|можно|получится)\s+(?:взять|добавить)|"
-    r"unavailable|not\s+available|not\s+eligible|ineligible|\blocked\b|\bblocked\b|cannot\s+be\s+(?:taken|added)|"
-    r"can(?:'|’)?t\s+(?:take|add)|"
-    r"қолжетімсіз\w*|жабық|алуға\s+болмайды", re.I)
+    r"недоступ(?:ен|на|но|ны)(?![а-яё])|не\s+доступ(?:ен|на|но|ны)(?![а-яё])|заблокирова\w*|"
+    r"(?:нельзя|не\s+(?:могу|можно|получится))\s+(?:взять|добавить|брать|записаться|выбрать)|"
+    r"(?:взять|добавить|брать|выбрать)\s+нельзя|не\s+открыт\w*|"
+    r"unavailable|(?:is|are)(?:\s+not|n(?:'|’)?t)\s+(?:yet\s+)?(?:available|eligible|open)\b|"
+    r"not\s+(?:yet\s+)?(?:available|eligible)|ineligible|\blocked\b|\bblocked\b|"
+    r"cannot\s+(?:be\s+)?(?:taken|added|take|add)|can(?:'|’)?t\s+(?:take|add)|"
+    r"қолжетімсіз\w*|қолжетімді\s+емес|жабық|алуға\s+болмайды", re.I)
 POSITIVE_RE = re.compile(
-    r"доступ\w*|можно\s+(?:взять|добавить|брать|записаться)|открыт\w*|"
-    r"\bavailable\b|\beligible\b|can\s+be\s+(?:taken|added)|\bopen\b|"
-    r"қолжетімді\w*|алуға\s+болады|ашық", re.I)
-CONDITIONAL_RE = re.compile(r"станет|будет|будут|если|когда|после\s+того|как\s+только|\bif\b|\bonce\b|\bwill\b|\bwould\b|\bopens\b|"
-                            r"егер|болса|кейін", re.I)
+    r"доступ(?:ен|на|но|ны)(?![а-яё])(?!\s+\d)|можно\s+(?:взять|добавить|брать|записаться)|"
+    r"(?:взять|добавить|брать)\s+можно|открыт(?:а|о|ы)?(?![а-яё])|"
+    r"\bavailable\b(?!\s+(?:sections?|seats?|slots?|options?|times?))|\beligible\b|"
+    r"(?:you\s+)?can\s+(?:be\s+)?(?:taken|added|take|add)\b|(?:is|are|now|currently)\s+open\b|"
+    r"қолжетімді(?!\s+емес)(?!лік)|алуға\s+болады|ашық", re.I)
+CONDITIONAL_RE = re.compile(r"станет|будет|будут|если|когда|после|пока\b|как\s+только|\bif\b|\bonce\b|\bwill\b|\bwould\b|"
+                            r"\bopens\b|\bafter\b|\buntil\b|\bunless\b|егер|болса|кейін", re.I)
+# A question or an honest "I cannot confirm" is not a claim. A course whose prerequisites BYTAN cannot read has no
+# verdict to state, so it may only be talked about in these terms.
+QUESTION_RE = re.compile(r"(?<!\w)ли(?!\w)|\bwhether\b|(?<!\w)(?:ма|ме|ба|бе|па|пе)(?!\w)\s*\?", re.I)
+HEDGE_RE = re.compile(r"подтверд|провер|не\s+знаю|неизвестн|не\s+уверен|не\s+ясно|не\s+могу\s+(?:сказать|определить|узнать)|"
+                      r"точно\s+сказать|\bconfirm|\bverif|not\s+sure|\bunsure|\bunknown|(?:can(?:'|’)?t|cannot)\s+tell|"
+                      r"растай|анықтай|білмеймін|белгісіз|тексер|\?", re.I)
 # A comma, "and", a plus or an equals sign closes the clause; so does a word that makes a number a total.
 BIND_STOP = re.compile(r"[,;=+]|[.!?](?:\s|$)|\s(?:и|а|но|and|but|мен|бен|және|ал)\s|всего|итого|вместе|total|together|altogether|барлығы|жалпы", re.I)
 TIME_STOP = re.compile(BIND_STOP.pattern + r"|не\s+раньше|не\s+позже|раньше|позже|до\b|после|not\s+(?:before|earlier|later|after)|"
@@ -310,6 +356,22 @@ def _bind(text: str, ms: list[Mention], start: int, end: int, stop: re.Pattern =
     return None
 
 
+# What may stand between a code and "4 кр" for the two to belong together: its title and punctuation, nothing else.
+JOIN_GAP = re.compile(r"^[\s,:;—–\-()·«»\"“”]*$")
+
+
+def _adjacent(text: str, ms: list[Mention], start: int, facts: Facts) -> Mention | None:
+    before = [m for m in ms if m.end <= start]
+    if not before:
+        return None
+    m = before[-1]
+    gap = text[m.end:start]
+    title = facts.courses[facts.course_of(m.code)].title if facts.course_of(m.code) in facts.courses else ""
+    if title and gap.strip().casefold().startswith(title.casefold()):
+        gap = gap.strip()[len(title):]
+    return m if JOIN_GAP.match(gap) else None
+
+
 def _sum_of(facts: Facts, ms: list[Mention]) -> int | None:
     """"INF361 and INF351: 9 cr in total": a total over the courses a sentence names is the model's sum, not a guess."""
     courses = {facts.course_of(m.code) for m in ms}
@@ -361,14 +423,22 @@ def check(sentence: str, facts: Facts) -> Checked:
 
     for n in CREDIT_RE.finditer(sentence):
         value = int(n.group(1))
-        owner = bind(n.start(), n.end())
-        if owner:
+        owner = _adjacent(sentence, ms, n.start(), facts)
+        if owner and owner.code in facts.slot_credits and facts.course_of(owner.code) not in facts.courses:
+            expected = facts.slot_credits[owner.code]
+        elif owner:
             fact = facts.courses.get(facts.course_of(owner.code))
-            if fact is None or fact.credits != value:
-                bad.append(Violation("credits", str(value)))
-        elif value not in facts.credit_numbers and value != _sum_of(facts, ms):
+            expected = fact.credits if fact else None
+        if owner and expected == value:
+            continue
+        # A number that is not next to a code, or is next to the wrong one in a list ("INF351, INF352: 14 кр"),
+        # may still be the plan total, the sum of the courses named, or any credit number the data holds.
+        totals = {facts.plan_credits, _sum_of(facts, ms)} if len(ms) > 1 else set()
+        if owner and value not in totals:
             bad.append(Violation("credits", str(value)))
-        else:
+        elif not owner and value not in facts.credit_numbers and value != _sum_of(facts, ms):
+            bad.append(Violation("credits", str(value)))
+        elif not owner:
             for token in facts.credit_numbers.get(value, ()):
                 if token != STATE:
                     result.sources[token] += 1
@@ -392,11 +462,16 @@ def check(sentence: str, facts: Facts) -> Checked:
     return result
 
 
+VERDICT_REACH = 80
+
+
 def _verdicts(sentence: str, ms: list[Mention], facts: Facts) -> list[Violation]:
+    """An eligibility claim is a verdict word in the predicate of a course (not a section) of the same clause."""
     negatives = [(m.start(), m.end(), False) for m in NEGATIVE_RE.finditer(sentence)]
     positives = [(m.start(), m.end(), True) for m in POSITIVE_RE.finditer(sentence)
                  if not any(a <= m.start() < b for a, b, _ in negatives)]
     words = sorted(negatives + positives)
+    courses = [m for m in ms if not m.section]
     found, previous = [], 0
     for index, (start, end, positive) in enumerate(words):
         clause = previous
@@ -405,16 +480,18 @@ def _verdicts(sentence: str, ms: list[Mention], facts: Facts) -> list[Violation]
         if CONDITIONAL_RE.search(sentence[clause:start]) or CONDITIONAL_RE.search(sentence[start:end]):
             previous = end
             continue
-        owners = [m for m in ms if clause <= m.start < start]
+        owners = [m for m in courses if clause <= m.start < start and start - m.end <= VERDICT_REACH]
         if not owners:
             upto = words[index + 1][0] if index + 1 < len(words) else len(sentence)
-            owners = [m for m in ms if end <= m.start < upto]
+            owners = [m for m in courses if end <= m.start < upto and m.start - end <= VERDICT_REACH]
         for m in owners:
             fact = facts.courses.get(facts.course_of(m.code))
-            if fact is None or fact.verdict == "neutral":
+            if fact is None or fact.verdict == "neutral" or QUESTION_RE.search(sentence):
                 continue
-            truth = fact.verdict == "open"
-            if (fact.verdict in ("open", "locked") and truth != positive) or (fact.verdict == "unknown"):
+            if fact.verdict == "unknown":
+                if not HEDGE_RE.search(sentence):
+                    found.append(Violation("verdict", fact.code))
+            elif (fact.verdict == "open") != positive:
                 found.append(Violation("verdict", fact.code))
         previous = end
     return found

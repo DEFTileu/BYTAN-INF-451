@@ -232,7 +232,10 @@ def _hint(model: type[BaseModel]) -> str:
 
 
 def envelope(out: ToolOut) -> dict[str, Any]:
-    return {"status": out.status, "note": out.note, "data": out.data}
+    """What the model reads. A result that carries a plan always carries its credit total, so the answer can quote
+    the number after a change (the fact check knows it from the same view)."""
+    data = out.data if out.view is None or "credits" in out.data else {**out.data, "credits": out.view.credits}
+    return {"status": out.status, "note": out.note, "data": data}
 
 
 # ---------- shared helpers ----------
@@ -483,6 +486,7 @@ def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
         status = _course_status(ts, view, c["code"])
         ts.facts.course(c["code"], source, title=c["title"], credits=c["credits"], verdict=VERDICT_OF_STATUS[status])
         out.append({**c, "in_plan": c["code"] in planned, "status": status})
+    ts.matches = out
     return ToolOut(data={"matches": out, "total": len(hits)}, note="" if out else "no course matches the query")
 
 
@@ -919,6 +923,7 @@ def _offer_relax(ts: TurnState, out: ToolOut) -> None:
 def execute(ts: TurnState, call_id: str, name: str, raw: str | dict[str, Any]) -> ToolOut:
     """Run one tool call and record it on the turn, with its card as a candidate for the answer."""
     out = run_tool(ts, name, raw)
+    ts.facts.absorb(out.data)
     ts.calls.append(Call(id=call_id, name=name, status=out.status, note=out.note))
     if out.view is not None:
         ts.dirty = True
