@@ -22,6 +22,12 @@ function ruPlural(n: number, one: string, few: string, many: string): string {
   return mod10 >= 2 && mod10 <= 4 ? few : many
 }
 
+/**
+ * The courses a reason names. The server sends a missing prerequisite as `missing` and a missing
+ * corequisite as `missing_co`; the fixtures say `codes`, as `provisional` does.
+ */
+const named = (p: Params, key: 'missing' | 'missing_co') => p.codes ?? p[key]
+
 const enPlural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 type Params = Record<string, string>
@@ -129,13 +135,13 @@ const ru = {
     already_passed: (p: Params) => `уже сдан, оценка ${p.grade ?? '—'}`,
     in_progress: () => 'вы проходите его в этом семестре',
     missing_prereq: (p: Params) =>
-      listOf(p.codes).length > 1
-        ? `нужны ${joined(p.codes)}, они ещё не сданы`
-        : `нужен ${joined(p.codes)}, он ещё не сдан`,
+      listOf(named(p, 'missing')).length > 1
+        ? `нужны ${joined(named(p, 'missing'))}, они ещё не сданы`
+        : `нужен ${joined(named(p, 'missing'))}, он ещё не сдан`,
     missing_coreq: (p: Params) =>
-      listOf(p.codes).length > 1
-        ? `нужны вместе с ним ${joined(p.codes)}, их нет в плане`
-        : `нужен вместе с ним ${joined(p.codes)}, его нет в плане`,
+      listOf(named(p, 'missing_co')).length > 1
+        ? `нужны вместе с ним ${joined(named(p, 'missing_co'))}, их нет в плане`
+        : `нужен вместе с ним ${joined(named(p, 'missing_co'))}, его нет в плане`,
     prereq_unknown: (p: Params) =>
       `пререквизиты не подтверждены${p.requisites ? `: SDU пишет «${p.requisites}»` : ''}. Проверьте их в портале`,
     no_course_data: () => 'данных о курсе нет: проверьте пререквизиты в портале',
@@ -618,8 +624,8 @@ const en: Strings = {
     retake_open: () => 'retake: you can register again',
     already_passed: (p) => `already passed, grade ${p.grade ?? '—'}`,
     in_progress: () => 'you are taking it this semester',
-    missing_prereq: (p) => `needs ${joined(p.codes)}, not passed yet`,
-    missing_coreq: (p) => `needs ${joined(p.codes)} alongside it, not in your plan`,
+    missing_prereq: (p) => `needs ${joined(named(p, 'missing'))}, not passed yet`,
+    missing_coreq: (p) => `needs ${joined(named(p, 'missing_co'))} alongside it, not in your plan`,
     prereq_unknown: (p) =>
       `prerequisites not confirmed${p.requisites ? `: SDU lists "${p.requisites}"` : ''}. Check them in the portal`,
     no_course_data: () => 'no course data: check the prerequisites in the portal',
