@@ -7,7 +7,7 @@ contract; this module only names what the chat adds around it.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Optional, get_args
+from typing import Annotated, Any, Literal, Optional, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -35,7 +35,7 @@ class ActionV2(BaseModel):
     '<purpose>' or '<purpose>:<ref>' (the server builds it, so the client only echoes it back)."""
 
     question_id: str = Field(min_length=1, max_length=120)
-    option_ids: list[str] = Field(default_factory=list, max_length=8)
+    option_ids: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=8)
 
 
 class SendMessageV2(BaseModel):

@@ -8,20 +8,24 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from bytan import sdu_live
 from bytan.assistant.agent import message_of, run_turn, save_variant
+from bytan.assistant.contract import Frame, SendMessageV2
+from bytan.assistant.runtime import Env
 from bytan.assistant.tools import Ctx
+from bytan.assistant.turn_v2 import chat_v2, run_turn_v2
 from bytan.data_source import get_catalog, get_student, live_data
 from bytan.db import Account, ChatRow, SessionLocal, get_db
 from bytan.schemas import (
     Chat, ChatCreate, ChatRename, ChatSummary, SavedPlan, SavePlan, SendMessage, Variant,
 )
 from bytan.config import settings
+from bytan.routes.plan import curriculum_loader
 from bytan.security import AuthContext, current_account, current_auth, make_socket_ticket, session_auth, ticket_auth
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
@@ -65,7 +69,10 @@ def create_chat(body: ChatCreate | None = None, account: Account = Depends(curre
 
 @router.get("/{chat_id}", response_model=Chat)
 def get_chat(chat_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)) -> Chat:
-    return _chat(_owned(db, account, chat_id))
+    row = _owned(db, account, chat_id)
+    if settings().assistant_v2:  # the v2 agent's messages: same shape, plus term_id, plan_version and source cards
+        return JSONResponse(chat_v2(row).model_dump(mode="json"))
+    return _chat(row)
 
 
 @router.patch("/{chat_id}", response_model=ChatSummary)
@@ -118,6 +125,11 @@ def _load(db: Session, who: tuple[str, str], chat_id: str) -> tuple[AuthContext,
     return auth, live_data(auth, db)  # may call SDU
 
 
+def v2_loader(auth: AuthContext, db: Session):
+    """The curriculum data of the signed-in account for the v2 agent; the same source the plan routes use."""
+    return curriculum_loader(auth, db)
+
+
 async def _until_disconnect(ws: WebSocket) -> None:
     while (await ws.receive())["type"] != "websocket.disconnect":
         pass  # frames sent during a turn are ignored: the client sends one message at a time
@@ -141,6 +153,38 @@ async def _turn(ws: WebSocket, chat_id: str, who: tuple[str, str], body: SendMes
         chat = db.get(ChatRow, chat_id)
         ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=get_catalog(live), db=db, chat=chat)
         pump = asyncio.create_task(_pump(ws, run_turn(ctx, chat, body.text, body.answer)))
+        gone = asyncio.create_task(_until_disconnect(ws))
+        finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)
+        pump.cancel()
+        gone.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await pump
+        return gone not in finished
+
+
+async def _pump_v2(ws: WebSocket, frames: AsyncIterator[Frame]) -> None:
+    async for frame in frames:
+        await ws.send_text(json.dumps(frame.model_dump(mode="json"), ensure_ascii=False))
+
+
+def _authorize(db: Session, who: tuple[str, str], chat_id: str) -> AuthContext:
+    auth = session_auth(db, *who)
+    _owned(db, auth.account, chat_id)
+    return auth
+
+
+async def _turn_v2(ws: WebSocket, chat_id: str, who: tuple[str, str], body: SendMessageV2) -> bool:
+    """One v2 assistant turn (spec §7.4). Frames carry {event, turn_id, seq, data}. False when the client went away."""
+    with SessionLocal() as db:
+        try:
+            auth = await run_in_threadpool(_authorize, db, who, chat_id)
+        except HTTPException as exc:
+            await _emit(ws, "error", exc.detail)
+            await ws.close()
+            return False
+        chat = db.get(ChatRow, chat_id)
+        env = Env(db=db, account=auth.account, loader=v2_loader(auth, db))
+        pump = asyncio.create_task(_pump_v2(ws, run_turn_v2(env, chat, body)))
         gone = asyncio.create_task(_until_disconnect(ws))
         finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)
         pump.cancel()
@@ -178,22 +222,24 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
                 await _emit(ws, "error", exc.detail)
                 await ws.close()
                 return
-        pending = first if "text" in first else None
+        v2 = settings().assistant_v2
+        pending = first if "text" in first or (v2 and "action" in first) else None
         if pending is None:
             await _emit(ws, "ready", {})
         while True:
             try:
                 frame = pending if pending is not None else await ws.receive_json()
-                body = SendMessage.model_validate(frame)
+                body = (SendMessageV2 if v2 else SendMessage).model_validate(frame)
             except (ValueError, ValidationError):
-                await _emit(ws, "error", {"error": "invalid", "message": "Send {text, answer?} as JSON."})
+                await _emit(ws, "error", {"error": "invalid", "message": "Send {term_id, text | action} as JSON."
+                                          if v2 else "Send {text, answer?} as JSON."})
                 if pending is not None:
                     await ws.close()
                     return
                 continue
             one_turn = pending is not None
             pending = None
-            if not await _turn(ws, chat_id, who, body):
+            if not await (_turn_v2 if v2 else _turn)(ws, chat_id, who, body):
                 return
             if one_turn:
                 await ws.close()

@@ -184,7 +184,7 @@ class SentenceSplitter:
         for m in _END.finditer(self.buffer):
             # The whitespace after the mark stays with the sentence, so the deltas rejoin to the original text.
             end = m.end()
-            while end < len(self.buffer) and self.buffer[end] in " \t":
+            while end < len(self.buffer) and self.buffer[end].isspace():
                 end += 1
             out.append(self.buffer[start:end])
             start = end
@@ -296,6 +296,10 @@ def check(sentence: str, facts: Facts) -> Checked:
     ms = mentions(sentence)
     bad = result.violations
 
+    def bind(start: int, end: int, stop: re.Pattern = BIND_STOP) -> Mention | None:
+        owner = _bind(sentence, ms, start, end, stop)
+        return owner if owner and facts.knows(owner.code) else None  # an unknown code is reported once, as a code
+
     def lean(code: str) -> None:
         owner = facts.course_of(code)
         for token in (facts.sections[code].sources if code in facts.sections else set()) | (
@@ -314,7 +318,7 @@ def check(sentence: str, facts: Facts) -> Checked:
 
     for t in TIME_RE.finditer(sentence):
         hhmm = f"{int(t.group(1)):02d}:{t.group(2)}"
-        owner = _bind(sentence, ms, t.start(), t.end(), TIME_STOP)
+        owner = bind(t.start(), t.end(), TIME_STOP)
         if owner:
             if hhmm not in facts.times_of(owner.code):
                 bad.append(Violation("time", hhmm))
@@ -325,13 +329,13 @@ def check(sentence: str, facts: Facts) -> Checked:
         for d in pattern.finditer(sentence):
             if DAY_FREE_BEFORE.search(sentence[:d.start()]) or DAY_FREE_AFTER.search(sentence[d.end():]):
                 continue
-            owner = _bind(sentence, ms, d.start(), d.end())
+            owner = bind(d.start(), d.end())
             if owner and day not in facts.days_of(owner.code):
                 bad.append(Violation("weekday", day))
 
     for n in CREDIT_RE.finditer(sentence):
         value = int(n.group(1))
-        owner = _bind(sentence, ms, n.start(), n.end())
+        owner = bind(n.start(), n.end())
         if owner:
             fact = facts.courses.get(facts.course_of(owner.code))
             if fact is None or fact.credits != value:
@@ -345,7 +349,7 @@ def check(sentence: str, facts: Facts) -> Checked:
 
     for n in SEAT_RE.finditer(sentence):
         value = int(n.group(1))
-        owner = _bind(sentence, ms, n.start(), n.end())
+        owner = bind(n.start(), n.end())
         if owner:
             if value not in facts.seats_of(owner.code):
                 bad.append(Violation("seats", str(value)))
@@ -354,7 +358,7 @@ def check(sentence: str, facts: Facts) -> Checked:
     for n in NO_SEATS_RE.finditer(sentence):
         if HEDGE_BEFORE.search(sentence[:n.start()]):
             continue  # "almost full" is not "no seats"
-        owner = _bind(sentence, ms, n.start(), n.end())
+        owner = bind(n.start(), n.end())
         if owner and owner.section and 0 not in facts.seats_of(owner.code):
             bad.append(Violation("seats", "0"))
 
