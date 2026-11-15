@@ -110,7 +110,8 @@ def _course(ts: TurnState, out: ToolOut, code: str) -> None:
         return
     d = out.data
     key = f"course_{d['reason_code']}"
-    codes = (d["params"].get("codes") or "").replace(",", ", ")
+    p = d["params"]  # missing: prerequisites, missing_co: corequisites, codes: prerequisites in progress
+    codes = (p.get("missing") or p.get("missing_co") or p.get("codes") or "").replace(",", ", ")
     ts.say(t(ts.lang, key if key in S["en"] else "course_other", code=code, codes=codes))
 
 

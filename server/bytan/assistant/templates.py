@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from bytan.schemas import OpResult, PlanIssue, PlanPreferences, PlanView, Term
+from bytan.schemas import OpResult, PlanIssue, PlanPreferences, PlanView, StepItem, Term
 
 KK_LETTERS = re.compile("[әғқңөұүһі]", re.I)
 CYRILLIC = re.compile("[а-яё]", re.I)
@@ -96,11 +96,18 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "Это предложение уже неактуально.", "r_unknown_proposal": "Это предложение уже неактуально.",
         "r_student_only": "Это может сделать только студент.", "r_not_registered": "{ref} не записан в портале.",
         "r_not_a_bundle": "Эта секция не сочетается с выбранной лекцией.",
-        "why_codes": "сначала нужно сдать {codes}", "why_rules": "правила доступа не пропускают",
+        "why_codes": "сначала нужно сдать {codes}", "why_coreq": "её нужно брать вместе с {codes}",
+        "why_rules": "правила доступа не пропускают",
         "needs_confirm": "{code} обязательный курс этого семестра. Подтверди кнопкой, убирать ли его.",
         "tail_credits": "В плане {credits} кр.", "tail_ok": "Конфликтов нет.",
         "tail_unplaced": "Не встали в расписание: {codes}.",
         "tail_over": "Это выше ориентира ({limit} кр), но ориентир ничего не блокирует.",
+        "st_add": "добавлен {code}", "st_restore": "{code} возвращён в план", "st_remove": "{code} убран из плана",
+        "st_choose_elective": "{code} в слоте {slot}", "st_clear_elective": "слот {slot} очищен",
+        "st_skip_slot": "слот {slot} оставлен пустым", "st_unskip_slot": "слот {slot} снова ждёт курс",
+        "st_pin": "закреплена секция {section}", "st_unpin": "секция {section} откреплена", "st_set_preferences": "пожелания",
+        "st_dismiss_repair": "расписание оставлено как есть", "st_set_registered": "отмечена запись на {code}",
+        "st_select_alternative": "вариант {id}", "st_apply_repair": "замена секций", "st_note": "{text}",
         "undo_done": "Откатил: {summary}.", "undo_none": "Откатывать нечего.",
         "seats_done": "Места обновил.", "seats_changed": "Места изменились: {changes}.",
         "seats_full": "В секции {sid} мест нет.", "seats_repair": "Есть замена без конфликтов, решай кнопкой.",
@@ -200,11 +207,18 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "That proposal is out of date.", "r_unknown_proposal": "That proposal is out of date.",
         "r_student_only": "Only the student can do that.", "r_not_registered": "{ref} is not registered in the portal.",
         "r_not_a_bundle": "That section does not go with the chosen lecture.",
-        "why_codes": "you need to pass {codes} first", "why_rules": "the access rules do not allow it",
+        "why_codes": "you need to pass {codes} first", "why_coreq": "it has to be taken together with {codes}",
+        "why_rules": "the access rules do not allow it",
         "needs_confirm": "{code} is a mandatory course of this semester. Confirm with the button whether to remove it.",
         "tail_credits": "The plan has {credits} cr.", "tail_ok": "No conflicts.",
         "tail_unplaced": "Did not fit the timetable: {codes}.",
         "tail_over": "That is above the guide ({limit} cr), but the guide blocks nothing.",
+        "st_add": "added {code}", "st_restore": "put {code} back", "st_remove": "removed {code}",
+        "st_choose_elective": "{code} in the slot {slot}", "st_clear_elective": "cleared the slot {slot}",
+        "st_skip_slot": "left the slot {slot} empty", "st_unskip_slot": "the slot {slot} needs a course again",
+        "st_pin": "pinned {section}", "st_unpin": "unpinned {section}", "st_set_preferences": "preferences",
+        "st_dismiss_repair": "kept the timetable as it is", "st_set_registered": "registered in {code}",
+        "st_select_alternative": "option {id}", "st_apply_repair": "replaced sections", "st_note": "{text}",
         "undo_done": "Undid: {summary}.", "undo_none": "There is nothing to undo.",
         "seats_done": "Seats refreshed.", "seats_changed": "Seats changed: {changes}.",
         "seats_full": "The section {sid} has no seats left.", "seats_repair": "There is a replacement without conflicts; decide with the button.",
@@ -304,11 +318,18 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "Бұл ұсыныс ескірген.", "r_unknown_proposal": "Бұл ұсыныс ескірген.",
         "r_student_only": "Мұны тек студент жасай алады.", "r_not_registered": "{ref} порталда тіркелмеген.",
         "r_not_a_bundle": "Бұл секция таңдалған дәрістен кейін келмейді.",
-        "why_codes": "алдымен {codes} тапсыру керек", "why_rules": "қолжетімділік ережелері рұқсат етпейді",
+        "why_codes": "алдымен {codes} тапсыру керек", "why_coreq": "оны {codes} курсымен бірге алу керек",
+        "why_rules": "қолжетімділік ережелері рұқсат етпейді",
         "needs_confirm": "{code} осы семестрдің міндетті курсы. Алып тастау керек пе, батырмамен растаңыз.",
         "tail_credits": "Жоспарда {credits} кр.", "tail_ok": "Қайшылық жоқ.",
         "tail_unplaced": "Кестеге сыймағандар: {codes}.",
         "tail_over": "Бұл бағдардан ({limit} кр) асады, бірақ бағдар ештеңені бөгемейді.",
+        "st_add": "{code} қосылды", "st_restore": "{code} жоспарға қайтарылды", "st_remove": "{code} жоспардан алынды",
+        "st_choose_elective": "{slot} слотындағы {code}", "st_clear_elective": "{slot} слоты тазаланды",
+        "st_skip_slot": "{slot} слоты бос қалдырылды", "st_unskip_slot": "{slot} слотына қайтадан курс керек",
+        "st_pin": "{section} секциясы бекітілді", "st_unpin": "{section} секциясы босатылды", "st_set_preferences": "қалаулар",
+        "st_dismiss_repair": "кесте өзгеріссіз қалды", "st_set_registered": "{code} бойынша тіркеу белгіленді",
+        "st_select_alternative": "{id} нұсқасы", "st_apply_repair": "секцияларды ауыстыру", "st_note": "{text}",
         "undo_done": "Қайтарылды: {summary}.", "undo_none": "Қайтаратын ештеңе жоқ.",
         "seats_done": "Орындар жаңартылды.", "seats_changed": "Орындар өзгерді: {changes}.",
         "seats_full": "{sid} секциясында бос орын жоқ.", "seats_repair": "Қайшылықсыз ауыстыру бар, батырмамен шешіңіз.",
@@ -401,8 +422,10 @@ def issue_text(lang: str, issue: PlanIssue) -> str:
 
 
 def why_not_eligible(lang: str, params: dict[str, str]) -> str:
-    codes = params.get("codes")
-    return t(lang, "why_codes", codes=codes.replace(",", ", ")) if codes else t(lang, "why_rules")
+    """Why a course was refused: the prerequisites not passed, and the corequisites missing from the plan."""
+    parts = [t(lang, key, codes=params[name].replace(",", ", "))
+             for key, name in (("why_codes", "missing"), ("why_coreq", "missing_co")) if params.get(name)]
+    return "; ".join(parts) or t(lang, "why_rules")
 
 
 def render_op(lang: str, op: Any, result: OpResult) -> str:
@@ -445,6 +468,11 @@ def _op_prefs(lang: str, op: Any) -> list[str]:
     if op.clear:
         parts.append(t(lang, "p_cleared", keys=join(list(op.clear))))
     return parts
+
+
+def step_phrase(lang: str, item: StepItem) -> str:
+    """One change of a history step, in the student's language."""
+    return t(lang, f"st_{item.code}", **{k: item.params.get(k, "") for k in ("code", "slot", "section", "id", "text")})
 
 
 def render_tail(lang: str, view: PlanView) -> str:
