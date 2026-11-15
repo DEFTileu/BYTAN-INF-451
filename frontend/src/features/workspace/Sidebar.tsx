@@ -6,6 +6,7 @@ import { Icon } from '@/components/icons/Icon'
 import type { ChatSummary, Me } from '@/api/types'
 import { AvatarButton, ProfileChip } from './ProfileChip'
 import { ChatList } from './ChatList'
+import { CHAT } from '@/features/chat/v2/strings'
 
 interface SidebarProps {
   collapsed: boolean
@@ -16,6 +17,8 @@ interface SidebarProps {
   onNewChat: () => void
   onOpenChat: (id: string) => void
   onOpenProfile: () => void
+  /** The v2 chat's strings in the student's language; English without the flag. */
+  words?: typeof CHAT.en.sidebar
 }
 
 /** Desktop sidebar: full (256px) or a 72px rail. The width animates; the contents fade in. */
@@ -28,6 +31,7 @@ export function Sidebar({
   onNewChat,
   onOpenChat,
   onOpenProfile,
+  words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
@@ -35,7 +39,7 @@ export function Sidebar({
 
   return (
     <aside
-      aria-label="Chats"
+      aria-label={words.chats}
       className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2"
       style={{
         flexBasis: collapsed ? 72 : 256,
@@ -46,7 +50,7 @@ export function Sidebar({
       {collapsed ? (
         <div className="anim-fade flex min-h-0 flex-1 flex-col items-center gap-2">
           <IconButton
-            label="Expand sidebar"
+            label={words.expand}
             aria-expanded={false}
             onClick={onToggle}
             size={44}
@@ -56,20 +60,20 @@ export function Sidebar({
           </IconButton>
           <span aria-hidden="true" className="my-1 h-px w-8 bg-line" />
           <IconButton
-            label="New chat"
+            label={words.newChat}
             onClick={onNewChat}
             className="rounded-xl bg-ink text-ink-fg hover:bg-ink hover:opacity-90 hover:text-ink-fg"
           >
             <Icon name="newChat" size={18} />
           </IconButton>
-          <IconButton label="Search chats" onClick={onToggle} className="rounded-xl">
+          <IconButton label={words.searchChats} onClick={onToggle} className="rounded-xl">
             <Icon name="search" size={18} />
           </IconButton>
-          <IconButton label="Recent chats" onClick={onToggle} className="rounded-xl">
+          <IconButton label={words.recentChats} onClick={onToggle} className="rounded-xl">
             <Icon name="chats" size={18} />
           </IconButton>
           <IconButton
-            label="Expand sidebar"
+            label={words.expand}
             aria-expanded={false}
             onClick={onToggle}
             className="mt-0 rounded-xl"
@@ -87,22 +91,22 @@ export function Sidebar({
                 BYTAN
               </span>
             </span>
-            <IconButton label="Collapse sidebar" size={36} aria-expanded={true} onClick={onToggle}>
+            <IconButton label={words.collapse} size={36} aria-expanded={true} onClick={onToggle}>
               <Icon name="panelClose" size={18} />
             </IconButton>
           </div>
           <Button variant="ink" size="lg" onClick={onNewChat} className="w-full">
             <Icon name="newChat" size={16} />
-            New chat
+            {words.newChat}
           </Button>
           <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
             <Icon name="search" size={16} />
-            <span className="sr-only">Search chats</span>
+            <span className="sr-only">{words.searchChats}</span>
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
+              placeholder={words.search}
               className="w-full bg-transparent text-fg outline-none placeholder:text-fg-subtle"
             />
           </label>
@@ -110,7 +114,8 @@ export function Sidebar({
             chats={shown}
             activeId={activeId}
             onOpen={onOpenChat}
-            emptyText={q ? 'No chats match' : 'No chats yet'}
+            emptyText={q ? words.noMatch : words.empty}
+            words={words}
           />
           <div className="mt-auto">
             <ProfileChip me={me} onOpen={onOpenProfile} />

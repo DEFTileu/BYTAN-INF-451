@@ -173,6 +173,13 @@ describe('WorkspacePage with the v2 chat', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Новый чат' })).toBeInTheDocument()
   })
 
+  it('the sidebar follows the language of the account', async () => {
+    renderAt('/c1', { ...ME, language: 'ru' })
+    expect(await screen.findByRole('button', { name: 'Новый чат' })).toBeInTheDocument()
+    expect(screen.getByText('Недавние')).toBeInTheDocument()
+    expect(screen.queryByText('Recent')).not.toBeInTheDocument()
+  })
+
   it('a chat with no messages opens with the greeting for the term the pane shows', async () => {
     chats.c1 = chatOf('c1')
     const live = liveSocket()

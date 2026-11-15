@@ -5,6 +5,7 @@ import { BrandMark } from '@/components/ui/BrandMark'
 import { Icon } from '@/components/icons/Icon'
 import type { ChatSummary, Me } from '@/api/types'
 import { ChatList } from './ChatList'
+import { CHAT } from '@/features/chat/v2/strings'
 import { ProfileChip } from './ProfileChip'
 
 interface ChatDrawerProps {
@@ -16,6 +17,7 @@ interface ChatDrawerProps {
   onNewChat: () => void
   onOpenChat: (id: string) => void
   onOpenProfile: () => void
+  words?: typeof CHAT.en.sidebar
 }
 
 /** Phone chat list: a left sheet over a veil. Escape and the veil close it. */
@@ -28,6 +30,7 @@ export function ChatDrawer({
   onNewChat,
   onOpenChat,
   onOpenProfile,
+  words = CHAT.en.sidebar,
 }: ChatDrawerProps) {
   useEffect(() => {
     if (!open) return
@@ -47,7 +50,7 @@ export function ChatDrawer({
         className="anim-fade absolute inset-0 bg-brand/25"
       />
       <nav
-        aria-label="Chats"
+        aria-label={words.chats}
         className="anim-drawer absolute inset-y-0 left-0 flex w-[min(312px,88vw)] flex-col gap-4 bg-surface-2 p-4 shadow-xl"
       >
         <div className="flex items-center justify-between">
@@ -57,15 +60,21 @@ export function ChatDrawer({
               BYTAN
             </span>
           </span>
-          <IconButton label="Close chats" autoFocus onClick={onClose}>
+          <IconButton label={words.closeChats} autoFocus onClick={onClose}>
             <Icon name="close" size={18} />
           </IconButton>
         </div>
         <Button variant="ink" size="lg" className="w-full" onClick={onNewChat}>
           <Icon name="newChat" size={16} />
-          New chat
+          {words.newChat}
         </Button>
-        <ChatList chats={chats} activeId={activeId} onOpen={onOpenChat} emptyText="No chats yet" />
+        <ChatList
+          chats={chats}
+          activeId={activeId}
+          onOpen={onOpenChat}
+          emptyText={words.empty}
+          words={words}
+        />
         <div className="mt-auto">
           <ProfileChip me={me} onOpen={onOpenProfile} />
         </div>

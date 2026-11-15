@@ -1,20 +1,23 @@
 import { cn } from '@/lib/cn'
 import type { ChatSummary } from '@/api/types'
+import { CHAT } from '@/features/chat/v2/strings'
 
 export function ChatList({
   chats,
   activeId,
   onOpen,
   emptyText,
+  words = CHAT.en.sidebar,
 }: {
   chats: ChatSummary[]
   activeId: string | undefined
   onOpen: (id: string) => void
   emptyText: string
+  words?: typeof CHAT.en.sidebar
 }) {
   return (
-    <nav aria-label="Recent chats" className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-      <span className="px-3 pb-1 text-[13px] font-medium text-fg-subtle">Recent</span>
+    <nav aria-label={words.recentChats} className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+      <span className="px-3 pb-1 text-[13px] font-medium text-fg-subtle">{words.recent}</span>
       {chats.length === 0 && <span className="px-3 text-[13px] text-fg-muted">{emptyText}</span>}
       {chats.map((c) => {
         const current = c.id === activeId

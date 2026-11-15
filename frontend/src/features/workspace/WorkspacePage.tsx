@@ -117,6 +117,7 @@ export function WorkspacePage() {
   const planCredits = creditsOf(plan, courses)
 
   const v2 = CHAT[planner.lang]
+  const words = plannerV2 ? v2.sidebar : CHAT.en.sidebar
   // The server names a v2 chat after its first turn; until then it is still "New chat" in the data.
   const v2Title =
     chat.data?.title && chat.data.title !== 'New chat' ? chat.data.title : v2.header.newChat
@@ -238,6 +239,7 @@ export function WorkspacePage() {
           onNewChat={goNew}
           onOpenChat={openChat}
           onOpenProfile={openProfile}
+          words={words}
         />
         <main className="flex min-w-0 flex-col bg-surface" style={{ flex: '999 1 520px' }}>
           <ConversationHeader
@@ -265,7 +267,7 @@ export function WorkspacePage() {
   return (
     <div className="flex h-dvh flex-col bg-surface text-fg">
       <header className="flex items-center gap-2 px-2 pt-2 pb-1">
-        <IconButton label="Open chats" onClick={() => setDrawerOpen(true)}>
+        <IconButton label={words.openChats} onClick={() => setDrawerOpen(true)}>
           <Icon name="menu" size={20} />
         </IconButton>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -276,7 +278,7 @@ export function WorkspacePage() {
             </span>
           )}
         </div>
-        <IconButton label="New chat" onClick={goNew}>
+        <IconButton label={words.newChat} onClick={goNew}>
           <Icon name="newChat" size={20} />
         </IconButton>
       </header>
@@ -327,6 +329,7 @@ export function WorkspacePage() {
           setDrawerOpen(false)
           openProfile()
         }}
+        words={words}
       />
       {profileDialog}
     </div>
