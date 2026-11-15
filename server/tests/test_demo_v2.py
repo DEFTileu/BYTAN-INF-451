@@ -340,7 +340,7 @@ def test_a_provisional_prerequisite_blocks_neither_choosing_nor_done(data):
     chosen = planned(ctx, ChooseElectiveOp(slot=TECH, code="INF361"), ChooseElectiveOp(slot=HUM, code="HUM352"))
     view = build_view(chosen.state, ctx, NOW, chosen.build)
     inf352 = next(c for c in view.courses if c.code == "INF352")
-    assert (inf352.status, inf352.provisional_for) == ("provisional", ["INF202"]) and "INF352" in placed_codes(view)
+    assert (inf352.status, [p.code for p in inf352.provisional_for]) == ("provisional", ["INF202"]) and "INF352" in placed_codes(view)
     assert not [i for i in view.issues if i.severity == "blocking"]
     done = finalize(chosen.state, ctx, confirmed=False, now=NOW)[1]
     assert done.status == "done" and "INF352" in {r.course_code for r in done.final.rows}
@@ -376,7 +376,7 @@ def test_a_prerequisite_in_progress_counts_conditionally():
     assert ctx6.term.mode == "preview"
     view = build_view(fresh_state("s6"), ctx6, NOW)
     course = next(c for c in view.courses if c.code == "INF451")
-    assert (course.status, course.reason_code, course.provisional_for) == ("provisional", "provisional", ["INF351"])
+    assert (course.status, course.reason_code, [p.code for p in course.provisional_for]) == ("provisional", "provisional", ["INF351"])
     assert course.reason == "Open to you if you pass INF351"
     assert not [i for i in view.issues if i.code == "not_eligible"]  # provisional never blocks
 
@@ -449,7 +449,7 @@ def _registered_through_the_slot(data):
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "plan.py:230 _provisional() collects r.code of the 'IP' rows, which for an 'IP' slot row is the slot code "
+    "plan.py:235 _provisional() collects r.code of the 'IP' rows, which for an 'IP' slot row is the slot code "
     "(INF3XX), not the selected course. Spec 4.2: a prerequisite taken now counts provisionally. "
     "Input: slot INF3XX is IP with selected_code INF361, semester 6, choose_elective INF4XX=INF456 "
     "(needs INF361) -> rejected not_eligible 'Needs INF361, which you haven't passed yet'; expected applied, provisional"))
@@ -459,11 +459,6 @@ def test_a_prerequisite_taken_through_a_slot_counts_conditionally(data):
     assert [(r.status, r.reason) for r in result.results] == [("applied", None)]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "plan.py:181-182 composition() builds the registered entry of an 'IP' slot row from the slot row's own "
-    "title and credits ('Technical Elective', 4) instead of the selected course's. "
-    "Input: slot INF3XX is IP with selected_code INF361 -> PlanCourse(code='INF361', title='Technical Elective'); "
-    "expected 'Machine Learning'. The credits only agree here because the slot and the course are both 4"))
 def test_a_registered_slot_course_is_shown_under_its_own_title(data):
     ctx = context(_registered_through_the_slot(data))
     view = build_view(fresh_state(), ctx, NOW)
