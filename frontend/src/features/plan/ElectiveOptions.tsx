@@ -111,8 +111,7 @@ function RankedOption({ option: o, slot }: { option: ElectiveFacts; slot: string
           </StatusLine>
         ) : o.fits ? (
           <StatusLine icon="check" tone="success">
-            {t.slot.fits}
-            {o.fits_unchanged ? ` · ${t.slot.fitsUnchanged}` : ''}
+            {o.fits_unchanged ? t.slot.fitsUnchanged : t.slot.fits}
           </StatusLine>
         ) : (
           <StatusLine icon="alert" tone="warning">
