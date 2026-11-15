@@ -38,7 +38,7 @@ export function TimetableSection() {
   const incomplete = !view.search_complete || view.diagnostics?.search_complete === false
 
   return (
-    <PaneSection title={t.timetable.title}>
+    <PaneSection title={t.timetable.title} anchor="plan-timetable">
       {preview ? (
         <Notice tone="muted" icon="calendar">
           {t.timetable.preview}

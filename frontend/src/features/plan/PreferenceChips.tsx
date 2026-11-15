@@ -9,7 +9,7 @@ export function PreferenceChips() {
   const { t, view, actions } = usePlan()
   const chips = prefChips(view.preferences, view.interests, t)
   return (
-    <PaneSection title={t.prefs.title}>
+    <PaneSection title={t.prefs.title} anchor="plan-prefs">
       {chips.length === 0 ? (
         <p className="m-0 text-[13px] text-fg-muted">{t.prefs.empty}</p>
       ) : (

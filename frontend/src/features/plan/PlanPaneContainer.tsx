@@ -1,45 +1,27 @@
-import { useState } from 'react'
-
-import { planCall, usePlanCall, usePlanChecklist, usePlanView, useTerms } from '@/api/plan'
+import { planCall, usePlanCall, usePlanChecklist, usePlanView } from '@/api/plan'
 import { useAuth } from '@/features/auth/useAuth'
 
 import { PlanPane } from './PlanPane'
 import type { Lang, PlanActions } from './types'
 import { useCourseLookups } from './useCourseLookups'
 import { useElectiveOptions } from './useElectiveOptions'
+import { usePlanTerm, type PlanTerm } from './usePlanTerm'
 
-const TERM_KEY = 'bytan.planTerm'
-
-// Storage can be blocked; the pane then opens on the server's default term.
-function readTerm(): string | undefined {
-  try {
-    return window.localStorage.getItem(TERM_KEY) ?? undefined
-  } catch {
-    return undefined
-  }
-}
-
-function rememberTerm(id: string) {
-  try {
-    window.localStorage.setItem(TERM_KEY, id)
-  } catch {
-    // The choice still holds for this visit.
-  }
-}
-
-/** The plan pane on the real API: the term, the data, every operation and the language of the account. */
-export function PlanPaneContainer({ compact = false }: { compact?: boolean }) {
+/**
+ * The plan pane on the real API: the term, the data, every operation and the language of the account.
+ * The workspace passes `planTerm` when the chat needs the same term; alone, the pane keeps its own.
+ */
+export function PlanPaneContainer({
+  compact = false,
+  planTerm,
+}: {
+  compact?: boolean
+  planTerm?: PlanTerm
+}) {
   const { account } = useAuth()
   const language: Lang = account?.language === 'en' ? 'en' : 'ru'
-  const [chosen, setChosen] = useState(readTerm)
-
-  const terms = useTerms()
-  // A remembered term the server no longer offers falls back to the default.
-  const term = terms.data
-    ? terms.data.terms.some((t) => t.term_id === chosen)
-      ? chosen
-      : terms.data.default_term_id
-    : undefined
+  const own = usePlanTerm(!planTerm)
+  const { terms, term, select } = planTerm ?? own
   const view = usePlanView(term)
   const call = usePlanCall(term)
   const checklist = usePlanChecklist(term)
@@ -50,8 +32,7 @@ export function PlanPaneContainer({ compact = false }: { compact?: boolean }) {
   const actions: PlanActions = {
     onOp: (op) => run(planCall.ops([op])),
     onSelectTerm: (id) => {
-      setChosen(id)
-      rememberTerm(id)
+      select(id)
       call.reset()
       checklist.reset()
     },

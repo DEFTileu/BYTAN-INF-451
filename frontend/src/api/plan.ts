@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from '@/api/http'
 import type {
@@ -31,8 +31,8 @@ export const planKeys = {
 
 const at = (path: string, term: string) => `${path}?term=${encodeURIComponent(term)}`
 
-export const useTerms = () =>
-  useQuery({ queryKey: planKeys.terms, queryFn: () => api<TermList>('/api/terms') })
+export const useTerms = (enabled = true) =>
+  useQuery({ queryKey: planKeys.terms, queryFn: () => api<TermList>('/api/terms'), enabled })
 
 export const usePlanView = (term: string | undefined) =>
   useQuery({
@@ -61,6 +61,18 @@ export const courseFactsQuery = (term: string, code: string) => ({
   queryKey: planKeys.facts(term, code),
   queryFn: () => api<CourseFacts>(courseAt('courses', term, code)),
 })
+
+/**
+ * A plan view the server just sent goes into the cache, so the pane shows it without asking again;
+ * the options, section bundles and verdicts that depend on the plan are marked stale.
+ */
+export function storePlanView(qc: QueryClient, view: PlanView) {
+  const term = view.term.term_id
+  qc.setQueryData(planKeys.view(term), view)
+  for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {
+    void qc.invalidateQueries({ queryKey: key(term) })
+  }
+}
 
 export interface PlanCall {
   route: 'ops' | 'alternatives' | 'select' | 'refresh' | 'repair' | 'finalize' | 'undo'
@@ -129,13 +141,7 @@ export function usePlanCall(term: string | undefined) {
         throw error
       }
     },
-    onSuccess: ({ view }) => {
-      qc.setQueryData(planKeys.view(view.term.term_id), view)
-      // What the options, the section bundles and a verdict say depends on the plan.
-      for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {
-        void qc.invalidateQueries({ queryKey: key(view.term.term_id) })
-      }
-    },
+    onSuccess: ({ view }) => storePlanView(qc, view),
   })
 }
 
