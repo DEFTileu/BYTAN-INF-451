@@ -243,6 +243,8 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             "question": ts.question.model_dump(mode="json") if ts.question else None,
             "actions": ts.actions, "lang": lang, "path": path, "plan_version": ts.version, "turn_id": turn_id}})
         env.db.add(reply)
+        if ts.view is not None:
+            chat.meta = f"{templates.term_label(lang, ts.view.term)} · {t(lang, 'm_credits', n=ts.view.credits)}"
         chat.updated_at = now()
         env.db.commit()
         yield "done", message_of_v2(reply).model_dump(mode="json")

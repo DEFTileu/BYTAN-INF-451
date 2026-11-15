@@ -161,14 +161,19 @@ def openai_tools() -> list[dict[str, Any]]:
 
 
 def _inline(schema: dict[str, Any]) -> dict[str, Any]:
-    """The provider wants one flat JSON schema: resolve $defs, drop titles."""
+    """The provider wants one flat JSON schema: resolve $defs, drop titles, and read "X or null" as an optional X
+    (every optional field is simply left out of `required`)."""
     defs = schema.pop("$defs", {})
 
     def walk(node: Any) -> Any:
         if isinstance(node, dict):
             if "$ref" in node:
                 return walk(defs[node["$ref"].rsplit("/", 1)[-1]])
-            return {k: walk(v) for k, v in node.items() if k != "title"}
+            options = node.get("anyOf")
+            if options and len(options) == 2 and {"type": "null"} in options:
+                rest = {k: v for k, v in node.items() if k != "anyOf"}
+                return walk({**next(o for o in options if o != {"type": "null"}), **rest})
+            return {k: walk(v) for k, v in node.items() if k not in ("title", "default")}
         if isinstance(node, list):
             return [walk(v) for v in node]
         return node

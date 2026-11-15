@@ -243,3 +243,17 @@ def test_a_version_that_only_moves_by_itself_does_not_block_the_turn():
         assert out.status == "ok" and out.data["items"][0]["status"] == "applied"
         ts.service.apply("s5", [ChooseElectiveOp(slot="HUM3XX", code="HUM352")], "student", None, "click")
         assert run_tool(ts, "edit_plan", '{"add": ["INF271"]}').status == "validation_error"
+
+
+def test_a_refused_time_is_named_by_what_the_student_wrote(ts):
+    from bytan.assistant import templates
+    from bytan.schemas import OpResult, SetPreferencesOp, TimeInput
+    op = SetPreferencesOp(earliest_start=TimeInput(time="late"))
+    result = OpResult(op="set_preferences", ref="earliest_start", status="rejected", reason="invalid_time")
+    assert "late" in templates.render_op("en", op, result)
+
+
+def test_codes_are_read_in_any_case_and_the_schema_has_no_null_alternatives(ts):
+    assert run_tool(ts, "edit_plan", '{"add": [" inf271 "]}').data["items"][0]["ref"] == "INF271"
+    for entry in openai_tools():
+        assert '"null"' not in json.dumps(entry), entry["function"]["name"]

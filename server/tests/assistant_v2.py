@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import Any
 
 from bytan.assistant.contract import ActionV2, Frame, SendMessageV2
@@ -13,7 +14,7 @@ from tests.evals.harness import NOW, DemoLoader, ScriptedProvider
 
 
 def make_account(db, language: str = "en") -> Account:
-    account = Account(email="v2@example.com", program="Information Systems", year=3, credit_limit=21, source="email",
+    account = Account(email=f"v2-{uuid.uuid4().hex[:8]}@example.com", program="Information Systems", year=3, credit_limit=21, source="email",
                       language=language)
     db.add(account)
     db.commit()

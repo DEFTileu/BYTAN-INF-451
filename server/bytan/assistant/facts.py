@@ -152,12 +152,21 @@ class Facts:
         return {t for s in self._sections_of(code) for m in s.meetings for t in (m[1], m[2])}
 
     def seats_of(self, code: str) -> set[int]:
-        return {s.seats for s in self._sections_of(code) if s.seats is not None}
+        """Seats a statement about `code` may name: a section's own, and for a course also the sum over its sections."""
+        seats = [s.seats for s in self._sections_of(code) if s.seats is not None]
+        return set(seats) | ({sum(seats)} if code not in self.sections and seats else set())
 
     def _sections_of(self, code: str) -> list[SectionFact]:
         if code in self.sections:
             return [self.sections[code]]
         return [s for s in self.sections.values() if s.course == code]
+
+    def seat_totals(self) -> set[int]:
+        totals: dict[str, int] = {}
+        for s in self.sections.values():
+            if s.seats is not None:
+                totals[s.course] = totals.get(s.course, 0) + s.seats
+        return set(totals.values())
 
     def course_of(self, code: str) -> str:
         return self.sections[code].course if code in self.sections else code
@@ -233,9 +242,12 @@ POSITIVE_RE = re.compile(
     r"қолжетімді\w*|алуға\s+болады|ашық", re.I)
 CONDITIONAL_RE = re.compile(r"станет|будет|будут|если|когда|после\s+того|как\s+только|\bif\b|\bonce\b|\bwill\b|\bwould\b|\bopens\b|"
                             r"егер|болса|кейін", re.I)
-BIND_STOP = re.compile(r"[,;=+]|\s(?:и|а|но|and|but|мен|бен|және|ал)\s", re.I)
+# A comma, "and", a plus or an equals sign closes the clause; so does a word that makes a number a total.
+BIND_STOP = re.compile(r"[,;=+]|[.!?](?:\s|$)|\s(?:и|а|но|and|but|мен|бен|және|ал)\s|всего|итого|вместе|total|together|altogether|барлығы|жалпы", re.I)
 TIME_STOP = re.compile(BIND_STOP.pattern + r"|не\s+раньше|не\s+позже|раньше|позже|до\b|после|not\s+(?:before|earlier|later|after)|"
                        r"before|after|earlier|later|until|ерте|кеш", re.I)
+# A contrast starts a new clause for a verdict: "INF451 opens later, but INF361 is available".
+CONTRAST_RE = re.compile(r";|\s(?:а|но|but|however|while|whereas|ал|бірақ)\s", re.I)
 BIND_REACH = 40
 
 
@@ -291,6 +303,13 @@ def _bind(text: str, ms: list[Mention], start: int, end: int, stop: re.Pattern =
     return None
 
 
+def _sum_of(facts: Facts, ms: list[Mention]) -> int | None:
+    """"INF361 and INF351: 9 cr in total": a total over the courses a sentence names is the model's sum, not a guess."""
+    courses = {facts.course_of(m.code) for m in ms}
+    credits = [facts.courses[c].credits for c in courses if c in facts.courses]
+    return sum(credits) if len(courses) > 1 and None not in credits and len(credits) == len(courses) else None
+
+
 def check(sentence: str, facts: Facts) -> Checked:
     result = Checked()
     ms = mentions(sentence)
@@ -340,10 +359,10 @@ def check(sentence: str, facts: Facts) -> Checked:
             fact = facts.courses.get(facts.course_of(owner.code))
             if fact is None or fact.credits != value:
                 bad.append(Violation("credits", str(value)))
-        elif value not in facts.credit_numbers:
+        elif value not in facts.credit_numbers and value != _sum_of(facts, ms):
             bad.append(Violation("credits", str(value)))
         else:
-            for token in facts.credit_numbers[value]:
+            for token in facts.credit_numbers.get(value, ()):
                 if token != STATE:
                     result.sources[token] += 1
 
@@ -353,7 +372,7 @@ def check(sentence: str, facts: Facts) -> Checked:
         if owner:
             if value not in facts.seats_of(owner.code):
                 bad.append(Violation("seats", str(value)))
-        elif value not in facts.seat_numbers:
+        elif value not in facts.seat_numbers and value not in facts.seat_totals():
             bad.append(Violation("seats", str(value)))
     for n in NO_SEATS_RE.finditer(sentence):
         if HEDGE_BEFORE.search(sentence[:n.start()]):
@@ -373,11 +392,13 @@ def _verdicts(sentence: str, ms: list[Mention], facts: Facts) -> list[Violation]
     words = sorted(negatives + positives)
     found, previous = [], 0
     for index, (start, end, positive) in enumerate(words):
-        segment = sentence[previous:start]
-        if CONDITIONAL_RE.search(segment) or CONDITIONAL_RE.search(sentence[start:end]):
+        clause = previous
+        for contrast in CONTRAST_RE.finditer(sentence, previous, start):
+            clause = contrast.end()
+        if CONDITIONAL_RE.search(sentence[clause:start]) or CONDITIONAL_RE.search(sentence[start:end]):
             previous = end
             continue
-        owners = [m for m in ms if previous <= m.start < start]
+        owners = [m for m in ms if clause <= m.start < start]
         if not owners:
             upto = words[index + 1][0] if index + 1 < len(words) else len(sentence)
             owners = [m for m in ms if end <= m.start < upto]

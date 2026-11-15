@@ -422,6 +422,8 @@ def render_op(lang: str, op: Any, result: OpResult) -> str:
     why = why_not_eligible(lang, result.params) if result.reason == "not_eligible" else ""
     # A rejected elective choice names the course, except when the slot itself is the problem.
     shown = code if name == "choose_elective" and result.reason not in ("unknown_slot", "electives_unavailable") else ref
+    if result.reason == "invalid_time":  # the ref names the wish ("earliest_start"); the student wrote the time
+        shown = getattr(getattr(op, ref, None), "time", ref)
     return t(lang, f"r_{result.reason}", ref=shown, code=code, slot=slot, why=why)
 
 

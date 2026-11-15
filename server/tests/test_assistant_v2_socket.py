@@ -149,3 +149,9 @@ def test_a_foreign_origin_is_refused_with_the_flag_on_too(signed_in, client, v2)
         with client.websocket_connect(f"/api/chats/{new_chat(client)}/ws", headers={"origin": "https://evil.example"}) as ws:
             ws.receive_json()
     assert closed.value.code == 1008
+
+
+def test_the_sidebar_line_of_a_chat_names_the_term_and_the_credits(signed_in, client, v2):
+    chat_id = new_chat(client)
+    raw_turn(client, chat_id, {"term_id": "s5", "action": {"question_id": "greeting"}})
+    assert client.get("/api/chats").json()[0]["meta"] == "Fall 2027 · Semester 5 · 14 cr"
