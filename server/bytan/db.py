@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
@@ -44,6 +44,8 @@ class Account(Base):
     transcript: Mapped[list] = mapped_column(Json, default=list, doc="[{code, title, grade, passed, credits}]")
     preferences: Mapped[dict] = mapped_column(Json, default=dict)
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    demo_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0",
+                                              doc="Which demo data this account's profile was copied from")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -106,6 +108,35 @@ class MessageRow(Base):
     text: Mapped[str] = mapped_column(Text, default="")
     payload: Mapped[dict] = mapped_column(Json, default=dict, doc="{tools, cards, question}")
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    term_id: Mapped[str | None] = mapped_column(String(8), nullable=True, doc="The semester the message was about")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SemesterPlanRow(Base):
+    """One plan per account and semester, shared by every chat (spec §7.1). `state` is PlanState: only decisions."""
+
+    __tablename__ = "semester_plans"
+    __table_args__ = (UniqueConstraint("account_id", "term_id", name="uq_semester_plans_account_term"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    term_id: Mapped[str] = mapped_column(String(8), doc="'s' + curriculum semester, e.g. s5")
+    state: Mapped[dict] = mapped_column(Json, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SemesterPlanHistoryRow(Base):
+    """One step per agent turn or click, with the plan as it was before the step. The last 20 are kept."""
+
+    __tablename__ = "semester_plan_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("semester_plans.id", ondelete="CASCADE"), index=True)
+    turn_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer, doc="The plan's version before the step")
+    state: Mapped[dict] = mapped_column(Json, default=dict)
+    actor: Mapped[str] = mapped_column(String(10))
+    summary: Mapped[list] = mapped_column(Json, default=list, doc="What the step did, one text per change")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

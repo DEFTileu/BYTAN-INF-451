@@ -83,3 +83,23 @@ def set_done(state: PlanState, done: list[str]) -> PlanState:
     ids = {r.section_id for r in new.final.rows}
     new.final.done = [d for d in dict.fromkeys(done) if d in ids]
     return new
+
+
+def check_seats(state: PlanState, ctx: PlanContext) -> PlanState:
+    """After a forced seat refresh: offer a replacement for a section that filled up or vanished, or drop an
+    offer that no longer applies. Nothing is applied here, and a declined proposal is not offered again."""
+    _check_term(state, ctx)
+    if not ctx.live:
+        return state
+    previous = [Section(id=r.section_id, course_code=r.course_code, kind=r.kind, number="", instructor=r.instructor,
+                        capacity=0, enrolled=0, seats_left=r.seats_left or 0, slots=r.slots)
+                for r in (state.final.rows if state.final else [])]
+    proposal = propose_repair(state.timetable.section_ids, plan_courses(state, ctx), state.preferences,
+                              registered=state.registered, pins=set(state.pins), previous=previous)
+    if proposal and proposal.id in state.repair_dismissed:
+        proposal = None
+    if proposal == state.repair:
+        return state
+    new = state.model_copy(deep=True)
+    new.repair = proposal
+    return new

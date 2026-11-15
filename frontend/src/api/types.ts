@@ -712,6 +712,38 @@ export interface FinalizeResult {
   final: FinalSnapshot | null
 }
 
+export interface SelectAlternativeRequest {
+  alternative_id: string
+  expected_version?: number | null
+}
+
+export interface RepairRequest {
+  proposal_id: string
+  expected_version?: number | null
+}
+
+export interface FinalizeRequest {
+  confirmed?: boolean
+  expected_version?: number | null
+}
+
+export interface FinalizeResponse {
+  result: FinalizeResult
+  view: PlanView
+}
+
+export interface ChecklistRequest {
+  /** Section ids the student ticked. */
+  done: string[]
+}
+
+/** The 409 body: the plan moved on since the client's expected_version; here is the fresh view. */
+export interface PlanConflict {
+  error: 'version_conflict'
+  message: string
+  view: PlanView
+}
+
 export type ToolName =
   | 'get_student_context'
   | 'get_available_courses'

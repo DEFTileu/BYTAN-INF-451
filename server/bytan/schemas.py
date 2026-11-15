@@ -681,6 +681,38 @@ class FinalizeResult(BaseModel):
     final: Optional[FinalSnapshot] = None
 
 
+class SelectAlternativeRequest(BaseModel):
+    alternative_id: str
+    expected_version: Optional[int] = None
+
+
+class RepairRequest(BaseModel):
+    proposal_id: str
+    expected_version: Optional[int] = None
+
+
+class FinalizeRequest(BaseModel):
+    confirmed: bool = False
+    expected_version: Optional[int] = None
+
+
+class FinalizeResponse(BaseModel):
+    result: FinalizeResult
+    view: PlanView
+
+
+class ChecklistRequest(BaseModel):
+    done: list[str] = Field(max_length=60, description="Section ids the student ticked")
+
+
+class PlanConflict(BaseModel):
+    """The 409 body: the plan moved on since the client's `expected_version`; here is the fresh view."""
+
+    error: Literal["version_conflict"] = "version_conflict"
+    message: str
+    view: PlanView
+
+
 # ---------- chats + assistant ----------
 
 ToolName = Literal[

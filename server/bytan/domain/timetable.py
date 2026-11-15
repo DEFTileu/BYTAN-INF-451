@@ -32,7 +32,7 @@ from bytan.schemas import (
 )
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat"]
-NODE_CAP = 60_000  # default search limit; the plan service passes the BYTAN_PLANNER_NODE_CAP setting. 7 courses x 9 bundles take about 10 000
+NODE_CAP = 60_000  # default search limit, read at call time; the plan service sets it from BYTAN_PLANNER_NODE_CAP. 7 courses x 9 bundles take about 10 000
 
 
 def _options(course: Course) -> list[tuple[Section, ...]]:
@@ -467,7 +467,7 @@ def build_v2(
     current: list[str] | None = None,
     mode: Literal["fresh", "repair", "alternatives"] = "fresh",
     limit: int = 3,
-    node_cap: int = NODE_CAP,
+    node_cap: int | None = None,
     exclude: set[str] | frozenset[str] = frozenset(),
     slots: dict[str, str] | None = None,
     diagnose: bool = True,
@@ -485,6 +485,7 @@ def build_v2(
     `stats`, when given, receives the number of search nodes visited ("nodes").
     """
     registered = registered or {}
+    node_cap = NODE_CAP if node_cap is None else node_cap
     fixed = [s for secs in registered.values() for s in secs]
     fixed_iv = intervals(fixed)
     filters = HardFilters(prefs, set(pins) | set(keep), set(exclude))
@@ -659,7 +660,7 @@ def backups(section_ids: list[str], courses: list[Course], prefs: PlanPreference
 
 def propose_repair(current: list[str], courses: list[Course], prefs: PlanPreferences, *,
                    registered: dict[str, list[Section]] | None = None, pins: set[str] | frozenset[str] = frozenset(),
-                   previous: list[Section] | None = None, node_cap: int = NODE_CAP) -> RepairProposal | None:
+                   previous: list[Section] | None = None, node_cap: int | None = None) -> RepairProposal | None:
     """A minimal-change fix for timetable sections that filled up or vanished; never applied here (§6.3 step 11).
 
     `previous` holds the sections as last seen (e.g. checklist rows), to name the course of a vanished one.
