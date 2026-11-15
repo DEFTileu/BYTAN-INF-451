@@ -1,4 +1,5 @@
-import { PERIODS, WEEKDAY_LABEL } from '@/lib/periods'
+import type { Lang } from '@/features/plan/types'
+import { PERIODS } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 import { cn } from '@/lib/cn'
 
@@ -6,12 +7,12 @@ import {
   boxStyle,
   DAYS,
   GRID_HEIGHT,
-  KIND_LABEL,
   openSlots,
   ROW,
   type MeetingPick,
   type Placed,
 } from './layout'
+import { gridText } from './gridText'
 import { BREAK_TICK, kindStyle } from './kindStyle'
 import { MeetingBox } from './MeetingBox'
 
@@ -22,12 +23,15 @@ export function WeekGrid({
   plan,
   building,
   pick,
+  lang,
 }: {
   placed: Placed[]
   plan: string[]
   building: boolean
   pick?: MeetingPick
+  lang?: Lang
 }) {
+  const text = gridText(lang)
   const slots = building ? openSlots(placed) : []
   return (
     <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
@@ -38,7 +42,7 @@ export function WeekGrid({
         <div />
         {DAYS.map((d) => (
           <div key={d} className="pb-2 text-center text-xs font-semibold text-fg-muted">
-            {WEEKDAY_LABEL[d]}
+            {text.day(d)}
           </div>
         ))}
         <div
@@ -70,6 +74,7 @@ export function WeekGrid({
                   plan={plan}
                   index={i}
                   pick={pick}
+                  text={text}
                 />
               ) : null,
             )}
@@ -95,11 +100,13 @@ function MeetingBlock({
   plan,
   index,
   pick,
+  text,
 }: {
   p: Placed
   plan: string[]
   index: number
   pick?: MeetingPick
+  text: ReturnType<typeof gridText>
 }) {
   const { meeting: m, count } = p
   const k = kindStyle(m.kind, toneOf(m.course_code, plan), p.clash)
@@ -124,7 +131,7 @@ function MeetingBlock({
       {/* One-period blocks are 40px tall: only one line fits under the code. */}
       {count > 1 ? (
         <>
-          <span className="truncate">{KIND_LABEL[m.kind]}</span>
+          <span className="truncate">{text.kind(m.kind)}</span>
           <span className="truncate opacity-80">{m.room}</span>
         </>
       ) : (

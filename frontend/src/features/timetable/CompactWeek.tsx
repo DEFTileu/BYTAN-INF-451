@@ -1,4 +1,5 @@
-import { PERIODS, WEEKDAY_LABEL } from '@/lib/periods'
+import type { Lang } from '@/features/plan/types'
+import { PERIODS } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 import { cn } from '@/lib/cn'
 
@@ -6,11 +7,11 @@ import {
   boxStyle,
   COMPACT_ROW,
   DAYS,
-  KIND_SHORT,
   openSlots,
   type MeetingPick,
   type Placed,
 } from './layout'
+import { gridText } from './gridText'
 import { kindStyle } from './kindStyle'
 import { MeetingBox } from './MeetingBox'
 
@@ -24,12 +25,15 @@ export function CompactWeek({
   plan,
   building,
   pick,
+  lang,
 }: {
   placed: Placed[]
   plan: string[]
   building: boolean
   pick?: MeetingPick
+  lang?: Lang
 }) {
+  const text = gridText(lang)
   const slots = building ? openSlots(placed) : []
   return (
     <div className="rounded-2xl border border-line bg-surface py-2 pr-2">
@@ -40,7 +44,7 @@ export function CompactWeek({
         <div />
         {DAYS.map((d) => (
           <div key={d} className="pb-1 text-center text-xs font-semibold text-fg-muted">
-            {WEEKDAY_LABEL[d]}
+            {text.day(d)}
           </div>
         ))}
         <div className="relative font-mono text-[10px] text-fg-subtle" style={{ height: TOTAL }}>
@@ -64,6 +68,7 @@ export function CompactWeek({
                   plan={plan}
                   index={i}
                   pick={pick}
+                  text={text}
                 />
               ) : null,
             )}
@@ -92,11 +97,13 @@ function CompactBlock({
   plan,
   index,
   pick,
+  text,
 }: {
   p: Placed
   plan: string[]
   index: number
   pick?: MeetingPick
+  text: ReturnType<typeof gridText>
 }) {
   const { meeting: m } = p
   const k = kindStyle(m.kind, toneOf(m.course_code, plan), p.clash)
@@ -111,7 +118,7 @@ function CompactBlock({
       style={{ ...k.style, ...boxStyle(p, COMPACT_ROW, 4), animationDelay: `${index * 30}ms` }}
     >
       <span className="block truncate font-semibold">{m.course_code}</span>
-      <span className="block truncate">{KIND_SHORT[m.kind]}</span>
+      <span className="block truncate">{text.kindShort(m.kind)}</span>
     </MeetingBox>
   )
 }

@@ -75,6 +75,16 @@ describe('timetable', () => {
     ).toBeInTheDocument()
   })
 
+  it('prints the grid and its legend in the pane language', () => {
+    renderPane()
+    expect(screen.getByText('Пн')).toBeInTheDocument()
+    expect(screen.queryByText('Mon')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Лекция').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Lecture')).not.toBeInTheDocument()
+    expect(screen.getByText('перерыв 10 мин')).toBeInTheDocument()
+    expect(screen.queryByText('10-min break')).not.toBeInTheDocument()
+  })
+
   it('on a preview term, says the timetable comes later instead of drawing an empty grid', () => {
     renderPane('preview')
     expect(screen.getByText(/Расписание появится, когда откроется регистрация/)).toBeInTheDocument()

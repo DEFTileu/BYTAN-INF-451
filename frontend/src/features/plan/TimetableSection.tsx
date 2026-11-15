@@ -17,7 +17,7 @@ import { RepairCard } from './RepairCard'
 import { UnplacedList } from './UnplacedList'
 
 export function TimetableSection() {
-  const { t, view, compact } = usePlan()
+  const { t, lang, view, compact } = usePlan()
   const timetable = view.timetable
   const preview = view.term.mode === 'preview'
   const placed = useMemo(
@@ -55,11 +55,11 @@ export function TimetableSection() {
                   timetable.metrics.latest_end,
                 )}
               </p>
-              <Legend />
+              <Legend lang={lang} />
               {compact ? (
-                <CompactWeek placed={placed} plan={plan} building={false} pick={pick} />
+                <CompactWeek placed={placed} plan={plan} building={false} pick={pick} lang={lang} />
               ) : (
-                <WeekGrid placed={placed} plan={plan} building={false} pick={pick} />
+                <WeekGrid placed={placed} plan={plan} building={false} pick={pick} lang={lang} />
               )}
               {picked && <PinPanel meeting={picked} onClose={() => setPicked(null)} />}
               {timetable.full_sections.length > 0 && (

@@ -515,6 +515,11 @@ const ru = {
     room: (r: string) => `ауд. ${r}`,
   },
 
+  grid: {
+    kindShort: { lecture: 'лек.', practice: 'пр.', lab: 'лаб.' } as Record<SectionKind, string>,
+    break: 'перерыв 10 мин',
+  },
+
   states: {
     loadingLabel: 'Загружаю план семестра',
     errorTitle: 'Не удалось загрузить план',
@@ -993,6 +998,11 @@ const en: Strings = {
     outdated: 'The plan changed after "Done": the checklist may be out of date',
     tickLabel: (id, course) => `${id} (${course}): done in the portal`,
     room: (r) => `room ${r}`,
+  },
+
+  grid: {
+    kindShort: { lecture: 'Lec', practice: 'Pr', lab: 'Lab' },
+    break: '10-min break',
   },
 
   states: {

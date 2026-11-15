@@ -141,7 +141,7 @@ function VariantGrid({
   meetings: Meeting[]
   plan: string[]
 }) {
-  const { t, compact } = usePlan()
+  const { t, lang, compact } = usePlan()
   const placed = useMemo(() => placeMeetings(meetings, []), [meetings])
   return (
     <figure className="m-0 flex flex-col gap-2">
@@ -149,9 +149,9 @@ function VariantGrid({
         {t.alternatives.gridCaption(name)}
       </figcaption>
       {compact ? (
-        <CompactWeek placed={placed} plan={plan} building={false} />
+        <CompactWeek placed={placed} plan={plan} building={false} lang={lang} />
       ) : (
-        <WeekGrid placed={placed} plan={plan} building={false} />
+        <WeekGrid placed={placed} plan={plan} building={false} lang={lang} />
       )}
     </figure>
   )
