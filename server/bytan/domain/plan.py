@@ -27,6 +27,7 @@ from bytan.schemas import (
     CurriculumRow,
     ElectiveOption,
     ElectiveOptionsView,
+    CourseSections,
     ExcludedCourse,
     FreeDayPref,
     LastStep,
@@ -39,6 +40,9 @@ from bytan.schemas import (
     PlanSlot,
     PlanView,
     Preferences,
+    PrereqRef,
+    SectionBundle,
+    StepItem,
     ReasonCode,
     Section,
     SetPreferencesOp,
@@ -179,7 +183,9 @@ def composition(state: PlanState, ctx: PlanContext) -> list[Entry]:
             entries.append(entry)
 
     for r in req.registered:
-        put(Entry(r.selected_code if r.is_slot and r.selected_code else r.code, r.title, r.credits, "registered"))
+        code = r.selected_code if r.is_slot and r.selected_code else r.code
+        own = ctx.courses.get(code) if code != r.code else None  # a slot row names its course; show that course
+        put(Entry(code, own.title if own else r.title, own.credits if own else r.credits, "registered"))
     for a in state.added:
         ip = next((r for r in ctx.rows if r.code == a.code and r.in_progress), None)
         if ip:
@@ -734,17 +740,37 @@ def _honor_registered(state: PlanState) -> None:
 class HistoryStep(BaseModel):
     turn_id: str
     actor: Actor
-    summary: list[str]
+    summary: list[StepItem]
     state: PlanState
 
 
-def record(history: list[HistoryStep], before: PlanState, turn_id: str, actor: Actor, summary: str) -> list[HistoryStep]:
+def _items(summary: str | StepItem | list[StepItem]) -> list[StepItem]:
+    if isinstance(summary, str):
+        return [StepItem(code="note", params={"text": summary})]
+    return [summary] if isinstance(summary, StepItem) else list(summary)
+
+
+def step_text(item: StepItem) -> str:
+    """The English fallback of one step item."""
+    p = item.params
+    return {"add": f"+{p.get('code')}", "restore": f"+{p.get('code')}", "remove": f"-{p.get('code')}",
+            "choose_elective": f"{p.get('slot')}={p.get('code')}", "clear_elective": f"-{p.get('slot')}",
+            "skip_slot": f"skip {p.get('slot')}", "unskip_slot": f"unskip {p.get('slot')}",
+            "pin": f"pin {p.get('section')}", "unpin": f"unpin {p.get('section')}",
+            "set_registered": f"registered {p.get('code')}", "set_preferences": "preferences",
+            "dismiss_repair": "keep as is", "select_alternative": f"variant {p.get('id')}",
+            "apply_repair": "replace sections", "note": p.get("text", "")}[item.code]
+
+
+def record(history: list[HistoryStep], before: PlanState, turn_id: str, actor: Actor,
+           summary: str | StepItem | list[StepItem]) -> list[HistoryStep]:
     """One step per turn or click. The step opens on the turn's first change and keeps the state from before it,
-    so a turn stopped half way is undone exactly as far as it got."""
+    so a turn stopped half way is undone exactly as far as it got. A plain string is kept as a `note`."""
+    items = _items(summary)
     if history and history[-1].turn_id == turn_id:
         last = history[-1]
-        return [*history[:-1], last.model_copy(update={"summary": [*last.summary, summary]})]
-    return [*history, HistoryStep(turn_id=turn_id, actor=actor, summary=[summary], state=before)][-HISTORY_LIMIT:]
+        return [*history[:-1], last.model_copy(update={"summary": [*last.summary, *items]})]
+    return [*history, HistoryStep(turn_id=turn_id, actor=actor, summary=items, state=before)][-HISTORY_LIMIT:]
 
 
 def undo(state: PlanState, history: list[HistoryStep]) -> tuple[PlanState, list[HistoryStep]] | None:
@@ -790,6 +816,12 @@ def _status(entry: Entry, ctx: PlanContext, planned: set[str], bundled: bool) ->
     return "available", el
 
 
+def _prereq(ctx: PlanContext, code: str) -> PrereqRef:
+    course = ctx.courses.get(code)
+    row = next((r for r in ctx.rows if r.code == code), None)
+    return PrereqRef(code=code, title=course.title if course else row.title if row else code)
+
+
 def describe(section_ids: list[str], state: PlanState, ctx: PlanContext) -> Timetable | None:
     index = _index(ctx)
     chosen = [index[i] for i in section_ids if i in index]
@@ -821,8 +853,9 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
         bundled = bool(course and bundles(course))
         status, el = _status(e, ctx, planned, bundled)
         courses.append(PlanCourse(code=e.code, title=e.title, credits=e.credits, source=e.source, status=status,
-                                  reason=el.reason, reason_code=el.code, params=el.params, missing=el.missing,
-                                  provisional_for=el.provisional_for, slot=e.slot))
+                                  reason=el.reason, reason_code=el.code, params=el.params,
+                                  missing=[_prereq(ctx, c) for c in el.missing],
+                                  provisional_for=[_prereq(ctx, c) for c in el.provisional_for], slot=e.slot))
         if status == "locked":
             issues.append(_issue("not_eligible", e.code, el.reason))
         elif status == "prereq_unknown":
@@ -882,8 +915,9 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
                 continue
             u = why.get(c.code) or Unplaced(code=c.code, reason="not_built")
             unplaced.append(u)
-            reason = "it was never built into the timetable" if u.reason == "not_built" else u.reason
-            issues.append(_issue("unplaced", c.code, f"{c.code} does not fit the timetable ({reason})"))
+            message = (f"{c.code} is not in the timetable yet" if u.reason == "not_built"
+                       else f"{c.code} does not fit the timetable ({u.reason})")
+            issues.append(_issue("unplaced", c.code, message))
         diagnostics = outcome.diagnostics
         search_complete = outcome.search_complete
         if timetable:
@@ -912,7 +946,7 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
         preferences=state.preferences, interests=state.interests, timetable=timetable, unplaced=unplaced,
         search_complete=search_complete, diagnostics=diagnostics, alternatives=state.alternatives, issues=issues,
         stage=stage, next_actions=[], repair=state.repair, final=state.final,
-        can_undo=bool(history), last_step=LastStep(actor=last.actor, summary="; ".join(last.summary)) if last else None,
+        can_undo=bool(history), last_step=LastStep(actor=last.actor, items=last.summary, summary="; ".join(step_text(i) for i in last.summary)) if last else None,
         version=state.version,
     )
     view.next_actions = next_actions(view)
@@ -995,3 +1029,28 @@ def elective_view(state: PlanState, ctx: PlanContext, slot: str) -> ElectiveOpti
                           registered=state.registered, prefs=state.preferences, provisional=_provisional(ctx))
              for o in options]
     return rank(slot, facts)
+
+
+# ---------- the sections of one course (the picker, 'pin' from the grid) ----------
+
+def course_sections(state: PlanState, ctx: PlanContext, code: str) -> CourseSections | None:
+    """Every combination the portal accepts for a course of the plan, with times, seats, and whether it fits."""
+    code = code.strip().upper()
+    course = ctx.courses.get(code)
+    if course is None or code not in {e.code for e in composition(state, ctx)}:
+        return None
+    index = _index(ctx)
+    held = {i for i in state.timetable.section_ids if i in index and index[i].course_code != code}
+    rest = [index[i] for i in held] + [s for secs in state.registered.values() for s in secs if s.course_code != code]
+    from bytan.domain.timetable import clash, intervals
+
+    mine = set(state.timetable.section_ids) | {s.id for s in state.registered.get(code, [])}
+    pins = {p for p in state.pins if p in {s.id for s in course.sections}}
+    out = []
+    for b in bundles(course):
+        ids = [s.id for s in b]
+        out.append(SectionBundle(section_ids=ids, sections=list(b), seats_left=min(s.seats_left for s in b),
+                                 current=set(ids) <= mine, fits=not clash(intervals(b), intervals(rest)),
+                                 pinned=bool(pins) and pins <= set(ids)))
+    return CourseSections(code=code, title=course.title, links_known=course.links_known, bundles=out,
+                          registered=[s.id for s in state.registered.get(code, [])], pins=sorted(pins))

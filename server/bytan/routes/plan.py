@@ -19,6 +19,7 @@ from bytan.schemas import (
     BuildRequest,
     BuildResult,
     ChecklistRequest,
+    CourseSections,
     ElectiveOptionsView,
     FinalizeRequest,
     FinalizeResponse,
@@ -176,6 +177,13 @@ def plan_electives(slot: str, term: str | None = Query(default=None),
                    service: PlanService = Depends(plan_service)) -> ElectiveOptionsView:
     with refusals():
         return service.electives(_term(service, term), slot)
+
+
+@router.get("/plan/sections/{code}", response_model=CourseSections)
+def plan_sections(code: str, term: str | None = Query(default=None),
+                  service: PlanService = Depends(plan_service)) -> CourseSections:
+    with refusals():
+        return service.sections(_term(service, term), code)
 
 
 @router.put("/plan/checklist", response_model=PlanView)

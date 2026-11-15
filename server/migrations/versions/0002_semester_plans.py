@@ -1,4 +1,4 @@
-"""semester plans, their history, messages.term_id, accounts.demo_version
+"""semester plans, their history, messages.term_id
 
 Revision ID: 0002
 Revises: 0001
@@ -16,7 +16,6 @@ JSON = sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgres
 
 
 def upgrade() -> None:
-    op.add_column('accounts', sa.Column('demo_version', sa.Integer(), server_default='0', nullable=False))
     op.add_column('messages', sa.Column('term_id', sa.String(length=8), nullable=True))
     op.create_table('semester_plans',
     sa.Column('id', sa.String(length=32), nullable=False),
@@ -52,4 +51,3 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_semester_plans_account_id'), table_name='semester_plans')
     op.drop_table('semester_plans')
     op.drop_column('messages', 'term_id')
-    op.drop_column('accounts', 'demo_version')

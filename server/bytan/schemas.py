@@ -543,6 +543,11 @@ CourseSource = Literal["mandatory", "registered", "slot", "retake", "debt", "ahe
 CandidateKind = Literal["retake", "debt", "earlier", "ahead", "elective"]
 
 
+class PrereqRef(BaseModel):
+    code: str
+    title: str
+
+
 class PlanCourse(BaseModel):
     code: str
     title: str
@@ -552,8 +557,8 @@ class PlanCourse(BaseModel):
     reason: str = Field(default="", description="English fallback")
     reason_code: ReasonCode = "open"
     params: dict[str, str] = Field(default_factory=dict)
-    missing: list[str] = Field(default_factory=list, description="Prerequisite codes the student has not passed")
-    provisional_for: list[str] = Field(default_factory=list, description="Prerequisites in progress that this course depends on")
+    missing: list[PrereqRef] = Field(default_factory=list, description="Prerequisites the student has not passed")
+    provisional_for: list[PrereqRef] = Field(default_factory=list, description="Prerequisites in progress that this course depends on")
     slot: Optional[str] = None
 
 
@@ -587,9 +592,23 @@ class ExcludedCourse(BaseModel):
     source: CourseSource
 
 
+StepCode = Literal[
+    "add", "remove", "restore", "choose_elective", "clear_elective", "skip_slot", "unskip_slot", "pin", "unpin",
+    "set_preferences", "dismiss_repair", "set_registered", "select_alternative", "apply_repair", "note",
+]
+
+
+class StepItem(BaseModel):
+    """One change of a history step. The UI localises by `code` and `params`; `note` carries free text in params.text."""
+
+    code: StepCode
+    params: dict[str, str] = Field(default_factory=dict, description="add/remove/restore: code; choose_elective: slot, code; clear/skip/unskip: slot; pin/unpin: section; set_registered: code; select_alternative: id")
+
+
 class LastStep(BaseModel):
     actor: Literal["student", "assistant", "system"]
-    summary: str = Field(description="What the step did, e.g. '+INF271; fri free'")
+    items: list[StepItem] = Field(description="What the step did, one item per change")
+    summary: str = Field(description="English fallback, e.g. '+INF271; fri free'")
 
 
 class PlanDiff(BaseModel):
@@ -601,6 +620,26 @@ class PlanDiff(BaseModel):
     sections_removed: list[str] = Field(default_factory=list)
     credits_before: int = 0
     credits_after: int = 0
+
+
+class SectionBundle(BaseModel):
+    section_ids: list[str]
+    sections: list[Section]
+    seats_left: int = Field(description="The fewest seats among the bundle's sections")
+    current: bool = Field(description="This is what the timetable (or the registration) holds now")
+    fits: bool = Field(description="It fits around the rest of the timetable and the registered sections, as is")
+    pinned: bool = Field(default=False, description="Every pin of the course is in it, and there is at least one")
+
+
+class CourseSections(BaseModel):
+    """What the section picker and 'pin' from a grid click need: every combination the portal accepts."""
+
+    code: str
+    title: str
+    links_known: bool
+    bundles: list[SectionBundle]
+    registered: list[str] = Field(default_factory=list, description="Section ids the student is registered in")
+    pins: list[str] = Field(default_factory=list, description="The student's pins of this course")
 
 
 class PlanView(BaseModel):

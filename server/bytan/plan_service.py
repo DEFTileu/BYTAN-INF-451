@@ -31,6 +31,7 @@ from bytan.domain.plan import (
     apply_repair,
     build_view,
     composition,
+    course_sections,
     elective_view,
     from_v1,
     make_alternatives,
@@ -41,11 +42,12 @@ from bytan.domain.plan import (
     undo,
 )
 from bytan.domain.state import PlanState
-from bytan.domain.term import list_terms, make_term, requirements
+from bytan.domain.term import list_terms, make_term, normalize_slot_rows, requirements
 from bytan.schemas import (
     Course,
     CurriculumRow,
     ElectiveOption,
+    CourseSections,
     ElectiveOptionsView,
     FinalizeResponse,
     OpResult,
@@ -54,6 +56,7 @@ from bytan.schemas import (
     PlanOpsResult,
     PlanView,
     Preferences,
+    StepItem,
     TermList,
 )
 
@@ -93,10 +96,11 @@ def semester_of(term_id: str) -> int:
 def student_from(data: CurriculumData, account) -> Student:
     """The Student the rules need, built from the curriculum rows: a transcript of results (passed or failed;
     'IP' is not a result) and the codes taken right now."""
+    rows = normalize_slot_rows(data.rows, data.courses)
     transcript = [{"code": r.code, "grade": r.grade, "passed": r.passed}
-                  for r in data.rows if r.grade and not r.in_progress and r.grade.strip().upper() != "IP"]
+                  for r in rows if r.grade and not r.in_progress and r.grade.strip().upper() != "IP"]
     return Student(program=data.program or account.program, year=account.year, credit_limit=account.credit_limit,
-                   transcript=transcript, in_progress=sorted({r.code for r in data.rows if r.in_progress}))
+                   transcript=transcript, in_progress=sorted({r.code for r in rows if r.in_progress}))
 
 
 def _source(account) -> str:
@@ -109,32 +113,27 @@ def context_from(data: CurriculumData, account, term_id: str) -> PlanContext:
     semester = semester_of(term_id)
     today = data.today or date.today()
     student = student_from(data, account)
-    term = make_term(semester, data.rows, today, _source(account))
+    rows = normalize_slot_rows(data.rows, data.courses)
+    term = make_term(semester, rows, today, _source(account))
     return PlanContext(
-        term=term, req=requirements(data.rows, semester, student.transcript), rows=data.rows, courses=data.courses,
+        term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=data.courses,
         student=student, credit_limit=account.credit_limit, elective_options=data.elective_options,
         seats_checked_at=data.seats_checked_at,
     )
 
 
-def describe_op(op: PlanOp) -> str:
-    """A short label for a history step, e.g. '+INF271'."""
+def describe_op(op: PlanOp) -> StepItem:
+    """One change of a history step, as a code the UI localises."""
     name = op.op
-    if name in ("add", "restore"):
-        return f"+{op.code}"
-    if name == "remove":
-        return f"-{op.code}"
+    if name in ("add", "restore", "remove", "set_registered"):
+        return StepItem(code=name, params={"code": op.code})
     if name == "choose_elective":
-        return f"{op.slot}={op.code}"
-    if name == "clear_elective":
-        return f"-{op.slot}"
-    if name in ("skip_slot", "unskip_slot"):
-        return f"{'skip' if name == 'skip_slot' else 'unskip'} {op.slot}"
+        return StepItem(code=name, params={"slot": op.slot, "code": op.code})
+    if name in ("clear_elective", "skip_slot", "unskip_slot"):
+        return StepItem(code=name, params={"slot": op.slot})
     if name in ("pin", "unpin"):
-        return f"{name} {op.section_id}"
-    if name == "set_registered":
-        return f"registered {op.code}"
-    return {"set_preferences": "preferences", "dismiss_repair": "keep as is"}[name]
+        return StepItem(code=name, params={"section": op.section_id})
+    return StepItem(code=name)
 
 
 @dataclass
@@ -171,6 +170,14 @@ class PlanService:
             raise PlanError(404, "not_found", f"There is no slot {slot} with options in this semester")
         return result
 
+    def sections(self, term_id: str, code: str) -> CourseSections:
+        opened = self._open(term_id)
+        self.db.commit()
+        result = course_sections(opened.state, opened.ctx, code)
+        if result is None:
+            raise PlanError(404, "not_found", f"{code.upper()} is not a course of this plan with sections")
+        return result
+
     # ---------- changing ----------
 
     def apply(self, term_id: str, ops: list[PlanOp], actor: Actor, expected_version: int,
@@ -183,7 +190,7 @@ class PlanService:
         if out.changed:
             if out.plan_changed:
                 applied = [describe_op(op) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
-                history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, "; ".join(applied))
+                history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, applied)
             self._save(opened, out.state, history)
             if any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
                 self._remember_preferences(out.state)
@@ -204,14 +211,14 @@ class PlanService:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
         new, result = select_alternative(opened.state, alternative_id, self._clock())
-        return self._step(opened, new, result, turn_id, f"variant {alternative_id}")
+        return self._step(opened, new, result, turn_id, StepItem(code="select_alternative", params={"id": alternative_id}))
 
     def apply_repair(self, term_id: str, proposal_id: str, expected_version: int | None = None,
                      turn_id: str | None = None) -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
         new, result = apply_repair(opened.state, proposal_id, opened.ctx, self._clock())
-        return self._step(opened, new, result, turn_id, "replace sections")
+        return self._step(opened, new, result, turn_id, StepItem(code="apply_repair"))
 
     def refresh_seats(self, term_id: str) -> PlanView:
         """Seats and the course list past every cache; offers a replacement for a section that filled up."""
@@ -309,8 +316,10 @@ class PlanService:
     def _history(self, row: SemesterPlanRow) -> list[HistoryStep]:
         rows = self.db.scalars(select(SemesterPlanHistoryRow).where(SemesterPlanHistoryRow.plan_id == row.id)
                                .order_by(SemesterPlanHistoryRow.id)).all()
-        return [HistoryStep(turn_id=r.turn_id, actor=r.actor, summary=list(r.summary or []),
-                            state=PlanState.model_validate(r.state)) for r in rows]
+        return [HistoryStep(turn_id=r.turn_id, actor=r.actor, state=PlanState.model_validate(r.state),
+                            summary=[StepItem.model_validate(x) if isinstance(x, dict)
+                                     else StepItem(code="note", params={"text": str(x)}) for x in r.summary or []])
+                for r in rows]
 
     def _save(self, opened: _Open, state: PlanState, history: list[HistoryStep]) -> None:
         row = opened.row
@@ -322,11 +331,11 @@ class PlanService:
             for step in history[-HISTORY_LIMIT:]:
                 self.db.add(SemesterPlanHistoryRow(plan_id=row.id, turn_id=step.turn_id, version=step.state.version,
                                                    state=step.state.model_dump(mode="json"), actor=step.actor,
-                                                   summary=step.summary))
+                                                   summary=[i.model_dump(mode="json") for i in step.summary]))
         opened.state, opened.history = state, history
         self.db.flush()
 
-    def _step(self, opened: _Open, new: PlanState, result: OpResult, turn_id: str | None, summary: str) -> PlanOpsResult:
+    def _step(self, opened: _Open, new: PlanState, result: OpResult, turn_id: str | None, summary: StepItem) -> PlanOpsResult:
         history, before = opened.history, opened.state
         if result.status == "applied":
             history = record(history, before, turn_id or uuid.uuid4().hex, "student", summary)

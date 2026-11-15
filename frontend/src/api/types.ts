@@ -559,6 +559,11 @@ export type CourseSource =
   'mandatory' | 'registered' | 'slot' | 'retake' | 'debt' | 'ahead' | 'added'
 export type CandidateKind = 'retake' | 'debt' | 'earlier' | 'ahead' | 'elective'
 
+export interface PrereqRef {
+  code: string
+  title: string
+}
+
 export interface PlanCourse {
   code: string
   title: string
@@ -569,10 +574,10 @@ export interface PlanCourse {
   reason: string
   reason_code: ReasonCode
   params: Record<string, string>
-  /** Prerequisite codes the student has not passed. */
-  missing: string[]
+  /** Prerequisites the student has not passed. */
+  missing: PrereqRef[]
   /** Prerequisites in progress that this course depends on. */
-  provisional_for: string[]
+  provisional_for: PrereqRef[]
   slot: string | null
 }
 
@@ -610,10 +615,61 @@ export interface ExcludedCourse {
   source: CourseSource
 }
 
+export type StepCode =
+  | 'add'
+  | 'remove'
+  | 'restore'
+  | 'choose_elective'
+  | 'clear_elective'
+  | 'skip_slot'
+  | 'unskip_slot'
+  | 'pin'
+  | 'unpin'
+  | 'set_preferences'
+  | 'dismiss_repair'
+  | 'set_registered'
+  | 'select_alternative'
+  | 'apply_repair'
+  | 'note'
+
+/** One change of a history step; localise by code and params (note: params.text is free text). */
+export interface StepItem {
+  code: StepCode
+  /** add/remove/restore: code; choose_elective: slot, code; clear/skip/unskip: slot; pin/unpin: section; set_registered: code; select_alternative: id. */
+  params: Record<string, string>
+}
+
 export interface LastStep {
   actor: 'student' | 'assistant' | 'system'
-  /** What the step did, e.g. '+INF271; fri free'. */
+  /** What the step did, one item per change. */
+  items: StepItem[]
+  /** English fallback, e.g. '+INF271; fri free'. */
   summary: string
+}
+
+export interface SectionBundle {
+  section_ids: string[]
+  sections: Section[]
+  /** The fewest seats among the bundle's sections. */
+  seats_left: number
+  /** This is what the timetable (or the registration) holds now. */
+  current: boolean
+  /** It fits around the rest of the timetable and the registered sections, as is. */
+  fits: boolean
+  /** Every pin of the course is in it, and there is at least one. */
+  pinned: boolean
+}
+
+/** What the section picker and 'pin' from a grid click need: every combination the portal accepts. */
+export interface CourseSections {
+  code: string
+  title: string
+  links_known: boolean
+  bundles: SectionBundle[]
+  /** Section ids the student is registered in. */
+  registered: string[]
+  /** The student's pins of this course. */
+  pins: string[]
 }
 
 /** What one request changed, for the chat chips and the pane. */

@@ -88,7 +88,8 @@ def test_ops_change_the_plan_check_the_version_and_return_the_diff(signed_in, lo
     assert body["diff"]["courses_added"] == ["INF271", "INF361"] and body["diff"]["credits_after"] == 20
     assert any(s.startswith("INF361") for s in body["diff"]["sections_added"])
     assert body["view"]["version"] == version + 1 and body["view"]["can_undo"] is True
-    assert body["view"]["last_step"] == {"actor": "student", "summary": "INF3XX=INF361; +INF271"}
+    assert body["view"]["last_step"] == {"actor": "student", "summary": "INF3XX=INF361; +INF271", "items": [
+        {"code": "choose_elective", "params": {"slot": "INF3XX", "code": "INF361"}}, {"code": "add", "params": {"code": "INF271"}}]}
 
     stale = ops(signed_in, version, {"op": "skip_slot", "slot": "INF3XX"})
     assert stale.status_code == 409
@@ -247,3 +248,9 @@ def test_the_plan_belongs_to_its_account(client, loader):
     other = client.get("/api/plan?term=s5").json()
     assert "INF271" not in [c["code"] for c in other["courses"]]
     assert len(rows_where(SemesterPlanRow)) == 2
+
+
+def test_sections_of_a_course_of_the_plan_over_http(signed_in, loader):
+    body = signed_in.get("/api/plan/sections/INF351?term=s5").json()
+    assert body["code"] == "INF351" and len(body["bundles"]) == 3 and body["bundles"][0]["sections"][0]["slots"]
+    assert signed_in.get("/api/plan/sections/INF372?term=s5").status_code == 404  # not in the plan

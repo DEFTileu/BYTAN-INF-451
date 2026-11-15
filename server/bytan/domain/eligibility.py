@@ -25,11 +25,12 @@ def check_course(course: Course, student: Student, planned: set[str],
     if missing:
         return CourseCheck(code=code, eligible=False, retake=retake, missing=missing, provisional_for=waiting,
                            reason=f"Needs {_join(missing)}, which you haven't passed yet",
-                           reason_code="missing_prereq", params={"codes": ",".join(missing)})
+                           reason_code="missing_prereq",
+                           params={"missing": ",".join(missing), **({"missing_co": ",".join(missing_co)} if missing_co else {})})
     if missing_co:
         return CourseCheck(code=code, eligible=False, retake=retake, provisional_for=waiting,
                            reason=f"Needs {_join(missing_co)} alongside it, which isn't in your plan",
-                           reason_code="missing_coreq", params={"codes": ",".join(missing_co)})
+                           reason_code="missing_coreq", params={"missing_co": ",".join(missing_co)})
     if not course.prerequisites_known:
         # Unknown stays unknown: the rules cannot say it is open.
         listed = f" SDU lists: {course.requisites_text}." if course.requisites_text else ""

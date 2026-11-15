@@ -284,7 +284,7 @@ def test_one_history_step_per_turn_and_undo_rolls_back_the_whole_turn():
     history = record(history, s0, "turn-1", "assistant", "+INF271")
     second = run(first.state, ctx, SetPreferencesOp(free_days=[FreeDayPref(day="fri", hard=True)]), actor="assistant")
     history = record(history, first.state, "turn-1", "assistant", "fri free")
-    assert len(history) == 1 and history[0].summary == ["+INF271", "fri free"]
+    assert len(history) == 1 and [i.params["text"] for i in history[0].summary] == ["+INF271", "fri free"]
     restored, history = undo(second.state, history)
     assert restored.added == [] and restored.preferences.free_days == []
     assert restored.version == second.state.version + 1 and history == []
@@ -470,7 +470,8 @@ def test_in_progress_prerequisite_counts_provisionally_and_blocks_nothing():
     ctx = context(rows=rows, semester=6)
     view = build_view(fresh_state("s6"), ctx, NOW)
     inf451 = next(c for c in view.courses if c.code == "INF451")
-    assert (inf451.status, inf451.provisional_for, inf451.missing) == ("provisional", ["INF351"], [])
+    assert (inf451.status, [p.code for p in inf451.provisional_for], inf451.missing) == ("provisional", ["INF351"], [])
+    assert inf451.provisional_for[0].title == "INF351"
     assert (inf451.reason_code, inf451.params) == ("provisional", {"codes": "INF351"})
     assert "INF351" in inf451.reason
     assert "not_eligible" not in issue_codes(view)

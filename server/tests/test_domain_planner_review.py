@@ -472,7 +472,7 @@ def test_op_names_and_reasons_are_closed_sets():
     with pytest.raises(ValidationError):
         OpResult(op="add", ref="x", status="rejected", reason="because")
     result = run(fresh_state(), context(), AddOp(code="INF451")).results[0]
-    assert (result.op, result.reason) == ("add", "not_eligible") and result.params == {"codes": "INF351"}
+    assert (result.op, result.reason) == ("add", "not_eligible") and result.params == {"missing": "INF351"}
 
 
 def test_set_registered_is_the_students_correction_and_checks_the_sections():
@@ -517,3 +517,94 @@ def test_applying_a_proposal_resets_what_was_dismissed():
     assert result.status == "repair_needed"
     state = apply_repair(state, result.repair.id, fresh, NOW)[0]
     assert state.repair_dismissed == [] and state.repair is None
+
+
+# ---------- a slot row with a result counts as its course (round 2, item 1) ----------
+
+def _slot_rows(**slot):
+    rows = [r for r in graded_history()]
+    rows += [row("INF3XX", 5, kind="elective", slot=True, group="Technical elective", selected="INF361", **slot),
+             row("INF451", 6, choosable=True), row("INF4XX", 6, kind="elective", slot=True, choosable=True)]
+    return rows
+
+
+def _slot_courses():
+    return sem5_courses() | {"INF456": course("INF456", sec("INF456-01N", "lecture", 9, ("sat", "10:30", "11:20")),
+                                               requires=["INF361"], title="Advanced ML", kind="elective")}
+
+
+def _ctx(rows, term):
+    from types import SimpleNamespace
+
+    from bytan.plan_service import context_from
+    from tests.planner_data import FixtureData
+    data = FixtureData(rows=rows, courses=_slot_courses(),
+                       elective_options={(6, "INF4XX"): [ElectiveOption(code="INF456", title="Advanced ML", credits=5)]})
+    return context_from(data, SimpleNamespace(program="", year=3, credit_limit=21, source="email"), term)
+
+
+def _six(rows):
+    return _ctx(rows, "s6")
+
+
+def test_a_prerequisite_taken_through_a_slot_counts_conditionally():
+    ctx = _six(_slot_rows(ip=True))
+    assert "INF361" in ctx.student.in_progress and "INF3XX" not in ctx.student.in_progress
+    out = run(fresh_state("s6"), ctx, ChooseElectiveOp(slot="INF4XX", code="INF456"))
+    assert out.results[0].status == "applied"
+    view = build_view(out.state, ctx, NOW, out.build)
+    assert next(c for c in view.courses if c.code == "INF456").status == "provisional"
+    assert next(c for c in view.courses if c.code == "INF456").provisional_for[0].code == "INF361"
+
+
+def test_a_registered_slot_course_is_shown_under_its_own_title():
+    ctx = _ctx(_slot_rows(ip=True), "s5")
+    ml = next(c for c in build_view(fresh_state("s5"), ctx, NOW).courses if c.code == "INF361")
+    assert (ml.title, ml.credits, ml.status) == ("Machine Learning", 5, "registered")
+    # Even a context built from raw rows (not through context_from) shows the course, not the slot.
+    from dataclasses import replace
+    raw = replace(ctx, rows=_slot_rows(ip=True), req=__import__("bytan.domain.term", fromlist=["requirements"]).requirements(_slot_rows(ip=True), 5))
+    assert next(c for c in build_view(fresh_state("s5"), raw, NOW).courses if c.code == "INF361").title == "Machine Learning"
+
+
+def test_a_graded_slot_row_counts_as_a_passed_course():
+    ctx = _six(_slot_rows(grade="B"))
+    assert "INF361" in ctx.student.passed
+    out = run(fresh_state("s6"), ctx, ChooseElectiveOp(slot="INF4XX", code="INF456"))
+    assert out.results[0].status == "applied"
+    assert next(c for c in build_view(out.state, ctx, NOW, out.build).courses if c.code == "INF456").status == "available"
+
+
+# ---------- pane contract (round 2, item 3) ----------
+
+def test_is_open_row_is_the_one_open_slot_filter():
+    from bytan.domain.term import is_open_row
+    assert is_open_row(row("A", 5)) and not is_open_row(row("A", 5, ip=True)) and not is_open_row(row("A", 5, grade="B"))
+    assert is_open_row(row("A", 5, grade="ip", passed=False))  # a lowercase 'ip' is no result, as the domain reads it
+
+
+def test_a_locked_course_names_its_missing_prerequisites_with_titles_and_params_tell_corequisites_apart():
+    courses = sem5_courses() | {
+        "XXX": course("XXX", sec("XXX-01N", "lecture", 9, ("sat", "08:30", "09:20")), requires=["INF351"], title="Advanced X")}
+    courses["XXX"].corequires = ["MAT351"]
+    ctx = context(rows=sem5_rows() + [row("XXX", 6, choosable=True)], courses=courses, semester=6)
+    view = build_view(fresh_state("s6"), ctx, NOW)
+    xxx = next(c for c in view.courses if c.code == "XXX")
+    assert [(p.code, p.title) for p in xxx.missing] == [("INF351", "INF351")] and xxx.status == "locked"
+    assert xxx.params == {"missing": "INF351", "missing_co": "MAT351"}
+    ahead = context(rows=sem5_rows() + [row("XXX", 7, choosable=True)], courses=courses, semester=6)
+    out = run(fresh_state("s6"), ahead, AddOp(code="XXX"))
+    assert out.results[0].params == {"missing": "INF351", "missing_co": "MAT351"}
+
+
+def test_course_sections_list_every_bundle_with_what_fits_and_what_is_held():
+    from bytan.domain.plan import course_sections
+    ctx = context()
+    state = run(fresh_state(), ctx, PinOp(section_id="INF351-02P")).state
+    result = course_sections(state, ctx, "inf351")
+    assert result.code == "INF351" and result.links_known and result.pins == ["INF351-02P"]
+    by_ids = {tuple(b.section_ids): b for b in result.bundles}
+    assert set(by_ids) == {("INF351-01N", "INF351-01P"), ("INF351-01N", "INF351-02P"), ("INF351-02N", "INF351-03P")}
+    assert [b.current for b in by_ids.values()] == [False, True, False] and by_ids[("INF351-01N", "INF351-02P")].pinned
+    assert all(b.fits for b in result.bundles) and by_ids[("INF351-02N", "INF351-03P")].seats_left == 10
+    assert course_sections(state, ctx, "INF372") is None and course_sections(state, ctx, "NOPE") is None

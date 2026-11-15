@@ -44,8 +44,6 @@ class Account(Base):
     transcript: Mapped[list] = mapped_column(Json, default=list, doc="[{code, title, grade, passed, credits}]")
     preferences: Mapped[dict] = mapped_column(Json, default=dict)
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    demo_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0",
-                                              doc="Which demo data this account's profile was copied from")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

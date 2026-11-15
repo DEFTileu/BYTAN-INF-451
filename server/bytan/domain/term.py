@@ -18,9 +18,25 @@ def _final(row: CurriculumRow) -> bool:
     return bool(row.grade) and not row.in_progress and row.grade.strip().upper() != "IP"
 
 
-def _open(row: CurriculumRow) -> bool:
-    """No result and not in progress: the row still has to be taken."""
+def is_open_row(row: CurriculumRow) -> bool:
+    """No result and not in progress: the row still has to be taken. The adapter filters open slots with this too."""
     return not _final(row) and not row.in_progress
+
+
+def normalize_slot_rows(rows: list[CurriculumRow], courses: dict | None = None) -> list[CurriculumRow]:
+    """A slot row that has a result or is 'IP' and names its course (`selected_code`) counts as that course:
+    for passed, failed, in progress, registered and provisional alike. Its own title and credits come from the
+    course data. Data sources keep emitting such rows as slots; this is the one place that reads them."""
+    out = []
+    for r in rows:
+        if not (r.is_slot and r.selected_code and (r.in_progress or r.grade)):
+            out.append(r)
+            continue
+        course = (courses or {}).get(r.selected_code)
+        out.append(r.model_copy(update={
+            "code": r.selected_code, "is_slot": False, "slot_group": None, "selected_code": None,
+            "title": course.title if course else r.title, "credits": course.credits if course else r.credits}))
+    return out
 
 
 def last_final_semester(rows: list[CurriculumRow]) -> int:
@@ -149,7 +165,7 @@ def requirements(rows: list[CurriculumRow], semester: int, transcript: list[dict
         if r.semester == semester:
             if r.in_progress:
                 req.registered.append(r)
-            elif not _open(r):
+            elif not is_open_row(r):
                 continue
             elif r.is_slot:
                 req.slots.append(r)
@@ -157,7 +173,7 @@ def requirements(rows: list[CurriculumRow], semester: int, transcript: list[dict
                 req.mandatory.append(r)
             else:
                 req.electives.append(r)
-        elif not _open(r):
+        elif not is_open_row(r):
             continue
         elif r.semester <= last:
             req.debts.append(r)

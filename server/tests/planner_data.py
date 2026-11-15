@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from bytan.catalog import Student
 from bytan.domain.plan import PlanContext
 from bytan.domain.state import PlanState
-from bytan.domain.term import make_term, requirements
+from bytan.domain.term import make_term, normalize_slot_rows, requirements
 from bytan.schemas import (
     Course,
     CurriculumRow,
@@ -110,6 +110,7 @@ def student_of(rows, credit_limit=21):
 
 def context(rows=None, semester=5, courses=None, options=None, today=AUGUST, credit_limit=21, checked_at=NOW):
     rows = rows if rows is not None else sem5_rows()
+    rows = normalize_slot_rows(rows, courses if courses is not None else sem5_courses())
     return PlanContext(
         term=make_term(semester, rows, today, "demo"), req=requirements(rows, semester), rows=rows,
         courses=courses if courses is not None else sem5_courses(), student=student_of(rows, credit_limit),
