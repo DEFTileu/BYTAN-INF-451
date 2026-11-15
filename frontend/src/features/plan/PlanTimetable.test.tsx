@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { fixture } from './fixtures'
+import { COURSE_SECTIONS, fixture } from './fixtures'
 import { renderPane } from './renderPane'
 
 describe('preferences', () => {
@@ -68,17 +68,17 @@ describe('preferences', () => {
 })
 
 describe('timetable', () => {
-  it('draws the plan timetable with the existing grid', () => {
+  it('draws the plan timetable with the existing grid, its sections to click', () => {
     renderPane()
     expect(
-      screen.getByRole('group', { name: 'INF351 lecture, Monday 10:30–12:20, room C-201' }),
+      screen.getByRole('button', { name: 'INF351 lecture, Monday 10:30–12:20, room C-201' }),
     ).toBeInTheDocument()
   })
 
   it('on a preview term, says the timetable comes later instead of drawing an empty grid', () => {
     renderPane('preview')
     expect(screen.getByText(/Расписание появится, когда откроется регистрация/)).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: /lecture/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /lecture/ })).not.toBeInTheDocument()
   })
 
   it('with no timetable yet, says so and what to do', () => {
@@ -266,5 +266,114 @@ describe('alternatives', () => {
     const { actions } = renderPane('midway')
     await userEvent.click(screen.getByRole('button', { name: 'Показать другие варианты' }))
     expect(actions.onShowAlternatives).toHaveBeenCalled()
+  })
+})
+
+describe('pin from the grid', () => {
+  const PRACTICE = { name: 'INF351 practice, Wednesday 13:30–15:20, room B-204' }
+  const LECTURE = { name: 'INF351 lecture, Monday 10:30–12:20, room C-201' }
+  const ready = { INF351: { status: 'ready' as const, data: COURSE_SECTIONS.INF351 } }
+  const panel = () => within(screen.getByRole('region', { name: /^Подходящие секции INF351/ }))
+
+  it('asks for the sections of the clicked course and waits for them', async () => {
+    const { actions } = renderPane()
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(actions.onRequestSections).toHaveBeenCalledWith('INF351')
+    expect(screen.getByRole('button', PRACTICE)).toHaveAttribute('aria-pressed', 'true')
+    expect(panel().getByText('Загружаю секции…')).toBeInTheDocument()
+  })
+
+  it('lists the sections of that kind that fit, and pins the one picked', async () => {
+    const { actions } = renderPane('midway', { sections: ready })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    const items = panel().getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent(
+      'INF351-02P · практика · ср 13:30–15:20 · ауд. B-204 · R. Yerlan',
+    )
+    expect(items[0]).toHaveTextContent('в расписании')
+    expect(items[1]).toHaveTextContent(
+      'INF351-03P · практика · чт 15:30–17:20 · ауд. B-110 · R. Yerlan',
+    )
+    expect(items[1]).toHaveTextContent('4 места')
+
+    await userEvent.click(panel().getByRole('button', { name: 'Закрепить секцию INF351-03P' }))
+    expect(actions.onOp).toHaveBeenCalledWith({ op: 'pin', section_id: 'INF351-03P' })
+  })
+
+  it('offers only the kind clicked, and leaves out a section that would clash', async () => {
+    renderPane('midway', { sections: ready })
+    await userEvent.click(screen.getByRole('button', LECTURE))
+    const items = panel().getAllByRole('listitem')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toHaveTextContent('INF351-01N · лекция')
+  })
+
+  it('shows a pinned section as pinned, with a way to unpin it', async () => {
+    const { actions } = renderPane('midway', {
+      sections: {
+        INF351: { status: 'ready', data: { ...COURSE_SECTIONS.INF351, pins: ['INF351-03P'] } },
+      },
+    })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(panel().getByText('закреплена')).toBeInTheDocument()
+    expect(panel().queryByRole('button', { name: 'Закрепить секцию INF351-03P' })).toBeNull()
+    await userEvent.click(panel().getByRole('button', { name: 'Открепить секцию INF351-03P' }))
+    expect(actions.onOp).toHaveBeenCalledWith({ op: 'unpin', section_id: 'INF351-03P' })
+  })
+
+  it('says when no other section fits', async () => {
+    const data = {
+      ...COURSE_SECTIONS.INF351,
+      bundles: COURSE_SECTIONS.INF351.bundles.map((b) => ({ ...b, current: false, fits: false })),
+    }
+    renderPane('midway', { sections: { INF351: { status: 'ready', data } } })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(panel().getByText('Других подходящих секций нет')).toBeInTheDocument()
+  })
+
+  it('shows a failed load with a retry', async () => {
+    const { actions } = renderPane('midway', { sections: { INF351: { status: 'error' } } })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(panel().getByRole('alert')).toHaveTextContent('Не удалось загрузить секции')
+    await userEvent.click(panel().getByRole('button', { name: 'Повторить' }))
+    expect(actions.onRequestSections).toHaveBeenCalledWith('INF351')
+  })
+
+  it('closes from the same section again, and from Закрыть', async () => {
+    renderPane('midway', { sections: ready })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(screen.queryByRole('region', { name: /^Подходящие секции/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', LECTURE))
+    await userEvent.click(panel().getByRole('button', { name: 'Закрыть' }))
+    expect(screen.queryByRole('region', { name: /^Подходящие секции/ })).not.toBeInTheDocument()
+  })
+
+  it('works on the phone grid too, in English', async () => {
+    renderPane('midway', { compact: true, language: 'en', sections: ready })
+    await userEvent.click(screen.getByRole('button', PRACTICE))
+    expect(
+      within(
+        screen.getByRole('region', { name: 'Sections of INF351 that fit · practice' }),
+      ).getByRole('button', { name: 'Pin section INF351-03P' }),
+    ).toBeInTheDocument()
+  })
+
+  it('leaves a registered course alone: its sections change through Поправить', () => {
+    renderPane('add-drop')
+    expect(screen.getByRole('group', LECTURE)).toBeInTheDocument()
+    expect(screen.queryByRole('button', LECTURE)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'INF353 lecture, Wednesday 10:30–11:20, room C-104' }),
+    ).toBeInTheDocument()
+  })
+
+  it('does not make the thumbnails of the variants clickable', async () => {
+    renderPane('over-limit')
+    await userEvent.click(screen.getByRole('button', { name: 'Показать вариант A на сетке' }))
+    expect(
+      screen.getByRole('group', { name: 'INF361 practice, Thursday 15:30–17:20, room C-110' }),
+    ).toBeInTheDocument()
   })
 })

@@ -7,7 +7,14 @@ import type { Me, PlanView } from '@/api/types'
 import { AuthContext } from '@/features/auth/authContext'
 import { ME } from '@/features/chat/fixtures'
 
-import { ELECTIVE_OPTIONS, TERMS, fixture } from './fixtures'
+import {
+  COURSE_FACTS,
+  COURSE_SECTIONS,
+  ELECTIVE_OPTIONS,
+  SEAT_CHANGES,
+  TERMS,
+  fixture,
+} from './fixtures'
 import { PlanPaneContainer } from './PlanPaneContainer'
 
 const MIDWAY = fixture('midway').view as PlanView
@@ -254,15 +261,136 @@ describe('PlanPaneContainer', () => {
 })
 
 describe('plan calls', () => {
-  it.each([
-    ['alternatives', 'Показать другие варианты', 'alternatives', undefined],
-    ['refresh', 'Обновить места', 'refresh', undefined],
-  ])('%s is a POST for the term with no version', async (_, label, route, body) => {
-    routes[`/api/plan/${route}?term=s5`] = () => reply(at(MIDWAY, 2))
+  it('alternatives is a POST for the term with no version', async () => {
+    routes['/api/plan/alternatives?term=s5'] = () => reply(at(MIDWAY, 2))
     renderPane()
-    await userEvent.click(await screen.findByRole('button', { name: label }))
-    await waitFor(() => expect(calls(`/api/plan/${route}`)).toHaveLength(1))
-    expect(calls(`/api/plan/${route}`)[0]?.[1]?.method).toBe('POST')
-    expect(calls(`/api/plan/${route}`)[0]?.[1]?.body).toBe(body)
+    await userEvent.click(await screen.findByRole('button', { name: 'Показать другие варианты' }))
+    await waitFor(() => expect(calls('/api/plan/alternatives')).toHaveLength(1))
+    expect(calls('/api/plan/alternatives')[0]?.[1]?.method).toBe('POST')
+    expect(calls('/api/plan/alternatives')[0]?.[1]?.body).toBeUndefined()
+  })
+
+  it('refresh is a POST with no version, shows the view it answers and the seats that moved', async () => {
+    routes['/api/plan/refresh?term=s5'] = () =>
+      reply({ view: { ...at(MIDWAY, 2), credits: 9 }, changed: SEAT_CHANGES })
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'Обновить места' }))
+    await waitFor(() => expect(calls('/api/plan/refresh')).toHaveLength(1))
+    expect(calls('/api/plan/refresh')[0]?.[1]?.method).toBe('POST')
+    expect(calls('/api/plan/refresh')[0]?.[1]?.body).toBeUndefined()
+    expect(await screen.findByText('9 кр · ориентир 21')).toBeInTheDocument()
+    expect(screen.getByText('INF361-01P: 2 → 0 мест')).toBeInTheDocument()
+    expect(screen.getByText('INF351-03P: 6 → 4 места')).toBeInTheDocument()
+  })
+
+  it('shows no seat notice for a refresh that moved nothing, and drops one on the next call', async () => {
+    routes['/api/plan/refresh?term=s5'] = () =>
+      reply({ view: at(MIDWAY, 2), changed: SEAT_CHANGES.slice(0, 1) })
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'Обновить места' }))
+    expect(await screen.findByText('Места изменились')).toBeInTheDocument()
+
+    routes['/api/plan/refresh?term=s5'] = () => reply({ view: at(MIDWAY, 3), changed: [] })
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить места' }))
+    await waitFor(() => expect(calls('/api/plan/refresh')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('Места изменились')).not.toBeInTheDocument())
+  })
+})
+
+describe('course lookups', () => {
+  const ADD_DROP = fixture('add-drop').view as PlanView
+  const PREVIEWED = {
+    ...(fixture('preview').view as PlanView),
+    term: TERMS.terms[0],
+    version: 1,
+  }
+
+  it('Поправить loads the bundles of the course and sends the one picked as set_registered', async () => {
+    routes['/api/plan?term=s5'] = () => reply(ADD_DROP)
+    routes['/api/plan/sections/MAT271?term=s5'] = () => reply(COURSE_SECTIONS.MAT271)
+    routes['/api/plan/ops?term=s5'] = () =>
+      reply({ view: { ...ADD_DROP, version: 15 }, results: [], diff: {} })
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'Поправить секцию MAT271' }))
+    const radios = await screen.findAllByRole('radio')
+    expect(calls('/api/plan/sections')).toHaveLength(1)
+
+    await userEvent.click(radios[1] as HTMLElement)
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(calls('/api/plan/ops')).toHaveLength(1))
+    expect(bodyOf(calls('/api/plan/ops')[0])).toEqual({
+      ops: [{ op: 'set_registered', code: 'MAT271', section_ids: ['MAT271-01N', 'MAT271-02P'] }],
+      expected_version: ADD_DROP.version,
+    })
+  })
+
+  it('asks for a course once, retries a failure, and reloads after the plan changes', async () => {
+    routes['/api/plan?term=s5'] = () => reply(ADD_DROP)
+    routes['/api/plan/sections/MAT271?term=s5'] = () =>
+      reply({ error: 'internal', message: 'x' }, 500)
+    routes['/api/plan/ops?term=s5'] = () =>
+      reply({ view: { ...ADD_DROP, version: 15 }, results: [], diff: {} })
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'Поправить секцию MAT271' }))
+    expect(await screen.findByText('Не удалось загрузить секции')).toBeInTheDocument()
+    expect(calls('/api/plan/sections')).toHaveLength(1)
+
+    routes['/api/plan/sections/MAT271?term=s5'] = () => reply(COURSE_SECTIONS.MAT271)
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findAllByRole('radio')).toHaveLength(2)
+    expect(calls('/api/plan/sections')).toHaveLength(2)
+
+    // The bundles say what fits the plan: any change of the plan asks again.
+    await userEvent.click(
+      screen.getAllByRole('button', { name: /^Убрать \S+ из плана$/ })[0] as HTMLElement,
+    )
+    await waitFor(() => expect(calls('/api/plan/sections')).toHaveLength(3))
+  })
+
+  it('a click on the grid loads the sections of that course and pins one', async () => {
+    routes['/api/plan/sections/INF351?term=s5'] = () => reply(COURSE_SECTIONS.INF351)
+    routes['/api/plan/ops?term=s5'] = () =>
+      reply({ view: { ...at(MIDWAY, 2), pins: ['INF351-03P'] }, results: [], diff: {} })
+    renderPane()
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'INF351 practice, Wednesday 13:30–15:20, room B-204',
+      }),
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Закрепить секцию INF351-03P' }),
+    )
+    await waitFor(() => expect(calls('/api/plan/ops')).toHaveLength(1))
+    expect(bodyOf(calls('/api/plan/ops')[0])).toEqual({
+      ops: [{ op: 'pin', section_id: 'INF351-03P' }],
+      expected_version: 1,
+    })
+    expect(calls('/api/plan/sections')[0]?.[0]).toBe('/api/plan/sections/INF351?term=s5')
+  })
+
+  it('a prerequisite link loads the facts of that course, by code and term', async () => {
+    routes['/api/plan?term=s5'] = () => reply(PREVIEWED)
+    routes['/api/plan/courses/INF355?term=s5'] = () => reply(COURSE_FACTS.INF355)
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
+    const panel = await screen.findByRole('region', { name: 'О курсе INF355' })
+    expect(await within(panel).findByText('Computer Architecture')).toBeInTheDocument()
+    expect(within(panel).getByText('INF251 Digital Logic')).toBeInTheDocument()
+    expect(calls('/api/plan/courses')).toHaveLength(1)
+  })
+
+  it('keeps what it loaded per term: the other term asks again', async () => {
+    routes['/api/plan?term=s5'] = () => reply(PREVIEWED)
+    routes['/api/plan/courses/INF355?term=s5'] = () => reply(COURSE_FACTS.INF355)
+    routes['/api/plan/courses/INF355?term=s6'] = () => reply(COURSE_FACTS.INF355)
+    routes['/api/plan?term=s6'] = () => reply({ ...PREVIEWED, term: TERMS.terms[1] })
+    renderPane()
+    await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
+    await screen.findByRole('region', { name: 'О курсе INF355' })
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Семестр' }), 's6')
+    await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
+    await waitFor(() => expect(calls('/api/plan/courses/INF355?term=s6')).toHaveLength(1))
+    expect(calls('/api/plan/courses/INF355?term=s5')).toHaveLength(1)
   })
 })

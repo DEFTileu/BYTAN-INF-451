@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { ELECTIVE_OPTIONS, fixture } from './fixtures'
+import { COURSE_FACTS, COURSE_SECTIONS, ELECTIVE_OPTIONS, SEAT_CHANGES, fixture } from './fixtures'
 import { PlanPane } from './PlanPane'
 import { renderPane } from './renderPane'
 
@@ -73,26 +73,45 @@ describe('header', () => {
 
   it('undoes with the label of the last step', async () => {
     const { actions } = renderPane('midway')
-    expect(screen.getByText('ассистент: +INF271')).toBeInTheDocument()
+    expect(screen.getByText('ассистент: добавлен INF271')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Отменить' }))
     expect(actions.onUndo).toHaveBeenCalled()
   })
 
   it('names who took the last step, in the chosen language', () => {
     renderPane('over-limit')
-    expect(screen.getByText('вы: INF361 → INF3XX')).toBeInTheDocument()
+    expect(screen.getByText('вы: слот INF3XX: INF361')).toBeInTheDocument()
   })
 
   it('writes the step label in English', () => {
     renderPane('midway', { language: 'en' })
-    expect(screen.getByText('assistant: +INF271')).toBeInTheDocument()
+    expect(screen.getByText('assistant: added INF271')).toBeInTheDocument()
+  })
+
+  it('words every change of a step, a few at a time', () => {
+    const items = ['INF271', 'INF272', 'INF273', 'INF274', 'INF275'].map((code) => ({
+      code: 'add' as const,
+      params: { code },
+    }))
+    renderPane('midway', {}, { last_step: { actor: 'assistant', items, summary: '+5' } })
+    expect(
+      screen.getByText('ассистент: добавлен INF271; добавлен INF272; добавлен INF273; и ещё 2'),
+    ).toBeInTheDocument()
+  })
+
+  it('falls back to the English summary for a step it cannot word', () => {
+    const items = [{ code: 'from_the_future' as never, params: {} }]
+    renderPane('midway', {}, { last_step: { actor: 'student', items, summary: 'fri free' } })
+    expect(screen.getByText('вы: fri free')).toBeInTheDocument()
+    renderPane('midway', {}, { last_step: { actor: 'system', items: [], summary: 'sync' } })
+    expect(screen.getByText('система: sync')).toBeInTheDocument()
   })
 
   it('can_undo decides: a last step with nothing to undo leaves the button off', () => {
     renderPane('midway', {}, { can_undo: false })
     expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled()
     expect(screen.getByText('Нечего отменять')).toBeInTheDocument()
-    expect(screen.queryByText('ассистент: +INF271')).not.toBeInTheDocument()
+    expect(screen.queryByText('ассистент: добавлен INF271')).not.toBeInTheDocument()
   })
 
   it('disables undo and says why when there is nothing to undo', () => {
@@ -186,11 +205,11 @@ describe('course groups', () => {
     expect(document.activeElement).toBe(document.getElementById('plan-course-INF271'))
   })
 
-  it('a locked course whose prerequisite the plan does not hold shows the bare code', () => {
-    renderPane('preview', {}, {})
-    expect(screen.queryByRole('button', { name: /INF355/ })).not.toBeInTheDocument()
+  it('a prerequisite the plan holds nowhere still shows its title, and does not jump', () => {
+    renderPane('preview')
+    expect(screen.queryByRole('button', { name: 'INF355 Computer Architecture' })).toBeNull()
     expect(document.getElementById('plan-course-INF356')).toHaveTextContent(
-      'при условии сдачи INF355',
+      'при условии сдачи INF355 Computer Architecture',
     )
   })
 
@@ -232,36 +251,96 @@ describe('course groups', () => {
     expect(document.getElementById('plan-course-INF351')).toHaveTextContent('записан: INF351-09N')
   })
 
-  it('Поправить sends set_registered with the sections typed, and closes', async () => {
+  it('Поправить asks for the sections of the course and waits for them', async () => {
     const { actions } = renderPane('add-drop')
     await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию MAT271' }))
-    const field = screen.getByLabelText('Секции курса')
-    expect(field).toHaveValue('')
-    await userEvent.type(field, 'MAT271-01N, MAT271-01P')
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(actions.onRequestSections).toHaveBeenCalledWith('MAT271')
+    expect(screen.getByText('Загружаю секции…')).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('Поправить offers the bundles with times, instructors and seats, and sends the one picked', async () => {
+    const { actions } = renderPane('add-drop', {
+      sections: { MAT271: { status: 'ready', data: COURSE_SECTIONS.MAT271 } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию MAT271' }))
+    const form = within(screen.getByRole('form', { name: 'Секции курса MAT271' }))
+    expect(form.getAllByRole('radio')).toHaveLength(2)
+    expect(
+      form.getAllByText('MAT271-01N · лекция · вт 10:30–12:20 · ауд. A-105 · Prof. T. Bolat'),
+    ).toHaveLength(2)
+    expect(
+      form.getByText('MAT271-02P · практика · пт 13:30–15:20 · ауд. A-108 · B. Samal'),
+    ).toBeInTheDocument()
+    expect(form.getByText('18 мест')).toBeInTheDocument()
+    expect(form.getByText('7 мест')).toBeInTheDocument()
+
+    // Its section is not known: nothing is chosen, so nothing can be saved yet.
+    expect(form.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    await userEvent.click(form.getAllByRole('radio')[1] as HTMLElement)
+    await userEvent.click(form.getByRole('button', { name: 'Сохранить' }))
     expect(actions.onOp).toHaveBeenCalledWith({
       op: 'set_registered',
       code: 'MAT271',
-      section_ids: ['MAT271-01N', 'MAT271-01P'],
+      section_ids: ['MAT271-01N', 'MAT271-02P'],
     })
-    expect(screen.queryByLabelText('Секции курса')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 
-  it('Поправить starts from the sections already known', async () => {
-    renderPane('add-drop')
+  it('Поправить starts on the bundle the student is registered for, and saves only a change', async () => {
+    const { actions } = renderPane('add-drop', {
+      sections: { INF351: { status: 'ready', data: COURSE_SECTIONS.INF351 } },
+    })
     await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию INF351' }))
-    expect(screen.getByLabelText('Секции курса')).toHaveValue('INF351-01N, INF351-02P')
+    const [first, second] = screen.getAllByRole('radio')
+    expect(first).toBeChecked()
+    expect(screen.getByText('сейчас')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    await userEvent.click(second as HTMLElement)
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(actions.onOp).toHaveBeenCalledWith({
+      op: 'set_registered',
+      code: 'INF351',
+      section_ids: ['INF351-01N', 'INF351-03P'],
+    })
   })
 
-  it('Поправить refuses an empty answer next to the field and can be cancelled', async () => {
-    const { actions } = renderPane('add-drop')
+  it('Поправить marks a bundle that clashes, but lets it be chosen', async () => {
+    renderPane('add-drop', {
+      sections: { INF351: { status: 'ready', data: COURSE_SECTIONS.INF351 } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию INF351' }))
+    expect(screen.getAllByText('пересекается с остальным расписанием')).toHaveLength(2)
+    expect(screen.getAllByRole('radio')[2]).toBeEnabled()
+  })
+
+  it('Поправить warns when the data does not say which practices go with which lectures', async () => {
+    renderPane('add-drop', {
+      sections: {
+        MAT271: { status: 'ready', data: { ...COURSE_SECTIONS.MAT271, links_known: false } },
+      },
+    })
     await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию MAT271' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(screen.getByLabelText('Секции курса')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByRole('alert')).toHaveTextContent('Укажите хотя бы одну секцию')
-    expect(actions.onOp).not.toHaveBeenCalled()
+    expect(screen.getByText(/Связи лекций и практик в данных неизвестны/)).toBeInTheDocument()
+  })
+
+  it('Поправить says so when the course has no sections, and can be cancelled', async () => {
+    renderPane('add-drop', {
+      sections: { MAT271: { status: 'ready', data: { ...COURSE_SECTIONS.MAT271, bundles: [] } } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию MAT271' }))
+    expect(screen.getByText('У курса нет опубликованных секций')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Отмена' }))
-    expect(screen.queryByLabelText('Секции курса')).not.toBeInTheDocument()
+    expect(screen.queryByText('У курса нет опубликованных секций')).not.toBeInTheDocument()
+  })
+
+  it('Поправить shows a failed load with a retry, and can be cancelled', async () => {
+    const { actions } = renderPane('add-drop', { sections: { MAT271: { status: 'error' } } })
+    await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию MAT271' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить секции')
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(actions.onRequestSections).toHaveBeenCalledTimes(1)
+    expect(actions.onRequestSections).toHaveBeenCalledWith('MAT271')
   })
 
   it('a registered course with no known section says clashes are not checked', () => {
@@ -507,6 +586,28 @@ describe('localisation by reason code', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('tells prerequisites from corequisites in a refused add, in both languages', () => {
+    const result = {
+      op: 'add' as const,
+      ref: 'INF372',
+      status: 'rejected' as const,
+      reason: 'not_eligible' as const,
+      params: { missing: 'INF271,INF272', missing_co: 'INF372L' },
+      message: 'Needs things',
+      confirm_id: null,
+    }
+    const { rerender, props } = renderPane('midway', { results: [result] })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'INF372: недоступен: нужны INF271, INF272; нужны вместе с ним INF372L',
+    )
+    rerender(<PlanPane {...props} language="en" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'INF372: not available: needs INF271, INF272; needs INF372L alongside it',
+    )
+    rerender(<PlanPane {...props} results={[{ ...result, params: {} }]} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('INF372: недоступен')
+  })
+
   it('words a section the server does not know, with its list param', () => {
     renderPane('midway', {
       results: [
@@ -524,5 +625,110 @@ describe('localisation by reason code', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'INF353: нет такой секции: INF353-09N, INF353-10P',
     )
+  })
+})
+
+describe('prerequisite links', () => {
+  const open = (code = 'INF271') =>
+    userEvent.click(screen.getByRole('button', { name: `О курсе ${code}` }))
+
+  it('opens the course facts under the locked course', async () => {
+    const { actions } = renderPane('preview', {
+      facts: { INF271: { status: 'ready', data: COURSE_FACTS.INF271 } },
+    })
+    const row = document.getElementById('plan-course-INF372') as HTMLElement
+    expect(screen.queryByRole('region', { name: 'О курсе INF271' })).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'О курсе INF271' }))
+
+    const panel = within(screen.getByRole('region', { name: 'О курсе INF271' }))
+    expect(row).toContainElement(screen.getByRole('region', { name: 'О курсе INF271' }))
+    expect(panel.getByText('Operating Systems')).toBeInTheDocument()
+    expect(
+      panel.getByText('6 кр · 6 ECTS · 4-й семестр · обязательный · Computer Science'),
+    ).toBeInTheDocument()
+    expect(panel.getByText('не сдан ранее, можно пересдать')).toBeInTheDocument()
+    expect(panel.getByText('Открывает:')).toBeInTheDocument()
+    expect(
+      panel.getByText('INF372 Operating Systems Security, INF356 Computer Networks'),
+    ).toBeInTheDocument()
+    expect(actions.onRequestFacts).not.toHaveBeenCalled()
+  })
+
+  it('waits for the facts, and closes again from the same button or Закрыть', async () => {
+    const { actions } = renderPane('preview')
+    await open()
+    expect(screen.getByText('Загружаю курс…')).toBeInTheDocument()
+    expect(actions.onRequestFacts).toHaveBeenCalledTimes(1)
+    expect(actions.onRequestFacts).toHaveBeenCalledWith('INF271')
+    const button = screen.getByRole('button', { name: 'О курсе INF271' })
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(button)
+    expect(screen.queryByText('Загружаю курс…')).not.toBeInTheDocument()
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(screen.queryByText('Загружаю курс…')).not.toBeInTheDocument()
+  })
+
+  it('shows a failed load with a retry', async () => {
+    const { actions } = renderPane('preview', { facts: { INF271: { status: 'error' } } })
+    await open()
+    const panel = within(screen.getByRole('region', { name: 'О курсе INF271' }))
+    expect(panel.getByRole('alert')).toHaveTextContent('Не удалось загрузить курс')
+    await userEvent.click(panel.getByRole('button', { name: 'Повторить' }))
+    expect(actions.onRequestFacts).toHaveBeenCalledWith('INF271')
+  })
+
+  it('says a course cannot be taken yet, with what it needs', async () => {
+    renderPane('preview', {
+      facts: { INF355: { status: 'ready', data: COURSE_FACTS.INF355 } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'О курсе INF355' }))
+    const panel = within(screen.getByRole('region', { name: 'О курсе INF355' }))
+    expect(panel.getByText('нужен INF251, он ещё не сдан')).toBeInTheDocument()
+    expect(panel.getByText('INF251 Digital Logic')).toBeInTheDocument()
+  })
+
+  it('has a link on a prerequisite the plan holds too, next to its jump', async () => {
+    const { actions } = renderPane('provisional')
+    await userEvent.click(screen.getByRole('button', { name: 'О курсе INF353' }))
+    expect(actions.onRequestFacts).toHaveBeenCalledWith('INF353')
+    expect(screen.getByRole('button', { name: 'INF353 Information Security' })).toBeInTheDocument()
+  })
+
+  it('writes the panel in English', async () => {
+    renderPane('preview', {
+      language: 'en',
+      facts: { INF271: { status: 'ready', data: COURSE_FACTS.INF271 } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'About INF271' }))
+    expect(screen.getByText('Opens up:')).toBeInTheDocument()
+    expect(
+      screen.getByText('6 cr · 6 ECTS · semester 4 · required · Computer Science'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('seat refresh notice', () => {
+  it('says which sections moved, from how many seats to how many', () => {
+    renderPane('midway', { seatChanges: SEAT_CHANGES })
+    const notice = screen.getByText('Места изменились').parentElement as HTMLElement
+    expect(within(notice).getByText('INF361-01P: 2 → 0 мест')).toBeInTheDocument()
+    expect(within(notice).getByText('INF351-03P: 6 → 4 места')).toBeInTheDocument()
+  })
+
+  it('writes it in English, and says how many more there are', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      section_id: `INF361-0${i}P`,
+      seats_before: 3,
+      seats_after: 1,
+    }))
+    renderPane('midway', { language: 'en', seatChanges: many })
+    expect(screen.getByText('INF361-00P: 3 → 1 seat')).toBeInTheDocument()
+    expect(screen.getByText('and 3 more')).toBeInTheDocument()
+  })
+
+  it('shows nothing when no seat moved', () => {
+    renderPane('midway', { seatChanges: [] })
+    expect(screen.queryByText('Места изменились')).not.toBeInTheDocument()
   })
 })
