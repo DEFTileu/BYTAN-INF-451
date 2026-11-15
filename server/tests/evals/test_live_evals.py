@@ -5,9 +5,10 @@ BYTAN_LIVE_EVALS=1 and a model key; without it they are skipped, because the tes
 import os
 
 import pytest
+from sqlalchemy import text
 
 from bytan.assistant import llm
-from bytan.db import SessionLocal
+from bytan.db import Base, SessionLocal, engine
 from tests.evals.harness import check, load, run_scenario, scenario_files
 
 LIVE = os.getenv("BYTAN_LIVE_EVALS") == "1"
@@ -24,7 +25,19 @@ def live_provider(_rounds):
 @pytest.mark.parametrize("path", [p for p in scenario_files() if "golden" in load(p)], ids=lambda p: p.stem)
 def test_golden_scenario_passes_three_times(path):
     scenario = load(path)
-    for _ in range(RUNS):
+    failures = []
+    for run in range(1, RUNS + 1):
+        _empty_database()  # each run is a fresh student, as separate tests would be
         with SessionLocal() as db:
-            check(run_scenario(db, scenario, provider_factory=live_provider), scenario["expect"])
+            try:
+                check(run_scenario(db, scenario, provider_factory=live_provider), scenario["expect"])
+            except AssertionError as error:
+                failures.append(f"run {run}: {error}")
+    assert not failures, f"{len(failures)}/{RUNS} runs failed:\n" + "\n".join(failures)
+
+
+def _empty_database():
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} CASCADE"))
 
