@@ -117,4 +117,6 @@ def test_refresh_reaches_sdu_platform_with_refresh_true(plan, sdu):
     assert [p for path, p in sdu.requests if path == "/api/student-courses"] == [{"refresh": "true"}]
     sections = [p for path, p in sdu.requests if path.startswith("/api/courses/sections/")]
     assert sections and all(p["refresh"] == "true" for p in sections)
-    assert response.json()["seats_checked_at"] is not None
+    body = response.json()  # SeatRefresh: the fresh view plus the seats that changed
+    assert body["view"]["seats_checked_at"] is not None
+    assert isinstance(body["changed"], list)
