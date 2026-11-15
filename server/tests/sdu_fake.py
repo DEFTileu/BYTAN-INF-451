@@ -47,6 +47,10 @@ SECTIONS = {
 class FakeSdu:
     def __init__(self):
         self.calls: list[str] = []
+        self.requests: list[tuple[str, dict[str, str]]] = []  # (decoded path, query) of every data call
+        self.rows = ROWS
+        self.sections = SECTIONS  # by course code, or by (course code, prog_code) for one program's answer
+        self.electives: dict[str, object] = {}  # elective code -> the option list, or an int status to fail with
         self.challenge: str | None = None
         self.reject = False  # answer every data call with 401
         self.email = SDU_EMAIL.upper()
@@ -57,6 +61,7 @@ class FakeSdu:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = unquote(request.url.path)
         self.calls.append(path)
+        self.requests.append((path, dict(request.url.params)))
         if path == "/oauth/token":
             form = parse_qs(request.content.decode())
             self.token_forms.append(form)
@@ -79,12 +84,18 @@ class FakeSdu:
                 {"course_code": "INF271", "course_name": "PMIS", "letter_grade": "F", "passed": False, "credits": 5},
             ]})
         if path == "/api/student-courses":
-            return httpx.Response(200, json={"courses": ROWS})
+            return httpx.Response(200, json={"courses": self.rows})
         if path.startswith("/api/courses/sections/") and path.rsplit("/", 1)[1] in self.sections_down:
             return httpx.Response(502)
         if path.startswith("/api/courses/sections/"):
-            found = SECTIONS.get(path.rsplit("/", 1)[1])
+            code = path.rsplit("/", 1)[1]
+            found = self.sections.get((code, request.url.params.get("prog_code"))) or self.sections.get(code)
             return httpx.Response(200, json=found) if found else httpx.Response(404)
+        if path.startswith("/api/courses/electives/"):
+            found = self.electives.get(path.rsplit("/", 1)[1])
+            if isinstance(found, int):
+                return httpx.Response(found)
+            return httpx.Response(200, json=found) if found is not None else httpx.Response(404)
         return httpx.Response(404)
 
 

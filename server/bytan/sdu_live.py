@@ -168,9 +168,53 @@ personal_cache = SwrCache("personal", settings().sdu_personal_cache_max, drop_on
 sections_cache = SwrCache("sections", settings().sdu_sections_cache_max, log_keys=True)
 
 
+def _mono() -> float:
+    return monotonic()
+
+
+class _ForcedLog:
+    """The last result force-refreshed past every cache, per SDU session and request. It is what the rate limits
+    answer from: inside the window the same result is handed out again instead of asking SDU once more."""
+
+    def __init__(self, max_entries: int):
+        self._max_entries = max_entries
+        self._entries: OrderedDict[tuple, tuple[float, Any]] = OrderedDict()
+        self._lock = Lock()
+
+    def recent(self, key: tuple, window: float) -> Any | None:
+        with self._lock:
+            hit = self._entries.get(key)
+            if hit is None or _mono() - hit[0] >= window:
+                return None
+            self._entries.move_to_end(key)
+            return deepcopy(hit[1])
+
+    def put(self, key: tuple, value: Any) -> None:
+        with self._lock:
+            self._entries[key] = (_mono(), deepcopy(value))
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def forget(self, session_id: str) -> None:
+        with self._lock:
+            for key in [k for k in self._entries if k[1] == session_id]:
+                del self._entries[key]
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+
+_forced = _ForcedLog(2048)
+_SECTIONS_FORCE_WINDOW = 60  # seconds, per course, per session (spec 5.1)
+_LIST_FORCE_WINDOW = 15 * 60  # seconds, per session
+
+
 def clear_caches() -> None:
     personal_cache.clear()
     sections_cache.clear()
+    _forced.clear()
 
 
 # ---------- HTTP ----------
@@ -490,6 +534,7 @@ def _ended(db: Session, auth: AuthContext, row: SduSession | None) -> None:
     """The SDU token is dead, so the BYTAN session that only exists through it ends too, cookies included."""
     if row is not None:
         personal_cache.drop(row.id)
+        _forced.forget(row.id)
     revoke_session(db, auth.session.id)  # also deletes the sdu_sessions row
     fail(401, "sdu_session_expired", "Your SDU session ended. Sign in with SDU again",
          headers=cleared_cookie_headers())
@@ -535,3 +580,274 @@ def load(db: Session, auth: AuthContext, *, sections: bool = True) -> Loaded:
         personal.courses[code].sections = found
     return Loaded(Catalog(list(personal.courses.values())), personal.program, personal.year,
                   personal.study_plan, personal.transcript, personal.in_progress, personal.history)
+
+
+# ---------- curriculum (spec 4.1, 5.1): rows, slot options and sections for the planner ----------
+
+_PATH_PARAMS = {"course_code", "elective_code", "refresh"}  # the first two live in the path; refresh is ours to set
+
+
+@dataclass
+class Action:
+    """A read SDU Platform handed out: GET `endpoint` with `params`. The endpoint is called exactly as given."""
+
+    endpoint: str
+    params: dict[str, str]
+
+    @property
+    def key(self) -> str:
+        return f"{self.endpoint}?{urlencode(sorted(self.params.items()))}"
+
+
+@dataclass
+class Entry:
+    row: CurriculumRow
+    sections: Action | None = None
+    electives: Action | None = None
+
+
+@dataclass
+class _Curriculum:
+    program: str
+    entries: list[Entry]
+    courses: dict[str, Course]  # no sections yet
+
+
+def _action(raw: Any) -> Action | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("endpoint"), str):
+        return None
+    params = raw.get("params") if isinstance(raw.get("params"), dict) else {}
+    return Action(raw["endpoint"], {k: str(v) for k, v in params.items()
+                                    if k not in _PATH_PARAMS and isinstance(v, (str, int)) and not isinstance(v, bool)
+                                    and str(v) != ""})
+
+
+def map_curriculum_row(raw: dict) -> Entry | None:
+    """One /api/student-courses row -> Entry; None when the row has no code or no usable semester."""
+    code_raw, semester = raw.get("course_code"), _int(raw.get("semester"))
+    if not isinstance(code_raw, str) or not normalize_code(code_raw) or semester is None or not 1 <= semester <= 12:
+        return None
+    code = normalize_code(code_raw)
+    is_slot = not _CONCRETE_CODE.match(code)
+    sections, electives = _action(raw.get("sections_action")), _action(raw.get("elective_action"))
+    grade = str(raw["grade"]).strip() or None if raw.get("grade") is not None else None
+    chosen = normalize_code(raw["selected_course_code"]) if isinstance(raw.get("selected_course_code"), str) else ""
+    # The group name is not on the row: it comes with the elective action (spec 5.1).
+    group = (electives.params.get("group_title") if electives else None) or raw.get("elective_group")
+    row = CurriculumRow(
+        code=code, title=_text(raw.get("course_name"), 200) or code, semester=semester,
+        kind="mandatory" if raw.get("course_type") == "mandatory" else "elective", is_slot=is_slot,
+        slot_group=_text(group, 120) if is_slot else None, credits=_int(raw.get("credits")) or 0,
+        ects=_int(raw.get("ects")), grade=grade, passed=bool(raw.get("passed")), in_progress=grade == "IP",
+        choosable=raw.get("sections_action") is not None or raw.get("elective_action") is not None,
+        selected_code=chosen if is_slot and _CONCRETE_CODE.match(chosen) else None,
+        requisites_text=_text(raw.get("requisites"), 300))
+    return Entry(row, sections, electives)
+
+
+def map_curriculum(rows: list[dict]) -> tuple[list[Entry], dict[str, Course]]:
+    """Every readable row, slots and rows without a grade included, plus a Course (no sections) per concrete code.
+    A taken slot ("HUM 1XX" graded, selected HUM 105) gives its Course under the course actually taken."""
+    entries: list[Entry] = []
+    courses: dict[str, Course] = {}
+    for raw in rows:
+        entry = map_curriculum_row(raw)
+        if entry is None:
+            continue
+        entries.append(entry)
+        row = entry.row
+        code = row.code if not row.is_slot else row.selected_code if row.grade is not None else None
+        if code and code not in courses:
+            courses[code] = _course_from_row(raw, code)
+    return entries, courses
+
+
+_LEADING_INT = re.compile(r"^\s*(\d+)")
+
+
+def _number(value: object) -> int | None:
+    if isinstance(value, str):
+        match = _LEADING_INT.match(value)
+        return int(match[1]) if match else None
+    return _int(value)
+
+
+def map_elective_options(response: Any) -> list[tuple[ElectiveOption, Action | None]]:
+    """The elective endpoint's list -> options, each with the sections action SDU gave it (only an available one has it).
+    Raises ValueError when the answer is not a list; an option without a readable code is skipped."""
+    if not isinstance(response, list):
+        raise ValueError("the elective options are not a list")
+    found: dict[str, tuple[ElectiveOption, Action | None]] = {}
+    for item in response:
+        if not isinstance(item, dict):
+            raise ValueError("an elective option is not an object")
+        code = normalize_code(str(item.get("code") or ""))
+        if not _CONCRETE_CODE.match(code):
+            logger.warning("skipping an elective option with an unreadable code")
+            continue
+        available = bool(item.get("available", True))
+        option = ElectiveOption(code=code, title=_text(item.get("name"), 200) or code,
+                                credits=_number(item.get("credits")) or 0, ects=_number(item.get("ects")),
+                                language=_text(item.get("language"), 40), available=available)
+        found.setdefault(code, (option, _action(item.get("action")) if available else None))
+    return list(found.values())
+
+
+def slot_entries(entries: list[Entry]) -> dict[str, Entry]:
+    """Open slot rows by the key bytan.domain.plan.slot_keys gives them: the row code, #2, #3 when one semester
+    repeats a code. The domain numbers per semester, so the same key can come from two semesters; the lowest wins."""
+    keys: dict[str, Entry] = {}
+    for semester in sorted({e.row.semester for e in entries}):
+        local: dict[str, Entry] = {}
+        for e in entries:
+            row = e.row
+            if row.semester != semester or not row.is_slot or row.in_progress or row.grade:
+                continue
+            key, n = row.code, 1
+            while key in local:
+                n += 1
+                key = f"{row.code}#{n}"
+            local[key] = e
+        for key, e in local.items():
+            keys.setdefault(key, e)
+    return keys
+
+
+def _linked(sections: list[Section]) -> bool:
+    """True when every practice and lab belongs to some lecture, so the lecture-practice-lab links can be trusted."""
+    children = {c for s in sections if s.kind == "lecture" for c in s.children}
+    return any(s.kind == "lecture" for s in sections) and all(s.id in children for s in sections if s.kind != "lecture")
+
+
+def _fetch_curriculum(token: str, refresh: bool) -> _Curriculum:
+    rows, program = _course_rows(token, refresh)
+    entries, courses = map_curriculum(rows)
+    _read_prerequisites(courses)
+    return _Curriculum(program, entries, courses)
+
+
+def _curriculum(session_id: str, token: str, refresh: bool) -> tuple[_Curriculum, bool]:
+    """The parsed course list and whether this call fetched it with refresh=true (at most once per 15 minutes)."""
+    cfg, key = settings(), f"{session_id}:curriculum"
+    if not refresh:
+        return personal_cache.get(key, cfg.sdu_cache_seconds, cfg.sdu_stale_seconds,
+                                  lambda: _fetch_curriculum(token, False)), False
+    recent = _forced.recent(("list", session_id), _LIST_FORCE_WINDOW)
+    if recent is not None:
+        return recent, False
+    personal_cache.drop(key)  # the forced list also becomes the cached one
+    cur = personal_cache.get(key, cfg.sdu_cache_seconds, cfg.sdu_stale_seconds, lambda: _fetch_curriculum(token, True))
+    _forced.put(("list", session_id), cur)
+    return cur, True
+
+
+def _fetch_options(action: Action, token: str) -> list[tuple[ElectiveOption, Action | None]]:
+    try:
+        options = map_elective_options(_get(action.endpoint, token, params=action.params))
+    except (ValueError, TypeError):
+        raise _Unavailable("SDU Platform returned unreadable elective options") from None
+    if not options:
+        # sdu-platform answers [] when its own parsing of the portal page failed, so an empty list is no answer.
+        raise _Unavailable("SDU Platform returned no elective options")
+    return options
+
+
+def _options(session_id: str, token: str, action: Action, drop: bool) -> list[tuple[ElectiveOption, Action | None]] | None:
+    """One slot's options, cached per session (availability depends on the student); None when they cannot be loaded."""
+    cfg, key = settings(), f"{session_id}|{action.key}"
+    if drop:
+        personal_cache.drop(key)
+    try:
+        return personal_cache.get(key, cfg.sdu_cache_seconds, cfg.sdu_stale_seconds,
+                                  lambda: _fetch_options(action, token))
+    except _Unavailable as exc:
+        logger.warning("elective options unavailable: %s", exc)
+        return None
+
+
+def _fetch_action_sections(code: str, action: Action, token: str, forced: bool) -> list[Section]:
+    """One course's sections through its own action. Only shared fields are kept (map_section whitelists them)."""
+    response = _get(action.endpoint, token, missing_ok=True,
+                    params={**action.params, **({"refresh": "true"} if forced else {})})
+    if response is None:
+        return []
+    try:
+        sections = [s for s in map_sections(response, link=True) if s.course_code == code]
+    except (ValueError, TypeError):
+        raise _Unavailable("SDU Platform returned unreadable sections") from None
+    stamp = now()
+    for section in sections:
+        section.fetched_at, section.forced = stamp, forced
+    return sections
+
+
+def _action_sections(session_id: str, token: str, code: str, action: Action, refresh: bool) -> list[Section]:
+    # The shared key holds the course and the program's parameters: two programs never share an entry.
+    cfg, key = settings(), f"{code}?{urlencode(sorted(action.params.items()))}"
+    mine = ("sections", session_id, key)
+    if refresh:
+        hit = _forced.recent(mine, _SECTIONS_FORCE_WINDOW)
+        if hit is None:
+            hit = _fetch_action_sections(code, action, token, True)
+            _forced.put(mine, hit)
+        return hit
+    hit = _forced.recent(mine, cfg.sdu_sections_fresh_seconds)  # this student's own forced result is still fresh
+    if hit is not None:
+        return hit
+    return sections_cache.get(key, cfg.sdu_sections_fresh_seconds, cfg.sdu_stale_seconds,
+                              lambda: _fetch_action_sections(code, action, token, False))
+
+
+def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False) -> CurriculumData:
+    """The signed-in SDU student's study plan for the semester planner: every row, the options of every open slot,
+    and the sections of every choosable course and available option (at most 6 requests at a time).
+
+    refresh=True sends refresh=true to sdu-platform for the course list (once per 15 minutes per student) and for
+    each course's sections (once per minute per course); inside those windows the last forced result is reused.
+    Error handling is load()'s: a dead token ends the session (401), an unreachable SDU is a 502, and a course whose
+    sections or a slot whose options fail alone is left without them, uncached.
+    """
+    row, token = _open_session(db, auth)
+    try:
+        cur, relisted = _curriculum(row.id, token, refresh)
+        courses = cur.courses
+        slots = slot_entries(cur.entries)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            with_action = [(key, e) for key, e in slots.items() if e.electives is not None]
+            loaded = pool.map(lambda ke: _options(row.id, token, ke[1].electives, relisted), with_action)
+            options: dict[str, list[ElectiveOption] | None] = {key: None for key in slots}
+            section_actions: dict[str, Action] = {}
+            for e in cur.entries:
+                if not e.row.is_slot and e.sections is not None:
+                    section_actions.setdefault(e.row.code, e.sections)
+            for (key, entry), found in zip(with_action, loaded):
+                if found is None:
+                    continue
+                options[key] = [o for o, _ in found]
+                for option, action in found:
+                    if option.code not in courses:
+                        courses[option.code] = Course(
+                            prerequisites_known=False, code=option.code, title=option.title, credits=option.credits,
+                            kind="elective", department="", ects=option.ects, elective_group=entry.row.slot_group)
+                    if action is not None:
+                        section_actions.setdefault(option.code, action)
+
+            def sections_of(code: str) -> list[Section]:
+                try:
+                    return _action_sections(row.id, token, code, section_actions[code], refresh)
+                except _Unavailable as exc:
+                    logger.warning("sections unavailable for %s: %s", code, exc)
+                    return []
+
+            codes = [c for c in section_actions if c in courses]
+            batches = list(pool.map(sections_of, codes))
+    except _Rejected:
+        _ended(db, auth, row)
+    except _Unavailable as exc:
+        fail(502, "sdu_unavailable", f"{exc} Try again in a moment.")
+    for code, found in zip(codes, batches):
+        courses[code].sections = found
+        courses[code].links_known = _linked(found)
+    return CurriculumData(
+        program=cur.program, rows=[e.row for e in cur.entries], courses=courses, elective_options=options,
+        seats_checked_at=max((s.fetched_at for c in courses.values() for s in c.sections if s.forced), default=None))
