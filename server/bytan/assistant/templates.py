@@ -114,6 +114,10 @@ S: dict[str, dict[str, str]] = {
         "seats_full": "В секции {sid} мест нет.", "seats_repair": "Есть замена без конфликтов, решай кнопкой.",
         "fin_done": "Чеклист собран, секций: {n}.", "fin_risky": "Самая рискованная: {sid}, мест {seats}. Регистрируй её первой.",
         "fin_portal": "В портал BYTAN сам ничего не отправляет.",
+        "note_no_sections": "{code}: SDU не отдала секции — курс не встаёт в расписание.",
+        "note_unplaced": "{code}: курс не встаёт в расписание ({why}).",
+        "why_filtered": "из-за твоих пожеланий", "why_conflict": "пересекается с другими курсами",
+        "why_search_limit": "подходящую комбинацию не нашёл", "why_not_built": "расписание ещё не собрано",
         "fin_blocked": "Чеклист пока не собрать: {issues}.", "fin_repair": "Секция {sid} заполнилась, предлагаю замену.",
         "alt_none": "Других вариантов расписания нет.", "alt_some": "Есть варианты расписания: {labels}. Они в карточке.",
         "ui_timetable": "Расписание в панели справа.",
@@ -226,6 +230,10 @@ S: dict[str, dict[str, str]] = {
         "seats_full": "The section {sid} has no seats left.", "seats_repair": "There is a replacement without conflicts; decide with the button.",
         "fin_done": "The checklist is ready, sections: {n}.", "fin_risky": "Riskiest: {sid}, {seats} seats left. Register it first.",
         "fin_portal": "BYTAN never sends anything to the portal itself.",
+        "note_no_sections": "{code}: SDU gave no sections, so the course does not fit the timetable.",
+        "note_unplaced": "{code}: the course does not fit the timetable ({why}).",
+        "why_filtered": "because of your wishes", "why_conflict": "it overlaps other courses",
+        "why_search_limit": "no valid combination was found", "why_not_built": "the timetable is not built yet",
         "fin_blocked": "The checklist cannot be built yet: {issues}.", "fin_repair": "The section {sid} has filled up; I suggest a replacement.",
         "alt_none": "There are no other timetable options.", "alt_some": "Timetable options: {labels}. They are in the card.",
         "ui_timetable": "The timetable is in the pane on the right.",
@@ -338,6 +346,10 @@ S: dict[str, dict[str, str]] = {
         "seats_full": "{sid} секциясында бос орын жоқ.", "seats_repair": "Қайшылықсыз ауыстыру бар, батырмамен шешіңіз.",
         "fin_done": "Чеклист дайын, секциялар: {n}.", "fin_risky": "Ең қауіптісі: {sid}, {seats} орын. Оған бірінші тіркеліңіз.",
         "fin_portal": "BYTAN порталға өзі ештеңе жібермейді.",
+        "note_no_sections": "{code}: SDU секцияларды бермеді — курс кестеге сыймайды.",
+        "note_unplaced": "{code}: курс кестеге сыймайды ({why}).",
+        "why_filtered": "қалауларыңа байланысты", "why_conflict": "басқа курстармен қабаттасады",
+        "why_search_limit": "жарамды комбинация табылмады", "why_not_built": "кесте әлі құрылмаған",
         "fin_blocked": "Чеклистті әзірге жинау мүмкін емес: {issues}.", "fin_repair": "{sid} секциясы толды, ауыстыруды ұсынамын.",
         "alt_none": "Кестенің басқа нұсқалары жоқ.", "alt_some": "Кесте нұсқалары: {labels}. Олар карточкада.",
         "ui_timetable": "Кесте оң жақтағы панельде.",
@@ -489,3 +501,19 @@ def render_tail(lang: str, view: PlanView) -> str:
     if view.credits > view.credit_limit:
         parts.append(t(lang, "tail_over", limit=view.credit_limit))
     return " ".join(parts)
+
+
+def unplaced_note(lang: str, view: PlanView, answer: str, said: set[str]) -> tuple[str, list[str]]:
+    """A sentence per problem course (no sections, not placed) the answer does not name and an earlier one did
+    not already note: the student must always be told which course is missing from the timetable."""
+    why = {u.code: u.reason for u in view.unplaced}
+    sentences, codes = [], []
+    for issue in view.issues:
+        code = issue.ref or ""
+        if issue.code not in ("no_sections", "unplaced") or not code or code in said or code in codes \
+                or re.search(rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])", answer, re.I):
+            continue
+        codes.append(code)
+        sentences.append(t(lang, "note_no_sections", code=code) if issue.code == "no_sections"
+                         else t(lang, "note_unplaced", code=code, why=t(lang, f"why_{why.get(code, 'not_built')}")))
+    return " ".join(sentences), codes

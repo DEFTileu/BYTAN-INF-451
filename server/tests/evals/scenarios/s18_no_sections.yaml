@@ -1,11 +1,11 @@
-# golden 18: SDU gave INF352 no sections: it is named, and the rest is built
+# golden 18: SDU gave INF352 no sections: it is named (by the server when the answer leaves it out), and the rest is built
 golden: 18
 overlay: sections_502
 turns:
   - text: "собери расписание"
     model:
       - calls: [{name: get_course, arguments: {code: INF352}}]
-      - text: "У INF352 в данных нет секций, поэтому в расписание он не встал. Остальные курсы собраны."
+      - text: "Расписание собрано без конфликтов. Остальные курсы встали, электив ещё не выбран."
 expect:
   no_violations: true
   reply_contains: [INF352]

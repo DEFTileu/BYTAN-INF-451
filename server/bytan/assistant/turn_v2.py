@@ -155,6 +155,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
     ts = TurnState(env, body.term_id, lang, turn_id, chat.id)
     path, usage, rounds = "text", Counter(), 0
     answer: str | None = None
+    named: list[str] = []  # the problem courses the server named in this reply (once per chat)
     gate = Gate(ts, started)
     error: dict | None = None
 
@@ -238,6 +239,14 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                     tail = " " + tail
                 answer += tail
                 yield "delta", {"text": tail}
+            elif ts.view is not None:  # a model answer that leaves a problem course unnamed gets one sentence for it
+                said = {c for m in messages if m.role == "assistant"
+                        for c in ((m.payload or {}).get("v2") or {}).get("named", [])}
+                note, named = templates.unplaced_note(lang, ts.view, answer, said)
+                if note:
+                    note = (" " if answer and not answer[-1].isspace() else "") + note
+                    answer += note
+                    yield "delta", {"text": note}
         selected = cards.select(ts, gate.relied, gate.pointed, gate.locked)
         for card in selected:
             yield "card", card.model_dump(mode="json")
@@ -248,7 +257,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             "tools": [trace(c.id, c.name, c.status, c.note) for c in ts.calls],
             "cards": [c.model_dump(mode="json") for c in selected],
             "question": ts.question.model_dump(mode="json") if ts.question else None,
-            "actions": ts.actions, "lang": lang, "path": path, "plan_version": ts.version, "turn_id": turn_id}})
+            "actions": ts.actions, "named": named, "lang": lang, "path": path, "plan_version": ts.version, "turn_id": turn_id}})
         env.db.add(reply)
         if ts.view is not None:
             chat.meta = f"{templates.term_label(lang, ts.view.term)} · {t(lang, 'm_credits', n=ts.view.credits)}"
