@@ -93,12 +93,13 @@ class EditPlanIn(Strict):
 
 class DayPrefIn(Strict):
     day: Weekday
-    hard: bool = Field(default=False, description="true for 'no classes on', false for 'preferably'")
+    hard: bool = Field(description="true for 'no classes on', 'without', 'free' (a day said to be free is hard); "
+                                    "false only when softened: 'preferably', 'if possible'")
 
 
 class TimePrefIn(Strict):
     time: str = Field(max_length=8, description="HH:MM; '10' and '10.30' are read too")
-    hard: bool = False
+    hard: bool = Field(description="true for 'not earlier than', 'must'; false only when softened")
 
 
 class SetPreferencesIn(Strict):
@@ -108,7 +109,8 @@ class SetPreferencesIn(Strict):
     minimize_gaps: Optional[bool] = None
     avoid_instructors: Optional[list[str]] = Field(default=None, max_length=5)
     prefer_instructors: Optional[list[str]] = Field(default=None, max_length=5)
-    interests: Optional[list[InterestTag]] = Field(default=None, max_length=6)
+    interests: Optional[list[InterestTag]] = Field(default=None, max_length=6, description="Only what the student says "
+                                                   "they like ('мне интересно', 'I like'); never for 'add a course'")
     clear: list[Literal["free_days", "earliest_start", "latest_end", "avoid_instructors", "prefer_instructors",
                         "interests"]] = Field(default_factory=list, description="Wishes to drop")
 
@@ -462,7 +464,9 @@ def _search_pool(ts: TurnState, view: PlanView, scope: str) -> dict[str, dict[st
     return pool
 
 
-@tool(FindCoursesIn, "Find courses by code or title. Use it to turn a name into a code; never guess a code.")
+@tool(FindCoursesIn, "Find courses by code or title (titles are English). Use it to turn a name into a code, also for "
+                     "'add X'; never guess a code. When several courses match, ask the student with "
+                     "ask_question(purpose=clarify) and labels copied from the matches.")
 def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
     view = ts.view or ts.current_view()
     pool = _search_pool(ts, view, args.scope)
@@ -678,8 +682,11 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
     return ToolOut(data=data, view=view)
 
 
-@tool(SetPreferencesIn, "Set timetable wishes. Hard means 'without', 'not earlier than', 'must'; soft means 'preferably'. "
-                        "Only the given keys change. The timetable is rebuilt by itself.")
+@tool(SetPreferencesIn, "Set timetable wishes. Hard means 'without', 'not earlier than', 'must', 'no classes on' and a "
+                        "day said to be free ('пятница свободна'); soft only when softened ('preferably', 'if "
+                        "possible'). Only the given keys change. The timetable is rebuilt by itself. When the "
+                        "wishes cannot be met the result has diagnostics, and the server shows the student the "
+                        "concessions to pick from.")
 def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
     op = SetPreferencesOp(
         free_days=None if args.free_days is None else [FreeDayPref(day=d.day, hard=d.hard) for d in args.free_days],
@@ -840,7 +847,10 @@ def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
 
 
 @tool(AskQuestionIn, "Ask the student to decide, with buttons. Pick a purpose; the server fills in the options "
-                     "(clarify is the only one where you give 2-4 short labels).")
+                     "(clarify is the only one where you give 2-4 short labels, copied from find_courses when the "
+                     "student's course name matches several). choose_term: any wish to look at or plan another "
+                     "semester. Not needed for relax (after diagnostics) and pick_section (after get_sections of a "
+                     "course in the plan): the server asks those itself.")
 def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:
     labels = [o.label for o in args.options] if args.options else None
     q = questions.build(ts, args.purpose, args.ref, args.title, labels)

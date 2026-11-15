@@ -44,6 +44,7 @@ def test_every_result_is_a_status_note_data_envelope(ts):
     ("edit_plan", '{"add": ["машинное обучение"]}'),
     ("edit_plan", '{"add": ["INF271"], "surprise": 1}'),
     ("set_preferences", '{"free_days": [{"day": "funday"}]}'),
+    ("set_preferences", '{"free_days": [{"day": "fri"}]}'),  # hard or soft must be said, never assumed
     ("set_preferences", "{}"),
     ("ask_question", '{"purpose": "chitchat", "title": "x"}'),
     ("ask_question", '{"purpose": "clarify", "title": "x", "options": [{"label": "only one"}]}'),
