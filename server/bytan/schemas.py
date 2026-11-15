@@ -642,6 +642,43 @@ class CourseSections(BaseModel):
     pins: list[str] = Field(default_factory=list, description="The student's pins of this course")
 
 
+class CourseFacts(BaseModel):
+    """One course outside the plan view: facts, the verdict (provisional rule applied), what it unlocks, sections."""
+
+    code: str
+    title: str
+    credits: int
+    ects: Optional[int] = None
+    kind: Literal["mandatory", "elective"]
+    department: str
+    semester: Optional[int] = None
+    requisites_text: Optional[str] = None
+    prerequisites_known: bool
+    requires: list[PrereqRef]
+    corequires: list[PrereqRef]
+    unlocks: list[PrereqRef] = Field(description="Courses that need this one and are not passed yet")
+    in_plan: bool
+    source: Optional[CourseSource] = None
+    eligible: Optional[bool] = Field(description="None: prerequisites could not be read")
+    reason: str = Field(description="English fallback")
+    reason_code: ReasonCode
+    params: dict[str, str] = Field(default_factory=dict)
+    missing: list[PrereqRef] = Field(default_factory=list)
+    provisional_for: list[PrereqRef] = Field(default_factory=list)
+    sections: Optional[CourseSections] = None
+
+
+class SeatChange(BaseModel):
+    section_id: str
+    seats_before: int
+    seats_after: int
+
+
+class SeatRefresh(BaseModel):
+    view: "PlanView"
+    changed: list[SeatChange] = Field(description="Seat counts of the plan's courses' sections that moved with this refresh")
+
+
 class PlanView(BaseModel):
     term: Term
     seats_checked_at: Optional[datetime] = Field(default=None, description="Last forced seat refresh; None means not verified")
@@ -669,6 +706,9 @@ class PlanView(BaseModel):
     can_undo: bool = False
     last_step: Optional[LastStep] = None
     version: int
+
+
+SeatRefresh.model_rebuild()
 
 
 class PlanOpsResult(BaseModel):

@@ -607,4 +607,38 @@ def test_course_sections_list_every_bundle_with_what_fits_and_what_is_held():
     assert set(by_ids) == {("INF351-01N", "INF351-01P"), ("INF351-01N", "INF351-02P"), ("INF351-02N", "INF351-03P")}
     assert [b.current for b in by_ids.values()] == [False, True, False] and by_ids[("INF351-01N", "INF351-02P")].pinned
     assert all(b.fits for b in result.bundles) and by_ids[("INF351-02N", "INF351-03P")].seats_left == 10
-    assert course_sections(state, ctx, "INF372") is None and course_sections(state, ctx, "NOPE") is None
+    outside = course_sections(state, ctx, "INF372")  # a course outside the plan has sections too
+    assert outside.code == "INF372" and not outside.registered and not any(b.current for b in outside.bundles)
+    assert course_sections(state, ctx, "NOPE") is None
+
+
+# ---------- round 3 ----------
+
+def test_sync_settles_when_a_registered_section_stays_unknown():
+    rows = as_ip(sem5_rows(), "INF351")
+    ctx = context(rows=rows)
+    state = fresh_state()
+    rebuild(state, ctx, NOW)
+    assert not any(i.startswith("INF351") for i in state.timetable.section_ids)
+    once = sync_registered(state, ctx, NOW)
+    assert once is state  # nothing to learn: no new version, nothing to store
+    assert sync_registered(once, ctx, NOW) is once
+    # A guessed section is dropped once; after that the state is stable.
+    guessed = fresh_state().model_copy(update={"timetable": state.timetable.model_copy(update={"section_ids": ["INF351-01N", "MAT351-01N"]})})
+    first = sync_registered(guessed, ctx, NOW)
+    assert first.version == guessed.version + 1 and "INF351-01N" not in first.timetable.section_ids
+    assert sync_registered(first, ctx, NOW) is first
+
+
+def test_course_facts_carry_the_verdict_with_the_provisional_rule_and_the_sections():
+    from bytan.domain.plan import course_facts
+    rows = as_ip(sem5_rows(), "INF351")
+    ctx = context(rows=rows, semester=6)
+    facts = course_facts(fresh_state("s6"), ctx, "inf451")
+    assert (facts.eligible, facts.reason_code, [p.code for p in facts.provisional_for]) == (True, "provisional", ["INF351"])
+    assert [p.code for p in facts.requires] == ["INF351"] and facts.in_plan and facts.source == "mandatory"
+    assert facts.sections.bundles
+    ml = course_facts(fresh_state("s6"), ctx, "INF361")
+    assert (ml.in_plan, ml.source, ml.title) == (False, None, "Machine Learning") and ml.unlocks == []
+    assert course_facts(fresh_state("s6"), ctx, "NOPE") is None
+    assert [p.code for p in course_facts(fresh_state("s6"), ctx, "INF351").unlocks] == ["INF451", "INF452"]

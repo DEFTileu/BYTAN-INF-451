@@ -31,6 +31,7 @@ from bytan.domain.plan import (
     apply_repair,
     build_view,
     composition,
+    course_facts,
     course_sections,
     elective_view,
     from_v1,
@@ -47,6 +48,7 @@ from bytan.schemas import (
     Course,
     CurriculumRow,
     ElectiveOption,
+    CourseFacts,
     CourseSections,
     ElectiveOptionsView,
     FinalizeResponse,
@@ -56,6 +58,8 @@ from bytan.schemas import (
     PlanOpsResult,
     PlanView,
     Preferences,
+    SeatChange,
+    SeatRefresh,
     StepItem,
     TermList,
 )
@@ -170,12 +174,27 @@ class PlanService:
             raise PlanError(404, "not_found", f"There is no slot {slot} with options in this semester")
         return result
 
+    def context(self, term_id: str) -> PlanContext:
+        """The domain context a request reads this term's plan against (curriculum, student, courses), for
+        callers that need a rule outside the plan view. It does not change the plan."""
+        opened = self._open(term_id)
+        self.db.commit()
+        return opened.ctx
+
+    def course(self, term_id: str, code: str) -> CourseFacts:
+        opened = self._open(term_id)
+        self.db.commit()
+        result = course_facts(opened.state, opened.ctx, code)
+        if result is None:
+            raise PlanError(404, "not_found", f"There is no course {code.upper()} in the data")
+        return result
+
     def sections(self, term_id: str, code: str) -> CourseSections:
         opened = self._open(term_id)
         self.db.commit()
         result = course_sections(opened.state, opened.ctx, code)
         if result is None:
-            raise PlanError(404, "not_found", f"{code.upper()} is not a course of this plan with sections")
+            raise PlanError(404, "not_found", f"There is no course {code.upper()} in the data")
         return result
 
     # ---------- changing ----------
@@ -207,27 +226,33 @@ class PlanService:
         return build_view(new, opened.ctx, self._clock(), outcome, opened.history)
 
     def select(self, term_id: str, alternative_id: str, expected_version: int | None = None,
-               turn_id: str | None = None) -> PlanOpsResult:
+               turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
         new, result = select_alternative(opened.state, alternative_id, self._clock())
-        return self._step(opened, new, result, turn_id, StepItem(code="select_alternative", params={"id": alternative_id}))
+        return self._step(opened, new, result, turn_id, actor, StepItem(code="select_alternative", params={"id": alternative_id}))
 
     def apply_repair(self, term_id: str, proposal_id: str, expected_version: int | None = None,
-                     turn_id: str | None = None) -> PlanOpsResult:
+                     turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
         new, result = apply_repair(opened.state, proposal_id, opened.ctx, self._clock())
-        return self._step(opened, new, result, turn_id, StepItem(code="apply_repair"))
+        return self._step(opened, new, result, turn_id, actor, StepItem(code="apply_repair"))
 
-    def refresh_seats(self, term_id: str) -> PlanView:
-        """Seats and the course list past every cache; offers a replacement for a section that filled up."""
+    def refresh_seats(self, term_id: str) -> SeatRefresh:
+        """Seats and the course list past every cache; offers a replacement for a section that filled up, and
+        says which seat counts moved (against what the cache held just before)."""
+        earlier = {s.id: s.seats_left for c in self._load(False).courses.values() for s in c.sections}
         opened = self._open(term_id, refresh=True)
         new = check_seats(opened.state, opened.ctx)
         if new is not opened.state:
             self._save(opened, new, opened.history)
         self.db.commit()
-        return build_view(new, opened.ctx, self._clock(), history=opened.history)
+        planned = {e.code for e in composition(new, opened.ctx)}
+        changed = [SeatChange(section_id=s.id, seats_before=earlier[s.id], seats_after=s.seats_left)
+                   for code in sorted(planned) if code in opened.ctx.courses
+                   for s in opened.ctx.courses[code].sections if s.id in earlier and earlier[s.id] != s.seats_left]
+        return SeatRefresh(view=build_view(new, opened.ctx, self._clock(), history=opened.history), changed=changed)
 
     def finalize(self, term_id: str, confirmed: bool, expected_version: int | None = None) -> FinalizeResponse:
         opened = self._open(term_id, refresh=True)
@@ -239,7 +264,8 @@ class PlanService:
         self.db.commit()
         return FinalizeResponse(result=result, view=build_view(new, opened.ctx, now, history=opened.history))
 
-    def undo(self, term_id: str) -> PlanOpsResult:
+    def undo(self, term_id: str, actor: Actor = "student") -> PlanOpsResult:
+        """Back one step. `actor` is who asks; undoing writes no history step, so it changes nothing here."""
         opened = self._open(term_id)
         undone = undo(opened.state, opened.history)
         if undone is None:
@@ -335,10 +361,11 @@ class PlanService:
         opened.state, opened.history = state, history
         self.db.flush()
 
-    def _step(self, opened: _Open, new: PlanState, result: OpResult, turn_id: str | None, summary: StepItem) -> PlanOpsResult:
+    def _step(self, opened: _Open, new: PlanState, result: OpResult, turn_id: str | None, actor: Actor,
+              summary: StepItem) -> PlanOpsResult:
         history, before = opened.history, opened.state
         if result.status == "applied":
-            history = record(history, before, turn_id or uuid.uuid4().hex, "student", summary)
+            history = record(history, before, turn_id or uuid.uuid4().hex, actor, summary)
             self._save(opened, new, history)
         self.db.commit()
         view = build_view(new, opened.ctx, self._clock(), history=history)

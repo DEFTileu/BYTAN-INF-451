@@ -682,6 +682,46 @@ export interface PlanDiff {
   credits_after: number
 }
 
+/** One course outside the plan view: facts, the verdict (provisional rule applied), what it unlocks, sections. */
+export interface CourseFacts {
+  code: string
+  title: string
+  credits: number
+  ects: number | null
+  kind: 'mandatory' | 'elective'
+  department: string
+  semester: number | null
+  requisites_text: string | null
+  prerequisites_known: boolean
+  requires: PrereqRef[]
+  corequires: PrereqRef[]
+  /** Courses that need this one and are not passed yet. */
+  unlocks: PrereqRef[]
+  in_plan: boolean
+  source: CourseSource | null
+  /** null: prerequisites could not be read. */
+  eligible: boolean | null
+  /** English fallback; localise by reason_code and params. */
+  reason: string
+  reason_code: ReasonCode
+  params: Record<string, string>
+  missing: PrereqRef[]
+  provisional_for: PrereqRef[]
+  sections: CourseSections | null
+}
+
+export interface SeatChange {
+  section_id: string
+  seats_before: number
+  seats_after: number
+}
+
+export interface SeatRefresh {
+  view: PlanView
+  /** Seat counts of the plan's courses' sections that moved with this refresh. */
+  changed: SeatChange[]
+}
+
 export interface PlanView {
   term: Term
   /** Last forced seat refresh; null means not verified. */

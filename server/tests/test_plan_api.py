@@ -14,10 +14,12 @@ class Loader:
     """Stands in for the SDU adapter and the demo: hands out `data` and remembers whether a refresh was forced."""
 
     def __init__(self, data):
-        self.data, self.refreshes = data, []
+        self.data, self.refreshes, self.cached = data, [], None
 
     def __call__(self, refresh):
         self.refreshes.append(refresh)
+        if not refresh and self.cached is not None:
+            return self.cached  # what the caches still hold before a forced refresh
         return self.data
 
 
@@ -159,7 +161,12 @@ def test_refresh_forces_seats_and_offers_a_replacement_for_a_full_section(signed
         for s in c.sections:
             if s.id == practice:
                 s.seats_left = 0
-    refreshed = signed_in.post("/api/plan/refresh?term=s5").json()
+    loader.cached = FixtureData()  # the cache still shows the old seats
+    result = signed_in.post("/api/plan/refresh?term=s5").json()
+    refreshed = result["view"]
+    assert result["changed"][0]["section_id"] == practice and result["changed"][0]["seats_after"] == 0
+    assert result["changed"][0]["seats_before"] > 0 and len(result["changed"]) == 1
+    loader.cached = None
     assert loader.refreshes[-1] is True
     assert refreshed["repair"]["reasons"] == {practice: "full"}
     assert "section_full" in [i["code"] for i in refreshed["issues"]]
@@ -179,12 +186,12 @@ def test_declining_a_replacement_keeps_the_timetable_and_done_asks_instead(signe
         for s in c.sections:
             if s.id == practice:
                 s.seats_left = 0
-    proposal = signed_in.post("/api/plan/refresh?term=s5").json()["repair"]
+    proposal = signed_in.post("/api/plan/refresh?term=s5").json()["view"]["repair"]
     kept = ops(signed_in, signed_in.get("/api/plan?term=s5").json()["version"], {"op": "dismiss_repair", "proposal_id": proposal["id"]}).json()
     assert kept["results"][0]["status"] == "applied" and kept["view"]["repair"] is None
     assert kept["view"]["timetable"]["section_ids"] == before["timetable"]["section_ids"]
     assert kept["view"]["can_undo"] == before["can_undo"]  # not a plan change: no history step
-    assert signed_in.post("/api/plan/refresh?term=s5").json()["repair"] is None  # and it is not offered again
+    assert signed_in.post("/api/plan/refresh?term=s5").json()["view"]["repair"] is None  # and it is not offered again
     asked = signed_in.post("/api/plan/finalize?term=s5", json={"confirmed": False}).json()["result"]
     assert asked["status"] == "needs_confirmation" and practice in [i["ref"] for i in asked["issues"]]
 
@@ -253,4 +260,41 @@ def test_the_plan_belongs_to_its_account(client, loader):
 def test_sections_of_a_course_of_the_plan_over_http(signed_in, loader):
     body = signed_in.get("/api/plan/sections/INF351?term=s5").json()
     assert body["code"] == "INF351" and len(body["bundles"]) == 3 and body["bundles"][0]["sections"][0]["slots"]
-    assert signed_in.get("/api/plan/sections/INF372?term=s5").status_code == 404  # not in the plan
+    assert signed_in.get("/api/plan/sections/INF372?term=s5").json()["bundles"]  # outside the plan too
+    assert signed_in.get("/api/plan/sections/NOPE?term=s5").status_code == 404
+
+
+def test_a_registered_section_that_stays_unknown_does_not_move_the_version(signed_in, loader):
+    loader.data = FixtureData(rows=[r.model_copy(update={"in_progress": True, "grade": "IP", "choosable": False})
+                                    if r.code == "INF351" else r for r in sem5_rows()])
+    versions = {signed_in.get("/api/plan?term=s5").json()["version"] for _ in range(3)}
+    assert len(versions) == 1
+    view = signed_in.get("/api/plan?term=s5").json()
+    assert "registered_section_unknown" in [i["code"] for i in view["issues"]]
+    assert ops(signed_in, view["version"], {"op": "add", "code": "INF271"}).status_code == 200  # no spurious 409
+
+
+def test_a_course_outside_the_plan_view_comes_with_verdict_and_sections(signed_in, loader):
+    body = signed_in.get("/api/plan/courses/inf361?term=s5").json()
+    assert (body["code"], body["in_plan"], body["eligible"], body["reason_code"]) == ("INF361", False, True, "open")
+    assert body["sections"]["bundles"] and [p["code"] for p in body["requires"]] == ["INF201"]
+    locked = signed_in.get("/api/plan/courses/INF380?term=s5").json()
+    assert locked["eligible"] is False and [(p["code"]) for p in locked["missing"]] == ["INF999"]
+    assert signed_in.get("/api/plan/courses/NOPE?term=s5").status_code == 404
+
+
+def test_the_service_hands_out_its_context_and_records_who_acted(signed_in, loader):
+    from bytan.db import SessionLocal
+    from bytan.plan_service import PlanService
+    ops(signed_in, 0, {"op": "choose_elective", "slot": "INF3XX", "code": "INF361"})
+    alts = signed_in.post("/api/plan/alternatives?term=s5").json()
+    other = next(a for a in alts["alternatives"] if a["section_ids"] != alts["timetable"]["section_ids"])
+    with SessionLocal() as db:
+        account = db.scalars(select(Account)).one()
+        service = PlanService(db, account, loader)
+        assert service.context("s5").term.term_id == "s5"
+        result = service.select("s5", other["id"], actor="assistant")
+        assert result.view.last_step.actor == "assistant"
+        assert [i.code for i in result.view.last_step.items] == ["select_alternative"]
+        assert service.undo("s5", actor="assistant").view.can_undo is True
+    assert [r.actor for r in rows_where(SemesterPlanHistoryRow)] == ["student"]

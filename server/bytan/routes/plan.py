@@ -19,6 +19,7 @@ from bytan.schemas import (
     BuildRequest,
     BuildResult,
     ChecklistRequest,
+    CourseFacts,
     CourseSections,
     ElectiveOptionsView,
     FinalizeRequest,
@@ -32,6 +33,7 @@ from bytan.schemas import (
     Preferences,
     Recommendation,
     RepairRequest,
+    SeatRefresh,
     SelectAlternativeRequest,
     TermList,
 )
@@ -146,8 +148,8 @@ def plan_select(body: SelectAlternativeRequest, term: str | None = Query(default
         return service.select(_term(service, term), body.alternative_id, body.expected_version)
 
 
-@router.post("/plan/refresh", response_model=PlanView)
-def plan_refresh(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> PlanView:
+@router.post("/plan/refresh", response_model=SeatRefresh)
+def plan_refresh(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> SeatRefresh:
     with refusals():
         return service.refresh_seats(_term(service, term))
 
@@ -184,6 +186,13 @@ def plan_sections(code: str, term: str | None = Query(default=None),
                   service: PlanService = Depends(plan_service)) -> CourseSections:
     with refusals():
         return service.sections(_term(service, term), code)
+
+
+@router.get("/plan/courses/{code}", response_model=CourseFacts)
+def plan_course(code: str, term: str | None = Query(default=None),
+                service: PlanService = Depends(plan_service)) -> CourseFacts:
+    with refusals():
+        return service.course(_term(service, term), code)
 
 
 @router.put("/plan/checklist", response_model=PlanView)

@@ -27,6 +27,7 @@ from bytan.schemas import (
     CurriculumRow,
     ElectiveOption,
     ElectiveOptionsView,
+    CourseFacts,
     CourseSections,
     ExcludedCourse,
     FreeDayPref,
@@ -713,6 +714,10 @@ def sync_registered(state: PlanState, ctx: PlanContext, now: datetime) -> PlanSt
                                  "seats_left": index[r.section_id].seats_left if r.section_id in index else None})
             if r.registered and r.course_code in ordinary else r
             for r in new.final.rows])
+    # A course whose section stays unknown changes nothing the second time: only a real change moves the version.
+    if (not left and not any(c in new.registered for c in missing)
+            and new.timetable.section_ids == state.timetable.section_ids):
+        return state
     return new
 
 
@@ -1034,10 +1039,10 @@ def elective_view(state: PlanState, ctx: PlanContext, slot: str) -> ElectiveOpti
 # ---------- the sections of one course (the picker, 'pin' from the grid) ----------
 
 def course_sections(state: PlanState, ctx: PlanContext, code: str) -> CourseSections | None:
-    """Every combination the portal accepts for a course of the plan, with times, seats, and whether it fits."""
+    """Every combination the portal accepts for a course, with times, seats, and whether it fits the plan's timetable."""
     code = code.strip().upper()
     course = ctx.courses.get(code)
-    if course is None or code not in {e.code for e in composition(state, ctx)}:
+    if course is None:
         return None
     index = _index(ctx)
     held = {i for i in state.timetable.section_ids if i in index and index[i].course_code != code}
@@ -1054,3 +1059,27 @@ def course_sections(state: PlanState, ctx: PlanContext, code: str) -> CourseSect
                                  pinned=bool(pins) and pins <= set(ids)))
     return CourseSections(code=code, title=course.title, links_known=course.links_known, bundles=out,
                           registered=[s.id for s in state.registered.get(code, [])], pins=sorted(pins))
+
+
+def course_facts(state: PlanState, ctx: PlanContext, code: str) -> CourseFacts | None:
+    """A course outside the plan view: its facts, the verdict with the provisional rule applied, what it
+    unlocks, and its sections. None when the data has no such course."""
+    code = code.strip().upper()
+    course = ctx.courses.get(code)
+    if course is None:
+        return None
+    entries = composition(state, ctx)
+    planned = {e.code for e in entries}
+    entry = next((e for e in entries if e.code == code), None)
+    el = _eligibility(ctx, code, planned)
+    unlocks = sorted(c.code for c in ctx.courses.values() if code in c.requires and not _passed(ctx, c.code))
+    return CourseFacts(
+        code=code, title=course.title, credits=course.credits, ects=course.ects, kind=course.kind,
+        department=course.department, semester=course.semester, requisites_text=course.requisites_text,
+        prerequisites_known=course.prerequisites_known,
+        requires=[_prereq(ctx, c) for c in course.requires], corequires=[_prereq(ctx, c) for c in course.corequires],
+        unlocks=[_prereq(ctx, c) for c in unlocks], in_plan=entry is not None, source=entry.source if entry else None,
+        eligible=el.eligible, reason=el.reason, reason_code=el.code, params=el.params,
+        missing=[_prereq(ctx, c) for c in el.missing], provisional_for=[_prereq(ctx, c) for c in el.provisional_for],
+        sections=course_sections(state, ctx, code),
+    )
