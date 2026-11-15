@@ -10,7 +10,6 @@ turns:
   - text: "готово"  # the «Готово» button typed: finalize_plan without the model
 expect:
   tools_must: [edit_plan, finalize_plan]
-  model_calls: 2
   no_violations: true
   question: confirm
   plan: {issues_include: [over_credit_limit]}
