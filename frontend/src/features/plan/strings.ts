@@ -276,8 +276,8 @@ const ru = {
     unavailable: 'Недоступны',
     pick: 'Взять',
     pickLabel: (code: string, slot: string) => `Взять ${code} в слот ${slot}`,
-    fits: 'встаёт в расписание',
-    fitsUnchanged: 'без изменений',
+    fits: 'встаёт, если сдвинуть другие секции',
+    fitsUnchanged: 'встаёт без правок',
     notFit: 'не встаёт в расписание',
     seats: (n: number) => (n <= 0 ? 'мест нет' : `${n} ${ruPlural(n, 'место', 'места', 'мест')}`),
     noSections: 'секций нет',
@@ -521,6 +521,11 @@ const ru = {
     room: (r: string) => `ауд. ${r}`,
   },
 
+  grid: {
+    kindShort: { lecture: 'лек.', practice: 'пр.', lab: 'лаб.' } as Record<SectionKind, string>,
+    break: 'перерыв 10 мин',
+  },
+
   states: {
     loadingLabel: 'Загружаю план семестра',
     errorTitle: 'Не удалось загрузить план',
@@ -761,8 +766,8 @@ const en: Strings = {
     unavailable: 'Unavailable',
     pick: 'Take',
     pickLabel: (code, slot) => `Take ${code} for slot ${slot}`,
-    fits: 'fits the timetable',
-    fitsUnchanged: 'no changes',
+    fits: 'fits if other sections move',
+    fitsUnchanged: 'fits as is',
     notFit: 'does not fit the timetable',
     seats: (n) => (n <= 0 ? 'no seats' : `${n} ${enPlural(n, 'seat', 'seats')}`),
     noSections: 'no sections',
@@ -999,6 +1004,11 @@ const en: Strings = {
     outdated: 'The plan changed after "Done": the checklist may be out of date',
     tickLabel: (id, course) => `${id} (${course}): done in the portal`,
     room: (r) => `room ${r}`,
+  },
+
+  grid: {
+    kindShort: { lecture: 'Lec', practice: 'Pr', lab: 'Lab' },
+    break: '10-min break',
   },
 
   states: {

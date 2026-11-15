@@ -58,7 +58,7 @@ export function PlanPane({
         <PlanError t={t} onRetry={onRetry} />
       ) : (
         <PlanProvider
-          value={{ t, view, actions, sections, facts, compact, now: now ?? new Date() }}
+          value={{ t, lang: language, view, actions, sections, facts, compact, now: now ?? new Date() }}
         >
           <p role="status" className="sr-only">
             {busy ? t.busy : ''}

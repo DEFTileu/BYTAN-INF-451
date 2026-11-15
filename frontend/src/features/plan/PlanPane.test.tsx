@@ -450,7 +450,7 @@ describe('elective slots', () => {
     const first = within(ranked.getAllByRole('listitem')[0] as HTMLElement)
     expect(first.getByText('интерес · ИИ и ML +2')).toBeInTheDocument()
     expect(first.getByText('открывает курс · INF462 +1')).toBeInTheDocument()
-    expect(first.getByText(/встаёт в расписание/)).toBeInTheDocument()
+    expect(first.getByText('встаёт без правок')).toBeInTheDocument()
     expect(first.getByText('9 мест')).toBeInTheDocument()
     expect(first.getByText('язык: English')).toBeInTheDocument()
 
