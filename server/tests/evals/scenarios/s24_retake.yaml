@@ -1,4 +1,5 @@
-# golden 24: should INF271 be retaken? It was failed, a retake is possible; the assistant offers to add it
+# golden 24: should INF271 be retaken? It was failed, a retake is possible; the assistant offers to add it. The
+# model may answer from the state or the record as well as from get_course, so only the reply is checked
 golden: 24
 turns:
   - text: "нужно ли пересдавать INF271?"
@@ -6,6 +7,6 @@ turns:
       - calls: [{name: get_course, arguments: {code: INF271}}]
       - text: "INF271 не сдан, его можно взять на пересдачу, это 5 кр. Добавить в план?"
 expect:
-  tools_must: [get_course]
+  reply_contains: [INF271]
   no_violations: true
   plan: {version_unchanged: true, courses_exclude: [INF271]}

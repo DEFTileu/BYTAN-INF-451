@@ -23,6 +23,7 @@ def live_provider(_rounds):
     agent would otherwise answer from the keyword router and the run would score the router, not the model."""
 
     async def call(*args, **kwargs):
+        call.seen.append(args)  # the harness counts model calls from `seen`, as it does for the scripted provider
         try:
             async for part in llm.stream_chat(*args, **kwargs):
                 yield part
@@ -30,6 +31,7 @@ def live_provider(_rounds):
             MODEL_ERRORS.append(str(error))
             raise
 
+    call.seen = []
     return call
 
 
