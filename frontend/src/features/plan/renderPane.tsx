@@ -21,6 +21,8 @@ export function spies(): Spies {
     onSelectAlternative: vi.fn(),
     onToggleChecklistRow: vi.fn(),
     onRequestElectiveOptions: vi.fn(),
+    onRequestSections: vi.fn(),
+    onRequestFacts: vi.fn(),
   }
 }
 

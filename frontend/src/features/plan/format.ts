@@ -12,8 +12,10 @@ import type {
   ReasonCode,
   Relaxation,
   RepairProposal,
+  Section,
   SectionKind,
   Signal,
+  StepItem,
   Term,
   Unplaced,
   Weekday,
@@ -219,7 +221,41 @@ export function signalText(s: Signal, t: Strings): string {
   return about ? `${t.slot.signals[s.name]} · ${about}` : t.slot.signals[s.name]
 }
 
-/** "ассистент: +INF271": who took the step and what it did. */
+/** One change of a step in words, or null for a code this build does not know. */
+function stepItemText(item: StepItem, t: Strings): string | null {
+  const build: ((p: Record<string, string>) => string) | undefined = t.undo.items[item.code]
+  return build?.(item.params) || null
+}
+
+const STEP_ITEMS_SHOWN = 3
+
+/** "ассистент: добавлен INF271": who took the step and what it did; the English summary stands in for a step this build cannot word. */
 export function lastStepText(step: LastStep, t: Strings): string {
-  return t.undo.step(t.undo.actor[step.actor], step.summary)
+  const words = step.items.map((item) => stepItemText(item, t))
+  const known = words.length > 0 && words.every((w) => w !== null)
+  const shown = known ? words.slice(0, STEP_ITEMS_SHOWN).join('; ') : step.summary
+  const more =
+    known && words.length > STEP_ITEMS_SHOWN
+      ? `; ${t.undo.more(words.length - STEP_ITEMS_SHOWN)}`
+      : ''
+  return t.undo.step(t.undo.actor[step.actor], shown + more)
+}
+
+/** "пн 10:30–12:20, ср 13:30–15:20": when a section meets. */
+export function sectionTimes(section: Section, t: Strings): string {
+  return section.slots.map((s) => `${t.days.short[s.weekday]} ${s.start}–${s.end}`).join(', ')
+}
+
+/** "INF351-01N · лекция · пн 10:30–12:20 · аудитория C-201 · Prof. S. Aigerim". */
+export function sectionText(section: Section, t: Strings): string {
+  const rooms = [...new Set(section.slots.map((s) => s.room))].join(', ')
+  return [
+    section.id,
+    t.kind[section.kind],
+    sectionTimes(section, t),
+    rooms && t.checklist.room(rooms),
+    section.instructor,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

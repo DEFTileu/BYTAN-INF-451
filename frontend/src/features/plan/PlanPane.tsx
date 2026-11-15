@@ -1,4 +1,4 @@
-import type { OpResult } from '@/api/types'
+import type { CourseFacts, CourseSections, OpResult, SeatChange } from '@/api/types'
 import { cn } from '@/lib/cn'
 
 import { CandidateGroups } from './CandidateGroups'
@@ -8,15 +8,18 @@ import { FinalizeBar } from './FinalizeBar'
 import { Notice } from './Notice'
 import { PlanEmpty, PlanError, PlanSkeleton } from './PaneStates'
 import { PlanProvider } from './PlanContext'
-import { OpNotices } from './OpNotices'
+import { OpNotices, SeatChanges } from './OpNotices'
 import { PlanHeader } from './PlanHeader'
 import { PreferenceChips } from './PreferenceChips'
 import { STRINGS } from './strings'
 import { TimetableSection } from './TimetableSection'
-import type { PlanActions, PlanPaneProps } from './types'
+import type { Lookup, PlanActions, PlanPaneProps } from './types'
 
 const NO_OPTIONS = {}
 const NO_RESULTS: OpResult[] = []
+const NO_CHANGES: SeatChange[] = []
+const NO_SECTIONS: Record<string, Lookup<CourseSections>> = {}
+const NO_FACTS: Record<string, Lookup<CourseFacts>> = {}
 
 /**
  * The right-hand plan pane. Everything comes in as props and every decision goes out as a
@@ -31,6 +34,9 @@ export function PlanPane({
   sync = null,
   results = NO_RESULTS,
   electiveOptions = NO_OPTIONS,
+  sections = NO_SECTIONS,
+  facts = NO_FACTS,
+  seatChanges = NO_CHANGES,
   compact = false,
   now,
   onRetry,
@@ -51,7 +57,9 @@ export function PlanPane({
       ) : status === 'error' || !view ? (
         <PlanError t={t} onRetry={onRetry} />
       ) : (
-        <PlanProvider value={{ t, view, actions, compact, now: now ?? new Date() }}>
+        <PlanProvider
+          value={{ t, view, actions, sections, facts, compact, now: now ?? new Date() }}
+        >
           <p role="status" className="sr-only">
             {busy ? t.busy : ''}
           </p>
@@ -64,6 +72,7 @@ export function PlanPane({
               </Notice>
             )}
             <OpNotices results={results} />
+            <SeatChanges changes={seatChanges} />
             {view.courses.length + view.slots.length + view.candidates.length === 0 ? (
               <PlanEmpty t={t} />
             ) : (
@@ -73,7 +82,7 @@ export function PlanPane({
               </>
             )}
             <PreferenceChips />
-            <TimetableSection />
+            <TimetableSection key={view.term.term_id} />
             <FinalizeBar />
             {view.final && <Checklist final={view.final} />}
           </fieldset>

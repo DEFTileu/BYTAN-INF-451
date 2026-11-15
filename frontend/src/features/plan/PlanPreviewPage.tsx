@@ -1,18 +1,40 @@
-import { useState } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 
 import { Segmented } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 import { useTheme } from '@/hooks/useTheme'
 
-import { ELECTIVE_OPTIONS, FIXTURES, NOW, fixture } from './fixtures'
+import {
+  COURSE_FACTS,
+  COURSE_SECTIONS,
+  ELECTIVE_OPTIONS,
+  FIXTURES,
+  NOW,
+  SEAT_CHANGES,
+  fixture,
+} from './fixtures'
 import { PlanPane } from './PlanPane'
-import type { PlanView } from '@/api/types'
+import type { CourseFacts, CourseSections, PlanView, SeatChange } from '@/api/types'
 
-import type { ElectiveOptionsState, Lang, PlanActions } from './types'
+import type { ElectiveOptionsState, Lang, Lookup, PlanActions } from './types'
 
 type Width = 'desktop' | 'phone'
 const FIELD =
   'h-10 w-full cursor-pointer rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] text-fg outline-none focus:border-accent'
+
+/** Answers a lookup after a moment, from a table: a code the table lacks fails, so the error state can be seen. */
+function lookupFrom<T>(
+  set: Dispatch<SetStateAction<Record<string, Lookup<T>>>>,
+  table: Record<string, T>,
+) {
+  return (code: string) => {
+    set((all) => ({ ...all, [code]: { status: 'loading' } }))
+    setTimeout(() => {
+      const data = table[code]
+      set((all) => ({ ...all, [code]: data ? { status: 'ready', data } : { status: 'error' } }))
+    }, 500)
+  }
+}
 
 /**
  * Dev-only (`/dev/plan`): the pane on fixtures with a switcher. Nothing is sent anywhere; every
@@ -25,6 +47,9 @@ export function PlanPreviewPage() {
   const [log, setLog] = useState<string[]>([])
   const [ticks, setTicks] = useState<Record<string, string[]>>({})
   const [options, setOptions] = useState<Record<string, ElectiveOptionsState>>({})
+  const [sections, setSections] = useState<Record<string, Lookup<CourseSections>>>({})
+  const [facts, setFacts] = useState<Record<string, Lookup<CourseFacts>>>({})
+  const [seatChanges, setSeatChanges] = useState<SeatChange[]>([])
   const theme = useTheme()
   const current = fixture(id)
 
@@ -47,7 +72,10 @@ export function PlanPreviewPage() {
     onSelectTerm: (termId) => record('onSelectTerm', termId),
     onUndo: () => record('onUndo'),
     onFinalize: (confirmed) => record('onFinalize', confirmed),
-    onRefreshSeats: () => record('onRefreshSeats'),
+    onRefreshSeats: () => {
+      record('onRefreshSeats')
+      setSeatChanges(SEAT_CHANGES)
+    },
     onApplyRepair: (proposal) => record('onApplyRepair', proposal),
     onShowAlternatives: () => record('onShowAlternatives'),
     onSelectAlternative: (alt) => record('onSelectAlternative', alt),
@@ -58,6 +86,14 @@ export function PlanPreviewPage() {
         ...t,
         [id]: done ? [...base, section] : base.filter((s) => s !== section),
       }))
+    },
+    onRequestSections: (code) => {
+      record('onRequestSections', code)
+      lookupFrom(setSections, COURSE_SECTIONS)(code)
+    },
+    onRequestFacts: (code) => {
+      record('onRequestFacts', code)
+      lookupFrom(setFacts, COURSE_FACTS)(code)
     },
     onRequestElectiveOptions: (slot) => {
       record('onRequestElectiveOptions', slot)
@@ -91,6 +127,9 @@ export function PlanPreviewPage() {
               onChange={(e) => {
                 setId(e.target.value)
                 setOptions({})
+                setSections({})
+                setFacts({})
+                setSeatChanges([])
               }}
               className={FIELD}
             >
@@ -155,6 +194,9 @@ export function PlanPreviewPage() {
             language={language}
             results={current.results}
             electiveOptions={options}
+            sections={sections}
+            facts={facts}
+            seatChanges={seatChanges}
             compact={width === 'phone'}
             now={NOW}
             onRetry={() => record('onRetry')}

@@ -1,14 +1,16 @@
 import { createContext, useContext } from 'react'
 
-import type { PlanView } from '@/api/types'
+import type { CourseFacts, CourseSections, PlanView } from '@/api/types'
 
 import type { Strings } from './strings'
-import type { PlanActions } from './types'
+import type { Lookup, PlanActions } from './types'
 
 export interface PlanContextValue {
   t: Strings
   view: PlanView
   actions: PlanActions
+  sections: Record<string, Lookup<CourseSections>>
+  facts: Record<string, Lookup<CourseFacts>>
   compact: boolean
   now: Date
 }

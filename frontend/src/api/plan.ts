@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from '@/api/http'
 import type {
+  CourseFacts,
+  CourseSections,
   ElectiveOptionsView,
   FinalizeResponse,
   OpResult,
@@ -9,6 +11,8 @@ import type {
   PlanOp,
   PlanOpsResult,
   PlanView,
+  SeatChange,
+  SeatRefresh,
   TermList,
 } from '@/api/types'
 
@@ -18,6 +22,10 @@ export const planKeys = {
   view: (term: string) => ['plan', term] as const,
   electivesOf: (term: string) => ['plan-electives', term] as const,
   electives: (term: string, slot: string) => ['plan-electives', term, slot] as const,
+  sectionsOf: (term: string) => ['plan-sections', term] as const,
+  sections: (term: string, code: string) => ['plan-sections', term, code] as const,
+  factsOf: (term: string) => ['plan-course', term] as const,
+  facts: (term: string, code: string) => ['plan-course', term, code] as const,
   checklist: ['plan-checklist'] as const,
 }
 
@@ -37,6 +45,21 @@ export const electiveOptionsQuery = (term: string, slot: string) => ({
   queryKey: planKeys.electives(term, slot),
   queryFn: () =>
     api<ElectiveOptionsView>(at(`/api/plan/electives/${encodeURIComponent(slot)}`, term)),
+})
+
+const courseAt = (route: 'sections' | 'courses', term: string, code: string) =>
+  at(`/api/plan/${route}/${encodeURIComponent(code)}`, term)
+
+/** Every bundle of a course's sections, for the picker and for pinning from the grid. */
+export const courseSectionsQuery = (term: string, code: string) => ({
+  queryKey: planKeys.sections(term, code),
+  queryFn: () => api<CourseSections>(courseAt('sections', term, code)),
+})
+
+/** A course's facts, prerequisites and verdict, for any course in the data. */
+export const courseFactsQuery = (term: string, code: string) => ({
+  queryKey: planKeys.facts(term, code),
+  queryFn: () => api<CourseFacts>(courseAt('courses', term, code)),
 })
 
 export interface PlanCall {
@@ -72,11 +95,13 @@ export interface PlanOutcome {
   view: PlanView
   /** What the operations answered; empty for the routes that answer a bare view. */
   results: OpResult[]
+  /** Seat counts a refresh found moved; empty for every other route. */
+  changed: SeatChange[]
   /** The plan had moved on: `view` is the server's current one, not the result of the call. */
   stale: boolean
 }
 
-type PlanReply = PlanView | PlanOpsResult | FinalizeResponse
+type PlanReply = PlanView | PlanOpsResult | FinalizeResponse | SeatRefresh
 
 /**
  * One plan operation at a time. Its result goes into the cache, so the pane always shows what the
@@ -94,19 +119,22 @@ export function usePlanCall(term: string | undefined) {
         return {
           view: 'view' in reply ? reply.view : reply,
           results: 'results' in reply ? reply.results : [],
+          changed: 'changed' in reply ? reply.changed : [],
           stale: false,
         }
       } catch (error) {
         const conflict = error instanceof ApiError && error.status === 409
         const view = conflict ? (error.body as Partial<PlanConflict> | undefined)?.view : undefined
-        if (view) return { view, results: [], stale: true }
+        if (view) return { view, results: [], changed: [], stale: true }
         throw error
       }
     },
     onSuccess: ({ view }) => {
       qc.setQueryData(planKeys.view(view.term.term_id), view)
-      // The options' "fits" facts depend on the plan.
-      void qc.invalidateQueries({ queryKey: planKeys.electivesOf(view.term.term_id) })
+      // What the options, the section bundles and a verdict say depends on the plan.
+      for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {
+        void qc.invalidateQueries({ queryKey: key(view.term.term_id) })
+      }
     },
   })
 }

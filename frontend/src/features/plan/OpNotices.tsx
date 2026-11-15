@@ -1,4 +1,4 @@
-import type { OpResult } from '@/api/types'
+import type { OpResult, SeatChange } from '@/api/types'
 
 import { opResultText } from './format'
 import { Notice } from './Notice'
@@ -18,6 +18,27 @@ export function OpNotices({ results }: { results: OpResult[] }) {
             <code className="font-mono">{r.ref}</code>: {opResultText(r, t)}
           </li>
         ))}
+      </ul>
+    </Notice>
+  )
+}
+
+const SEAT_CHANGES_SHOWN = 6
+
+/** What a seat refresh found moved, so the student sees it without comparing numbers. */
+export function SeatChanges({ changes }: { changes: SeatChange[] }) {
+  const { t } = usePlan()
+  if (changes.length === 0) return null
+  return (
+    <Notice tone="accent" icon="retry">
+      <b className="font-semibold">{t.seats.changed}</b>
+      <ul className="m-0 mt-1 list-none p-0">
+        {changes.slice(0, SEAT_CHANGES_SHOWN).map((c) => (
+          <li key={c.section_id}>{t.seats.change(c.section_id, c.seats_before, c.seats_after)}</li>
+        ))}
+        {changes.length > SEAT_CHANGES_SHOWN && (
+          <li>{t.seats.changedMore(changes.length - SEAT_CHANGES_SHOWN)}</li>
+        )}
       </ul>
     </Notice>
   )

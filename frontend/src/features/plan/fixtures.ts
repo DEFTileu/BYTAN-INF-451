@@ -3,10 +3,13 @@ import type {
   Backup,
   CandidateKind,
   ChecklistRow,
+  CourseFacts,
+  CourseSections,
   ElectiveFacts,
   ElectiveOptionsView,
   ExcludedCourse,
   FinalSnapshot,
+  LastStep,
   Meeting,
   OpResult,
   PlanCandidate,
@@ -14,7 +17,12 @@ import type {
   PlanPreferences,
   PlanSlot,
   PlanView,
+  PrereqRef,
+  Section,
+  SectionBundle,
+  SeatChange,
   SectionKind,
+  StepItem,
   Term,
   TermList,
   Timetable,
@@ -156,6 +164,20 @@ function alternative(
     penalty,
   }
 }
+
+const step = (actor: LastStep['actor'], summary: string, ...items: StepItem[]): LastStep => ({
+  actor,
+  items,
+  summary,
+})
+const CHOOSE_INF361: StepItem = {
+  code: 'choose_elective',
+  params: { slot: 'INF3XX', code: 'INF361' },
+}
+
+const INF271_REF: PrereqRef = { code: 'INF271', title: 'Operating Systems' }
+const INF353_REF: PrereqRef = { code: 'INF353', title: 'Information Security' }
+const INF355: PrereqRef = { code: 'INF355', title: 'Computer Architecture' }
 
 const course = (
   code: string,
@@ -484,7 +506,7 @@ const MIDWAY = view({
   ],
   next_actions: ['choose_elective:INF3XX', 'decide_retake:INF271', 'show_timetable'],
   can_undo: true,
-  last_step: { actor: 'assistant', summary: '+INF271' },
+  last_step: step('assistant', '+INF271', { code: 'add', params: { code: 'INF271' } }),
   version: 3,
 })
 
@@ -537,7 +559,7 @@ const OVER_LIMIT = view({
   stage: 'timetable',
   next_actions: ['show_alternatives', 'finalize'],
   can_undo: true,
-  last_step: { actor: 'student', summary: 'INF361 → INF3XX' },
+  last_step: step('student', 'INF3XX=INF361', CHOOSE_INF361),
   version: 9,
 })
 
@@ -551,14 +573,14 @@ const PREVIEW = view({
       reason: 'Open to you if you pass INF355',
       reason_code: 'provisional',
       params: { codes: 'INF355' },
-      provisional_for: ['INF355'],
+      provisional_for: [INF355],
     }),
     course('INF372', 'Operating Systems Security', 6, {
       status: 'locked',
       reason: "Needs INF271, which you haven't passed yet",
       reason_code: 'missing_prereq',
       params: { codes: 'INF271' },
-      missing: ['INF271'],
+      missing: [INF271_REF],
     }),
   ],
   slots: [{ ...SLOT_OPEN, code: 'INF4XX', semester: 6 }],
@@ -614,7 +636,7 @@ const PROVISIONAL = view({
       reason: 'Open to you if you pass INF353',
       reason_code: 'provisional',
       params: { codes: 'INF353' },
-      provisional_for: ['INF353'],
+      provisional_for: [INF353_REF],
     }),
   ],
   registered: { INF353: ['INF353-01N'] },
@@ -665,7 +687,7 @@ const ADD_DROP = view({
   ],
   next_actions: ['choose_elective:INF3XX', 'resolve_issue:MAT271'],
   can_undo: true,
-  last_step: { actor: 'student', summary: '-HUM201' },
+  last_step: step('student', '-HUM201', { code: 'remove', params: { code: 'HUM201' } }),
   version: 14,
 })
 
@@ -708,7 +730,7 @@ const UNPLACED = view({
   stage: 'timetable',
   next_actions: ['resolve_issue:INF361'],
   can_undo: true,
-  last_step: { actor: 'assistant', summary: '+INF271' },
+  last_step: step('assistant', '+INF271', { code: 'add', params: { code: 'INF271' } }),
   version: 11,
 })
 
@@ -724,7 +746,7 @@ const FINALIZED = view({
   final: FINAL,
   next_actions: ['refresh_seats'],
   can_undo: true,
-  last_step: { actor: 'student', summary: 'finalize' },
+  last_step: step('student', 'INF3XX=INF361', CHOOSE_INF361),
   version: 17,
 })
 
@@ -822,6 +844,198 @@ const DEMO = view({
   seats_checked_at: null,
 })
 
+// ---------- sections and facts by course, for the picker, «закрепить» and prerequisite links ----------
+
+const section = (
+  id: string,
+  kind: SectionKind,
+  weekday: Weekday,
+  start: string,
+  end: string,
+  room: string,
+  instructor: string,
+  seats_left: number,
+): Section => ({
+  id,
+  course_code: id.split('-')[0] ?? '',
+  kind,
+  number: id.split('-')[1] ?? '',
+  instructor,
+  capacity: 30,
+  enrolled: 30 - seats_left,
+  seats_left,
+  slots: [{ weekday, start, end, room }],
+})
+
+const bundle = (sections: Section[], over: Partial<SectionBundle> = {}): SectionBundle => ({
+  section_ids: sections.map((s) => s.id),
+  sections,
+  seats_left: Math.min(...sections.map((s) => s.seats_left)),
+  current: false,
+  fits: true,
+  pinned: false,
+  ...over,
+})
+
+const sectionsOfCourse = (
+  code: string,
+  title: string,
+  bundles: SectionBundle[],
+  over: Partial<CourseSections> = {},
+): CourseSections => ({
+  code,
+  title,
+  links_known: true,
+  bundles,
+  registered: [],
+  pins: [],
+  ...over,
+})
+
+const S351_N1 = section(
+  'INF351-01N',
+  'lecture',
+  'mon',
+  '10:30',
+  '12:20',
+  'C-201',
+  'Prof. S. Aigerim',
+  27,
+)
+const S351_N2 = section(
+  'INF351-02N',
+  'lecture',
+  'tue',
+  '15:30',
+  '17:20',
+  'C-202',
+  'Prof. K. Dana',
+  12,
+)
+const S351_P2 = section('INF351-02P', 'practice', 'wed', '13:30', '15:20', 'B-204', 'R. Yerlan', 9)
+const S351_P3 = section('INF351-03P', 'practice', 'thu', '15:30', '17:20', 'B-110', 'R. Yerlan', 4)
+const S361_N1 = section(
+  'INF361-01N',
+  'lecture',
+  'mon',
+  '13:30',
+  '15:20',
+  'C-305',
+  'Prof. A. Timur',
+  14,
+)
+const S361_P1 = section('INF361-01P', 'practice', 'tue', '13:30', '15:20', 'C-107', 'M. Aidar', 2)
+const S361_P2 = section('INF361-02P', 'practice', 'thu', '15:30', '17:20', 'C-110', 'M. Aidar', 11)
+const S361_P3 = section('INF361-03P', 'practice', 'fri', '10:30', '12:20', 'C-109', 'N. Aruzhan', 0)
+const S271_N1 = section(
+  'MAT271-01N',
+  'lecture',
+  'tue',
+  '10:30',
+  '12:20',
+  'A-105',
+  'Prof. T. Bolat',
+  29,
+)
+const S271_P1 = section('MAT271-01P', 'practice', 'thu', '13:30', '15:20', 'A-108', 'B. Samal', 18)
+const S271_P2 = section('MAT271-02P', 'practice', 'fri', '13:30', '15:20', 'A-108', 'B. Samal', 7)
+
+/** By course code. Pins and the registered sections are the plan's own, so a fixture can answer for its view. */
+export const COURSE_SECTIONS: Record<'INF351' | 'MAT271' | 'INF361', CourseSections> = {
+  INF351: sectionsOfCourse(
+    'INF351',
+    'Project Management',
+    [
+      bundle([S351_N1, S351_P2], { current: true }),
+      bundle([S351_N1, S351_P3]),
+      bundle([S351_N2, S351_P2], { fits: false }),
+      bundle([S351_N2, S351_P3], { fits: false }),
+    ],
+    { registered: ['INF351-01N', 'INF351-02P'] },
+  ),
+  MAT271: sectionsOfCourse('MAT271', 'Probability and Statistics', [
+    bundle([S271_N1, S271_P1], { current: true }),
+    bundle([S271_N1, S271_P2]),
+  ]),
+  INF361: sectionsOfCourse(
+    'INF361',
+    'Machine Learning',
+    [
+      bundle([S361_N1, S361_P1], { current: true }),
+      bundle([S361_N1, S361_P2]),
+      bundle([S361_N1, S361_P3], { fits: false }),
+    ],
+    { links_known: false },
+  ),
+}
+
+const courseFacts = (
+  over: Partial<CourseFacts> & Pick<CourseFacts, 'code' | 'title'>,
+): CourseFacts => ({
+  credits: 6,
+  ects: 6,
+  kind: 'mandatory',
+  department: 'Computer Science',
+  semester: 4,
+  requisites_text: null,
+  prerequisites_known: true,
+  requires: [],
+  corequires: [],
+  unlocks: [],
+  in_plan: false,
+  source: null,
+  eligible: true,
+  reason: 'Open to you',
+  reason_code: 'open',
+  params: {},
+  missing: [],
+  provisional_for: [],
+  sections: null,
+  ...over,
+})
+
+export const COURSE_FACTS: Record<'INF271' | 'INF355' | 'INF353', CourseFacts> = {
+  INF271: courseFacts({
+    code: 'INF271',
+    title: 'Operating Systems',
+    unlocks: [
+      { code: 'INF372', title: 'Operating Systems Security' },
+      { code: 'INF356', title: 'Computer Networks' },
+    ],
+    reason: 'Failed earlier; you can take it again',
+    reason_code: 'retake_failed',
+  }),
+  INF355: courseFacts({
+    code: 'INF355',
+    title: 'Computer Architecture',
+    semester: 5,
+    requires: [{ code: 'INF251', title: 'Digital Logic' }],
+    unlocks: [{ code: 'INF356', title: 'Computer Networks' }],
+    eligible: false,
+    reason: "Needs INF251, which you haven't passed yet",
+    reason_code: 'missing_prereq',
+    params: { codes: 'INF251' },
+    missing: [{ code: 'INF251', title: 'Digital Logic' }],
+  }),
+  INF353: courseFacts({
+    code: 'INF353',
+    title: 'Information Security',
+    credits: 3,
+    ects: 4,
+    semester: 5,
+    in_plan: true,
+    source: 'registered',
+    unlocks: [{ code: 'INF357', title: 'Cloud Security' }],
+    reason: 'You are registered for it in the portal',
+    reason_code: 'registered',
+  }),
+}
+
+export const SEAT_CHANGES: SeatChange[] = [
+  { section_id: 'INF361-01P', seats_before: 2, seats_after: 0 },
+  { section_id: 'INF351-03P', seats_before: 6, seats_after: 4 },
+]
+
 // ---------- the catalogue the preview page switches between ----------
 
 export interface PlanFixture {
@@ -839,7 +1053,7 @@ const REJECTED_ADD: OpResult = {
   ref: 'INF372',
   status: 'rejected',
   reason: 'not_eligible',
-  params: { codes: 'INF271' },
+  params: { missing: 'INF271' },
   message: "Needs INF271, which you haven't passed yet",
   confirm_id: null,
 }

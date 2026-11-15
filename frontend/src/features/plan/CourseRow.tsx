@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 
-import type { CourseSource, PlanCourse } from '@/api/types'
+import type { CourseSource, PlanCourse, PrereqRef } from '@/api/types'
 import type { IconName } from '@/components/icons/Icon'
+import { Icon } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
 
-import { courseTitle, jumpToCourse, reasonText, registeredSections } from './format'
+import { CourseFactsPanel } from './CourseFactsPanel'
+import { jumpToCourse, reasonText, registeredSections } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH, type PlanTone } from './tone'
@@ -33,6 +35,8 @@ export function CourseRow({
   children?: ReactNode
 }) {
   const { t, view, actions: cb } = usePlan()
+  const [factsOf, setFactsOf] = useState<string | null>(null)
+  const factsPanel = useId()
   const style = STATUS_STYLE[course.status]
   const registered = course.status === 'registered'
   const sections = registered ? registeredSections(view, course.code, t) : []
@@ -56,7 +60,13 @@ export function CourseRow({
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatusLine icon={style.icon} tone={style.tone}>
-              <StatusText course={course} sections={sections} />
+              <StatusText
+                course={course}
+                sections={sections}
+                factsOf={factsOf}
+                onFacts={(code) => setFactsOf((open) => (open === code ? null : code))}
+                panel={factsPanel}
+              />
             </StatusLine>
             {TAGGED_SOURCES.includes(course.source) && <Tag>{t.source[course.source]}</Tag>}
           </div>
@@ -65,6 +75,10 @@ export function CourseRow({
           {t.course.credits(course.credits)}
         </span>
       </div>
+
+      {factsOf && (
+        <CourseFactsPanel id={factsPanel} code={factsOf} onClose={() => setFactsOf(null)} />
+      )}
 
       {registered && sections.length === 0 && (
         <StatusLine icon="alert" tone="warning">
@@ -93,7 +107,17 @@ export function CourseRow({
   )
 }
 
-function StatusText({ course, sections }: { course: PlanCourse; sections: string[] }) {
+interface FactsLink {
+  factsOf: string | null
+  onFacts: (code: string) => void
+  panel: string
+}
+
+function StatusText({
+  course,
+  sections,
+  ...link
+}: { course: PlanCourse; sections: string[] } & FactsLink) {
   const { t } = usePlan()
   switch (course.status) {
     case 'available':
@@ -114,7 +138,7 @@ function StatusText({ course, sections }: { course: PlanCourse; sections: string
           {t.status.locked}
           {' · '}
           {course.missing.length > 0 ? (
-            <Refs prefix={t.status.lockedMissing} codes={course.missing} />
+            <Refs prefix={t.status.lockedMissing} refs={course.missing} {...link} />
           ) : (
             reasonText(course, t)
           )}
@@ -122,32 +146,38 @@ function StatusText({ course, sections }: { course: PlanCourse; sections: string
       )
     case 'provisional':
       return course.provisional_for.length > 0 ? (
-        <Refs prefix={t.status.provisional} codes={course.provisional_for} />
+        <Refs prefix={t.status.provisional} refs={course.provisional_for} {...link} />
       ) : (
         reasonText(course, t)
       )
   }
 }
 
-/** "не хватает INF271 Operating Systems, MAT101", each a jump to its own row when it has one. */
-function Refs({ prefix, codes }: { prefix: string; codes: string[] }) {
+/** "не хватает INF271 Operating Systems ⓘ, MAT101 ⓘ": a jump to the course's own row when the plan has one, and its facts under the row. */
+function Refs({
+  prefix,
+  refs,
+  factsOf,
+  onFacts,
+  panel,
+}: { prefix: string; refs: PrereqRef[] } & FactsLink) {
   const { t, view } = usePlan()
   const known = (code: string) =>
     view.courses.some((c) => c.code === code) || view.candidates.some((c) => c.code === code)
   return (
     <>
       {prefix}{' '}
-      {codes.map((code, i) => {
-        // The contract gives codes only: a prerequisite the plan holds nowhere shows as a bare code.
-        const label = [code, courseTitle(view, code)].filter(Boolean).join(' ')
+      {refs.map((ref, i) => {
+        const label = `${ref.code} ${ref.title}`
+        const open = factsOf === ref.code
         return (
-          <span key={code}>
+          <span key={ref.code}>
             {i > 0 && ', '}
-            {known(code) ? (
+            {known(ref.code) ? (
               <button
                 type="button"
                 title={t.jump}
-                onClick={() => jumpToCourse(code)}
+                onClick={() => jumpToCourse(ref.code)}
                 className="cursor-pointer font-medium underline underline-offset-2"
               >
                 {label}
@@ -155,6 +185,18 @@ function Refs({ prefix, codes }: { prefix: string; codes: string[] }) {
             ) : (
               <b className="font-medium">{label}</b>
             )}
+            <button
+              type="button"
+              aria-label={t.facts.open(ref.code)}
+              title={t.facts.open(ref.code)}
+              aria-expanded={open}
+              aria-controls={open ? panel : undefined}
+              onClick={() => onFacts(ref.code)}
+              // The ::after widens the touch target without making the status line taller.
+              className="relative ml-1 inline-flex cursor-pointer items-center rounded align-middle text-fg-muted hover:text-fg after:absolute after:-inset-2.5 after:content-['']"
+            >
+              <Icon name="doc" size={14} />
+            </button>
           </span>
         )
       })}

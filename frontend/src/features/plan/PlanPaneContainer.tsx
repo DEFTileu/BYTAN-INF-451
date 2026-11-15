@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/useAuth'
 
 import { PlanPane } from './PlanPane'
 import type { Lang, PlanActions } from './types'
+import { useCourseLookups } from './useCourseLookups'
 import { useElectiveOptions } from './useElectiveOptions'
 
 const TERM_KEY = 'bytan.planTerm'
@@ -43,6 +44,7 @@ export function PlanPaneContainer({ compact = false }: { compact?: boolean }) {
   const call = usePlanCall(term)
   const checklist = usePlanChecklist(term)
   const electives = useElectiveOptions(term)
+  const lookups = useCourseLookups(term)
 
   const run = (c: Parameters<typeof call.mutate>[0]) => call.mutate(c)
   const actions: PlanActions = {
@@ -61,6 +63,8 @@ export function PlanPaneContainer({ compact = false }: { compact?: boolean }) {
     onSelectAlternative: (id) => run(planCall.select(id)),
     onToggleChecklistRow: checklist.toggle,
     onRequestElectiveOptions: electives.request,
+    onRequestSections: lookups.requestSections,
+    onRequestFacts: lookups.requestFacts,
   }
 
   const failed = (terms.isError && !terms.data) || (view.isError && !view.data)
@@ -75,6 +79,9 @@ export function PlanPaneContainer({ compact = false }: { compact?: boolean }) {
       sync={call.data?.stale ? 'stale' : call.isError || checklist.isError ? 'failed' : null}
       results={call.data?.results}
       electiveOptions={electives.options}
+      sections={lookups.sections}
+      facts={lookups.facts}
+      seatChanges={call.data?.changed}
       compact={compact}
       onRetry={() => {
         void terms.refetch()
