@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import {
@@ -14,7 +14,11 @@ import { Icon } from '@/components/icons/Icon'
 import { IconButton, Segmented } from '@/components/ui/primitives'
 import { useAuth } from '@/features/auth/useAuth'
 import { ChatView } from '@/features/chat/ChatView'
+import { ChatViewV2 } from '@/features/chat/v2/ChatViewV2'
+import { CHAT } from '@/features/chat/v2/strings'
 import { useChatStream } from '@/features/chat/useChatStream'
+import { termLabel } from '@/features/plan/format'
+import { STRINGS } from '@/features/plan/strings'
 import { PlanPaneContainer } from '@/features/plan/PlanPaneContainer'
 import { ProfileDialog } from '@/features/profile/ProfileDialog'
 import { TimetablePane } from '@/features/timetable/TimetablePane'
@@ -26,6 +30,7 @@ import { ConversationHeader } from './ConversationHeader'
 import { creditsOf, latestCards, paneStatus, variantCodes } from './paneState'
 import { Sidebar } from './Sidebar'
 import { useMediaQuery } from './useMediaQuery'
+import { usePlannerV2, type FirstTurn } from './usePlannerV2'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
 
 type MobileTab = 'chat' | 'timetable'
@@ -39,6 +44,8 @@ const STATUS_DOT: Record<TimetableStatus, string> = {
 }
 
 export function WorkspacePage() {
+  // Read per render, not at import, so a test can switch the flag.
+  const plannerV2 = import.meta.env.VITE_PLANNER_V2 === 'true'
   const { chatId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -57,6 +64,23 @@ export function WorkspacePage() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
   // A pick belongs to one chat: variant ids are not unique across chats.
   const [picked, setPicked] = useState<{ chatId: string | undefined; id: string } | null>(null)
+
+  // v2: what the empty screen started (text or a button) waits in router state until the new chat has
+  // been greeted. Every hook below is inert while the flag is off.
+  const first = plannerV2 ? (location.state as { first?: FirstTurn } | null)?.first : undefined
+  const planner = usePlannerV2({
+    enabled: plannerV2,
+    chatId,
+    language: (account ?? profile.data?.me)?.language,
+    first,
+    onFirstTaken: useCallback(
+      () => navigate(location.pathname, { replace: true, state: null }),
+      [navigate, location.pathname],
+    ),
+    onShowPlan: useCallback(() => {
+      if (!desktop) setMobileTab('timetable')
+    }, [desktop]),
+  })
 
   // The empty state creates a chat, then lands on it with the first message in router state.
   // Sent once: StrictMode runs this effect twice.
@@ -92,16 +116,32 @@ export function WorkspacePage() {
   })
   const planCredits = creditsOf(plan, courses)
 
-  const title = chatId ? (chat.data?.title ?? 'New chat') : 'New chat'
-  const subtitle = !chatId
-    ? [me?.program, me?.year ? `year ${me.year}` : ''].filter(Boolean).join(' · ')
-    : streaming
-      ? 'Answering…'
-      : saved
-        ? 'Variant saved'
-        : variants.length
-          ? `${variants.length} variants`
-          : 'Ask about your plan'
+  const v2 = CHAT[planner.lang]
+  // The server names a v2 chat after its first turn; until then it is still "New chat" in the data.
+  const v2Title =
+    chat.data?.title && chat.data.title !== 'New chat' ? chat.data.title : v2.header.newChat
+  const title = plannerV2
+    ? chatId
+      ? v2Title
+      : v2.header.newChat
+    : chatId
+      ? (chat.data?.title ?? 'New chat')
+      : 'New chat'
+  const subtitle = plannerV2
+    ? planner.streaming
+      ? v2.header.answering
+      : planner.view
+        ? termLabel(planner.view.term, STRINGS[planner.lang])
+        : v2.header.noTerm
+    : !chatId
+      ? [me?.program, me?.year ? `year ${me.year}` : ''].filter(Boolean).join(' · ')
+      : streaming
+        ? 'Answering…'
+        : saved
+          ? 'Variant saved'
+          : variants.length
+            ? `${variants.length} variants`
+            : 'Ask about your plan'
 
   const startChat = (text: string) =>
     createChat.mutate(undefined, {
@@ -111,17 +151,18 @@ export function WorkspacePage() {
     if (chatId) send(payload)
     else startChat(payload.text)
   }
+  const startChatV2 = (turn: FirstTurn) =>
+    createChat.mutate(undefined, {
+      onSuccess: (c) => navigate(chatPath(c.id), { state: { first: turn } }),
+    })
   const goNew = () => navigate('/')
   const openChat = (id: string) => {
     setDrawerOpen(false)
     navigate(chatPath(id))
   }
 
-  // Read per render, not at import, so a test can switch the flag.
-  const plannerV2 = import.meta.env.VITE_PLANNER_V2 === 'true'
-
   const pane = plannerV2 ? (
-    <PlanPaneContainer compact={!desktop} />
+    <PlanPaneContainer compact={!desktop} planTerm={planner.planTerm} />
   ) : (
     <TimetablePane
       compact={!desktop}
@@ -138,7 +179,29 @@ export function WorkspacePage() {
       plan={plan}
     />
   )
-  const conversation = (
+  const conversation = plannerV2 ? (
+    <ChatViewV2
+      messages={planner.messages}
+      live={planner.live}
+      streaming={!!planner.streaming}
+      changes={planner.changes}
+      lang={planner.lang}
+      view={planner.view}
+      ready={!!planner.planTerm.term}
+      onSendText={(text) => (chatId ? planner.send({ text }) : startChatV2({ text }))}
+      onAction={(action, said) =>
+        chatId ? planner.send({ action }, said) : startChatV2({ action, said })
+      }
+      onStep={(step, said) =>
+        chatId
+          ? planner.send({ action: { question_id: 'next_step', option_ids: [step] } }, said)
+          : startChatV2({ action: { question_id: 'next_step', option_ids: [step] }, said })
+      }
+      onStop={planner.stop}
+      onRetry={planner.retry}
+      onJump={planner.jump}
+    />
+  ) : (
     <ChatView
       messages={messages}
       live={live}
@@ -221,15 +284,17 @@ export function WorkspacePage() {
       <div className="px-4 pt-1 pb-2">
         <Segmented<MobileTab>
           role="tablist"
-          label="View"
+          label={plannerV2 ? v2.tabs.label : 'View'}
           height={36}
           value={mobileTab}
           onChange={setMobileTab}
           items={[
-            { id: 'chat', label: 'Chat' },
+            { id: 'chat', label: plannerV2 ? v2.tabs.chat : 'Chat' },
             {
               id: 'timetable',
-              label: (
+              label: plannerV2 ? (
+                v2.tabs.plan
+              ) : (
                 <span className="flex items-center gap-1.5">
                   Timetable
                   <span
