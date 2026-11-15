@@ -84,7 +84,10 @@ class Settings:
     # Assistant v2 (spec docs/plans/semester-planner-agent.md §8): the agent that works on the server-side plan.
     # Off by default, so production keeps the v1 agent until the owner switches it on.
     assistant_v2: bool = os.getenv("BYTAN_ASSISTANT_V2", "false").lower() in ("1", "true", "yes", "on")
-    assistant_temperature: float = float(os.getenv("BYTAN_ASSISTANT_TEMPERATURE", "0.2"))
+    # "none" leaves temperature out: with require_parameters, some ZDR endpoints (Claude on Vertex/Bedrock) refuse it.
+    assistant_temperature: float | None = (
+        None if os.getenv("BYTAN_ASSISTANT_TEMPERATURE", "0.2").strip().lower() in ("", "none")
+        else float(os.getenv("BYTAN_ASSISTANT_TEMPERATURE", "0.2")))
     assistant_max_tokens: int = int(os.getenv("BYTAN_ASSISTANT_MAX_TOKENS", "700"))
 
     def check(self) -> None:
