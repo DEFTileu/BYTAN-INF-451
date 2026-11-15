@@ -450,3 +450,22 @@ def test_a_greeting_chat_is_titled_by_the_first_message_and_a_click_shows_the_bu
         db.refresh(chat)
         assert chat.title == "собери расписание"
         assert [m.text for m in chat.messages if m.role == "user"][-1] == "INF361 Machine Learning"
+
+
+def test_a_stopped_first_sentence_gets_one_more_round_told_why():
+    with SessionLocal() as db:
+        provider = scripted({"text": "Готово, в плане 99 кр."}, {"text": "Сделал."})
+        env = make_env(db, provider=provider, language="ru")
+        frames = run_turn(env, make_chat(db, env), text="очисти слот")
+    done = events(frames, "done")[0]["text"]
+    assert "Сделал." in done and "99" not in done and "Ответ остановлен" not in done
+    note = provider.seen[1]["messages"][-1]["content"]
+    assert note.startswith("[server: that answer was not shown") and "credits" in note
+
+
+def test_a_second_stopped_first_sentence_ends_in_the_summary():
+    with SessionLocal() as db:
+        env = make_env(db, provider=scripted({"text": "В плане 99 кр."}, {"text": "В плане 98 кр."}), language="ru")
+        frames = run_turn(env, make_chat(db, env), text="очисти слот")
+    done = events(frames, "done")[0]["text"]
+    assert "Ответ остановлен" in done and "98" not in done

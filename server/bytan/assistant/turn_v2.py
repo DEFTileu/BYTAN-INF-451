@@ -83,6 +83,7 @@ class Gate:
         self.locked: list[str] = []
         self.pointed = False
         self.violated = False
+        self.kinds: list[str] = []
         self.first_sentence_ms: int | None = None
         self.text = ""
 
@@ -101,7 +102,8 @@ class Gate:
             if not result.ok:
                 self.violated = True
                 self.ts.violations += 1
-                log.warning("fact_check_violation kinds=%s", ",".join(sorted({v.kind for v in result.violations})))
+                self.kinds = sorted({v.kind for v in result.violations})
+                log.warning("fact_check_violation kinds=%s", ",".join(self.kinds))
                 break
             self.relied.update(result.sources)
             self.locked += [c for c in result.locked if c not in self.locked]
@@ -292,6 +294,11 @@ def _log_turn(path: str, ts: TurnState, gate: Gate, rounds: int, usage: Counter,
         round(usage.get("cost", 0), 6) if usage.get("cost") else None, (error or {}).get("error"))
 
 
+RETRY_NOTE = ("[server: that answer was not shown. It stated something about {kinds} that no tool result of this turn "
+              "and no fact in <state> supports. If the student asked for a change that has not been made yet, call the "
+              "tool now. Otherwise answer again using only facts from <state> and tool results.]")
+
+
 async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], history: list[dict[str, str]],
                       view: PlanView, text: str, usage: Counter) -> AsyncIterator[tuple[str, dict]]:
     """The model loop (§8.2): up to 5 rounds and 8 tool calls, the plan event after every change, the text
@@ -306,6 +313,7 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
     calls_made = 0
     errors: Counter = Counter()
     pending: list[dict[str, Any]] = []
+    retried = False
     while ts.rounds < MAX_ROUNDS and not ts.stopped:
         ts.rounds += 1
         call_usage: dict[str, Any] = {}
@@ -336,6 +344,12 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
             usage["cached_tokens"] += (call_usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
             usage["cost"] += call_usage.get("cost") or 0
         if gate.violated:
+            # Nothing reached the student yet: one more round, told why, before the template summary takes over.
+            if not gate.text and not retried and ts.rounds < MAX_ROUNDS:
+                retried, gate.violated, gate.splitter = True, False, SentenceSplitter()
+                messages += [{"role": "assistant", "content": text_round},
+                             {"role": "user", "content": RETRY_NOTE.format(kinds=", ".join(gate.kinds))}]
+                continue
             ts.stopped = "violation"
             break
         if not pending:
