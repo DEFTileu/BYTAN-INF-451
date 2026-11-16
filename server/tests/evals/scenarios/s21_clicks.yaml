@@ -1,0 +1,17 @@
+# golden 21: clicks never call the model; each answers from a template and sends a plan event
+golden: 21
+turns:
+  - click: {purpose: choose_elective, ref: INF3XX, options: [INF361]}
+    expect: {model_calls: 0, events: [plan], reply_contains: [INF361], plan: {slots: {INF3XX: INF361}}}
+  - click: {purpose: next_step, options: ["show_alternatives"]}
+    expect: {model_calls: 0, events: [plan], question: choose_alternative}
+  - click: {purpose: choose_alternative, options: [A]}
+    expect: {model_calls: 0, events: [plan]}
+  - click: {purpose: pick_section, ref: "INF351:practice", options: [INF351-03P]}
+    expect: {model_calls: 0, events: [plan], plan: {pins: [INF351-03P]}}
+  - click: {purpose: choose_term, options: [s6]}
+expect:
+  model_calls: 0
+  events: [plan]
+  no_violations: true
+  plan: {term: s6, mode: preview}

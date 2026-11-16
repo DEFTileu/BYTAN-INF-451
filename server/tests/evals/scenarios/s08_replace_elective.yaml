@@ -1,0 +1,13 @@
+# golden 8: replacing an elective is one edit_plan through the slot
+golden: 8
+initial_ops:
+  - {op: choose_elective, slot: INF3XX, code: INF372}
+turns:
+  - text: "замени INF372 на INF361"
+    model:
+      - calls: [{name: edit_plan, arguments: {electives: [{slot: INF3XX, code: INF361}]}}]
+      - text: "Заменил INF372 на INF361 в слоте INF3XX. В плане 18 кр."
+expect:
+  tools_must: [edit_plan]
+  no_violations: true
+  plan: {slots: {INF3XX: INF361}, courses_exclude: [INF372], credits: 18}

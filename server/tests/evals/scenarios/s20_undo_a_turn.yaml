@@ -1,0 +1,19 @@
+# golden 20: a turn with a course and a wish is one undo step
+golden: 20
+turns:
+  - text: "добавь INF271 и пятница свободна"
+    model:
+      - calls:
+          - {name: edit_plan, arguments: {add: [INF271]}}
+          - {name: set_preferences, arguments: {free_days: [{day: fri, hard: true}]}}
+      - text: "Добавил INF271, пятница свободна. В плане 19 кр."
+    expect:
+      plan: {courses_include: [INF271], free_days_hard: [fri], can_undo: true}
+  - text: "верни как было"
+    model:
+      - calls: [{name: undo_last_change, arguments: {}}]
+      - text: "Откатил: INF271 и пожелание про пятницу убраны."
+expect:
+  tools_must: [edit_plan, set_preferences, undo_last_change]
+  no_violations: true
+  plan: {courses_exclude: [INF271], no_free_days: true, can_undo: false, version_changed: true}

@@ -57,6 +57,18 @@ def signed_in(client):
     return client
 
 
+@pytest.fixture(autouse=True)
+def assistant_flag_off(monkeypatch):
+    """The older chat tests describe the v1 agent, so BYTAN_ASSISTANT_V2 in the environment must not change
+    them; the v2 tests turn the flag on for themselves."""
+    from dataclasses import replace
+
+    from bytan.config import settings
+    from bytan.routes import chats
+
+    monkeypatch.setattr(chats, "settings", lambda: replace(settings(), assistant_v2=False))
+
+
 def ws_turn(client: TestClient, chat_id: str, body: dict) -> list[tuple[str, dict]]:
     """Runs one assistant turn over the chat WebSocket and returns its (event, data) frames."""
     events = []

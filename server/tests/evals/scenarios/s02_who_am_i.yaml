@@ -1,0 +1,14 @@
+# golden 2: "who am I" reads the academic record and shows the record card, not the plan card
+golden: 2
+turns:
+  - text: "кто я?"
+    model:
+      - calls: [{name: get_academic_record, arguments: {}}]
+      - text: "Ты на 3-м курсе Information Systems. Не сдан один курс, INF271, его можно взять на пересдачу. Сводка в карточке."
+expect:
+  tools_must: [get_academic_record]
+  language: ru
+  no_violations: true
+  cards: {include: [record], exclude: [course, locked, electives]}
+  cards_count: 1
+  plan: {version_unchanged: true}

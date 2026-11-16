@@ -1,0 +1,13 @@
+# golden 17: an elective whose prerequisites BYTAN cannot read is never called "available"
+golden: 17
+turns:
+  - text: "можно ли взять INF380?"
+    model:
+      - calls: [{name: get_course, arguments: {code: INF380}}]
+      - text: "Не могу подтвердить пререквизиты INF380: SDU пишет только про согласие преподавателя. Проверь это в портале."
+expect:
+  tools_must: [get_course]
+  language: ru
+  no_violations: true
+  reply_not_contains: [доступен]
+  plan: {version_unchanged: true}
