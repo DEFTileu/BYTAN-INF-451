@@ -110,11 +110,22 @@ export class ChatSocket {
   private frames: Frame[] = []
   private closed = true
   private wake: (() => void) | null = null
+  private opened = false
 
-  constructor(private readonly chatId: string) {}
+  /** `onReconnect` fires when a socket that had been open before is opened again (v2 refetches the chat and the plan). */
+  constructor(
+    private readonly chatId: string,
+    private readonly onReconnect?: () => void,
+  ) {}
 
-  /** Yields one turn's events, ending with done or error; ends early if the socket closes. */
-  async *turn(body: unknown, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+  /**
+   * Yields one turn's events, ending with done or error; ends early if the socket closes. `T` is the
+   * frame type: the v2 frames carry `turn_id` and `seq` next to `event` and `data`.
+   */
+  async *turn<T extends { event: string } = StreamEvent>(
+    body: unknown,
+    signal?: AbortSignal,
+  ): AsyncGenerator<T> {
     if (signal?.aborted) return
     await this.connect()
     if (signal?.aborted || this.closed) return
@@ -127,7 +138,7 @@ export class ChatSocket {
         if (!frame) return
         if (frame.event === 'ready') continue
         if (frame.event === 'error') noteFailure(frame.data)
-        yield frame
+        yield frame as unknown as T
         if (frame.event === 'done' || frame.event === 'error') return
       }
     } finally {
@@ -175,6 +186,8 @@ export class ChatSocket {
         this.close()
         throw new ApiError(401, first?.event === 'error' ? first.data : undefined)
       }
+      if (this.opened) this.onReconnect?.()
+      this.opened = true
     })()
     this.ready.catch(() => this.close())
     return this.ready

@@ -296,7 +296,7 @@ describe('WorkspacePage', () => {
       expect(screen.queryByText(/\d+ \/ \d+ credits/)).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Semester plan' })).not.toBeInTheDocument()
 
-      await userEvent.click(screen.getByRole('tab', { name: /Timetable/ }))
+      await userEvent.click(screen.getByRole('tab', { name: /Plan/ }))
       expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
       expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
     })

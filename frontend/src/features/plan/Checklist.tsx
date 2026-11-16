@@ -33,6 +33,7 @@ export function Checklist({ final }: { final: FinalSnapshot }) {
   return (
     <PaneSection
       title={t.checklist.title}
+      anchor="plan-checklist"
       aside={
         <span className="text-[13px] text-fg-muted">{t.checklist.progress(done, rows.length)}</span>
       }
