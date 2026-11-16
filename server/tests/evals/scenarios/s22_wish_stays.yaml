@@ -1,0 +1,17 @@
+# golden 22: a wish from turn 1 still holds when the timetable is built in turn 3
+golden: 22
+turns:
+  - text: "без пятницы"
+    model:
+      - calls: [{name: set_preferences, arguments: {free_days: [{day: fri, hard: true}]}}]
+      - text: "Пятница свободна."
+  - text: "а что с кредитами?"
+    model:
+      - text: "В плане 14 кр."
+  - text: "собери"
+    model:
+      - text: "Расписание собрано без пятницы, оно в панели справа."
+expect:
+  tools_must: [set_preferences]
+  no_violations: true
+  plan: {free_days_hard: [fri], days_exclude: [fri]}

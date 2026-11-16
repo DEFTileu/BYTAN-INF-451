@@ -1,0 +1,6 @@
+{
+  "description": "SDU answered 502 for INF352, so the course has no sections.",
+  "replace_sections": {
+    "INF352": []
+  }
+}

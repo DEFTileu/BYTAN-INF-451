@@ -1,0 +1,21 @@
+# golden 13: a section fills up after the checklist: refresh_seats offers a replacement and asks; nothing changes
+# until the click, and "Replace" refreshes the checklist
+golden: 13
+initial_ops:
+  - {op: choose_elective, slot: INF3XX, code: INF361}
+  - {op: pin, section_id: INF361-01P}
+  - finalize
+turns:
+  - text: "на INF361-01P мест нет"
+    seats: {INF361-01P: 0}
+    model:
+      - calls: [{name: refresh_seats, arguments: {}}]
+      - text: "Да, в INF361-01P мест нет. Есть замена без конфликтов, реши кнопкой."
+    expect:
+      question: confirm
+      plan: {version_unchanged: true, pins: [INF361-01P], final: true}
+  - click: {purpose: confirm, ref: "repair:$repair", options: [replace]}
+expect:
+  tools_must: [refresh_seats]
+  no_violations: true
+  plan: {final: true, final_outdated: false, pins: [INF361-02P], pins_exclude: [INF361-01P]}

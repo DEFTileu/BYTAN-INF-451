@@ -1,0 +1,11 @@
+# golden 23: the credit total is answered from <state>, with no tool
+golden: 23
+turns:
+  - text: "сколько у меня кредитов?"
+    model:
+      - text: "В плане 14 кр, ориентир 21."
+expect:
+  no_tools: true
+  language: ru
+  no_violations: true
+  plan: {version_unchanged: true}

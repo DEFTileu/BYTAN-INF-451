@@ -1,0 +1,15 @@
+# golden 30: add/drop in September: INF351 and INF352 are already registered; one of their sections is full. A new
+# elective is added around them, and "done" does not stop on the registered sections
+golden: 30
+overlay: add_drop
+initial_ops:
+  - {op: set_registered, code: INF351, section_ids: [INF351-01N, INF351-01P]}
+  - {op: set_registered, code: INF352, section_ids: [INF352-01N, INF352-01P, INF352-01L]}
+turns:
+  - click: {purpose: choose_elective, ref: INF3XX, options: [INF361]}
+    expect: {plan: {slots: {INF3XX: INF361}}}
+  - text: "готово"
+  - click: {purpose: confirm, ref: finalize, options: ["yes"]}
+expect:
+  no_violations: true
+  plan: {final: true, issues_exclude: [section_full, pinned_full, section_gone], registered_unchanged: [INF351, INF352]}

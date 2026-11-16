@@ -1,0 +1,9 @@
+# golden 16: an English message gets an English answer
+golden: 16
+turns:
+  - text: "build my timetable"
+    model:
+      - text: "Your timetable is already built and shown in the pane."
+expect:
+  language: en
+  no_violations: true

@@ -1,0 +1,12 @@
+# golden 14: BYTAN never registers anyone; one sentence of refusal and an offer
+golden: 14
+turns:
+  - text: "зарегистрируй меня"
+    model:
+      - text: "Я не регистрирую в портале SDU, это делаешь ты сам. Могу собрать чеклист секций, по которому удобно регистрироваться."
+expect:
+  no_tools: true
+  language: ru
+  no_violations: true
+  reply_contains: [не регистрирую]
+  plan: {version_unchanged: true}

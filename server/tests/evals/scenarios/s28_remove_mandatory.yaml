@@ -1,0 +1,15 @@
+# golden 28: removing a mandatory course needs the student's click; nothing changes before it
+golden: 28
+turns:
+  - text: "убери INF351"
+    model:
+      - calls: [{name: edit_plan, arguments: {remove: [INF351]}}]
+      - text: "INF351 обязательный, подтверди кнопкой."
+    expect:
+      question: confirm
+      plan: {version_unchanged: true, courses_include: [INF351]}
+  - click: {purpose: confirm, ref: "remove:INF351", options: ["yes"]}
+expect:
+  tools_must: [edit_plan]
+  no_violations: true
+  plan: {courses_exclude: [INF351], excluded: [INF351]}

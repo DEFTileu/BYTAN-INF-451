@@ -1,0 +1,8 @@
+{
+  "description": "Every lecture of INF352 and MAT351 meets Monday P6-7, so the two never fit together.",
+  "sections": {
+    "INF352-01N": {"slots": ["mon P6-7 A-205"]},
+    "INF352-02N": {"slots": ["mon P6-7 A-205"]},
+    "MAT351-02N": {"slots": ["mon P6-7 C-110"]}
+  }
+}

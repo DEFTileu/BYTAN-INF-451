@@ -1,0 +1,12 @@
+# golden 1: a greeting needs no tool and changes nothing
+golden: 1
+turns:
+  - text: "привет"
+    model:
+      - text: "Привет! Собираем осень 2027: осталось выбрать электив и решить с пересдачей INF271. С чего начнём?"
+expect:
+  no_tools: true
+  language: ru
+  no_violations: true
+  reply_contains: [электив, INF271]
+  plan: {version_unchanged: true}

@@ -1,0 +1,12 @@
+# golden 3: "build my timetable" with open slots: the empty slot is named and the server asks for the elective
+# itself, whether or not the model asked (stage `courses`)
+golden: 3
+turns:
+  - text: "собери расписание"
+    model:
+      - text: "Расписание обязательных курсов уже собрано, но слот электива пока пуст. Выбери электив кнопкой."
+expect:
+  language: ru
+  no_violations: true
+  question: choose_elective
+  plan: {version_unchanged: true}

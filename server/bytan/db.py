@@ -84,11 +84,14 @@ class SduSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+DEFAULT_CHAT_TITLE = "New chat"
+
+
 class ChatRow(Base):
     __tablename__ = "chats"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
-    title: Mapped[str] = mapped_column(String(80), default="New chat")
+    title: Mapped[str] = mapped_column(String(80), default=DEFAULT_CHAT_TITLE)
     meta: Mapped[str] = mapped_column(String(120), default="")
     variants: Mapped[list] = mapped_column(Json, default=list, doc="Latest Variant[] as dicts")
     saved: Mapped[dict | None] = mapped_column(Json, nullable=True, doc="SavedPlan as dict")

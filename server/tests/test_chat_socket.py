@@ -124,7 +124,7 @@ def test_ticket_opens_the_socket_from_an_allowed_site(signed_in, client, monkeyp
     from dataclasses import replace
     from bytan.routes import chats
     monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key=""))
-    monkeypatch.setattr(chats, "settings", lambda: replace(Settings(), allowed_origins=("https://bytan.example",)))
+    monkeypatch.setattr(chats, "settings", lambda: replace(Settings(), allowed_origins=("https://bytan.example",), assistant_v2=False))
     chat_id = new_chat(client)
     ticket = client.post(f"/api/chats/{chat_id}/socket").json()["ticket"]
     stranger = TestClient(app)  # no cookies: the ticket alone authenticates

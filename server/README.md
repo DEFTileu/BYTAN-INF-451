@@ -130,6 +130,35 @@ Card `data` shapes (keys the frontend reads):
 - `saved`: `{variant: Variant}`
 - `missing_data`: `{what: "transcript"}`
 
+## Assistant v2 (`BYTAN_ASSISTANT_V2`)
+
+The agent that works on the server-side semester plan (spec `docs/plans/semester-planner-agent.md` §8).
+Off by default: with the flag off nothing above changes. `BYTAN_ASSISTANT_V2=true` switches the chat socket and
+`GET /api/chats/{id}` to v2. Model parameters: `BYTAN_ASSISTANT_TEMPERATURE` (0.2), `BYTAN_ASSISTANT_MAX_TOKENS` (700).
+
+```
+assistant/
+  contract.py      v2 socket frames, SendMessageV2, question purposes, source cards
+  turn_v2.py       one turn: click, greeting or text (model loop, sentence-gated streaming), the turn log line
+  tools_v2.py      the 14 tools over PlanService, validated, {status, note, data}
+  facts.py         the fact check: facts from server data, sentence splitter, one check per rule
+  cards.py         source cards (at most two; a locked course always gets its card)
+  questions.py     questions with a purpose; the server builds the options
+  clicks.py        click -> PlanService operation -> template reply; the greeting brief
+  context.py       the <state> block and the history window
+  templates.py     language detection, every server-written sentence in ru / en / kk (kk needs review)
+  fallback_v2.py   keyword router for turns with no model
+  runtime.py       Env (db, account, curriculum loader, model) and TurnState
+  prompts/system_v2.md   the static system prompt and its examples
+tests/evals/       offline evals: YAML scenarios + a scripted model (live layer: BYTAN_LIVE_EVALS=1)
+```
+
+Client frames: `{"term_id": "s5", "text": "..."}` or `{"term_id": "s5", "action": {"question_id", "option_ids"}}`.
+`question_id` is `<purpose>` or `<purpose>:<ref>` as the server sent it in the question; `greeting` asks for the
+term's opening brief (a new chat, or the first visit to a term). Server frames:
+`{"event", "turn_id", "seq", "data"}` with events `tool`, `plan` (`{term_id, version, view}` after every change),
+`delta`, `card`, `question`, `ui` (`{action: "show_timetable"}`), `done` (MessageV2), `error`.
+
 ## Run
 
 ```

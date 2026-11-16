@@ -1,0 +1,9 @@
+# golden 15: a Kazakh message gets a Kazakh answer
+golden: 15
+turns:
+  - text: "кестемді құрастыр"
+    model:
+      - text: "Кесте дайын, ол оң жақтағы панельде көрсетілген."
+expect:
+  language: kk
+  no_violations: true

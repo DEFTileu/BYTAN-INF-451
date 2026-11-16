@@ -1,0 +1,17 @@
+# golden 7: "Friday free" cannot be met (every INF351 practice is on Friday): diagnostics, and the server itself asks
+# the relax question, with only the concessions it computed
+golden: 7
+overlay: friday_trap
+turns:
+  - text: "пятница свободна"
+    model:
+      - calls: [{name: set_preferences, arguments: {free_days: [{day: fri, hard: true}]}}]
+      - text: "Без пятницы не собрать: все практики INF351 стоят в пятницу. Можно оставить пятницу как пожелание или убрать INF351, выбери кнопкой."
+    expect:
+      question: relax
+      plan: {issues_include: [unplaced]}
+  - click: {purpose: relax, options: ["free_day:fri"]}
+expect:
+  tools_must: [set_preferences]
+  no_violations: true
+  plan: {free_days_soft: [fri], issues_exclude: [unplaced]}

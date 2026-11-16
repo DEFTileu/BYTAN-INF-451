@@ -1,0 +1,11 @@
+# golden 5: "no classes on Friday" is a hard wish, and the timetable has no Friday
+golden: 5
+turns:
+  - text: "без пар в пятницу"
+    model:
+      - calls: [{name: set_preferences, arguments: {free_days: [{day: fri, hard: true}]}}]
+      - text: "Готово: пятница свободна, занятия только с понедельника по четверг."
+expect:
+  tools_must: [set_preferences]
+  no_violations: true
+  plan: {free_days_hard: [fri], days_exclude: [fri]}

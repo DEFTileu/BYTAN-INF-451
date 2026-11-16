@@ -1,0 +1,19 @@
+{
+  "description": "Add/drop in September: INF351 and INF352 are already 'IP' (their sections stay in the data), INF351-01P has filled up, MAT351 and both slots are still open, and the semester-7 row INF474 is open with sections.",
+  "courses": {
+    "INF351": {"grade": "IP", "choosable": false},
+    "INF352": {"grade": "IP", "choosable": false},
+    "INF474": {"choosable": true}
+  },
+  "sections": {
+    "INF351-01P": {"seats": 0}
+  },
+  "replace_sections": {
+    "INF474": [
+      {"id": "INF474-01N", "instructor": "Dr. T. Ruslan", "cap": 50, "seats": 20, "slots": ["tue P8-9 C-210"], "children": ["INF474-01P"]},
+      {"id": "INF474-02N", "instructor": "Dr. T. Ruslan", "cap": 50, "seats": 12, "slots": ["thu P10-11 C-210"], "children": ["INF474-02P"]},
+      {"id": "INF474-01P", "instructor": "D. Saken", "cap": 25, "seats": 10, "slots": ["wed P5 C-211"]},
+      {"id": "INF474-02P", "instructor": "D. Saken", "cap": 25, "seats": 8, "slots": ["fri P8 C-211"]}
+    ]
+  }
+}
