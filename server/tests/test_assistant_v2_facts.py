@@ -2,7 +2,7 @@
 
 import pytest
 
-from bytan.assistant.facts import Facts, SentenceSplitter, check
+from bytan.assistant.facts import Facts, SentenceSplitter, check, claims_change
 
 
 def stream(*chunks: str) -> list[str]:
@@ -163,3 +163,37 @@ def test_the_servers_own_sentences_pass_its_own_check_in_every_language():
             splitter = SentenceSplitter()
             for sentence in splitter.feed(" ".join(ts.sentences) + " ") + splitter.flush():
                 assert kinds(sentence, ts.facts) == [], (lang, sentence)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Откатил: INF271 и пожелание про пятницу убраны.",
+    "Хорошо, вернул как было.",
+    "Добавил INF271 в план.",
+    "Убрала INF361.",
+    "Заменил INF361 на INF362, пятницу освободил.",
+    "I removed INF271 from the plan.",
+    "I've added INF271.",
+    "Undid the last change.",
+    "INF271 has been removed.",
+    "Мен INF271 қостым.",
+])
+def test_a_sentence_that_reports_a_change_as_done_claims_one(sentence):
+    assert claims_change(sentence)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Ничего не изменил: такого курса нет.",
+    "Я не добавил INF999, его нет в каталоге.",
+    "Ты добавил INF271 и освободил пятницу.",
+    "Раньше я добавил INF271.",
+    "INF271 уже в плане.",
+    "Хочешь, чтобы я убрал INF271?",
+    "Я бы заменил INF361 на INF362.",
+    "Могу добавить INF271.",
+    "INF361 вернулся в список.",
+    "I haven't changed the plan.",
+    "You added INF271 earlier.",
+    "If I removed INF271, Friday would be free.",
+])
+def test_a_question_a_negation_you_or_an_earlier_turn_claims_no_change(sentence):
+    assert not claims_change(sentence)

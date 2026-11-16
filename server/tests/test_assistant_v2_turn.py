@@ -14,7 +14,7 @@ from bytan.assistant.turn_v2 import SYSTEM_PROMPT, run_turn_v2
 from bytan.config import Settings
 from bytan.db import MessageRow, SessionLocal
 from bytan.plan_service import PlanService
-from bytan.schemas import SkipSlotOp
+from bytan.schemas import AddOp, SkipSlotOp
 from tests.assistant_v2 import events, make_chat, make_env, run_turn, scripted
 
 
@@ -478,3 +478,34 @@ def test_choosing_one_elective_by_click_asks_about_the_next_empty_slot():
         assert [(q["purpose"], q["ref"]) for q in events(frames, "question")] == [("choose_elective", "HUM3XX")]
         _, frames = clicked(db, ("choose_elective:INF3XX", ["INF361"]), setup=[[SkipSlotOp(slot="HUM3XX")]])
         assert events(frames, "question") == []
+
+
+def _undo_turn(db, provider):
+    env = make_env(db, provider=provider, language="ru")
+    chat = make_chat(db, env)
+    PlanService(db, env.account, env.loader).apply("s5", [AddOp(code="INF271")], "student", None, "setup")
+    return env, run_turn(env, chat, text="верни как было")
+
+
+def test_a_change_claimed_without_making_it_gets_one_more_round_told_why(caplog):
+    caplog.set_level(logging.INFO, logger="bytan.assistant")
+    claim = "Откатил: INF271 убран."
+    with SessionLocal() as db:
+        provider = scripted({"text": claim}, {"calls": [{"name": "undo_last_change", "arguments": {}}]}, {"text": claim})
+        env, frames = _undo_turn(db, provider)
+        assert "INF271" not in [c.code for c in PlanService(db, env.account, env.loader).view("s5").courses]
+    assert events(frames, "done")[0]["text"] == claim
+    notes = [m["content"] for m in provider.seen[-1]["messages"] if m["role"] == "user" and m["content"].startswith("[server:")]
+    assert len(notes) == 1 and "plan_change" in notes[0]
+    lines = [r.getMessage() for r in caplog.records]
+    assert any("fact_check_retry kinds=plan_change" in line for line in lines)
+    assert not any("fact_check_violation" in line for line in lines)  # retried, so no answer was stopped
+
+
+def test_a_change_claimed_twice_without_making_it_ends_in_the_summary(caplog):
+    caplog.set_level(logging.INFO, logger="bytan.assistant")
+    with SessionLocal() as db:
+        _, frames = _undo_turn(db, scripted({"text": "Откатил."}, {"text": "Вернул как было."}))
+    done = events(frames, "done")[0]["text"]
+    assert "Ответ остановлен" in done and "Вернул" not in done
+    assert sum("fact_check_violation kinds=plan_change" in r.getMessage() for r in caplog.records) == 1

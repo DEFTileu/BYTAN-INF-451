@@ -7,6 +7,7 @@ against it; `SentenceSplitter` cuts the stream into sentences so each is checked
 What it catches: course and section codes that no server data knows, times and weekdays that are not the
 section's, credits and seats that are not the course's or section's, and an "available" or "locked" verdict that
 disagrees with the course's status. What it cannot catch: claims without codes or numbers ("an easy course").
+`claims_change` finds a sentence that reports a plan change as done; the gate stops it when the turn changed nothing.
 
 A code is known when the plan view, a tool result or the student's own message names it, whatever the surrounding
 words say (`absorb`, `absorb_text`).
@@ -495,3 +496,34 @@ def _verdicts(sentence: str, ms: list[Mention], facts: Facts) -> list[Violation]
                 found.append(Violation("verdict", fact.code))
         previous = end
     return found
+
+
+# ---------- a change reported as done ----------
+
+# Past tense of a plan edit, first person or impersonal: "откатил", "убрала", "I removed", "Undid", "қостым".
+# shortcut: verbs only, no participles ("INF271 убран" also describes the plan as it stands); widen it if evals show misses.
+_DONE_RU = (r"(?:добави|убра|удали|откати|верну|отмени|замени|поменя|измени|постави|сня|сдвину|исключи|очисти|"
+            r"освободи|пересобра|закрепи|открепи)л(?:а|и)?|перен[её]с(?:ла|ли)?")
+_DONE_EN = r"added|removed|dropped|deleted|undid|undone|reverted|restored|replaced|swapped|changed|moved|cleared|freed|pinned|unpinned"
+_DONE_KK = r"қостым|алып\s+тастадым|өшірдім|қайтардым|болдырмадым|ауыстырдым|өзгерттім|қойдым|тазаладым|босаттым|бекіттім"
+CLAIM_RE = re.compile(rf"(?<!\w)(?:{_DONE_RU}|{_DONE_KK})(?!\w)|\bI(?:\s+have|['’]ve)?(?:\s+just)?\s+(?:{_DONE_EN}|put|set)\b|"
+                      rf"^\W*(?:done\W+)?(?:{_DONE_EN})\b|\b(?:has|have)\s+been\s+(?:{_DONE_EN})\b", re.I)
+# A question, or a word that puts the change in an earlier turn.
+NOT_NOW_RE = re.compile(r"\?|(?<!\w)(?:уже|ранее|раньше|прежде|до\s+этого|в\s+прошл\w*|already|earlier|before|previously|"
+                        r"last\s+time|бұрын|әлдеқашан|алдыңғы)(?!\w)", re.I)
+# Right before the verb: "не добавил", "я бы добавил", "чтобы я добавил", "if I added"; right after: "добавил бы".
+CLAIM_NOT_BEFORE = re.compile(r"(?<!\w)(?:не|ни|бы|чтобы|чтоб|если|if|once|when|unless|егер)\s+(?:\w+\s+)?$", re.I)
+CLAIM_NOT_AFTER = re.compile(r"^\s+(?:бы|nothing)(?!\w)", re.I)
+YOU_RE = re.compile(r"(?<!\w)(?:ты|вы|you|сен|сіз)(?!\w)", re.I)  # anywhere in the clause: "Ты добавил X и убрал Y"
+
+
+def claims_change(sentence: str) -> bool:
+    """The sentence reports a change to the plan as done. The gate lets it through only when this turn changed the plan."""
+    if NOT_NOW_RE.search(sentence):
+        return False
+    for m in CLAIM_RE.finditer(sentence):
+        before = sentence[:m.start()]
+        clause = re.split(r"[,;:—–]", before)[-1]
+        if not (CLAIM_NOT_BEFORE.search(before) or CLAIM_NOT_AFTER.match(sentence[m.end():]) or YOU_RE.search(clause)):
+            return True
+    return False

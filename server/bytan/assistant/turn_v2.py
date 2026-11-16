@@ -23,7 +23,7 @@ from bytan.assistant import cards, clicks, context, fallback_v2, llm, questions,
 from bytan.assistant.contract import (
     ChatV2, Frame, MessageV2, PlanEvent, QuestionV2, SendMessageV2, SourceCard, ToolTraceV2,
 )
-from bytan.assistant.facts import SentenceSplitter, check
+from bytan.assistant.facts import SentenceSplitter, Violation, check, claims_change
 from bytan.assistant.runtime import MAX_ROUNDS, MAX_TOOL_CALLS, MAX_TOOL_RETRIES, Env, ToolOut, TurnState
 from bytan.assistant.templates import detect_language, t
 from bytan.assistant.tools_v2 import envelope, execute, openai_tools
@@ -74,7 +74,8 @@ async def _in_thread(fn: Callable[..., Any], *args: Any) -> Any:
 
 class Gate:
     """Sentence-gated streaming (§8.9): text is held until a sentence ends, and the sentence goes to the student
-    only if it passes the fact check. Tracks what the sentences leaned on, for the source cards."""
+    only if it passes the fact check. A sentence that reports a plan change as done passes only when this turn
+    changed the plan. Tracks what the sentences leaned on, for the source cards."""
 
     def __init__(self, ts: TurnState, started: float):
         self.ts, self.started = ts, started
@@ -99,11 +100,12 @@ class Gate:
             if self.violated:
                 break
             result = check(s, self.ts.facts)
+            if self.ts.version == self.ts.version_start and claims_change(s):
+                result.violations.append(Violation("plan_change", ""))
             if not result.ok:
                 self.violated = True
                 self.ts.violations += 1
                 self.kinds = sorted({v.kind for v in result.violations})
-                log.warning("fact_check_violation kinds=%s", ",".join(self.kinds))
                 break
             self.relied.update(result.sources)
             self.locked += [c for c in result.locked if c not in self.locked]
@@ -296,7 +298,8 @@ def _log_turn(path: str, ts: TurnState, gate: Gate, rounds: int, usage: Counter,
 
 RETRY_NOTE = ("[server: that answer was not shown. It stated something about {kinds} that no tool result of this turn "
               "and no fact in <state> supports. If the student asked for a change that has not been made yet, call the "
-              "tool now. Otherwise answer again using only facts from <state> and tool results.]")
+              "tool now. Otherwise answer again using only facts from <state> and tool results, and describe a "
+              "change from an earlier turn as earlier.]")
 
 
 async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], history: list[dict[str, str]],
@@ -346,10 +349,12 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
         if gate.violated:
             # Nothing reached the student yet: one more round, told why, before the template summary takes over.
             if not gate.text and not retried and ts.rounds < MAX_ROUNDS:
+                log.warning("fact_check_retry kinds=%s", ",".join(gate.kinds))
                 retried, gate.violated, gate.splitter = True, False, SentenceSplitter()
                 messages += [{"role": "assistant", "content": text_round},
                              {"role": "user", "content": RETRY_NOTE.format(kinds=", ".join(gate.kinds))}]
                 continue
+            log.warning("fact_check_violation kinds=%s", ",".join(gate.kinds))
             ts.stopped = "violation"
             break
         if not pending:
