@@ -1,0 +1,139 @@
+{
+  "program": "Information Systems",
+  "today": "2027-08-12",
+  "departments": {
+    "INF": "Computer Science", "MAT": "Mathematics", "ENG": "Languages", "KAZ": "Languages",
+    "HUM": "Humanities", "PHI": "Humanities", "SOC": "Humanities", "PSY": "Humanities"
+  },
+  "curriculum": [
+    {"code": "MAT101", "title": "Calculus I", "sem": 1, "credits": 5, "ects": 6, "grade": "A-"},
+    {"code": "INF101", "title": "Programming Fundamentals", "sem": 1, "credits": 5, "ects": 6, "grade": "B+"},
+    {"code": "INF102", "title": "Introduction to Information Systems", "sem": 1, "credits": 4, "ects": 5, "grade": "A"},
+    {"code": "ENG101", "title": "Academic English I", "sem": 1, "credits": 4, "ects": 5, "grade": "B"},
+    {"code": "HUM101", "title": "History of Kazakhstan", "sem": 1, "credits": 3, "ects": 4, "grade": "B-"},
+    {"code": "KAZ101", "title": "Kazakh Language I", "sem": 1, "credits": 3, "ects": 4, "grade": "B"},
+
+    {"code": "MAT102", "title": "Calculus II", "sem": 2, "credits": 5, "ects": 6, "grade": "B", "req": "MAT 101"},
+    {"code": "INF111", "title": "Object-Oriented Programming", "sem": 2, "credits": 5, "ects": 6, "grade": "B", "req": "INF 101"},
+    {"code": "INF112", "title": "Discrete Mathematics", "sem": 2, "credits": 5, "ects": 6, "grade": "B-", "req": "MAT 101"},
+    {"code": "ENG102", "title": "Academic English II", "sem": 2, "credits": 4, "ects": 5, "grade": "B+", "req": "ENG 101"},
+    {"code": "PHI102", "title": "Philosophy", "sem": 2, "credits": 3, "ects": 4, "grade": "C+"},
+    {"code": "INF113", "title": "Computer Architecture", "sem": 2, "credits": 4, "ects": 5, "grade": "B", "req": "INF 101"},
+
+    {"code": "MAT201", "title": "Probability and Statistics", "sem": 3, "credits": 5, "ects": 6, "grade": "B-", "req": "MAT 102"},
+    {"code": "INF201", "title": "Data Structures and Algorithms", "sem": 3, "credits": 5, "ects": 7, "grade": "B", "req": "INF 111"},
+    {"code": "INF202", "title": "Databases", "sem": 3, "credits": 5, "ects": 7, "grade": "B+", "req": "INF 111"},
+    {"code": "INF271", "title": "Operating Systems", "sem": 3, "credits": 5, "ects": 7, "grade": "F", "req": "INF 113",
+     "sections": [
+       {"id": "INF271-01N", "instructor": "Dr. B. Yerlan", "cap": 60, "seats": 10, "slots": ["mon P1-2 C-301"], "children": ["INF271-01P"]},
+       {"id": "INF271-02N", "instructor": "Dr. B. Yerlan", "cap": 60, "seats": 25, "slots": ["wed P1-2 C-301"], "children": ["INF271-02P"]},
+       {"id": "INF271-01P", "instructor": "E. Madi", "cap": 25, "seats": 3, "slots": ["fri P1 C-304"]},
+       {"id": "INF271-02P", "instructor": "E. Madi", "cap": 25, "seats": 11, "slots": ["tue P4 C-304"]}
+     ]},
+    {"code": "ENG201", "title": "Technical English", "sem": 3, "credits": 4, "ects": 5, "grade": "B", "req": "ENG 102"},
+    {"code": "SOC203", "title": "Sociology", "sem": 3, "kind": "elective", "credits": 3, "ects": 4, "grade": "A-"},
+
+    {"code": "INF211", "title": "Web Technologies", "sem": 4, "credits": 5, "ects": 6, "grade": "B+", "req": "INF 111"},
+    {"code": "INF212", "title": "Computer Networks", "sem": 4, "credits": 5, "ects": 7, "grade": "C+", "req": "INF 113"},
+    {"code": "INF213", "title": "Systems Analysis and Design", "sem": 4, "credits": 5, "ects": 7, "grade": "B", "req": "INF 102"},
+    {"code": "MAT202", "title": "Linear Algebra", "sem": 4, "credits": 4, "ects": 6, "grade": "C", "req": "MAT 101"},
+    {"code": "INF214", "title": "Information Security Basics", "sem": 4, "credits": 4, "ects": 5, "grade": "B", "req": "INF 102"},
+    {"code": "PSY204", "title": "Psychology", "sem": 4, "kind": "elective", "credits": 3, "ects": 4, "grade": "A-"},
+
+    {"code": "INF351", "title": "Software Engineering", "sem": 5, "credits": 5, "ects": 7, "req": "INF 213", "choosable": true,
+     "sections": [
+       {"id": "INF351-01N", "instructor": "Dr. R. Temirov", "cap": 80, "seats": 22, "slots": ["mon P3-4 A-301"], "children": ["INF351-01P", "INF351-02P"]},
+       {"id": "INF351-02N", "instructor": "Dr. L. Karim", "cap": 80, "seats": 0, "slots": ["tue P3-4 A-301"], "children": ["INF351-03P"]},
+       {"id": "INF351-03N", "instructor": "Dr. R. Temirov", "cap": 60, "seats": 30, "slots": ["thu P1-2 A-302"], "children": ["INF351-03P", "INF351-04P"]},
+       {"id": "INF351-01P", "instructor": "S. Marat", "cap": 25, "seats": 12, "slots": ["wed P3 B-210"]},
+       {"id": "INF351-02P", "instructor": "S. Marat", "cap": 25, "seats": 1, "slots": ["wed P6 B-210"]},
+       {"id": "INF351-03P", "instructor": "K. Zhanar", "cap": 25, "seats": 9, "slots": ["thu P4 B-212"]},
+       {"id": "INF351-04P", "instructor": "K. Zhanar", "cap": 25, "seats": 14, "slots": ["fri P3 B-212"]}
+     ]},
+    {"code": "INF352", "title": "Enterprise Information Systems", "sem": 5, "credits": 5, "ects": 7, "req": "Databases", "choosable": true,
+     "sections": [
+       {"id": "INF352-01N", "instructor": "Dr. A. Bolat", "cap": 70, "seats": 18, "slots": ["tue P6-7 A-205"], "children": ["INF352-01P", "INF352-01L"]},
+       {"id": "INF352-02N", "instructor": "Dr. A. Bolat", "cap": 70, "seats": 2, "slots": ["wed P8-9 A-205"], "children": ["INF352-02P", "INF352-01L", "INF352-02L"]},
+       {"id": "INF352-01P", "instructor": "B. Aidos", "cap": 25, "seats": 15, "slots": ["thu P7 B-110"]},
+       {"id": "INF352-02P", "instructor": "B. Aidos", "cap": 25, "seats": 0, "slots": ["thu P8 B-110"]},
+       {"id": "INF352-01L", "instructor": "G. Dinara", "cap": 20, "seats": 10, "slots": ["mon P8-9 Lab-3"]},
+       {"id": "INF352-02L", "instructor": "G. Dinara", "cap": 20, "seats": 6, "slots": ["mon P10-11 Lab-3"]}
+     ]},
+    {"code": "MAT351", "title": "Optimization Methods", "sem": 5, "credits": 4, "ects": 6, "req": "MAT 202", "choosable": true,
+     "sections": [
+       {"id": "MAT351-01N", "instructor": "Dr. D. Sarsen", "cap": 90, "seats": 40, "slots": ["mon P6-7 C-110"], "children": ["MAT351-01P"]},
+       {"id": "MAT351-02N", "instructor": "Dr. D. Sarsen", "cap": 90, "seats": 33, "slots": ["tue P1-2 C-110"], "children": ["MAT351-01P", "MAT351-02P"]},
+       {"id": "MAT351-01P", "instructor": "N. Ayan", "cap": 30, "seats": 20, "slots": ["wed P8 C-201"]},
+       {"id": "MAT351-02P", "instructor": "N. Ayan", "cap": 30, "seats": 17, "slots": ["thu P2 C-201"]}
+     ]},
+    {"code": "INF3XX", "title": "Technical Elective", "sem": 5, "kind": "elective", "slot": "Technical elective", "credits": 4, "ects": 6, "choosable": true,
+     "options": [
+       {"code": "INF361", "title": "Machine Learning", "credits": 4, "ects": 6, "language": "English", "req": "INF 201, MAT 201",
+        "sections": [
+          {"id": "INF361-01N", "instructor": "Dr. M. Askar", "cap": 50, "seats": 8, "slots": ["tue P8-9 C-310"], "children": ["INF361-01P", "INF361-02P", "INF361-01L"]},
+          {"id": "INF361-01P", "instructor": "I. Rustem", "cap": 25, "seats": 2, "slots": ["thu P3 C-312"]},
+          {"id": "INF361-02P", "instructor": "I. Rustem", "cap": 25, "seats": 10, "slots": ["thu P9 C-312"]},
+          {"id": "INF361-01L", "instructor": "I. Rustem", "cap": 25, "seats": 10, "slots": ["wed P10-11 Lab-1"]}
+        ]},
+       {"code": "INF372", "title": "Web Development", "credits": 4, "ects": 6, "language": "Russian", "req": "INF 211",
+        "sections": [
+          {"id": "INF372-01N", "instructor": "Dr. Z. Nurgul", "cap": 45, "seats": 15, "slots": ["wed P4-5 C-105"], "children": ["INF372-01P"]},
+          {"id": "INF372-02N", "instructor": "Dr. Z. Nurgul", "cap": 45, "seats": 5, "slots": ["tue P8-9 C-105"], "children": ["INF372-02P"]},
+          {"id": "INF372-01P", "instructor": "Y. Olzhas", "cap": 25, "seats": 15, "slots": ["mon P9 C-107"]},
+          {"id": "INF372-02P", "instructor": "Y. Olzhas", "cap": 25, "seats": 5, "slots": ["wed P10 C-107"]}
+        ]},
+       {"code": "INF373", "title": "Mobile Application Development", "credits": 4, "ects": 6, "language": "Kazakh", "req": "INF 111, INF 211",
+        "sections": [
+          {"id": "INF373-01N", "instructor": "Dr. E. Daulet", "cap": 40, "seats": 20, "slots": ["thu P5-6 C-108"], "children": ["INF373-01P", "INF373-02P"]},
+          {"id": "INF373-01P", "instructor": "A. Merey", "cap": 20, "seats": 12, "slots": ["fri P2 L-12"]},
+          {"id": "INF373-02P", "instructor": "A. Merey", "cap": 20, "seats": 7, "slots": ["fri P5 L-12"]}
+        ]},
+       {"code": "INF380", "title": "Cloud Computing", "credits": 4, "ects": 6, "language": "Russian", "req": "Consent of the instructor",
+        "sections": [
+          {"id": "INF380-01N", "instructor": "Dr. S. Aigerim", "cap": 40, "seats": 25, "slots": ["tue P10-11 A-102"], "children": ["INF380-01P"]},
+          {"id": "INF380-01P", "instructor": "V. Timur", "cap": 20, "seats": 15, "slots": ["wed P9 A-104"]}
+        ]}
+     ]},
+    {"code": "HUM3XX", "title": "Humanities Elective", "sem": 5, "kind": "elective", "slot": "Humanities elective", "credits": 3, "ects": 4, "choosable": true,
+     "options": [
+       {"code": "HUM351", "title": "History of Science and Technology", "credits": 3, "ects": 4, "language": "Russian",
+        "sections": [
+          {"id": "HUM351-01N", "instructor": "Dr. K. Bakyt", "cap": 120, "seats": 35, "slots": ["mon P5 H-101", "thu P11 H-101"], "children": ["HUM351-01P"]},
+          {"id": "HUM351-02N", "instructor": "Dr. K. Bakyt", "cap": 120, "seats": 0, "slots": ["fri P6-7 H-101"], "children": ["HUM351-01P"]},
+          {"id": "HUM351-01P", "instructor": "R. Almas", "cap": 30, "seats": 20, "slots": ["wed P7 H-110"]}
+        ]},
+       {"code": "HUM352", "title": "Psychology of Communication", "credits": 3, "ects": 4, "language": "Kazakh",
+        "sections": [
+          {"id": "HUM352-01N", "instructor": "Dr. N. Saule", "cap": 100, "seats": 40, "slots": ["mon P1-2 H-102"], "children": ["HUM352-01P", "HUM352-02P"]},
+          {"id": "HUM352-01P", "instructor": "G. Asel", "cap": 30, "seats": 18, "slots": ["mon P11 H-111"]},
+          {"id": "HUM352-02P", "instructor": "G. Asel", "cap": 30, "seats": 9, "slots": ["thu P10 H-111"]}
+        ]},
+       {"code": "HUM353", "title": "World Literature", "credits": 3, "ects": 4, "language": "Russian",
+        "sections": [
+          {"id": "HUM353-01N", "instructor": "Dr. O. Aliya", "cap": 60, "seats": 1, "slots": ["thu P9-10 H-103"], "children": ["HUM353-01P"]},
+          {"id": "HUM353-01P", "instructor": "Sh. Kuanysh", "cap": 30, "seats": 1, "slots": ["mon P10 H-112"]}
+        ]}
+     ]},
+
+    {"code": "INF451", "title": "Project Management Information System", "sem": 6, "credits": 5, "ects": 7, "req": "INF 351"},
+    {"code": "INF453", "title": "Data Warehousing", "sem": 6, "credits": 5, "ects": 7, "req": "INF 202"},
+    {"code": "INF454", "title": "Software Testing and Quality Assurance", "sem": 6, "credits": 4, "ects": 6, "req": "INF 213"},
+    {"code": "INF455", "title": "Advanced Web Engineering", "sem": 6, "kind": "elective", "credits": 4, "ects": 6, "req": "INF 372"},
+    {"code": "INF4XX", "title": "Technical Elective", "sem": 6, "kind": "elective", "slot": "Technical elective (spring)", "credits": 4, "ects": 6,
+     "options": [
+       {"code": "INF456", "title": "Big Data Analytics", "credits": 4, "ects": 6, "language": "English", "req": "INF 361"},
+       {"code": "INF457", "title": "Cybersecurity Fundamentals", "credits": 4, "ects": 6, "language": "Russian", "req": "INF 212, INF 214"},
+       {"code": "INF458", "title": "Business Intelligence", "credits": 4, "ects": 6, "language": "Kazakh", "req": "INF 202"}
+     ]},
+
+    {"code": "INF471", "title": "Capstone Project I", "sem": 7, "credits": 6, "ects": 9, "req": "INF 451"},
+    {"code": "INF472", "title": "IT Governance", "sem": 7, "credits": 5, "ects": 7, "req": "INF 352"},
+    {"code": "INF462", "title": "Deep Learning", "sem": 7, "kind": "elective", "credits": 4, "ects": 6, "req": "INF 361"},
+    {"code": "INF474", "title": "Digital Entrepreneurship", "sem": 7, "kind": "elective", "credits": 4, "ects": 6, "req": "INF 102"},
+
+    {"code": "INF481", "title": "Capstone Project II", "sem": 8, "credits": 6, "ects": 9, "req": "INF 471"},
+    {"code": "INF482", "title": "Internship", "sem": 8, "credits": 6, "ects": 9, "req": "INF 471"},
+    {"code": "INF483", "title": "Professional Ethics", "sem": 8, "credits": 3, "ects": 4},
+    {"code": "INF484", "title": "Enterprise Architecture", "sem": 8, "kind": "elective", "credits": 4, "ects": 6, "req": "INF 352, INF 451"}
+  ]
+}
