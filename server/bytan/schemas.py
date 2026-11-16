@@ -131,7 +131,7 @@ class Course(BaseModel):
 ReasonCode = Literal[
     "open", "retake_open", "already_passed", "in_progress", "missing_prereq", "missing_coreq",
     "prereq_unknown", "no_course_data", "registered", "no_sections", "provisional", "not_offered",
-    "retake_failed", "debt_open", "earlier_open", "ahead_open", "elective_open",
+    "retake_failed", "debt_open", "earlier_open", "ahead_open", "elective_open", "option_unavailable",
 ]
 
 
@@ -389,7 +389,7 @@ OpReason = Literal[
     "already_in_plan", "not_in_curriculum", "already_passed", "in_progress", "not_eligible", "not_in_plan",
     "registered", "mandatory", "not_excluded", "unknown_slot", "electives_unavailable", "not_an_option",
     "unknown_section", "invalid_time", "unknown_alternative", "stale_proposal", "unknown_proposal",
-    "student_only", "not_registered", "not_a_bundle",
+    "student_only", "not_registered", "not_a_bundle", "option_unavailable", "provisional",
 ]
 
 
@@ -397,8 +397,8 @@ class OpResult(BaseModel):
     op: OpName
     ref: str = Field(description="The course code, slot or section the op was about")
     status: OpStatus
-    reason: Optional[OpReason] = Field(default=None, description="Why it was rejected or needs confirmation; the UI localises by this code")
-    params: dict[str, str] = Field(default_factory=dict, description="Values for the localised reason, e.g. codes")
+    reason: Optional[OpReason] = Field(default=None, description="Why it was rejected or needs confirmation; the UI localises by this code. 'provisional' on an applied add/choose_elective: it counts only if the prerequisites in params are passed")
+    params: dict[str, str] = Field(default_factory=dict, description="Values for the localised reason, e.g. codes; provisional: prerequisites (comma-separated codes)")
     message: str = Field(default="", description="English fallback")
     confirm_id: Optional[str] = Field(default=None, description="needs_confirmation: id of the deferred op, e.g. remove:INF351. The server asks the student with a card; only the student's own click on it (a remove sent as the student) applies it. The assistant can never confirm")
 
@@ -602,7 +602,7 @@ class StepItem(BaseModel):
     """One change of a history step. The UI localises by `code` and `params`; `note` carries free text in params.text."""
 
     code: StepCode
-    params: dict[str, str] = Field(default_factory=dict, description="add/remove/restore: code; choose_elective: slot, code; clear/skip/unskip: slot; pin/unpin: section; set_registered: code; select_alternative: id")
+    params: dict[str, str] = Field(default_factory=dict, description="add/remove/restore: code; choose_elective: slot, code; clear/skip/unskip: slot; pin/unpin: section; set_registered: code; select_alternative: id; set_preferences: one key per changed wish (free_days 'fri:hard,mon', earliest_start/latest_end 'HH:MM' with *_hard, minimize_gaps, avoid_instructors, prefer_instructors, interests, clear); dismiss_repair/apply_repair: proposal, replaced, with (section ids)")
 
 
 class LastStep(BaseModel):
@@ -665,6 +665,8 @@ class CourseFacts(BaseModel):
     params: dict[str, str] = Field(default_factory=dict)
     missing: list[PrereqRef] = Field(default_factory=list)
     provisional_for: list[PrereqRef] = Field(default_factory=list)
+    row_status: Optional[Literal["passed", "failed", "in_progress", "planned"]] = Field(
+        default=None, description="Only for a curriculum row with no course record: what the row itself says; sections is then None and reason_code no_course_data unless passed or in progress")
     sections: Optional[CourseSections] = None
 
 

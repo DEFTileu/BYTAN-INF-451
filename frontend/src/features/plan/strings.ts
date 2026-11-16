@@ -128,6 +128,8 @@ const ru = {
     student_only: () => 'секции, в которые вы записаны, поправляете только вы сами',
     not_registered: () => 'вы не записаны на этот курс в портале',
     not_a_bundle: () => 'портал не принимает такую комбинацию секций',
+    option_unavailable: () => 'портал сейчас не предлагает этот вариант',
+    provisional: (p: Params) => `при условии сдачи ${joined(p.prerequisites)}`,
   } as Record<OpReason, (p: Params) => string>,
   reason: {
     open: () => 'доступен',
@@ -154,6 +156,7 @@ const ru = {
     earlier_open: (p: Params) => `из ${p.semester ?? '?'}-го семестра, раньше планируемого`,
     ahead_open: (p: Params) => `из ${p.semester ?? '?'}-го семестра, в портале открыт уже сейчас`,
     elective_open: () => 'элективный курс семестра',
+    option_unavailable: () => 'портал сейчас не предлагает этот вариант',
   } as Record<ReasonCode, (p: Params) => string>,
 
   groups: {
@@ -623,6 +626,8 @@ const en: Strings = {
     student_only: () => 'only you can correct the sections you registered for',
     not_registered: () => 'you are not registered for this course in the portal',
     not_a_bundle: () => 'the portal does not accept that combination of sections',
+    option_unavailable: () => 'the portal does not offer this option now',
+    provisional: (p) => `provided you pass ${joined(p.prerequisites)}`,
   },
   reason: {
     open: () => 'available',
@@ -643,6 +648,7 @@ const en: Strings = {
     earlier_open: (p) => `from semester ${p.semester ?? '?'}, before the one you are planning`,
     ahead_open: (p) => `from semester ${p.semester ?? '?'}, open in the portal now`,
     elective_open: () => 'an elective of this semester',
+    option_unavailable: () => 'the portal does not offer this option now',
   },
 
   groups: {

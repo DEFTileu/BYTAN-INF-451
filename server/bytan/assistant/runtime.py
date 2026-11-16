@@ -100,8 +100,8 @@ class TurnState:
         return self._ctx[term_id]
 
     def today(self) -> date:
-        """The data's own "today" (the demo pins it); PlanContext does not carry it."""
-        return self.env.loader(False).today or date.today()
+        """The data's own "today" (the demo pins it), as the plan context carries it."""
+        return self.ctx().today
 
     def reload(self) -> None:
         """Seats were force-refreshed: read the data again."""

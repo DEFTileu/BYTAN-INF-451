@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
@@ -79,6 +79,7 @@ class PlanContext:
     courses: dict[str, Course]
     student: Student
     credit_limit: int
+    today: date  # the data's own date (the demo pins it), never read from the clock here
     # Keyed (curriculum semester, slot key in that semester); None means the options could not be loaded.
     elective_options: dict[tuple[int, str], list[ElectiveOption] | None] = field(default_factory=dict)
     seats_checked_at: datetime | None = None
@@ -234,7 +235,8 @@ class Elig:
 
 def _provisional(ctx: PlanContext) -> set[str]:
     """Prerequisites being taken now in a semester before the planned one count as met for now (§4.2)."""
-    return {r.code for r in ctx.rows if r.in_progress and r.semester < ctx.term.semester}
+    return {r.selected_code if r.is_slot and r.selected_code else r.code
+            for r in ctx.rows if r.in_progress and r.semester < ctx.term.semester}
 
 
 def _passed(ctx: PlanContext, code: str) -> bool:
@@ -250,6 +252,14 @@ def _eligibility(ctx: PlanContext, code: str, planned: set[str]) -> Elig:
 
 
 # ---------- operations ----------
+
+def _applied(op, ref: str, el: "Elig", message: str) -> OpResult:
+    """An add or a slot choice that went through; one that counts only if prerequisites in progress are passed says so."""
+    if el.eligible and el.provisional_for:
+        return _result(op, ref, "applied", "provisional", el.reason,
+                       params={"prerequisites": ",".join(sorted(el.provisional_for))})
+    return _result(op, ref, "applied", message=message if el.eligible else el.reason)
+
 
 def _result(op, ref: str, status: str, reason: str | None = None, message: str = "",
             confirm_id: str | None = None, params: dict[str, str] | None = None) -> OpResult:
@@ -289,7 +299,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         kind = ctx.req.candidate_kind(code)
         source = {"retakes": "retake", "debts": "debt", "ahead": "ahead"}.get(kind or "", "added")
         state.added.append(AddedCourse(code=code, source=source))
-        return _result(op, code, "applied", message=f"Added {code}" if el.eligible and not el.provisional_for else el.reason)
+        return _applied(op, code, el, f"Added {code}")
 
     if op.op == "remove":
         code = op.code.strip().upper()
@@ -341,7 +351,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
             if _passed(ctx, code):
                 return _result(op, op.slot, "rejected", "already_passed", f"You have already passed {code}")
             if not option.available:
-                return _result(op, op.slot, "rejected", "not_eligible", "The portal does not offer this option right now")
+                return _result(op, op.slot, "rejected", "option_unavailable", "The portal does not offer this option right now")
             el = _eligibility(ctx, code, set(in_plan))
             if el.eligible is False:
                 return _result(op, op.slot, "rejected", "not_eligible", el.reason, params=el.params)
@@ -349,8 +359,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
                 _drop_pins(state, ctx, current)
             state.slot_choices[op.slot] = code
             state.skipped_slots = [s for s in state.skipped_slots if s != op.slot]
-            return _result(op, op.slot, "applied",
-                           message=f"{code} fills {op.slot}" if el.eligible and not el.provisional_for else el.reason)
+            return _applied(op, op.slot, el, f"{code} fills {op.slot}")
         if op.op == "clear_elective":
             if current is None:
                 return _result(op, op.slot, "unchanged")
@@ -762,9 +771,11 @@ def step_text(item: StepItem) -> str:
             "choose_elective": f"{p.get('slot')}={p.get('code')}", "clear_elective": f"-{p.get('slot')}",
             "skip_slot": f"skip {p.get('slot')}", "unskip_slot": f"unskip {p.get('slot')}",
             "pin": f"pin {p.get('section')}", "unpin": f"unpin {p.get('section')}",
-            "set_registered": f"registered {p.get('code')}", "set_preferences": "preferences",
+            "set_registered": f"registered {p.get('code')}",
+            "set_preferences": "preferences: " + "; ".join(f"{k} {v}" for k, v in p.items()) if p else "preferences",
             "dismiss_repair": "keep as is", "select_alternative": f"variant {p.get('id')}",
-            "apply_repair": "replace sections", "note": p.get("text", "")}[item.code]
+            "apply_repair": f"replace {p['replaced']}" if p.get("replaced") else "replace sections",
+            "note": p.get("text", "")}[item.code]
 
 
 def record(history: list[HistoryStep], before: PlanState, turn_id: str, actor: Actor,
@@ -1061,17 +1072,46 @@ def course_sections(state: PlanState, ctx: PlanContext, code: str) -> CourseSect
                           registered=[s.id for s in state.registered.get(code, [])], pins=sorted(pins))
 
 
+def _unoffered(ctx: PlanContext, code: str) -> bool:
+    """The portal lists the course as an elective option but offers it in none of its slots right now."""
+    listed = [o for options in ctx.elective_options.values() for o in options or [] if o.code == code]
+    return bool(listed) and not any(o.available for o in listed)
+
+
+def _row_facts(state: PlanState, ctx: PlanContext, code: str, entry: Entry | None) -> CourseFacts | None:
+    """A curriculum row with no Course record (no prerequisite or section data): what the row itself says."""
+    row = next((r for r in ctx.rows if r.code == code and not r.is_slot), None)
+    if row is None:
+        return None
+    if row.passed:
+        eligible, reason, reason_code = False, f"You have already passed {code}", "already_passed"
+    elif row.in_progress:
+        eligible, reason, reason_code = False, f"You are taking {code} now", "in_progress"
+    else:
+        eligible, reason, reason_code = None, "BYTAN has no prerequisite or section data for this course. Check it in the SDU portal", "no_course_data"
+    status = "passed" if row.passed else "in_progress" if row.in_progress else "failed" if row.grade else "planned"
+    return CourseFacts(
+        code=code, title=row.title, credits=row.credits, ects=row.ects, kind=row.kind, department="",
+        semester=row.semester, requisites_text=row.requisites_text, prerequisites_known=False,
+        requires=[], corequires=[], unlocks=[], in_plan=entry is not None, source=entry.source if entry else None,
+        eligible=eligible, reason=reason, reason_code=reason_code, row_status=status, sections=None,
+    )
+
+
 def course_facts(state: PlanState, ctx: PlanContext, code: str) -> CourseFacts | None:
     """A course outside the plan view: its facts, the verdict with the provisional rule applied, what it
-    unlocks, and its sections. None when the data has no such course."""
+    unlocks, and its sections. A curriculum row with no course record answers from the row alone. None when
+    the data knows neither."""
     code = code.strip().upper()
     course = ctx.courses.get(code)
-    if course is None:
-        return None
     entries = composition(state, ctx)
     planned = {e.code for e in entries}
     entry = next((e for e in entries if e.code == code), None)
+    if course is None:
+        return _row_facts(state, ctx, code, entry)
     el = _eligibility(ctx, code, planned)
+    if el.eligible is not False and _unoffered(ctx, code):
+        el = Elig(False, "The portal does not offer this option right now", "option_unavailable")
     unlocks = sorted(c.code for c in ctx.courses.values() if code in c.requires and not _passed(ctx, c.code))
     return CourseFacts(
         code=code, title=course.title, credits=course.credits, ects=course.ects, kind=course.kind,

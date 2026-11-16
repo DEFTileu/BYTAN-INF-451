@@ -36,6 +36,7 @@ from bytan.domain.plan import (
     elective_view,
     from_v1,
     make_alternatives,
+    normalize_time,
     rebuild,
     record,
     select_alternative,
@@ -122,12 +123,44 @@ def context_from(data: CurriculumData, account, term_id: str) -> PlanContext:
     return PlanContext(
         term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=data.courses,
         student=student, credit_limit=account.credit_limit, elective_options=data.elective_options,
-        seats_checked_at=data.seats_checked_at,
+        seats_checked_at=data.seats_checked_at, today=today,
     )
 
 
-def describe_op(op: PlanOp) -> StepItem:
-    """One change of a history step, as a code the UI localises."""
+def _preference_params(op) -> dict[str, str]:
+    """The wishes a set_preferences op names, one key each, so the history can say which one changed."""
+    params: dict[str, str] = {}
+    if op.free_days is not None:
+        params["free_days"] = ",".join(f"{f.day}:hard" if f.hard else f.day for f in op.free_days)
+    for key in ("earliest_start", "latest_end"):
+        pref = getattr(op, key)
+        if pref is not None:
+            params[key] = normalize_time(pref.time) or pref.time
+            if pref.hard:
+                params[f"{key}_hard"] = "true"
+    if op.minimize_gaps is not None:
+        params["minimize_gaps"] = str(op.minimize_gaps).lower()
+    for key in ("avoid_instructors", "prefer_instructors", "interests"):
+        value = getattr(op, key)
+        if value is not None:
+            params[key] = ",".join(value)
+    if op.clear:
+        params["clear"] = ",".join(op.clear)
+    return params
+
+
+def _repair_params(proposal_id: str, proposal) -> dict[str, str]:
+    """The sections a replacement proposal swaps: the ones it takes out and the ones it puts in."""
+    params = {"proposal": proposal_id}
+    if proposal is not None and proposal.id == proposal_id:
+        params["replaced"] = ",".join(proposal.replaced)
+        params["with"] = ",".join(sorted({s for new in proposal.replaced.values() for s in new}))
+    return params
+
+
+def describe_op(op: PlanOp, state: PlanState | None = None) -> StepItem:
+    """One change of a history step, as a code the UI localises. `state` is the plan before the op: a repair
+    names its sections from the proposal held there."""
     name = op.op
     if name in ("add", "restore", "remove", "set_registered"):
         return StepItem(code=name, params={"code": op.code})
@@ -137,6 +170,10 @@ def describe_op(op: PlanOp) -> StepItem:
         return StepItem(code=name, params={"slot": op.slot})
     if name in ("pin", "unpin"):
         return StepItem(code=name, params={"section": op.section_id})
+    if name == "set_preferences":
+        return StepItem(code=name, params=_preference_params(op))
+    if name == "dismiss_repair":
+        return StepItem(code=name, params=_repair_params(op.proposal_id, state.repair if state else None))
     return StepItem(code=name)
 
 
@@ -208,7 +245,7 @@ class PlanService:
         history = opened.history
         if out.changed:
             if out.plan_changed:
-                applied = [describe_op(op) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
+                applied = [describe_op(op, before) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
                 history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, applied)
             self._save(opened, out.state, history)
             if any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
@@ -236,8 +273,10 @@ class PlanService:
                      turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
+        proposal = opened.state.repair
         new, result = apply_repair(opened.state, proposal_id, opened.ctx, self._clock())
-        return self._step(opened, new, result, turn_id, actor, StepItem(code="apply_repair"))
+        return self._step(opened, new, result, turn_id, actor,
+                          StepItem(code="apply_repair", params=_repair_params(proposal_id, proposal)))
 
     def refresh_seats(self, term_id: str) -> SeatRefresh:
         """Seats and the course list past every cache; offers a replacement for a section that filled up, and
