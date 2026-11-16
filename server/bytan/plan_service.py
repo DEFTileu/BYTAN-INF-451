@@ -1,0 +1,398 @@
+"""The plan service: one entry point for the REST routes and the assistant's tools (spec §7.2).
+
+It loads the curriculum data, reads the stored plan, lets the pure domain decide, and stores the result. The
+domain never sees the database; this module never decides a rule.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from bytan.catalog import Student
+from bytan.config import settings
+from bytan.db import Account, SemesterPlanHistoryRow, SemesterPlanRow
+from bytan.domain import timetable as timetable_module
+from bytan.domain.checklist import check_seats, finalize, set_done
+from bytan.domain.plan import (
+    HISTORY_LIMIT,
+    Actor,
+    HistoryStep,
+    PlanContext,
+    apply_ops,
+    apply_repair,
+    build_view,
+    composition,
+    course_facts,
+    course_sections,
+    elective_view,
+    from_v1,
+    make_alternatives,
+    rebuild,
+    record,
+    select_alternative,
+    sync_registered,
+    undo,
+)
+from bytan.domain.state import PlanState
+from bytan.domain.term import list_terms, make_term, normalize_slot_rows, requirements
+from bytan.schemas import (
+    Course,
+    CurriculumRow,
+    ElectiveOption,
+    CourseFacts,
+    CourseSections,
+    ElectiveOptionsView,
+    FinalizeResponse,
+    OpResult,
+    PlanDiff,
+    PlanOp,
+    PlanOpsResult,
+    PlanView,
+    Preferences,
+    SeatChange,
+    SeatRefresh,
+    StepItem,
+    TermList,
+)
+
+
+class CurriculumData(Protocol):
+    """What a curriculum data source hands the planner (the SDU adapter and the demo both build it). Declared
+    here by shape, so this module does not depend on which branch brings the concrete dataclass."""
+
+    program: str
+    rows: list[CurriculumRow]
+    courses: dict[str, Course]
+    # Keyed (curriculum semester, slot key within that semester); None means the options could not be loaded.
+    elective_options: dict[tuple[int, str], list[ElectiveOption] | None]
+    seats_checked_at: datetime | None
+    today: date | None
+
+
+# Loads the account's curriculum data; `refresh=True` forces seats and the course list past every cache.
+CurriculumLoader = Callable[[bool], CurriculumData]
+
+
+class PlanError(Exception):
+    """A request the service refuses. `view` is the fresh plan on a version conflict."""
+
+    def __init__(self, status: int, error: str, message: str, view: PlanView | None = None):
+        super().__init__(message)
+        self.status, self.error, self.message, self.view = status, error, message, view
+
+
+def semester_of(term_id: str) -> int:
+    match = re.fullmatch(r"s(\d{1,2})", term_id or "")
+    if not match or not 1 <= int(match.group(1)) <= 12:
+        raise ValueError(f"'{term_id}' is not a term id (expected s1..s12)")
+    return int(match.group(1))
+
+
+def student_from(data: CurriculumData, account) -> Student:
+    """The Student the rules need, built from the curriculum rows: a transcript of results (passed or failed;
+    'IP' is not a result) and the codes taken right now."""
+    rows = normalize_slot_rows(data.rows, data.courses)
+    transcript = [{"code": r.code, "grade": r.grade, "passed": r.passed}
+                  for r in rows if r.grade and not r.in_progress and r.grade.strip().upper() != "IP"]
+    return Student(program=data.program or account.program, year=account.year, credit_limit=account.credit_limit,
+                   transcript=transcript, in_progress=sorted({r.code for r in rows if r.in_progress}))
+
+
+def _source(account) -> str:
+    return "sdu" if getattr(account, "source", "") == "sdu" else "demo"
+
+
+def context_from(data: CurriculumData, account, term_id: str) -> PlanContext:
+    """The domain context of one term: its Term (mode is per term), the requirements of that semester, the
+    student and the data the plan is read against. `account` supplies the credit guide and the program."""
+    semester = semester_of(term_id)
+    today = data.today or date.today()
+    student = student_from(data, account)
+    rows = normalize_slot_rows(data.rows, data.courses)
+    term = make_term(semester, rows, today, _source(account))
+    return PlanContext(
+        term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=data.courses,
+        student=student, credit_limit=account.credit_limit, elective_options=data.elective_options,
+        seats_checked_at=data.seats_checked_at,
+    )
+
+
+def describe_op(op: PlanOp) -> StepItem:
+    """One change of a history step, as a code the UI localises."""
+    name = op.op
+    if name in ("add", "restore", "remove", "set_registered"):
+        return StepItem(code=name, params={"code": op.code})
+    if name == "choose_elective":
+        return StepItem(code=name, params={"slot": op.slot, "code": op.code})
+    if name in ("clear_elective", "skip_slot", "unskip_slot"):
+        return StepItem(code=name, params={"slot": op.slot})
+    if name in ("pin", "unpin"):
+        return StepItem(code=name, params={"section": op.section_id})
+    return StepItem(code=name)
+
+
+@dataclass
+class _Open:
+    """A plan read for one request: its row, the context it is read against, the state and the history."""
+
+    row: SemesterPlanRow
+    ctx: PlanContext
+    state: PlanState
+    history: list[HistoryStep]
+
+
+class PlanService:
+    def __init__(self, db: Session, account: Account, load: CurriculumLoader,
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+        self.db, self.account, self._load, self._clock = db, account, load, clock
+
+    # ---------- reading ----------
+
+    def terms(self) -> TermList:
+        data = self._load(False)
+        return list_terms(data.rows, data.today or date.today(), _source(self.account))
+
+    def view(self, term_id: str) -> PlanView:
+        opened = self._open(term_id)
+        self.db.commit()
+        return build_view(opened.state, opened.ctx, self._clock(), history=opened.history)
+
+    def electives(self, term_id: str, slot: str) -> ElectiveOptionsView:
+        opened = self._open(term_id)
+        self.db.commit()
+        result = elective_view(opened.state, opened.ctx, slot)
+        if result is None:
+            raise PlanError(404, "not_found", f"There is no slot {slot} with options in this semester")
+        return result
+
+    def context(self, term_id: str) -> PlanContext:
+        """The domain context a request reads this term's plan against (curriculum, student, courses), for
+        callers that need a rule outside the plan view. It does not change the plan."""
+        opened = self._open(term_id)
+        self.db.commit()
+        return opened.ctx
+
+    def course(self, term_id: str, code: str) -> CourseFacts:
+        opened = self._open(term_id)
+        self.db.commit()
+        result = course_facts(opened.state, opened.ctx, code)
+        if result is None:
+            raise PlanError(404, "not_found", f"There is no course {code.upper()} in the data")
+        return result
+
+    def sections(self, term_id: str, code: str) -> CourseSections:
+        opened = self._open(term_id)
+        self.db.commit()
+        result = course_sections(opened.state, opened.ctx, code)
+        if result is None:
+            raise PlanError(404, "not_found", f"There is no course {code.upper()} in the data")
+        return result
+
+    # ---------- changing ----------
+
+    def apply(self, term_id: str, ops: list[PlanOp], actor: Actor, expected_version: int,
+              turn_id: str | None = None) -> PlanOpsResult:
+        opened = self._open(term_id)
+        self._expect(opened, expected_version)
+        now, before = self._clock(), opened.state
+        out = apply_ops(opened.state, ops, opened.ctx, actor, now)
+        history = opened.history
+        if out.changed:
+            if out.plan_changed:
+                applied = [describe_op(op) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
+                history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, applied)
+            self._save(opened, out.state, history)
+            if any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
+                self._remember_preferences(out.state)
+        self.db.commit()
+        view = build_view(out.state, opened.ctx, now, out.build, history)
+        return PlanOpsResult(view=view, results=out.results, diff=_diff(before, out.state, opened.ctx))
+
+    def alternatives(self, term_id: str) -> PlanView:
+        opened = self._open(term_id)
+        new, outcome = make_alternatives(opened.state, opened.ctx)
+        if new is not opened.state:
+            self._save(opened, new, opened.history)
+        self.db.commit()
+        return build_view(new, opened.ctx, self._clock(), outcome, opened.history)
+
+    def select(self, term_id: str, alternative_id: str, expected_version: int | None = None,
+               turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
+        opened = self._open(term_id)
+        self._expect(opened, expected_version)
+        new, result = select_alternative(opened.state, alternative_id, self._clock())
+        return self._step(opened, new, result, turn_id, actor, StepItem(code="select_alternative", params={"id": alternative_id}))
+
+    def apply_repair(self, term_id: str, proposal_id: str, expected_version: int | None = None,
+                     turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
+        opened = self._open(term_id)
+        self._expect(opened, expected_version)
+        new, result = apply_repair(opened.state, proposal_id, opened.ctx, self._clock())
+        return self._step(opened, new, result, turn_id, actor, StepItem(code="apply_repair"))
+
+    def refresh_seats(self, term_id: str) -> SeatRefresh:
+        """Seats and the course list past every cache; offers a replacement for a section that filled up, and
+        says which seat counts moved (against what the cache held just before)."""
+        earlier = {s.id: s.seats_left for c in self._load(False).courses.values() for s in c.sections}
+        opened = self._open(term_id, refresh=True)
+        new = check_seats(opened.state, opened.ctx)
+        if new is not opened.state:
+            self._save(opened, new, opened.history)
+        self.db.commit()
+        planned = {e.code for e in composition(new, opened.ctx)}
+        changed = [SeatChange(section_id=s.id, seats_before=earlier[s.id], seats_after=s.seats_left)
+                   for code in sorted(planned) if code in opened.ctx.courses
+                   for s in opened.ctx.courses[code].sections if s.id in earlier and earlier[s.id] != s.seats_left]
+        return SeatRefresh(view=build_view(new, opened.ctx, self._clock(), history=opened.history), changed=changed)
+
+    def finalize(self, term_id: str, confirmed: bool, expected_version: int | None = None) -> FinalizeResponse:
+        opened = self._open(term_id, refresh=True)
+        self._expect(opened, expected_version)
+        now = self._clock()
+        new, result = finalize(opened.state, opened.ctx, confirmed, now)
+        if new is not opened.state:
+            self._save(opened, new, opened.history)
+        self.db.commit()
+        return FinalizeResponse(result=result, view=build_view(new, opened.ctx, now, history=opened.history))
+
+    def undo(self, term_id: str, actor: Actor = "student") -> PlanOpsResult:
+        """Back one step. `actor` is who asks; undoing writes no history step, so it changes nothing here."""
+        opened = self._open(term_id)
+        undone = undo(opened.state, opened.history)
+        if undone is None:
+            raise PlanError(409, "nothing_to_undo", "There is nothing to undo")
+        restored, history = undone
+        before = opened.state
+        self._save(opened, restored, history)
+        self.db.commit()
+        view = build_view(restored, opened.ctx, self._clock(), history=history)
+        return PlanOpsResult(view=view, results=[], diff=_diff(before, restored, opened.ctx))
+
+    def set_checklist(self, term_id: str, done: list[str]) -> PlanView:
+        """Ticks are a change of view: no history step and no new version (§4.4)."""
+        opened = self._open(term_id)
+        new = set_done(opened.state, done)
+        if new is not opened.state:
+            self._save(opened, new, opened.history)
+        self.db.commit()
+        return build_view(new, opened.ctx, self._clock(), history=opened.history)
+
+    # ---------- storage ----------
+
+    def _open(self, term_id: str, refresh: bool = False) -> _Open:
+        try:
+            semester_of(term_id)
+        except ValueError as error:
+            raise PlanError(404, "unknown_term", str(error)) from error
+        data = self._load(refresh)
+        listed = list_terms(data.rows, data.today or date.today(), _source(self.account))
+        if term_id not in {t.term_id for t in listed.terms}:
+            raise PlanError(404, "unknown_term", f"{term_id} is not a semester you can plan now")
+        ctx = context_from(data, self.account, term_id)
+        now = self._clock()
+        row = self._row(term_id)
+        if row is None:
+            state = PlanState(term_id=term_id,
+                              preferences=from_v1(Preferences.model_validate(self.account.preferences or {})))
+            rebuild(state, ctx, now)
+            row = self._create(state)
+        state = PlanState.model_validate(row.state)
+        history = self._history(row)
+        opened = _Open(row, ctx, state, history)
+        # What the portal says comes first: a course that turned 'IP' joins `registered` (a fact, no history step),
+        # and a plan opened as a preview gets its timetable once its sections exist.
+        synced = sync_registered(state, ctx, now)
+        if ctx.live and synced.timetable.built_at is None:
+            synced = synced.model_copy(deep=True)
+            rebuild(synced, ctx, now)
+            synced.version += 1
+        if synced is not state:
+            self._save(opened, synced, history)
+            opened.state = synced
+        return opened
+
+    def _row(self, term_id: str) -> SemesterPlanRow | None:
+        return self.db.scalars(select(SemesterPlanRow).where(
+            SemesterPlanRow.account_id == self.account.id, SemesterPlanRow.term_id == term_id).with_for_update()
+        ).first()
+
+    def _create(self, state: PlanState) -> SemesterPlanRow:
+        row = SemesterPlanRow(account_id=self.account.id, term_id=state.term_id,
+                              state=state.model_dump(mode="json"), version=state.version)
+        self.db.add(row)
+        try:
+            self.db.flush()
+        except IntegrityError:  # another request created it first: use theirs
+            self.db.rollback()
+            existing = self._row(state.term_id)
+            if existing is None:
+                raise
+            return existing
+        return row
+
+    def _history(self, row: SemesterPlanRow) -> list[HistoryStep]:
+        rows = self.db.scalars(select(SemesterPlanHistoryRow).where(SemesterPlanHistoryRow.plan_id == row.id)
+                               .order_by(SemesterPlanHistoryRow.id)).all()
+        return [HistoryStep(turn_id=r.turn_id, actor=r.actor, state=PlanState.model_validate(r.state),
+                            summary=[StepItem.model_validate(x) if isinstance(x, dict)
+                                     else StepItem(code="note", params={"text": str(x)}) for x in r.summary or []])
+                for r in rows]
+
+    def _save(self, opened: _Open, state: PlanState, history: list[HistoryStep]) -> None:
+        row = opened.row
+        row.state, row.version, row.updated_at = state.model_dump(mode="json"), state.version, self._clock()
+        if history != opened.history:
+            for old in self.db.scalars(select(SemesterPlanHistoryRow).where(SemesterPlanHistoryRow.plan_id == row.id)):
+                self.db.delete(old)
+            self.db.flush()
+            for step in history[-HISTORY_LIMIT:]:
+                self.db.add(SemesterPlanHistoryRow(plan_id=row.id, turn_id=step.turn_id, version=step.state.version,
+                                                   state=step.state.model_dump(mode="json"), actor=step.actor,
+                                                   summary=[i.model_dump(mode="json") for i in step.summary]))
+        opened.state, opened.history = state, history
+        self.db.flush()
+
+    def _step(self, opened: _Open, new: PlanState, result: OpResult, turn_id: str | None, actor: Actor,
+              summary: StepItem) -> PlanOpsResult:
+        history, before = opened.history, opened.state
+        if result.status == "applied":
+            history = record(history, before, turn_id or uuid.uuid4().hex, actor, summary)
+            self._save(opened, new, history)
+        self.db.commit()
+        view = build_view(new, opened.ctx, self._clock(), history=history)
+        return PlanOpsResult(view=view, results=[result], diff=_diff(before, new, opened.ctx))
+
+    def _expect(self, opened: _Open, expected: int | None) -> None:
+        if expected is not None and expected != opened.state.version:
+            self.db.commit()  # keep what the open itself synced
+            view = build_view(opened.state, opened.ctx, self._clock(), history=opened.history)
+            raise PlanError(409, "version_conflict", "The plan changed; here is the current one", view)
+
+    def _remember_preferences(self, state: PlanState) -> None:
+        """The plan's wishes are the defaults for the next plan, in the account's v1 shape (§4.6)."""
+        prefs = state.preferences
+        self.account.preferences = Preferences(
+            earliest_start=prefs.earliest_start.time if prefs.earliest_start else None,
+            free_days=[f.day for f in prefs.free_days]).model_dump(mode="json")
+
+
+def _diff(before: PlanState, after: PlanState, ctx: PlanContext) -> PlanDiff:
+    old, new = composition(before, ctx), composition(after, ctx)
+    old_codes, new_codes = {e.code for e in old}, {e.code for e in new}
+    old_ids, new_ids = set(before.timetable.section_ids), set(after.timetable.section_ids)
+    return PlanDiff(courses_added=sorted(new_codes - old_codes), courses_removed=sorted(old_codes - new_codes),
+                    sections_added=sorted(new_ids - old_ids), sections_removed=sorted(old_ids - new_ids),
+                    credits_before=sum(e.credits for e in old), credits_after=sum(e.credits for e in new))
+
+
+# The search limit is a setting; the domain reads its module default at call time.
+timetable_module.NODE_CAP = settings().planner_node_cap

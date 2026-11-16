@@ -74,7 +74,8 @@ def test_cached_sections_hold_only_shared_fields(client, sdu):
     sign_in(client, sdu)
     _get(client, _probe())
     cached = sdu_live.sections_cache._entries["INF351"][1]
-    shared = {"id", "course_code", "kind", "number", "instructor", "capacity", "enrolled", "seats_left", "slots"}
+    shared = {"id", "course_code", "kind", "number", "instructor", "capacity", "enrolled", "seats_left", "slots",
+              "children", "fetched_at", "forced"}
     assert cached and all(set(s.model_dump()) == shared for s in cached)
 
 
