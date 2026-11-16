@@ -402,6 +402,10 @@ def _status(found: CourseFacts) -> str:
         return "passed"
     if found.reason_code == "in_progress":
         return "in_progress"
+    if found.row_status:  # a study-plan row with no course record: nothing to judge it by
+        return "no_data"
+    if found.reason_code == "option_unavailable":  # not offered this term, though no prerequisite is missing
+        return "no_sections"
     if found.eligible is False:
         return "locked"
     if found.eligible is None:
@@ -538,7 +542,7 @@ def _course_facts(ts: TurnState, view: PlanView, code: str, source: str) -> tupl
 
     chain = [node(r.code, 1) for r in found.requires if status == "locked"]
     opens = _refs(found.unlocks[:6])
-    summary = _section_counts(found.sections)
+    summary = _section_counts(found.sections) if found.sections is not None else None  # unknown, not zero
     facts = {"code": code, "title": found.title, "credits": found.credits, "kind": found.kind,
              "semester": found.semester, "in_plan": found.in_plan, "source": found.source, "status": status,
              "reason": found.reason, "reason_code": found.reason_code, "params": found.params,

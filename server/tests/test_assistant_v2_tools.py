@@ -431,3 +431,41 @@ def test_a_set_preferences_step_in_the_history_names_the_wishes_it_changed():
         assert [(i.code, i.params) for i in step.items] == [
             ("set_preferences", {"free_days": "fri:hard", "earliest_start": "10:00"})]
 
+
+
+def _ts_on(db, change):
+    """A turn state whose demo data gets `change` on every load."""
+    env, demo = make_env(db), DemoLoader()
+
+    def load(refresh: bool):
+        data = demo(refresh)
+        change(data)
+        return data
+
+    env.loader = load
+    ts = TurnState(env, "s5", "en")
+    ts.current_view()
+    return ts
+
+
+def test_a_study_plan_row_with_no_course_record_has_no_data_rather_than_zero_sections():
+    with SessionLocal() as db:
+        ts = _ts_on(db, lambda data: data.courses.pop("INF484"))
+        out = run_tool(ts, "get_course", '{"code": "INF484"}')
+        assert (out.data["status"], out.data["reason_code"], out.data["sections"]) == ("no_data", "no_course_data", None)
+        assert (out.card.kind, out.card.data["sections"]) == ("course", None)
+        assert ts.facts.courses["INF484"].verdict == "neutral"
+
+
+def test_an_option_the_portal_does_not_offer_is_not_shown_as_locked():
+    def unoffer(data):
+        for options in data.elective_options.values():
+            for option in options or []:
+                option.available = option.available and option.code != "INF373"
+
+    with SessionLocal() as db:
+        ts = _ts_on(db, unoffer)
+        out = run_tool(ts, "get_course", '{"code": "INF373"}')
+        assert (out.data["status"], out.data["reason_code"]) == ("no_sections", "option_unavailable")
+        assert out.data["prerequisite_chain"] == [] and out.card.kind == "course"
+        assert ts.facts.courses["INF373"].verdict == "neutral"
