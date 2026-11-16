@@ -43,6 +43,13 @@ export interface Placed {
   lane: 0 | 1
 }
 
+/** Makes the meetings of a grid clickable; `selected` is the section id the caller is showing. */
+export interface MeetingPick {
+  onPick: (meeting: Meeting) => void
+  canPick: (meeting: Meeting) => boolean
+  selected: string | null
+}
+
 export function dayIndex(weekday: Weekday): number {
   return DAYS.indexOf(weekday as (typeof DAYS)[number])
 }

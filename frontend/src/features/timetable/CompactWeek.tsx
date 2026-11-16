@@ -1,4 +1,5 @@
-import { PERIODS, WEEKDAY_LABEL } from '@/lib/periods'
+import type { Lang } from '@/features/plan/types'
+import { PERIODS } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 import { cn } from '@/lib/cn'
 
@@ -6,12 +7,13 @@ import {
   boxStyle,
   COMPACT_ROW,
   DAYS,
-  KIND_SHORT,
-  meetingLabel,
   openSlots,
+  type MeetingPick,
   type Placed,
 } from './layout'
+import { gridText } from './gridText'
 import { kindStyle } from './kindStyle'
+import { MeetingBox } from './MeetingBox'
 
 const TOTAL = PERIODS.length * COMPACT_ROW - 4
 const ROWS_BAND =
@@ -22,11 +24,16 @@ export function CompactWeek({
   placed,
   plan,
   building,
+  pick,
+  lang,
 }: {
   placed: Placed[]
   plan: string[]
   building: boolean
+  pick?: MeetingPick
+  lang?: Lang
 }) {
+  const text = gridText(lang)
   const slots = building ? openSlots(placed) : []
   return (
     <div className="rounded-2xl border border-line bg-surface py-2 pr-2">
@@ -37,7 +44,7 @@ export function CompactWeek({
         <div />
         {DAYS.map((d) => (
           <div key={d} className="pb-1 text-center text-xs font-semibold text-fg-muted">
-            {WEEKDAY_LABEL[d]}
+            {text.day(d)}
           </div>
         ))}
         <div className="relative font-mono text-[10px] text-fg-subtle" style={{ height: TOTAL }}>
@@ -60,6 +67,8 @@ export function CompactWeek({
                   p={p}
                   plan={plan}
                   index={i}
+                  pick={pick}
+                  text={text}
                 />
               ) : null,
             )}
@@ -83,13 +92,25 @@ export function CompactWeek({
   )
 }
 
-function CompactBlock({ p, plan, index }: { p: Placed; plan: string[]; index: number }) {
+function CompactBlock({
+  p,
+  plan,
+  index,
+  pick,
+  text,
+}: {
+  p: Placed
+  plan: string[]
+  index: number
+  pick?: MeetingPick
+  text: ReturnType<typeof gridText>
+}) {
   const { meeting: m } = p
   const k = kindStyle(m.kind, toneOf(m.course_code, plan), p.clash)
   return (
-    <div
-      role="group"
-      aria-label={meetingLabel(m)}
+    <MeetingBox
+      meeting={m}
+      pick={pick}
       className={cn(
         'anim-land absolute box-border overflow-hidden rounded-md px-1 py-0.5 text-[11px] leading-tight',
         k.className,
@@ -97,7 +118,7 @@ function CompactBlock({ p, plan, index }: { p: Placed; plan: string[]; index: nu
       style={{ ...k.style, ...boxStyle(p, COMPACT_ROW, 4), animationDelay: `${index * 30}ms` }}
     >
       <span className="block truncate font-semibold">{m.course_code}</span>
-      <span className="block truncate">{KIND_SHORT[m.kind]}</span>
-    </div>
+      <span className="block truncate">{text.kindShort(m.kind)}</span>
+    </MeetingBox>
   )
 }

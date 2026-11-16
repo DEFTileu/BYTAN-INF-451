@@ -8,6 +8,7 @@ import { AuthContext } from '@/features/auth/authContext'
 import type { Chat, Message, Variant } from '@/api/types'
 import { ASSISTANT_REPLY, ME, PROFILE, VARIANT, chatFixture } from '@/features/chat/fixtures'
 import { WorkspacePage } from './WorkspacePage'
+import { TERMS, fixture } from '@/features/plan/fixtures'
 import { installFakeSockets, liveSocket } from '@/test/fakeSocket'
 
 const withId = (id: string): Variant => ({ ...VARIANT, id })
@@ -92,6 +93,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('WorkspacePage', () => {
@@ -100,12 +102,16 @@ describe('WorkspacePage', () => {
     expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
     cleanup()
     renderAt('/', { ...ME, source: 'sdu' })
-    expect(screen.queryByText(/Demo data.*sample courses and student profile/i)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Demo data.*sample courses and student profile/i),
+    ).not.toBeInTheDocument()
   })
 
   it('shows the demo notice on mobile', () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({
-      matches: false, addEventListener: () => {}, removeEventListener: () => {},
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
     } as unknown as MediaQueryList)
     renderAt('/')
     expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
@@ -240,5 +246,59 @@ describe('WorkspacePage', () => {
         'true',
       ),
     )
+  })
+  describe('the semester plan pane flag', () => {
+    const mobile = () =>
+      vi.spyOn(window, 'matchMedia').mockReturnValue({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      } as unknown as MediaQueryList)
+
+    beforeEach(() => {
+      const inner = fetchMock.getMockImplementation()
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/api/terms') return json(TERMS)
+        if (url === '/api/plan?term=s5') return json(fixture('midway').view)
+        return inner?.(url, init)
+      })
+    })
+
+    it('off: the timetable pane and the header credits stay, and the plan is never asked for', async () => {
+      vi.stubEnv('VITE_PLANNER_V2', 'false')
+      renderAt('/')
+      expect(await screen.findByText('Credits')).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Semester plan' })).not.toBeInTheDocument()
+      expect(requests('/api/terms')).toHaveLength(0)
+      expect(requests('/api/plan?term=s5')).toHaveLength(0)
+    })
+
+    it('on, desktop: the plan pane replaces the timetable and holds the only credit meter', async () => {
+      vi.stubEnv('VITE_PLANNER_V2', 'true')
+      renderAt('/')
+      expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
+      expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
+      expect(screen.queryByText('Credits')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('meter')).toHaveLength(1)
+    })
+
+    it('off, phone: the header shows credits', async () => {
+      vi.stubEnv('VITE_PLANNER_V2', 'false')
+      mobile()
+      renderAt('/')
+      expect(screen.getByText(/\d+ \/ \d+ credits/)).toBeInTheDocument()
+    })
+
+    it('on, phone: the header drops the credits and the timetable tab shows the plan pane', async () => {
+      vi.stubEnv('VITE_PLANNER_V2', 'true')
+      mobile()
+      renderAt('/')
+      expect(screen.queryByText(/\d+ \/ \d+ credits/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Semester plan' })).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('tab', { name: /Timetable/ }))
+      expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
+      expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
+    })
   })
 })

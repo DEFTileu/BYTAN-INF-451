@@ -43,6 +43,17 @@ function SignedOut({ children }: { children: React.ReactNode }) {
 
 export const routes: RouteObject[] = [
   { path: '/', element: <Home /> },
+  // Dev builds only; Vite drops the branch and the page from the production bundle.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/dev/plan',
+          lazy: async () => ({
+            Component: (await import('@/features/plan/PlanPreviewPage')).PlanPreviewPage,
+          }),
+        },
+      ]
+    : []),
   { path: '/:chatId', element: <ChatRoute /> },
   { path: '/chat/:chatId', element: <OldChatPath /> },
   {
