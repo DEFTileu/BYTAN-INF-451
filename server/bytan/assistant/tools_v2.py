@@ -314,7 +314,7 @@ def _remember_refs(ts: TurnState, ops: list[PlanOp], results: list[OpResult]) ->
                 card = cards.locked_card(ts.facts, code)  # the refusal is explained on a card, whatever the answer names
                 if card:
                     ts.candidates.append(Candidate(source, card, explicit=True))
-        for named in ",".join(r.params.get(k, "") for k in ("missing", "missing_co", "codes")).split(","):
+        for named in ",".join(r.params.get(k, "") for k in ("missing", "missing_co", "codes", "prerequisites")).split(","):
             if named:
                 ts.facts.name(named, "ops")
 

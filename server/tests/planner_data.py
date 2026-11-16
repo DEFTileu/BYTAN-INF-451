@@ -115,7 +115,7 @@ def context(rows=None, semester=5, courses=None, options=None, today=AUGUST, cre
         term=make_term(semester, rows, today, "demo"), req=requirements(rows, semester), rows=rows,
         courses=courses if courses is not None else sem5_courses(), student=student_of(rows, credit_limit),
         credit_limit=credit_limit, elective_options=OPTIONS if options is None else options,
-        seats_checked_at=checked_at,
+        seats_checked_at=checked_at, today=today,
     )
 
 

@@ -45,7 +45,7 @@ def context(data, semester=None):
     return PlanContext(
         term=make_term(semester, data.rows, data.today, "demo"), req=requirements(data.rows, semester), rows=data.rows,
         courses=data.courses, student=student_of(data.rows, 21), credit_limit=21,
-        elective_options=data.elective_options, seats_checked_at=data.seats_checked_at)
+        elective_options=data.elective_options, seats_checked_at=data.seats_checked_at, today=data.today)
 
 
 def planned(ctx, *ops, state=None):
@@ -439,7 +439,7 @@ def test_the_student_corrects_the_sections_they_are_registered_in():
     assert [(r.status, r.reason) for r in wrong.results] == [("rejected", "not_a_bundle")]  # 01P is not linked to 03N
 
 
-# ---------- domain findings, kept visible as strict xfails ----------
+# ---------- a slot taken now ----------
 
 def _registered_through_the_slot(data):
     """The portal shows the technical-elective slot as 'IP' with INF361 selected: the student takes INF361."""
@@ -448,15 +448,10 @@ def _registered_through_the_slot(data):
     return data
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "plan.py:235 _provisional() collects r.code of the 'IP' rows, which for an 'IP' slot row is the slot code "
-    "(INF3XX), not the selected course. Spec 4.2: a prerequisite taken now counts provisionally. "
-    "Input: slot INF3XX is IP with selected_code INF361, semester 6, choose_elective INF4XX=INF456 "
-    "(needs INF361) -> rejected not_eligible 'Needs INF361, which you haven't passed yet'; expected applied, provisional"))
 def test_a_prerequisite_taken_through_a_slot_counts_conditionally(data):
     ctx6 = context(_registered_through_the_slot(data), 6)
     result = planned(ctx6, ChooseElectiveOp(slot="INF4XX", code="INF456"), state=fresh_state("s6"))
-    assert [(r.status, r.reason) for r in result.results] == [("applied", None)]
+    assert [(r.status, r.reason) for r in result.results] == [("applied", "provisional")]
 
 
 def test_a_registered_slot_course_is_shown_under_its_own_title(data):

@@ -137,6 +137,7 @@ export type ReasonCode =
   | 'earlier_open'
   | 'ahead_open'
   | 'elective_open'
+  | 'option_unavailable'
 
 export interface CourseCheck {
   code: string
@@ -373,6 +374,8 @@ export type OpReason =
   | 'student_only'
   | 'not_registered'
   | 'not_a_bundle'
+  | 'option_unavailable'
+  | 'provisional'
 
 export interface OpResult {
   op: OpName
@@ -707,6 +710,8 @@ export interface CourseFacts {
   params: Record<string, string>
   missing: PrereqRef[]
   provisional_for: PrereqRef[]
+  /** Only for a curriculum row with no course record: what the row itself says. */
+  row_status?: 'passed' | 'failed' | 'in_progress' | 'planned' | null
   sections: CourseSections | null
 }
 

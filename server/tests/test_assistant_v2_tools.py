@@ -9,7 +9,7 @@ from bytan.assistant import cards, questions
 from bytan.assistant.runtime import TurnState
 from bytan.assistant.tools_v2 import TOOLS, envelope, execute, openai_tools, run_tool
 from bytan.db import SessionLocal
-from bytan.schemas import ChooseElectiveOp
+from bytan.schemas import ChooseElectiveOp, FreeDayPref, SetPreferencesOp, TimeInput
 from tests.assistant_v2 import make_env, make_ts
 from tests.evals.harness import DemoLoader
 
@@ -410,3 +410,24 @@ def test_codes_are_read_in_any_case_and_the_schema_has_no_null_alternatives(ts):
     assert run_tool(ts, "edit_plan", '{"add": [" inf271 "]}').data["items"][0]["ref"] == "INF271"
     for entry in openai_tools():
         assert '"null"' not in json.dumps(entry), entry["function"]["name"]
+
+
+# ---------- planner core follow-ups ----------
+
+def test_the_turns_today_is_the_one_the_plan_context_carries(ts):
+    assert ts.today() == ts.ctx().today
+    assert ts.today() == DemoLoader()(False).today  # the demo pins it; no clock involved
+
+
+def test_a_set_preferences_step_in_the_history_names_the_wishes_it_changed():
+    from bytan.plan_service import PlanService
+    with SessionLocal() as db:
+        env = make_env(db)
+        service = PlanService(db, env.account, env.loader, env.clock)
+        out = service.apply("s5", [SetPreferencesOp(free_days=[FreeDayPref(day="fri", hard=True)], earliest_start=TimeInput(time="10"))],
+                            "assistant", None)
+        assert [(r.op, r.status) for r in out.results] == [("set_preferences", "applied")]
+        step = service.view("s5").last_step
+        assert [(i.code, i.params) for i in step.items] == [
+            ("set_preferences", {"free_days": "fri:hard", "earliest_start": "10:00"})]
+

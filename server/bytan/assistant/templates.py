@@ -97,6 +97,7 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "Это предложение уже неактуально.", "r_unknown_proposal": "Это предложение уже неактуально.",
         "r_student_only": "Это может сделать только студент.", "r_not_registered": "{ref} не записан в портале.",
         "r_not_a_bundle": "Эта секция не сочетается с выбранной лекцией.",
+        "r_option_unavailable": "Портал сейчас не предлагает {ref}.", "r_provisional": "Это при условии сдачи {codes}.",
         "why_codes": "сначала нужно сдать {codes}", "why_coreq": "её нужно брать вместе с {codes}",
         "why_rules": "правила доступа не пропускают",
         "needs_confirm": "{code} обязательный курс этого семестра. Подтверди кнопкой, убирать ли его.",
@@ -213,6 +214,7 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "That proposal is out of date.", "r_unknown_proposal": "That proposal is out of date.",
         "r_student_only": "Only the student can do that.", "r_not_registered": "{ref} is not registered in the portal.",
         "r_not_a_bundle": "That section does not go with the chosen lecture.",
+        "r_option_unavailable": "The portal does not offer {ref} right now.", "r_provisional": "That holds only if you pass {codes}.",
         "why_codes": "you need to pass {codes} first", "why_coreq": "it has to be taken together with {codes}",
         "why_rules": "the access rules do not allow it",
         "needs_confirm": "{code} is a mandatory course of this semester. Confirm with the button whether to remove it.",
@@ -329,6 +331,7 @@ S: dict[str, dict[str, str]] = {
         "r_stale_proposal": "Бұл ұсыныс ескірген.", "r_unknown_proposal": "Бұл ұсыныс ескірген.",
         "r_student_only": "Мұны тек студент жасай алады.", "r_not_registered": "{ref} порталда тіркелмеген.",
         "r_not_a_bundle": "Бұл секция таңдалған дәрістен кейін келмейді.",
+        "r_option_unavailable": "Портал қазір {ref} ұсынбайды.", "r_provisional": "Бұл {codes} тапсырсаң ғана күшінде.",
         "why_codes": "алдымен {codes} тапсыру керек", "why_coreq": "оны {codes} курсымен бірге алу керек",
         "why_rules": "қолжетімділік ережелері рұқсат етпейді",
         "needs_confirm": "{code} осы семестрдің міндетті курсы. Алып тастау керек пе, батырмамен растаңыз.",
@@ -453,7 +456,11 @@ def render_op(lang: str, op: Any, result: OpResult, groups: dict[str, str] | Non
         if name == "set_preferences":
             what = join(_op_prefs(lang, op)) if op is not None else ""
             return t(lang, "op_set_preferences", what=what) if what else t(lang, "op_set_preferences_plain")
-        return t(lang, f"op_{name}", code=code, slot=slot, sid=ref, id=ref)
+        done = t(lang, f"op_{name}", code=code, slot=slot, sid=ref, id=ref)
+        if result.reason == "provisional":
+            codes = join(result.params.get("prerequisites", "").split(","))
+            return f"{done} {t(lang, 'r_provisional', ref=code, codes=codes)}"
+        return done
     if result.status == "unchanged":
         return t(lang, "op_unchanged", ref=ref)
     if result.status == "needs_confirmation":

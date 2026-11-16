@@ -642,3 +642,87 @@ def test_course_facts_carry_the_verdict_with_the_provisional_rule_and_the_sectio
     assert (ml.in_plan, ml.source, ml.title) == (False, None, "Machine Learning") and ml.unlocks == []
     assert course_facts(fresh_state("s6"), ctx, "NOPE") is None
     assert [p.code for p in course_facts(fresh_state("s6"), ctx, "INF351").unlocks] == ["INF451", "INF452"]
+
+
+# ---------- planner core follow-ups ----------
+
+def _options_with_unavailable_inf372():
+    return {(5, "INF3XX"): [
+        ElectiveOption(code="INF361", title="Machine Learning", credits=5),
+        ElectiveOption(code="INF372", title="Web Development", credits=5, available=False),
+    ]}
+
+
+def test_plan_context_carries_the_date_it_is_given():
+    from tests.planner_data import AUGUST
+    assert context().today == AUGUST
+
+
+def test_choosing_an_option_the_portal_does_not_offer_is_rejected_as_unavailable():
+    ctx = context(options=_options_with_unavailable_inf372())
+    out = run(fresh_state(), ctx, ChooseElectiveOp(slot="INF3XX", code="INF372"))
+    assert [(r.status, r.reason) for r in out.results] == [("rejected", "option_unavailable")]
+    assert out.state.slot_choices == {}
+    ok = run(fresh_state(), ctx, ChooseElectiveOp(slot="INF3XX", code="INF361"))
+    assert [(r.status, r.reason) for r in ok.results] == [("applied", None)]
+
+
+def test_facts_of_an_option_offered_in_no_slot_say_option_unavailable():
+    from bytan.domain.plan import course_facts
+    ctx = context(options=_options_with_unavailable_inf372())
+    facts = course_facts(fresh_state(), ctx, "INF372")
+    assert (facts.eligible, facts.reason_code) == (False, "option_unavailable")
+    assert course_facts(fresh_state(), ctx, "INF361").eligible is not False
+
+
+def test_an_option_unavailable_in_one_slot_but_offered_in_another_is_not_unavailable():
+    from bytan.domain.plan import course_facts
+    options = _options_with_unavailable_inf372() | {(5, "HUM3XX"): [ElectiveOption(code="INF372", title="Web Development", credits=5)]}
+    facts = course_facts(fresh_state(), context(options=options), "INF372")
+    assert facts.reason_code != "option_unavailable" and facts.eligible is not False
+
+
+def test_an_add_that_counts_only_if_a_prerequisite_in_progress_is_passed_is_applied_provisionally():
+    courses = sem5_courses() | {"XXX": course("XXX", sec("XXX-01N", "lecture", 9, ("sat", "08:30", "09:20")), requires=["INF351"])}
+    ctx = context(rows=as_ip(sem5_rows(), "INF351") + [row("XXX", 7, choosable=True)], courses=courses, semester=6)
+    out = run(fresh_state("s6"), ctx, AddOp(code="XXX"))
+    (result,) = out.results
+    assert (result.status, result.reason, result.params) == ("applied", "provisional", {"prerequisites": "INF351"})
+    assert [e.code for e in out.state.added] == ["XXX"]
+
+
+def test_a_plain_add_stays_applied_without_a_reason():
+    out = run(fresh_state(), context(), AddOp(code="INF271"))
+    assert [(r.status, r.reason, r.params) for r in out.results] == [("applied", None, {})]
+
+
+def test_a_provisional_choose_elective_lists_every_prerequisite_in_progress_sorted():
+    rows = _slot_rows(ip=True) + [row("INF201B", 5, ip=True)]
+    courses = _slot_courses()
+    courses["INF456"].requires = ["INF361", "INF201B"]
+    from types import SimpleNamespace
+
+    from bytan.plan_service import context_from
+    from tests.planner_data import FixtureData
+    data = FixtureData(rows=rows, courses=courses,
+                       elective_options={(6, "INF4XX"): [ElectiveOption(code="INF456", title="Advanced ML", credits=5)]})
+    ctx = context_from(data, SimpleNamespace(program="", year=3, credit_limit=21, source="email"), "s6")
+    out = run(fresh_state("s6"), ctx, ChooseElectiveOp(slot="INF4XX", code="INF456"))
+    (result,) = out.results
+    assert (result.status, result.reason, result.params) == ("applied", "provisional", {"prerequisites": "INF201B,INF361"})
+
+
+def test_facts_of_a_curriculum_row_without_a_course_come_from_the_row():
+    from bytan.domain.plan import course_facts
+    rows = sem5_rows() + [row("NOC1", 5, choosable=True, title="No data")]
+    ctx = context(rows=rows)
+    planned = course_facts(fresh_state(), ctx, "NOC1")
+    assert (planned.eligible, planned.reason_code, planned.row_status, planned.sections) == (None, "no_course_data", "planned", None)
+    assert (planned.title, planned.semester, planned.prerequisites_known, planned.in_plan) == ("No data", 5, False, True)
+    passed = course_facts(fresh_state(), ctx, "MAT101")
+    assert (passed.eligible, passed.reason_code, passed.row_status, passed.sections) == (False, "already_passed", "passed", None)
+    taking = course_facts(fresh_state(), context(rows=as_ip(rows, "NOC1")), "noc1")
+    assert (taking.eligible, taking.reason_code, taking.row_status) == (False, "in_progress", "in_progress")
+    failed = course_facts(fresh_state(), context(rows=sem5_rows() + [row("NOC2", 5, grade="F", choosable=True)]), "NOC2")
+    assert (failed.row_status, failed.reason_code) == ("failed", "no_course_data")
+    assert course_facts(fresh_state(), ctx, "ZZZ999") is None
