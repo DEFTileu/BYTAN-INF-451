@@ -10,6 +10,8 @@ A section is {id, instructor, cap, seats, slots, children}. Its course, kind and
 ('INF351-02P'); `slots` are "mon P3-4 A-301": weekday, SDU periods (P1 starts 08:30, one period is 50
 minutes, P3-4 is 10:30-12:20), room.
 
+BYTAN_DEMO_DATA picks another file in data/ (demo_owner.json: the owner's real study plan and grades, with invented sections).
+
 An overlay is a small patch for the eval scenarios (`tests/evals/overlays/<name>.json`):
   description    what the scenario needs
   courses        {code: fields}      merged into a curriculum row or a slot option
@@ -25,11 +27,12 @@ import re
 from datetime import date
 from pathlib import Path
 
+from bytan.config import settings
 from bytan.curriculum_data import CurriculumData
 from bytan.domain.plan import slot_keys
 from bytan.schemas import Course, CurriculumRow, ElectiveOption, Section, Slot
 
-DATA = Path(__file__).parent / "data" / "demo_v2.json"
+DATA = Path(__file__).parent / "data" / Path(settings().demo_data).name
 OVERLAYS = Path(__file__).resolve().parents[1] / "tests" / "evals" / "overlays"
 
 _FIRST_PERIOD = 8 * 60 + 30

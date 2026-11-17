@@ -65,6 +65,8 @@ class Settings:
     sdu_client_id: str = os.getenv("SDU_CLIENT_ID") or os.getenv("SDU_PLATFORM_CLIENT_ID", "")
     # Email accounts use the synthetic demo data; deployments can disable this sign-in method.
     email_sign_in: bool = os.getenv("BYTAN_EMAIL_SIGN_IN", "true").lower() == "true"
+    # File in bytan/data/ that email accounts plan with (demo_v2.json, or demo_owner.json for the owner's study plan).
+    demo_data: str = os.getenv("BYTAN_DEMO_DATA", "demo_v2.json")
     sdu_client_secret: str = os.getenv("SDU_CLIENT_SECRET", "")
     sdu_redirect_url: str = os.getenv("SDU_REDIRECT_URL") or os.getenv("SDU_PLATFORM_REDIRECT_URI", "")
     sdu_base_url: str = os.getenv("SDU_PLATFORM_BASE_URL", "https://api-sdu.javazhan.tech")
