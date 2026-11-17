@@ -1,6 +1,6 @@
 {
  "program": "Information Systems",
- "today": "2026-09-22",
+ "today": "2026-09-01",
  "departments": {
   "CSS": "Computer Science",
   "INF": "Information Systems",
@@ -260,15 +260,49 @@
    "sem": 5,
    "credits": 1,
    "ects": 2,
-   "grade": "IP"
+   "choosable": true,
+   "sections": [
+    {
+     "id": "CSS280-02P",
+     "instructor": "Teacher 3",
+     "cap": 30,
+     "seats": 30,
+     "slots": [
+      "mon P11 VR 93"
+     ]
+    }
+   ]
   },
   {
-   "code": "INF381",
-   "title": "Project Management information system",
+   "code": "INF451",
+   "title": "Project Management Information System",
    "sem": 5,
    "credits": 3,
    "ects": 5,
-   "grade": "IP"
+   "choosable": true,
+   "sections": [
+    {
+     "id": "INF451-04N",
+     "instructor": "Teacher 4",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "tue P1 I 301"
+     ],
+     "children": [
+      "INF451-15P"
+     ]
+    },
+    {
+     "id": "INF451-15P",
+     "instructor": "Teacher 4",
+     "cap": 30,
+     "seats": 30,
+     "slots": [
+      "thu P4-5 F304"
+     ]
+    }
+   ]
   },
   {
    "code": "MDE153",
@@ -276,7 +310,7 @@
    "sem": 5,
    "credits": 1,
    "ects": 2,
-   "grade": "A"
+   "grade": "IP"
   },
   {
    "code": "MDE154",
@@ -284,7 +318,19 @@
    "sem": 5,
    "credits": 1,
    "ects": 2,
-   "grade": "IP"
+   "choosable": true,
+   "sections": [
+    {
+     "id": "MDE154-07N",
+     "instructor": "Teacher 2",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P2 VR 68"
+     ],
+     "children": []
+    }
+   ]
   },
   {
    "code": "INF3XX",
@@ -293,9 +339,70 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "grade": "IP",
-   "slot": "AE",
-   "options": []
+   "slot": "Elective 2",
+   "options": [
+    {
+     "code": "INF376",
+     "title": "INF 376",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF376-03N",
+       "instructor": "Teacher 5",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P2-3 I 202"
+       ],
+       "children": [
+        "INF376-06P"
+       ]
+      },
+      {
+       "id": "INF376-06P",
+       "instructor": "Teacher 5",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "thu P3 F305"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF345",
+     "title": "INF 345",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF345-01N",
+       "instructor": "Teacher 6",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P7-8 VR 10"
+       ],
+       "children": [
+        "INF345-02P"
+       ]
+      },
+      {
+       "id": "INF345-02P",
+       "instructor": "Teacher 6",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "tue P9 VR 100"
+       ]
+      }
+     ]
+    }
+   ],
+   "choosable": true
   },
   {
    "code": "XXX16X",
@@ -304,9 +411,40 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "grade": "IP",
-   "slot": "NAE",
-   "options": []
+   "slot": "General education elective",
+   "options": [
+    {
+     "code": "MDE162",
+     "title": "MDE 162",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "MDE162-03N",
+       "instructor": "Teacher 1",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P4-5 D113"
+       ],
+       "children": [
+        "MDE162-08P"
+       ]
+      },
+      {
+       "id": "MDE162-08P",
+       "instructor": "Teacher 1",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "mon P1 H 202"
+       ]
+      }
+     ]
+    }
+   ],
+   "choosable": true
   },
   {
    "code": "XXXXXX",
@@ -315,9 +453,100 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "grade": "IP",
-   "slot": "AE",
-   "options": []
+   "slot": "Elective 3",
+   "options": [
+    {
+     "code": "INF376",
+     "title": "INF 376",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF376-03N",
+       "instructor": "Teacher 5",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P2-3 I 202"
+       ],
+       "children": [
+        "INF376-06P"
+       ]
+      },
+      {
+       "id": "INF376-06P",
+       "instructor": "Teacher 5",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "thu P3 F305"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF345",
+     "title": "INF 345",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF345-01N",
+       "instructor": "Teacher 6",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P7-8 VR 10"
+       ],
+       "children": [
+        "INF345-02P"
+       ]
+      },
+      {
+       "id": "INF345-02P",
+       "instructor": "Teacher 6",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "tue P9 VR 100"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "CSS216",
+     "title": "CSS 216",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "CSS216-01N",
+       "instructor": "Teacher 7",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "thu P7-8 I 310, I 311"
+       ],
+       "children": [
+        "CSS216-02P"
+       ]
+      },
+      {
+       "id": "CSS216-02P",
+       "instructor": "Teacher 7",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "thu P9 F204"
+       ]
+      }
+     ]
+    }
+   ],
+   "choosable": true
   },
   {
    "code": "XXXXXX",
@@ -326,9 +555,100 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "grade": "IP",
-   "slot": "AE",
-   "options": []
+   "slot": "Elective 4",
+   "options": [
+    {
+     "code": "INF376",
+     "title": "INF 376",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF376-03N",
+       "instructor": "Teacher 5",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P2-3 I 202"
+       ],
+       "children": [
+        "INF376-06P"
+       ]
+      },
+      {
+       "id": "INF376-06P",
+       "instructor": "Teacher 5",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "thu P3 F305"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF345",
+     "title": "INF 345",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF345-01N",
+       "instructor": "Teacher 6",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "tue P7-8 VR 10"
+       ],
+       "children": [
+        "INF345-02P"
+       ]
+      },
+      {
+       "id": "INF345-02P",
+       "instructor": "Teacher 6",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "tue P9 VR 100"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "CSS216",
+     "title": "CSS 216",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "CSS216-01N",
+       "instructor": "Teacher 7",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "thu P7-8 I 310, I 311"
+       ],
+       "children": [
+        "CSS216-02P"
+       ]
+      },
+      {
+       "id": "CSS216-02P",
+       "instructor": "Teacher 7",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "thu P9 F204"
+       ]
+      }
+     ]
+    }
+   ],
+   "choosable": true
   },
   {
    "code": "INF395",
@@ -359,55 +679,7 @@
    "title": "Philosophy",
    "sem": 6,
    "credits": 3,
-   "ects": 5,
-   "choosable": true,
-   "sections": [
-    {
-     "id": "MDE172-01N",
-     "instructor": "A. Serik",
-     "cap": 60,
-     "seats": 60,
-     "slots": [
-      "mon P1-2 C-201",
-      "wed P1 C-201"
-     ],
-     "children": [
-      "MDE172-01P",
-      "MDE172-02P"
-     ]
-    },
-    {
-     "id": "MDE172-02N",
-     "instructor": "A. Serik",
-     "cap": 60,
-     "seats": 60,
-     "slots": [
-      "tue P6-7 C-201"
-     ],
-     "children": [
-      "MDE172-01P",
-      "MDE172-02P"
-     ]
-    },
-    {
-     "id": "MDE172-01P",
-     "instructor": "D. Kanat",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "thu P1-2 B-115"
-     ]
-    },
-    {
-     "id": "MDE172-02P",
-     "instructor": "D. Kanat",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "fri P3-4 B-115"
-     ]
-    }
-   ]
+   "ects": 5
   },
   {
    "code": "INF3XX",
@@ -416,7 +688,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 6 (INF 371, INF 373, INF 356/INF 374/ INF 234/ CSS 415/INF 388/ INF 332/ INF 379/INF 368/ INF 389/ INF 430/ INF",
    "options": [
     {
@@ -424,607 +695,98 @@
      "title": "INF 371",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF371-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF371-01P",
-        "INF371-02P"
-       ]
-      },
-      {
-       "id": "INF371-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF371-01P",
-        "INF371-02P"
-       ]
-      },
-      {
-       "id": "INF371-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF371-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF373",
      "title": "INF 373",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF373-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF373-01P",
-        "INF373-02P"
-       ]
-      },
-      {
-       "id": "INF373-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF373-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF356",
      "title": "INF 356",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF356-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF356-01P",
-        "INF356-01L"
-       ]
-      },
-      {
-       "id": "INF356-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF356-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF374",
      "title": "INF 374",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF374-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF374-01P"
-       ]
-      },
-      {
-       "id": "INF374-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF234",
      "title": "INF 234",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF234-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "INF234-01P",
-        "INF234-02P"
-       ]
-      },
-      {
-       "id": "INF234-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "INF234-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS415",
      "title": "CSS 415",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS415-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "CSS415-01P",
-        "CSS415-02P"
-       ]
-      },
-      {
-       "id": "CSS415-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "CSS415-01P",
-        "CSS415-02P"
-       ]
-      },
-      {
-       "id": "CSS415-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "CSS415-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF388",
      "title": "INF 388",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF388-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF388-01P",
-        "INF388-02P"
-       ]
-      },
-      {
-       "id": "INF388-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF388-01P",
-        "INF388-02P"
-       ]
-      },
-      {
-       "id": "INF388-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF388-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF332",
      "title": "INF 332",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF332-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF332-01P",
-        "INF332-02P"
-       ]
-      },
-      {
-       "id": "INF332-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF332-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF379",
      "title": "INF 379",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF379-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF379-01P",
-        "INF379-01L"
-       ]
-      },
-      {
-       "id": "INF379-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF379-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF368",
      "title": "INF 368",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF368-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF368-01P"
-       ]
-      },
-      {
-       "id": "INF368-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF389",
      "title": "INF 389",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF389-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "INF389-01P",
-        "INF389-02P"
-       ]
-      },
-      {
-       "id": "INF389-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "INF389-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF430",
      "title": "INF 430",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF430-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "INF430-01P",
-        "INF430-02P"
-       ]
-      },
-      {
-       "id": "INF430-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "INF430-01P",
-        "INF430-02P"
-       ]
-      },
-      {
-       "id": "INF430-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "INF430-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF424",
      "title": "INF 424",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF424-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF424-01P",
-        "INF424-02P"
-       ]
-      },
-      {
-       "id": "INF424-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF424-01P",
-        "INF424-02P"
-       ]
-      },
-      {
-       "id": "INF424-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF424-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF400",
      "title": "INF 400",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF400-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF400-01P",
-        "INF400-02P"
-       ]
-      },
-      {
-       "id": "INF400-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF400-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -1035,7 +797,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 7 (INF 375 / INF 429/ INF 300/ INF 367/ INF 369/ INF 390/ INF 427/ INF 337/ CSS 360/ CSS 439)",
    "options": [
     {
@@ -1043,421 +804,70 @@
      "title": "INF 375",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF375-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF375-01P",
-        "INF375-01L"
-       ]
-      },
-      {
-       "id": "INF375-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF375-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF429",
      "title": "INF 429",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF429-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF429-01P"
-       ]
-      },
-      {
-       "id": "INF429-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF300",
      "title": "INF 300",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF300-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "INF300-01P",
-        "INF300-02P"
-       ]
-      },
-      {
-       "id": "INF300-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "INF300-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF367",
      "title": "INF 367",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF367-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "INF367-01P",
-        "INF367-02P"
-       ]
-      },
-      {
-       "id": "INF367-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "INF367-01P",
-        "INF367-02P"
-       ]
-      },
-      {
-       "id": "INF367-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "INF367-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF369",
      "title": "INF 369",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF369-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF369-01P",
-        "INF369-02P"
-       ]
-      },
-      {
-       "id": "INF369-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF369-01P",
-        "INF369-02P"
-       ]
-      },
-      {
-       "id": "INF369-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF369-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF390",
      "title": "INF 390",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF390-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF390-01P",
-        "INF390-02P"
-       ]
-      },
-      {
-       "id": "INF390-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF390-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF427",
      "title": "INF 427",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF427-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF427-01P",
-        "INF427-01L"
-       ]
-      },
-      {
-       "id": "INF427-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF427-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF337",
      "title": "INF 337",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF337-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF337-01P"
-       ]
-      },
-      {
-       "id": "INF337-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS360",
      "title": "CSS 360",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS360-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "CSS360-01P",
-        "CSS360-02P"
-       ]
-      },
-      {
-       "id": "CSS360-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "CSS360-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS439",
      "title": "CSS 439",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS439-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "CSS439-01P",
-        "CSS439-02P"
-       ]
-      },
-      {
-       "id": "CSS439-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "CSS439-01P",
-        "CSS439-02P"
-       ]
-      },
-      {
-       "id": "CSS439-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "CSS439-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -1468,7 +878,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 8 (INF 362/INF 391/ CSS 375/ INF 392/ INF 377/ INF 423/ INF 378/ INF 434/ INF 454/ INF 324)",
    "options": [
     {
@@ -1476,420 +885,70 @@
      "title": "INF 362",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF362-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF362-01P",
-        "INF362-02P"
-       ]
-      },
-      {
-       "id": "INF362-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF362-01P",
-        "INF362-02P"
-       ]
-      },
-      {
-       "id": "INF362-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF362-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF391",
      "title": "INF 391",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF391-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF391-01P",
-        "INF391-02P"
-       ]
-      },
-      {
-       "id": "INF391-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF391-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS375",
      "title": "CSS 375",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS375-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "CSS375-01P",
-        "CSS375-01L"
-       ]
-      },
-      {
-       "id": "CSS375-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "CSS375-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF392",
      "title": "INF 392",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF392-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF392-01P"
-       ]
-      },
-      {
-       "id": "INF392-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF377",
      "title": "INF 377",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF377-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "INF377-01P",
-        "INF377-02P"
-       ]
-      },
-      {
-       "id": "INF377-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "INF377-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF423",
      "title": "INF 423",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF423-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "INF423-01P",
-        "INF423-02P"
-       ]
-      },
-      {
-       "id": "INF423-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "INF423-01P",
-        "INF423-02P"
-       ]
-      },
-      {
-       "id": "INF423-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "INF423-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF378",
      "title": "INF 378",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF378-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF378-01P",
-        "INF378-02P"
-       ]
-      },
-      {
-       "id": "INF378-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF378-01P",
-        "INF378-02P"
-       ]
-      },
-      {
-       "id": "INF378-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF378-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF434",
      "title": "INF 434",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF434-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF434-01P",
-        "INF434-02P"
-       ]
-      },
-      {
-       "id": "INF434-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF434-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF454",
      "title": "INF 454",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF454-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF454-01P",
-        "INF454-01L"
-       ]
-      },
-      {
-       "id": "INF454-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF454-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF324",
      "title": "INF 324",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF324-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF324-01P"
-       ]
-      },
-      {
-       "id": "INF324-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -1898,96 +957,14 @@
    "title": "Research tools and methods",
    "sem": 7,
    "credits": 3,
-   "ects": 5,
-   "choosable": true,
-   "sections": [
-    {
-     "id": "CSS410-01N",
-     "instructor": "S. Nurlan",
-     "cap": 90,
-     "seats": 90,
-     "slots": [
-      "tue P3-4 A-105"
-     ],
-     "children": [
-      "CSS410-01P",
-      "CSS410-02P"
-     ]
-    },
-    {
-     "id": "CSS410-01P",
-     "instructor": "S. Nurlan",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "wed P6-7 A-108"
-     ]
-    },
-    {
-     "id": "CSS410-02P",
-     "instructor": "G. Aida",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "fri P1-2 A-108"
-     ]
-    }
-   ]
+   "ects": 5
   },
   {
    "code": "CSS483",
    "title": "Industrial practice 2",
    "sem": 7,
    "credits": 3,
-   "ects": 5,
-   "choosable": true,
-   "sections": [
-    {
-     "id": "CSS483-01N",
-     "instructor": "A. Serik",
-     "cap": 60,
-     "seats": 60,
-     "slots": [
-      "mon P1-2 C-201",
-      "wed P1 C-201"
-     ],
-     "children": [
-      "CSS483-01P",
-      "CSS483-02P"
-     ]
-    },
-    {
-     "id": "CSS483-02N",
-     "instructor": "A. Serik",
-     "cap": 60,
-     "seats": 60,
-     "slots": [
-      "tue P6-7 C-201"
-     ],
-     "children": [
-      "CSS483-01P",
-      "CSS483-02P"
-     ]
-    },
-    {
-     "id": "CSS483-01P",
-     "instructor": "D. Kanat",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "thu P1-2 B-115"
-     ]
-    },
-    {
-     "id": "CSS483-02P",
-     "instructor": "D. Kanat",
-     "cap": 30,
-     "seats": 30,
-     "slots": [
-      "fri P3-4 B-115"
-     ]
-    }
-   ]
+   "ects": 5
   },
   {
    "code": "INF4XX",
@@ -1996,7 +973,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 9 (INF 363/INF 406/ INF 407)",
    "options": [
     {
@@ -2004,133 +980,21 @@
      "title": "INF 363",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF363-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF363-01P",
-        "INF363-02P"
-       ]
-      },
-      {
-       "id": "INF363-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF363-01P",
-        "INF363-02P"
-       ]
-      },
-      {
-       "id": "INF363-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF363-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF406",
      "title": "INF 406",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF406-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "INF406-01P",
-        "INF406-02P"
-       ]
-      },
-      {
-       "id": "INF406-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "INF406-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF407",
      "title": "INF 407",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF407-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF407-01P",
-        "INF407-01L"
-       ]
-      },
-      {
-       "id": "INF407-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF407-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -2141,7 +1005,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 11 (INF 452/INF 414)",
    "options": [
     {
@@ -2149,70 +1012,14 @@
      "title": "INF 452",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF452-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF452-01P"
-       ]
-      },
-      {
-       "id": "INF452-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF414",
      "title": "INF 414",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF414-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "INF414-01P",
-        "INF414-02P"
-       ]
-      },
-      {
-       "id": "INF414-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "INF414-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -2223,7 +1030,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 10 (INF 410/INF 412/ CSS 314)",
    "options": [
     {
@@ -2231,147 +1037,21 @@
      "title": "INF 410",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF410-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "INF410-01P",
-        "INF410-02P"
-       ]
-      },
-      {
-       "id": "INF410-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "INF410-01P",
-        "INF410-02P"
-       ]
-      },
-      {
-       "id": "INF410-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "INF410-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF412",
      "title": "INF 412",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF412-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "INF412-01P",
-        "INF412-02P"
-       ]
-      },
-      {
-       "id": "INF412-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "INF412-01P",
-        "INF412-02P"
-       ]
-      },
-      {
-       "id": "INF412-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "INF412-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS314",
      "title": "CSS 314",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS314-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "CSS314-01P",
-        "CSS314-02P"
-       ]
-      },
-      {
-       "id": "CSS314-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "CSS314-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -2382,7 +1062,6 @@
    "credits": 3,
    "ects": 5,
    "kind": "elective",
-   "choosable": true,
    "slot": "Elective 12 (INF 416/INF 415)",
    "options": [
     {
@@ -2390,70 +1069,14 @@
      "title": "INF 416",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF416-01N",
-       "instructor": "K. Dana",
-       "cap": 45,
-       "seats": 45,
-       "slots": [
-        "wed P8-9 C-105"
-       ],
-       "children": [
-        "INF416-01P",
-        "INF416-01L"
-       ]
-      },
-      {
-       "id": "INF416-01P",
-       "instructor": "K. Dana",
-       "cap": 22,
-       "seats": 22,
-       "slots": [
-        "thu P8-9 C-106"
-       ]
-      },
-      {
-       "id": "INF416-01L",
-       "instructor": "K. Dana",
-       "cap": 20,
-       "seats": 20,
-       "slots": [
-        "fri P6-7 C-107"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "INF415",
      "title": "INF 415",
      "credits": 3,
      "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF415-01N",
-       "instructor": "E. Sultan",
-       "cap": 70,
-       "seats": 70,
-       "slots": [
-        "mon P1-2 A-202"
-       ],
-       "children": [
-        "INF415-01P"
-       ]
-      },
-      {
-       "id": "INF415-01P",
-       "instructor": "E. Sultan",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P3-4 B-301"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -2478,7 +1101,6 @@
    "credits": 6,
    "ects": 8,
    "kind": "elective",
-   "choosable": true,
    "slot": "Diploma thesis/project/Comprehensive exam (CSS 479/CSS 487)",
    "options": [
     {
@@ -2486,94 +1108,14 @@
      "title": "CSS 479",
      "credits": 6,
      "ects": 8,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS479-01N",
-       "instructor": "S. Nurlan",
-       "cap": 90,
-       "seats": 90,
-       "slots": [
-        "tue P3-4 A-105"
-       ],
-       "children": [
-        "CSS479-01P",
-        "CSS479-02P"
-       ]
-      },
-      {
-       "id": "CSS479-01P",
-       "instructor": "S. Nurlan",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "wed P6-7 A-108"
-       ]
-      },
-      {
-       "id": "CSS479-02P",
-       "instructor": "G. Aida",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P1-2 A-108"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS487",
      "title": "CSS 487",
      "credits": 6,
      "ects": 8,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS487-01N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "mon P1-2 C-201",
-        "wed P1 C-201"
-       ],
-       "children": [
-        "CSS487-01P",
-        "CSS487-02P"
-       ]
-      },
-      {
-       "id": "CSS487-02N",
-       "instructor": "A. Serik",
-       "cap": 60,
-       "seats": 60,
-       "slots": [
-        "tue P6-7 C-201"
-       ],
-       "children": [
-        "CSS487-01P",
-        "CSS487-02P"
-       ]
-      },
-      {
-       "id": "CSS487-01P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "thu P1-2 B-115"
-       ]
-      },
-      {
-       "id": "CSS487-02P",
-       "instructor": "D. Kanat",
-       "cap": 30,
-       "seats": 30,
-       "slots": [
-        "fri P3-4 B-115"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   },
@@ -2584,7 +1126,6 @@
    "credits": 3,
    "ects": 6,
    "kind": "elective",
-   "choosable": true,
    "slot": "Industrial practice 3/Pre-graduation practice (CSS 486/CSS 495)",
    "options": [
     {
@@ -2592,93 +1133,14 @@
      "title": "CSS 486",
      "credits": 3,
      "ects": 6,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS486-01N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "mon P3-4 A-301"
-       ],
-       "children": [
-        "CSS486-01P",
-        "CSS486-02P"
-       ]
-      },
-      {
-       "id": "CSS486-02N",
-       "instructor": "M. Aliyeva",
-       "cap": 80,
-       "seats": 80,
-       "slots": [
-        "wed P3-4 A-301"
-       ],
-       "children": [
-        "CSS486-01P",
-        "CSS486-02P"
-       ]
-      },
-      {
-       "id": "CSS486-01P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P1-2 B-204"
-       ]
-      },
-      {
-       "id": "CSS486-02P",
-       "instructor": "R. Zhaksy",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "thu P6-7 B-204"
-       ]
-      }
-     ]
+     "available": true
     },
     {
      "code": "CSS495",
      "title": "CSS 495",
      "credits": 3,
      "ects": 6,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS495-01N",
-       "instructor": "T. Bekzat",
-       "cap": 50,
-       "seats": 50,
-       "slots": [
-        "mon P6-7 C-310"
-       ],
-       "children": [
-        "CSS495-01P",
-        "CSS495-02P"
-       ]
-      },
-      {
-       "id": "CSS495-01P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "fri P6-7 C-311"
-       ]
-      },
-      {
-       "id": "CSS495-02P",
-       "instructor": "T. Bekzat",
-       "cap": 25,
-       "seats": 25,
-       "slots": [
-        "tue P8-9 C-311"
-       ]
-      }
-     ]
+     "available": true
     }
    ]
   }

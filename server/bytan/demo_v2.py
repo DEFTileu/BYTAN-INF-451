@@ -10,7 +10,7 @@ A section is {id, instructor, cap, seats, slots, children}. Its course, kind and
 ('INF351-02P'); `slots` are "mon P3-4 A-301": weekday, SDU periods (P1 starts 08:30, one period is 50
 minutes, P3-4 is 10:30-12:20), room.
 
-BYTAN_DEMO_DATA picks another file in data/ (demo_owner.json: the owner's real study plan and grades, with invented sections).
+BYTAN_DEMO_DATA picks another file in data/ (demo_owner.json: the owner's real study plan and grades, replayed at the start of Fall 2026 with his real sections; MDE153, graded A later, stays in progress so semester 5 reads as the current one).
 
 An overlay is a small patch for the eval scenarios (`tests/evals/overlays/<name>.json`):
   description    what the scenario needs
@@ -85,11 +85,15 @@ def _row(e: dict) -> CurriculumRow:
 
 
 def _course(e: dict, kind: str, semester: int, group: str | None, departments: dict[str, str]) -> Course:
+    sections = [_section(s) for s in e.get("sections", [])]
+    children = {c for s in sections if s.kind == "lecture" for c in s.children}
+    # Same rule as sdu_live._linked: a practice with no lecture must not be hidden behind a lecture-first pick.
+    linked = any(s.kind == "lecture" for s in sections) and all(s.id in children for s in sections if s.kind != "lecture")
     return Course(
         code=e["code"], title=e["title"], credits=e["credits"], kind=kind,
         department=departments[re.match(r"[A-Z]+", e["code"]).group()], requisites_text=e.get("req"),
         semester=semester, year=(semester + 1) // 2, ects=e.get("ects"), elective_group=group,
-        sections=[_section(s) for s in e.get("sections", [])], links_known=True)
+        sections=sections, links_known=linked)
 
 
 def _section(s: dict) -> Section:
