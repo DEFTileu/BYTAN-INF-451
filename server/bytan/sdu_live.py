@@ -29,7 +29,7 @@ from bytan.config import settings
 from bytan.curriculum_data import CurriculumData
 from bytan.db import SduSession, now
 from bytan.domain.plan import slot_keys
-from bytan.domain.term import is_open_row
+from bytan.domain.term import is_open_row, normalize_slot_rows, year_of_study
 from bytan.schemas import Course, CurriculumRow, ElectiveOption, Section, Slot
 from bytan.sdu_crypto import SessionCipher
 from bytan.security import AuthContext, cleared_cookie_headers, fail, revoke_session
@@ -400,8 +400,8 @@ class Loaded:
 
 
 def _year(rows: list[dict]) -> int:
-    graded = [r["semester"] for r in rows if r.get("grade") is not None and isinstance(r.get("semester"), int)]
-    return (max(graded) + 1) // 2 if graded else 1
+    entries, _ = map_curriculum(rows)
+    return year_of_study(normalize_slot_rows([e.row for e in entries]))
 
 
 @dataclass

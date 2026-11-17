@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import re
 from typing import Annotated, Any, Callable, Literal, Optional
 
@@ -23,7 +22,7 @@ from bytan.assistant.templates import join, step_phrase, t
 from bytan.domain.electives import tags_for
 from bytan.domain.grades import gpa
 from bytan.domain.plan import plan_slots, step_text
-from bytan.domain.term import last_final_semester, next_semester
+from bytan.domain.term import last_final_semester, year_of_study
 from bytan.plan_service import PlanError, describe_op
 from bytan.schemas import (
     AddOp, ChooseElectiveOp, ClearElectiveOp, CourseFacts, CourseSections, FreeDayPref, InterestTag, OpResult, PinOp,
@@ -443,7 +442,7 @@ def get_academic_record(ts: TurnState, args: Nothing) -> ToolOut:
     titles = {r.code: r.title for r in ctx.rows}
     failed = sorted(ctx.student.failed - {r.code for r in ctx.rows if r.in_progress})
     current = sorted(r.code for r in ctx.rows if r.in_progress)
-    year = ts.env.account.year or math.ceil(next_semester(ctx.rows) / 2)
+    year = ts.env.account.year or year_of_study(ctx.rows)
     record = {"program": ctx.student.program, "year": year,
               "semesters_closed": last_final_semester(ctx.rows), "credits_earned": earned,
               "gpa": gpa((r.grade, r.credits) for r in graded), "failed": failed, "in_progress": current}
