@@ -179,20 +179,21 @@
     - Пересдача в семестре, где оценено меньше половины строк, делает его текущим, если следующий семестр ещё не начат. По строкам это то же, что учиться в этом семестре, сдав пару курсов наперёд.
     - Курсы, сданные наперёд, тоже считаются оценёнными строками. Бывает, что в текущем семестре наперёд сдана хотя бы половина строк или в следующем — больше половины. Тогда текущий семестр считается пройденным, и курс, сданный наперёд, всё же двигает студента вперёд.
     - Если студент догоняет долги посреди семестра, текущим может оказаться прошлый семестр (§13 Q15).
-- `last_final` — самый большой номер семестра с итоговыми оценками, но раньше текущего. «IP» не считается. Оценка в текущем семестре или позже получена наперёд и семестр не закрывает (решено 2026-11-17).
+- `last_final` — the largest semester number with a final grade before the semester in progress. When `_semester_in_progress` finds no semester in progress, it is the last semester with **strictly more than half** of its rows graded. F counts as graded; «IP» does not. Exactly half does not qualify. Each course keeps its own status; a passed course does not pass the other rows of its semester (owner decision, 2026-11-17, §13 Q13(b)).
 - **Семестры окна** — семестры строк с `choosable`, у которых номер больше `last_final`.
-- `next` — семестр после текущего. Если строк «IP» нет — семестр после `last_final`. Тогда курс, сданный наперёд, всё же двигает студента вперёд: по строкам его не отличить от пройденного семестра с долгами. Так сделано сознательно; менять ли это, решает владелец (§13 Q13).
-- **По умолчанию** (решено 2026-11-15; первое подходящее правило):
-  1. `next`, если у его строк есть `choosable`;
-  2. текущий семестр, если у его строк есть `choosable` (это add/drop);
-  3. самый ранний семестр окна;
-  4. окна нет — `next` в режиме предпросмотра.
-- Примеры:
-  - август, открыта регистрация на 5-й → 5-й, осень (правило 1);
-  - сентябрь, add/drop: часть строк 5-го уже «IP», часть ещё можно выбрать, может быть открыта строка 7-го → 5-й (правило 2);
-  - ноябрь, 5-й идёт, окна нет → 6-й, весна, предпросмотр (правило 4);
-  - декабрь, открыта регистрация на 6-й, портал снова предлагает невзятый слот 5-го → 6-й (правило 1);
-  - сентябрь, 5-й идёт, три курса 6-го уже сданы наперёд, остальные строки 6-го можно выбрать → 6-й, весна (правило 1). Открытые строки 6-го — его требования, а не долги.
+- `next` — the semester after the one in progress, or after `last_final` when none is in progress. Courses passed ahead do not close their semester unless a strict majority of its rows are graded. A semester mostly passed ahead still counts: this is the accepted trade-off of Q13(b). With a semester in progress, grades in or after it still do not close those semesters.
+- **По умолчанию** (owner decision, 2026-11-17; first matching rule):
+  1. `next`, if one of its rows is `choosable`;
+  2. otherwise the earliest window semester;
+  3. otherwise `next` as a preview.
+- BYTAN is used before registration to plan the next semester. Add/drop is out of scope; SDU students cannot register for courses mid-semester. A choosable row in the semester in progress has no special priority; it can still win through the window rule (§13 Q14(a)).
+- Examples:
+  - August, registration open for semester 5 → semester 5, fall (rule 1);
+  - Fall 2026 owner-demo replay: semester 5 has «IP» and choosable rows, semester 6 is not choosable → semester 5 through the earliest window (rule 2), with terms [s5, s6];
+  - November, semester 5 in progress, no window → semester 6, spring preview (rule 3);
+  - December, registration open for semester 6, an untaken semester-5 slot offered again → semester 6 (rule 1);
+  - January, semesters 1–5 fully graded; semester 6 has INF395, MDE151 and MDE152 passed ahead (B+), MDE172 and three elective slots open and choosable: 3 of 7 is not a majority → `last_final` 5, default s6, terms start at s6. Its open rows are its mandatory/slot requirements, not debts;
+  - No semester in progress, 3 of 5 semester-6 rows passed ahead → `last_final` 6; the open semester-6 rows are debts when planning s7 (accepted trade-off).
 - Семестр по умолчанию — только подсказка: студент всегда может выбрать другой, а ключ плана от этой подсказки не зависит (§7.1).
 
 **Список семестров для выбора** — все семестры окна, семестр по умолчанию и следующий за ним. Студент выбирает в шапке панели.
@@ -529,10 +530,10 @@
 ### 6.6 Обязательные тесты ядра
 - **Семестр:**
   - август, окно на 5-й → по умолчанию 5-й, осень;
-  - add/drop: часть строк 5-го уже «IP», часть ещё можно выбрать → 5-й, а «IP»-строки — «уже зарегистрирован»;
+  - semester 5 has «IP» and choosable rows, next is not choosable → earliest window semester; «IP» rows remain registered;
   - ноябрь, окна нет, 5-й в «IP» → 6-й, весна, `preview`;
   - декабрь, окно на 6-й → 6-й, в том числе когда портал снова предлагает невзятую строку 5-го;
-  - add/drop, когда открыта и строка 7-го → по умолчанию 5-й; 7-й есть в списке, и у него свой план;
+  - semester 5 has «IP» and choosable rows, next is not choosable, semester 4 is the earliest window → default s4 (no add/drop priority);
   - `term_id` — номер семестра: планы разных семестров не смешиваются;
   - «уже зарегистрирован» с известной секцией участвует в проверке конфликтов; без секции — `registered_section_unknown`;
   - секции из `registered` не получают `section_full`, `section_gone` и предложений замены; «Готово» на них не останавливается; в чеклисте они отмечены «уже записан»;
@@ -1098,9 +1099,9 @@ GitHub Actions выключены (решение владельца, см. HAND
 | Q10 | Добавлять ли пересдачу в план автоматически? | решение владельца | нет, только предлагать |
 | Q11 | Бюджет на ход, если flash не пройдёт evals | решение владельца | — |
 | Q12 | Утвердить стартовые веса §6.3 и §6.4 | решение владельца (ADR-0004) | веса из этой спеки |
-| Q13 | Когда ни одна строка не «IP», курс, сданный наперёд, считается пройденным семестром. Тогда открытые строки этого семестра становятся долгами. Пример на учебном плане владельца: август, к 5-му семестру ещё не записан, три курса из семи в 6-м уже сданы. По умолчанию 7-й, в списке 7-й и 8-й, 5-го нет. Варианты. (а) Оставить: `last_final` — последний семестр с оценкой. (б) `last_final` — последний семестр, где оценено больше половины строк. Для владельца в августе это даёт 5-й, но семестр, большую часть которого сдали наперёд, всё равно засчитывается. Ровно половина строк — спорный случай. Если её засчитывать, семестр, наполовину сданный наперёд, считается пройденным. Если нет — семестр, наполовину оставленный долгами, не считается | решение владельца | (а), §4.1: по строкам курс, сданный наперёд, не отличить от пройденного семестра с долгами |
-| Q14 | Одни и те же строки дают разные ожидания. Строки: в 5-м одна строка «IP», остальные можно выбрать; в 6-м есть строка с `choosable`. В сентябре это add/drop 5-го, в декабре — запись на 6-й (пример в §4.1). Правило 1 стоит раньше правила 2, поэтому по умолчанию в обоих случаях 6-й. В выгрузке владельца от 22 сентября Choose есть у строк 6-го, 7-го и 8-го, так что правило 1 срабатывает почти всегда. Варианты. (а) Оставить. (б) Поставить правило 2 раньше правила 1: сентябрь — 5-й, но декабрьский пример тоже даст 5-й. (в) Выбирать по дате: в начале семестра — текущий семестр, позже — следующий. Для этого нужны даты add/drop SDU | решение владельца, даты от регистратора | (а) |
-| Q15 | Студент посреди семестра догоняет долги. Пример: в 4-м оценены 2 строки из 6 и ещё 3 — «IP» (взяты с опозданием); в 5-м две строки «IP». Строк «IP» больше в 4-м, поэтому текущим считается 4-й: `next` — 5-й, а оставшаяся открытая строка 4-го — не долг. Варианты. (а) Оставить: текущий семестр выбирает число строк «IP». (б) Текущий — самый поздний семестр со строками «IP». Тогда здесь 5-й, но один курс, взятый наперёд, снова двигает студента вперёд | решение владельца | (а) |
+| Q13 | With no semester in progress, should a course passed ahead close its entire semester? (a) Any final grade; (b) strictly more than half of its rows graded. | Decided by the owner on 2026-11-17: **(b)** | `last_final` is the last semester with a strict graded majority; F counts, «IP» does not, exactly half is insufficient. A semester mostly passed ahead still counts. Each course retains its own status; see the January 3-of-7 example in §4.1. |
+| Q14 | Prioritize `next` when it is choosable? (a) Keep that priority; (b) prioritize the semester in progress; (c) choose by date. | Decided by the owner on 2026-11-17: **(a), add/drop removed** | `next` if choosable → earliest window semester → `next` preview. Delete the special rule for choosable rows in the semester in progress. BYTAN plans before registration; SDU students cannot register mid-semester. |
+| Q15 | Студент посреди семестра догоняет долги. Пример: в 4-м оценены 2 строки из 6 и ещё 3 — «IP» (взяты с опозданием); в 5-м две строки «IP». Строк «IP» больше в 4-м, поэтому текущим считается 4-й: `next` — 5-й, а оставшаяся открытая строка 4-го — не долг. Варианты. (а) Оставить: текущий семестр выбирает число строк «IP». (б) Текущий — самый поздний семестр со строками «IP». Тогда здесь 5-й, но один курс, взятый наперёд, снова двигает студента вперёд | Decided by the owner on 2026-11-17: **(a)** | Keep the current IP-count rule; no code change. |
 
 ## 14. Риски
 
@@ -1117,7 +1118,7 @@ GitHub Actions выключены (решение владельца, см. HAND
 - **N / P / L** — лекция / практика / лаба.
 - **Связка** — лекция и привязанные к ней практика и лаба.
 - **Слот электива** — строка учебного плана вида `INF3XX` с группой; её заполняет один курс из списка.
-- **Семестр по умолчанию** — семестр, на который открыто окно регистрации; если окна нет — `next`: следующий после текущего семестра, а без строк «IP» — после последнего семестра с оценками (§4.1).
+- **Семестр по умолчанию** — `next` if choosable, otherwise the earliest window semester, otherwise `next` as a preview. `next` follows the semester in progress; if none is in progress, it follows the last semester with strictly more than half its rows graded (F included, «IP» excluded). No add/drop priority (§4.1).
 - **План семестра (корзина)** — решения студента на семестр; хранится в BYTAN, в портал не отправляется.
 - **Правка** — пересборка с минимумом изменений в текущем расписании.
 - **Предложение замены** — правка, которую BYTAN показывает, но применяет только после согласия студента.

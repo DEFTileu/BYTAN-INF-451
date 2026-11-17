@@ -57,10 +57,17 @@ def _semester_in_progress(rows: list[CurriculumRow]) -> int | None:
 
 
 def last_final_semester(rows: list[CurriculumRow]) -> int:
-    """The last graded semester before the one in progress, or the last graded one when nothing is in progress.
-    A grade in or after the semester in progress was earned ahead and closes nothing."""
+    """The last semester with a final grade before the one in progress; otherwise the last with a graded majority.
+    Grades include F, exclude 'IP', and do not close a semester in or after the one in progress."""
     now = _semester_in_progress(rows)
-    return max((r.semester for r in rows if _final(r) and (now is None or r.semester < now)), default=0)
+    if now is not None:
+        return max((r.semester for r in rows if _final(r) and r.semester < now), default=0)
+    graded = Counter(r.semester for r in rows if _final(r))
+    size = Counter(r.semester for r in rows)
+    ip = Counter(r.semester for r in rows if r.in_progress)
+    # A half-graded semester whose 'IP' rows _semester_in_progress set aside as late courses is closed as well;
+    # otherwise the student would fall back into the semester they are finishing.
+    return max((s for s in size if 2 * graded[s] > size[s] or (ip[s] and 2 * graded[s] >= size[s])), default=0)
 
 
 def window_semesters(rows: list[CurriculumRow]) -> list[int]:
@@ -69,25 +76,19 @@ def window_semesters(rows: list[CurriculumRow]) -> list[int]:
 
 
 def next_semester(rows: list[CurriculumRow]) -> int:
-    """The semester after the one in progress; with nothing in progress, the one after the last graded semester."""
-    # shortcut: with no 'IP' row a course passed ahead still counts as reached, since the rows cannot tell it from
-    # a semester attended with debts left; the owner decides (spec §13 Q13), or SDU gives the term of each grade.
+    """The semester after the one in progress; with nothing in progress, the one after `last_final_semester`."""
     now = _semester_in_progress(rows)
     return now + 1 if now else last_final_semester(rows) + 1
 
 
 def default_semester(rows: list[CurriculumRow]) -> int:
-    """The first rule that applies (spec §4.1, decided 2026-11-15):
+    """The first rule that applies (spec §4.1, decided 2026-11-17):
     1. `next`, if one of its rows is choosable;
-    2. else the semester in progress, if one of its rows is choosable (add/drop);
-    3. else the earliest window semester;
-    4. else `next`, as a preview."""
+    2. else the earliest window semester;
+    3. else `next`, as a preview."""
     nxt = next_semester(rows)
     if any(r.semester == nxt and r.choosable for r in rows):
         return nxt
-    now = _semester_in_progress(rows)
-    if now and any(r.semester == now and r.choosable for r in rows):
-        return now
     window = window_semesters(rows)
     return window[0] if window else nxt
 

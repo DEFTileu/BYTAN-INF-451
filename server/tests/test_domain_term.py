@@ -36,7 +36,7 @@ def test_august_window_on_semester_5_defaults_to_fall_semester_5():
     assert [(t.term_id, t.mode) for t in terms.terms] == [("s5", "live"), ("s6", "preview")]
 
 
-def test_add_drop_with_some_rows_in_progress_stays_on_5_and_ip_rows_are_registered():
+def test_window_on_5_with_some_rows_in_progress_keeps_ip_rows_registered():
     rows = graded_history() + [
         row("INF351", 5, ip=True), row("MAT351", 5, choosable=True),
         row("INF3XX", 5, kind="elective", slot=True, choosable=True), row("INF451", 6),
@@ -74,7 +74,7 @@ def test_december_window_on_6_defaults_to_6_even_when_an_untaken_semester_5_slot
     assert by_id["s5"].mode == "live" and by_id["s5"].year == 2027 and by_id["s6"].year == 2028
 
 
-def test_add_drop_with_a_semester_7_row_open_defaults_to_5_and_lists_7_separately():
+def test_earliest_window_on_5_defaults_to_5_and_lists_7_separately():
     rows = graded_history() + [
         row("INF351", 5, ip=True), row("MAT351", 5, choosable=True),
         row("INF451", 6), row("INF471", 7, choosable=True), row("INF472", 8),
@@ -158,12 +158,12 @@ def test_default_rules_in_order():
     base = graded_history()
     # 1: next has a choosable row, even when an earlier window row also exists
     assert default_semester(base + [row("A", 5, choosable=True), row("B", 7, choosable=True)]) == 5
-    # 2: nothing choosable in next (6), but the semester with IP rows (5) has a choosable row: add/drop
+    # 2: next (6) is not choosable; the earliest window semester (5) wins
     assert default_semester(base + [row("A", 5, ip=True), row("B", 5, choosable=True), row("C", 6)]) == 5
-    # 3: no choosable row in next or in the IP semester; the earliest window semester wins
+    # 2 also applies when only later window semesters are choosable
     assert default_semester(base + [row("A", 5, ip=True), row("C", 6), row("D", 8, choosable=True),
                                     row("E", 7, choosable=True)]) == 7
-    # 4: no window at all: next, as a preview
+    # 3: no window at all: next, as a preview
     assert default_semester(base + [row("A", 5, ip=True), row("C", 6)]) == 6
     assert default_semester(base + [row("C", 5)]) == 5
 
@@ -190,7 +190,8 @@ def test_courses_passed_ahead_of_their_semester_do_not_move_the_student_forward(
 
 def test_a_summer_retake_does_not_mark_the_semester_in_progress_even_with_debts_left():
     # Semesters 1-5 are behind the student with debts in 4 and 5; the only 'IP' row is a retake of INF271.
-    closed = graded_history() + [row("INF351", 5, grade="B"), row("O4", 4), row("D5", 5), row("C6", 6)]
+    closed = graded_history() + [row("INF351", 5, grade="B"), row("MAT351", 5, grade="A"),
+                                 row("O4", 4), row("D5", 5), row("C6", 6)]
     beside_its_f = closed + [row("INF271", 3, ip=True)]
     for rows in (beside_its_f, retaken(closed, "INF271")):
         assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (5, 6, 6)
@@ -198,7 +199,7 @@ def test_a_summer_retake_does_not_mark_the_semester_in_progress_even_with_debts_
         assert ids(requirements(rows, 6).debts) == ["O4", "D5"]
 
 
-def test_two_retakes_do_not_outvote_one_course_registered_in_add_drop():
+def test_two_retakes_do_not_outvote_one_course_in_progress():
     rows = retaken(graded_history(), "INF202", "HUM401")
     rows += [row("INF203", 4, grade="B"), row("INF204", 4, grade="A"), row("A5", 5, ip=True),
              row("B5", 5, choosable=True)]
@@ -247,7 +248,7 @@ def test_a_later_semester_passed_ahead_does_not_hide_the_semester_in_progress():
 
 
 def test_with_nothing_in_progress_a_course_passed_ahead_still_counts_as_reaching_its_semester():
-    # Deliberate until the owner decides (spec §13 Q13): without 'IP' the rows cannot tell this from debts.
+    # Documented Q13(b) trade-off: a semester mostly passed ahead still counts (3 of 5 rows).
     rows = graded_history() + [
         row("INF351", 5, grade="B"), row("MAT351", 5, grade="A"),
         row("INF395", 6, grade="B+"), row("MDE151", 6, grade="B+"), row("MDE152", 6, grade="B+"),
@@ -263,3 +264,68 @@ def test_a_course_being_retaken_now_is_not_a_retake_candidate_or_a_debt():
     req = requirements(rows, 5)
     assert req.retakes == [] and ids(req.debts) == [] and ids(req.registered) == ["INF271"]
     assert ids(requirements(graded_history() + [row("INF351", 5, choosable=True)], 5).retakes) == ["INF271"]
+
+
+def test_january_with_three_of_seven_rows_passed_ahead_plans_semester_6_without_debts():
+    rows = [r for semester in range(1, 6) for r in passed_rows(semester, 7)] + [
+        row("INF395", 6, grade="B+"), row("MDE151", 6, grade="B+"), row("MDE152", 6, grade="B+"),
+        row("MDE172", 6, choosable=True),
+        row("INF3XX", 6, kind="elective", slot=True, choosable=True),
+        row("XXX3XX", 6, kind="elective", slot=True, choosable=True),
+        row("CSS3XX", 6, kind="elective", slot=True, choosable=True),
+        row("CSS410", 7), row("INF420", 8),
+    ]
+    assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (5, 6, 6)
+    terms = list_terms(rows, date(2027, 1, 5), "sdu")
+    assert terms.default_term_id == "s6"
+    assert [t.term_id for t in terms.terms] == ["s6", "s7"]
+    req = requirements(rows, 6)
+    assert ids(req.mandatory) == ["MDE172"]
+    assert ids(req.slots) == ["INF3XX", "XXX3XX", "CSS3XX"]
+    assert req.debts == []
+    assert requirements(rows, 7).debts == []
+
+
+def test_between_semesters_with_four_graded_and_fifth_open_defaults_to_5():
+    rows = graded_history() + [row("INF351", 5, choosable=True), row("INF451", 6)]
+    assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (4, 5, 5)
+    terms = list_terms(rows, AUGUST, "sdu")
+    assert terms.default_term_id == "s5"
+    assert [t.term_id for t in terms.terms] == ["s5", "s6"]
+
+
+def test_choosable_ip_semester_does_not_override_an_earlier_window_semester():
+    rows = [r for semester in range(1, 4) for r in passed_rows(semester, 7)] + [
+        row("D4", 4, choosable=True), row("A5", 5, ip=True),
+        row("B5", 5, choosable=True), row("C6", 6),
+    ]
+    assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (3, 6, 4)
+    terms = list_terms(rows, AUGUST, "sdu")
+    assert terms.default_term_id == "s4"
+    assert [t.term_id for t in terms.terms] == ["s4", "s5"]
+
+
+def test_exactly_half_graded_does_not_close_a_semester_and_f_counts_as_graded():
+    history = passed_rows(1, 7)
+    half = history + [row("A2", 2, grade="B"), row("B2", 2, grade="F"), row("C2", 2), row("D2", 2)]
+    assert last_final_semester(half) == 1
+    mostly = history + [row("A2", 2, grade="B"), row("B2", 2, grade="F"), row("C2", 2)]
+    assert last_final_semester(mostly) == 2
+
+
+def test_summer_retake_with_only_half_of_semester_5_graded_leaves_it_open():
+    rows = graded_history() + [row("INF351", 5, grade="B"), row("O4", 4), row("D5", 5), row("C6", 6),
+                               row("INF271", 3, ip=True)]
+    assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (4, 5, 5)
+    req = requirements(rows, 5)
+    assert ids(req.debts) == ["O4"] and ids(req.mandatory) == ["D5"]
+
+
+def test_a_half_graded_semester_with_the_rest_in_progress_still_closes():
+    # Semester 5: three courses passed ahead and three 'IP'. _semester_in_progress sets those 'IP' rows aside as late
+    # courses, so the student is finishing semester 5 and plans semester 6, as on main.
+    rows = graded_history() + [
+        row("A5", 5, grade="A"), row("B5", 5, grade="B"), row("C5", 5, grade="B+"),
+        row("D5", 5, ip=True), row("E5", 5, ip=True), row("F5", 5, ip=True), row("G6", 6),
+    ]
+    assert (last_final_semester(rows), next_semester(rows), default_semester(rows)) == (5, 6, 6)
