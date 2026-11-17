@@ -6,6 +6,7 @@ Pure: the date comes in as a parameter, never from the clock.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -39,8 +40,27 @@ def normalize_slot_rows(rows: list[CurriculumRow], courses: dict | None = None) 
     return out
 
 
+def _semester_in_progress(rows: list[CurriculumRow]) -> int | None:
+    """The semester with the most 'IP' rows, the earlier one on a tie; None when nothing is 'IP'. A retake or a late
+    course does not count: an 'IP' row of a course that also has a final row, or one in a semester the student is
+    past, meaning at least half its rows are graded, or the next semester has over half graded and nothing 'IP'."""
+    finished = {r.code for r in rows if _final(r) and not r.is_slot}
+    graded = Counter(r.semester for r in rows if _final(r))
+    size = Counter(r.semester for r in rows)
+    ip = Counter(r.semester for r in rows if r.in_progress)
+
+    def past(s: int) -> bool:
+        return 2 * graded[s] >= size[s] or (2 * graded[s + 1] > size[s + 1] and not ip[s + 1])
+
+    count = Counter(r.semester for r in rows if r.in_progress and r.code not in finished and not past(r.semester))
+    return max(count, key=lambda s: (count[s], -s), default=None)
+
+
 def last_final_semester(rows: list[CurriculumRow]) -> int:
-    return max((r.semester for r in rows if _final(r)), default=0)
+    """The last graded semester before the one in progress, or the last graded one when nothing is in progress.
+    A grade in or after the semester in progress was earned ahead and closes nothing."""
+    now = _semester_in_progress(rows)
+    return max((r.semester for r in rows if _final(r) and (now is None or r.semester < now)), default=0)
 
 
 def window_semesters(rows: list[CurriculumRow]) -> list[int]:
@@ -49,23 +69,25 @@ def window_semesters(rows: list[CurriculumRow]) -> list[int]:
 
 
 def next_semester(rows: list[CurriculumRow]) -> int:
-    """The semester after the last one with a grade or 'IP'."""
-    started = [r.semester for r in rows if _final(r) or r.in_progress]
-    return max(started, default=0) + 1
+    """The semester after the one in progress; with nothing in progress, the one after the last graded semester."""
+    # shortcut: with no 'IP' row a course passed ahead still counts as reached, since the rows cannot tell it from
+    # a semester attended with debts left; the owner decides (spec §13 Q13), or SDU gives the term of each grade.
+    now = _semester_in_progress(rows)
+    return now + 1 if now else last_final_semester(rows) + 1
 
 
 def default_semester(rows: list[CurriculumRow]) -> int:
     """The first rule that applies (spec §4.1, decided 2026-11-15):
     1. `next`, if one of its rows is choosable;
-    2. else the semester with 'IP' rows, if one of its rows is choosable (add/drop);
+    2. else the semester in progress, if one of its rows is choosable (add/drop);
     3. else the earliest window semester;
     4. else `next`, as a preview."""
     nxt = next_semester(rows)
     if any(r.semester == nxt and r.choosable for r in rows):
         return nxt
-    ip = [r.semester for r in rows if r.in_progress]
-    if ip and any(r.semester == max(ip) and r.choosable for r in rows):
-        return max(ip)
+    now = _semester_in_progress(rows)
+    if now and any(r.semester == now and r.choosable for r in rows):
+        return now
     window = window_semesters(rows)
     return window[0] if window else nxt
 

@@ -2,9 +2,11 @@
 
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
+from bytan import demo_v2
 from bytan.assistant import cards, questions
 from bytan.assistant.runtime import TurnState
 from bytan.assistant.tools_v2 import TOOLS, envelope, execute, openai_tools, run_tool
@@ -113,6 +115,38 @@ def test_the_academic_record_has_no_per_course_grades(ts):
     assert set(out.data) == {"program", "year", "semesters_closed", "credits_earned", "gpa", "failed", "in_progress"}
     assert out.data["failed"] == ["INF271"] and out.data["semesters_closed"] == 4
     assert out.card.kind == "record"
+
+
+def test_the_record_does_not_count_courses_passed_ahead_as_closed_semesters(monkeypatch):
+    # The owner's study plan: semester 5 in progress, three semester-6 courses already passed.
+    monkeypatch.setattr(demo_v2, "DATA", Path(demo_v2.__file__).parent / "data" / "demo_owner.json")
+    with SessionLocal() as db:
+        ts = make_ts(db, term="s6")
+        ts.env.account.year = None  # SDU accounts have no profile year, so it comes from the semester
+        record = run_tool(ts, "get_academic_record", "{}").data
+        assert (record["semesters_closed"], record["year"]) == (4, 3)
+
+
+def test_a_summer_retake_keeps_the_record_on_the_semesters_already_closed():
+    class SummerRetake(DemoLoader):
+        """INF271 (semester 3) is being retaken and PSY204 (semester 4) was never taken; nothing else is 'IP'."""
+
+        def __call__(self, refresh):
+            data = super().__call__(refresh)
+            for r in data.rows:
+                if r.code == "INF271":
+                    r.grade, r.passed, r.in_progress = "IP", False, True
+                elif r.code == "PSY204":
+                    r.grade, r.passed = None, False
+            return data
+
+    with SessionLocal() as db:
+        env = make_env(db)
+        env.loader, env.account.year = SummerRetake(), None
+        ts = TurnState(env, "s5", "en")
+        ts.current_view()
+        record = run_tool(ts, "get_academic_record", "{}").data
+        assert (record["semesters_closed"], record["year"]) == (4, 3)
 
 
 def test_a_slot_row_in_progress_counts_as_the_course_it_names():
