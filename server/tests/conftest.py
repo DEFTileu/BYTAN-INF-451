@@ -12,6 +12,14 @@ os.environ["BYTAN_DB_URL"] = os.getenv(
 os.environ["BYTAN_ENV"] = "test"
 os.environ["BYTAN_JWT_SECRET"] = "test-secret-" + "x" * 40
 os.environ.setdefault("BYTAN_SDU_SESSION_KEY", "6sM1o8m5kq0a3JbTQq0y9r5xV3m6h0wq7G8YyQ0zH1E=")
+def isolate_provider_credentials():
+    """Ignore ambient keys in ordinary tests; explicit live evals keep their configured key."""
+    if os.getenv("BYTAN_LIVE_EVALS") != "1":
+        os.environ["BYTAN_LLM_API_KEY"] = ""
+        os.environ["OPENROUTER_API_KEY"] = ""
+
+
+isolate_provider_credentials()
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

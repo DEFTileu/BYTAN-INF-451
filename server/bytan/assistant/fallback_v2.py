@@ -22,7 +22,8 @@ DAYS = {"mon": r"понедельник|\bпн\b|monday|\bmon\b|дүйсенбі
 SOFT = re.compile(r"желательно|лучше|по возможности|if possible|prefer|мүмкін болса|жақсы болар", re.I)
 INTENTS = [
     ("register", r"зарегистрир|запиши меня|register me|enrol+ me|sign me up|тіркеп бер|тіркей сал"),
-    ("undo", r"отмен|верни как|верни назад|\bundo\b|revert|қайтар"),
+    ("undo", r"отмени\s+(?:последнее изменение|последнее действие|последний шаг)|"
+             r"верни как|верни назад|\bundo\b|revert|қайтар"),
     ("seats", r"обнови места|refresh seats|мест нет|no seats|нет мест|орындарды жаңарт|орын жоқ"),
     ("finalize", r"готово|\bdone\b|finalize|чеклист|checklist|дайын"),
     ("who", r"кто я\b|who am i|мен кіммін|успеваемост|\bgpa\b|академическ|academic record"),
@@ -53,6 +54,19 @@ def run(ts: TurnState, text: str) -> None:
 
     intent = "finalize" if is_done(text) else next((name for name, pattern in INTENTS if re.search(pattern, low)), None)
 
+    # The offline router must not turn a negated request into its positive action.
+    if _negated_action(low):
+        ts.say(t(lang, "help"))
+        return
+
+    # The fallback cannot safely execute two different mutation clauses atomically.
+    course_edit = re.search(r"\b(?:add|remove|drop|delete)\s+[a-z]{3}\d{3}\b|"
+                            r"\b(?:добав\w*|удал\w*|убер\w*)\s+[a-z]{3}\d{3}\b", low)
+    preference_edit = _is_preference_request(low)
+    if course_edit and preference_edit:
+        ts.say(t(lang, "help"))
+        return
+
     if intent == "register":
         ts.say(t(lang, "register_refused"))
         _next_step(ts, view)
@@ -81,12 +95,16 @@ def run(ts: TurnState, text: str) -> None:
             call("edit_plan", electives=[{"slot": slot, "code": codes[1]}])
         else:
             ts.say(t(lang, "r_not_in_plan", ref=codes[0]))
+    elif _is_preference_request(low) and _prefs(ts, call, low):
+        pass
     elif codes and re.search(r"убери|удали|remove|drop|алып таста", low):
         call("edit_plan", remove=codes[:3])
     elif codes and re.search(r"добав|\badd\b|взять|take|қос\b|қосу", low):
         _add(ts, call, codes[:3])
-    elif _prefs(call, low):
+    elif _prefs(ts, call, low):
         pass
+    elif re.search(r"recommend|suggest|посоветуй|рекоменд|ұсын", low):
+        _elective(ts, call, text, view, grounded=True)
     elif re.search(r"электив|elective|курс по выбору|таңдау курс", low) or tags_for(text) or ALIASES["ai_ml"].search(text):
         _elective(ts, call, text, view)
     elif re.search(r"расписан|timetable|schedule|кесте|собери|build|вариант|alternatives", low):
@@ -139,17 +157,74 @@ def _add(ts: TurnState, call, codes: list[str]) -> None:
     call("edit_plan", **args)
 
 
-def _prefs(call, low: str) -> bool:
+def _prefs(ts: TurnState, call, low: str) -> bool:
+    view = ts.view or ts.current_view()
     days = [d for d, p in DAYS.items() if re.search(p, low)]
     free = re.search(r"без пар|без\b|свободн|free|no classes|бос|болмасын", low)
+    clear_all = re.search(r"clear all (?:wishes|preferences)|убери все пожелан|очисти все пожелан|барлық қалауды өшір", low)
+    if clear_all:
+        call("set_preferences", clear=["free_days", "earliest_start", "latest_end", "avoid_instructors",
+                                        "prefer_instructors", "interests"], minimize_gaps=False)
+        return True
+
+    # Clear one preference field; this is distinct from undoing the previous plan change.
+    if re.search(r"(?:убери|сними|отмени) ограничение до\s*\d", low):
+        call("set_preferences", clear=["latest_end"])
+        return True
+    if re.search(r"(?:clear|don't clear|do not clear) earliest start|"
+                 r"(?:убери|сними|отмени) (?:ограничение начала|ограничение не раньше|начало не раньше)", low):
+        call("set_preferences", clear=["earliest_start"])
+        return True
+    if re.search(r"отмени ограничение до\s*\d", low):
+        call("set_preferences", clear=["latest_end"])
+        return True
+    if re.search(r"не хочу свободн|не нужен свободн|отмени свободн|отмени пожелание о свободн|"
+                 r"don't want (?:a )?free|do not want (?:a )?free|cancel (?:the )?free day", low) and days:
+        remaining = [f for f in view.preferences.free_days if f.day not in days]
+        if remaining:
+            call("set_preferences", free_days=[{"day": f.day, "hard": f.hard} for f in remaining])
+        else:
+            call("set_preferences", clear=["free_days"])
+        return True
+    if re.search(r"clear (?:the )?latest end|clear end time", low):
+        call("set_preferences", clear=["latest_end"])
+        return True
+
+    # An "instead of" phrase replaces the old day; a conjunction adds to saved days.
+    replacement = re.search(r"(.+?)\s+(?:вместо|instead of|rather than)\s+(.+)", low)
+    if replacement:
+        target_days = [d for d, pattern in DAYS.items() if re.search(pattern, replacement.group(1))]
+        source_days = [d for d, pattern in DAYS.items() if re.search(pattern, replacement.group(2))]
+        bare_day_pair = bool(re.fullmatch(
+            r"\s*(?:a |the )?(?:monday|tuesday|wednesday|thursday|friday|saturday|mon|tue|wed|thu|fri|sat)\s+"
+            r"(?:instead of|rather than)\s+(?:the )?"
+            r"(?:monday|tuesday|wednesday|thursday|friday|saturday|mon|tue|wed|thu|fri|sat)\s*", low))
+        class_movement = re.search(r"\bmove classes?\b|перенеси занятия", low)
+        if class_movement or len(target_days) != 1 or len(source_days) != 1 or not (free or bare_day_pair):
+            ts.say(t(ts.lang, "help"))
+            return True
+
+        old_day, new_day = source_days[0], target_days[0]
+        preserved = [f for f in view.preferences.free_days if f.day != old_day]
+        by_day = {f.day: f.hard for f in preserved}
+        source = next((f for f in view.preferences.free_days if f.day == old_day), None)
+        explicit_hard = re.search(r"\bmust\b|обязательн|нужно строго", low)
+        explicit_soft = SOFT.search(low) or re.search(r"\bprefer(?:ably)?\b|желательно", low)
+        by_day[new_day] = True if explicit_hard else False if explicit_soft else (source.hard if source else True)
+        call("set_preferences", free_days=[{"day": d, "hard": hard} for d, hard in by_day.items()])
+        return True
+
     start = re.search(r"не раньше\s*(\d{1,2})(?:[:.](\d{2}))?|not (?:before|earlier than)\s*(\d{1,2})(?:[:.](\d{2}))?"
                       r"|(\d{1,2})(?:[:.](\d{2}))?\s*(?:-?дан|-?ден)\s*ерте емес", low)
+    add_day = bool(re.search(r"too|also|and\b|тоже|ещё|также|тағы|\badd\b|добав", low))
     if not (days and free) and not start:
         return False
     hard = not SOFT.search(low)
     args: dict[str, Any] = {}
     if days and free:
-        args["free_days"] = [{"day": d, "hard": hard} for d in days]
+        by_day = {f.day: f.hard for f in view.preferences.free_days} if add_day else {}
+        by_day.update({d: hard for d in days})
+        args["free_days"] = [{"day": d, "hard": value} for d, value in by_day.items()]
     if start:
         hour = next(g for g in start.groups()[::2] if g)
         minutes = next((g for g in start.groups()[1::2] if g), "00")
@@ -158,11 +233,25 @@ def _prefs(call, low: str) -> bool:
     return True
 
 
+def _negated_action(low: str) -> bool:
+    return bool(re.search(r"\b(?:do not|don't|i do not|i don't)\b.{0,35}\b(?:remove|drop|delete|clear|build|make|create)\b|"
+                          r"\b(?:remove|drop|delete|clear|build|make|create)\b.{0,30}\b(?:do not|don't)\b|"
+                          r"\bне\s+хочу\s+(?:удалять|удалить|убирать|убрать|очищать|очистить|строить|собирать)\b|"
+                          r"\bне\s+(?:удаляй|удали|убирай|убери|очищай|очисти|строй|собирай)\b", low))
+
+
+def _is_preference_request(low: str) -> bool:
+    return bool(re.search(r"free|свободн|без пар|болмасын|не раньше|not (?:before|earlier)|"
+                          r"ограничение начала|ограничение не раньше|убери ограничение|отмени ограничение|"
+                          r"clear (?:all |earliest|latest|end)|don't clear|do not clear|"
+                          r"не хочу свободн|отмени свободн|no classes", low))
+
+
 # Short forms students write that the title keywords (domain/electives.py) do not know.
 ALIASES = {"ai_ml": re.compile(r"\b(?:ml|ai)\b|\bии\b", re.I)}
 
 
-def _elective(ts: TurnState, call, text: str, view) -> None:
+def _elective(ts: TurnState, call, text: str, view, grounded: bool = False) -> None:
     tags = tags_for(text) or [tag for tag, pattern in ALIASES.items() if pattern.search(text)]
     if tags:
         call("set_preferences", interests=tags)
@@ -171,6 +260,8 @@ def _elective(ts: TurnState, call, text: str, view) -> None:
         ts.say(t(ts.lang, "help"))
         return
     try:
+        if grounded:
+            call("get_elective_options", slot=slot)
         ts.ask(questions.build(ts, "choose_elective", slot))
         ts.say(t(ts.lang, "electives_pick", slot=slot))
     except questions.QuestionError:
