@@ -75,13 +75,14 @@ def test_mde153_offers_the_fall_2026_lecture_sections_so_the_student_can_correct
     sections = owner.courses["MDE153"].sections
     assert len(sections) == 19 and {s.kind for s in sections} == {"lecture"}
     assert all(s.instructor.startswith("Teacher ") and len(s.slots) == 1 for s in sections)
+    assert any(s.seats_left == 0 for s in sections) and any(s.seats_left > 0 for s in sections)
 
 
 def test_every_section_has_free_seats_and_the_links_are_known_only_where_a_lecture_links_its_practices(owner):
     sections = [s for c in owner.courses.values() if c.code != "MDE153" for s in c.sections]
     assert {s.id for s in sections} == SECTIONS
     for s in sections:
-        assert s.seats_left == s.capacity, s.id
+        assert 0 < s.seats_left <= s.capacity, s.id
         assert [(m.weekday, m.start, m.end, m.room) for m in s.slots] == [REAL[s.id]], s.id
     assert owner.courses["CSS280"].links_known is False
     assert owner.courses["INF451"].links_known is True
