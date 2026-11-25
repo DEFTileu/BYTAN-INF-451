@@ -59,6 +59,15 @@ def test_sdu_account_reads_live_sections_and_its_own_student(client, sdu):
     assert (body["program"], body["year"], body["credit_limit"]) == ("Information Systems", 2, 21)
 
 
+def test_the_live_year_is_that_of_the_semester_in_progress_or_the_next_one():
+    def row(code, semester, grade=None):
+        return {"course_code": code, "semester": semester, "grade": grade, "passed": grade not in (None, "IP", "F")}
+
+    closed = [row("MAT 101", 1, "A"), row("INF 102", 2, "B"), row("INF 201", 3, "B"), row("INF 211", 4, "C")]
+    assert sdu_live._year([*closed, row("INF 351", 5)]) == 3  # August before year 3, not year 2
+    assert sdu_live._year([*closed, row("INF 351", 5, "IP"), row("INF 471", 7, "A")]) == 3  # not 4 from a course passed ahead
+
+
 def test_live_section_is_mapped_into_the_catalog_shape(client, sdu):
     sign_in(client, sdu)
     section = _get(client, _probe()).json()["lecture"]

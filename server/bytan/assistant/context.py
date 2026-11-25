@@ -8,6 +8,7 @@ from typing import Any
 
 from bytan.assistant.runtime import TurnState
 from bytan.db import MessageRow
+from bytan.domain.term import year_of_study
 from bytan.schemas import PlanView
 
 HISTORY_TURNS = 8  # §8.5: up to 8 turns, and 4 oldest go at a time so the cached prefix breaks less often
@@ -45,7 +46,7 @@ def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
     now = ts.env.clock()
     grades = {r.code: r.grade for r in ctx.rows if r.grade and not r.in_progress}
     account = ts.env.account
-    year = account.year or math.ceil(view.term.semester / 2)
+    year = account.year or year_of_study(ctx.rows)
     earned = sum(r.credits for r in ctx.rows if r.passed)
     seats = (f"seats refreshed {view.seats_checked_at:%H:%M} ({_ago(view.seats_checked_at, now)})"
              if view.seats_checked_at else "seats not refreshed")

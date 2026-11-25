@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from bytan import demo_v2
-from bytan.assistant import cards, questions
+from bytan.assistant import cards, context, questions
 from bytan.assistant.runtime import TurnState
 from bytan.assistant.tools_v2 import TOOLS, envelope, execute, openai_tools, run_tool
 from bytan.db import SessionLocal
@@ -147,6 +147,29 @@ def test_a_summer_retake_keeps_the_record_on_the_semesters_already_closed():
         ts.current_view()
         record = run_tool(ts, "get_academic_record", "{}").data
         assert (record["semesters_closed"], record["year"]) == (4, 3)
+
+
+def test_the_record_and_the_state_give_the_year_of_a_spring_semester_in_progress():
+    class SpringInProgress(DemoLoader):
+        """Semesters 1-5 graded and every semester-6 row 'IP': the student is in year 3, planning semester 7."""
+
+        def __call__(self, refresh):
+            data = super().__call__(refresh)
+            for r in data.rows:
+                if r.semester == 5:
+                    r.grade, r.passed = "A", True
+                elif r.semester == 6:
+                    r.grade, r.in_progress = "IP", True
+            return data
+
+    with SessionLocal() as db:
+        env = make_env(db)
+        env.loader, env.account.year = SpringInProgress(), None
+        ts = TurnState(env, "s7", "en")
+        view = ts.current_view()
+        record = run_tool(ts, "get_academic_record", "{}").data
+        assert (record["semesters_closed"], record["year"]) == (5, 3)
+        assert " · year 3 · " in context.render_state(ts, view, [])  # the state the model reads says the same
 
 
 def test_a_slot_row_in_progress_counts_as_the_course_it_names():

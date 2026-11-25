@@ -81,6 +81,11 @@ def next_semester(rows: list[CurriculumRow]) -> int:
     return now + 1 if now else last_final_semester(rows) + 1
 
 
+def year_of_study(rows: list[CurriculumRow]) -> int:
+    """The student's year: that of the semester in progress, or of the next semester when nothing is in progress."""
+    return math.ceil((_semester_in_progress(rows) or next_semester(rows)) / 2)
+
+
 def default_semester(rows: list[CurriculumRow]) -> int:
     """The first rule that applies (spec §4.1, decided 2026-11-17):
     1. `next`, if one of its rows is choosable;
