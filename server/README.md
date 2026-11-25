@@ -93,10 +93,26 @@ server/
 | DELETE | /api/chats/{id} | | 204 |
 | WS | /api/chats/{id}/ws | SendMessage (first frame) | `{event, data}` frames, see below |
 | PUT | /api/chats/{id}/plan | SavePlan | SavedPlan |
+| POST | /api/plan/preview?term= | PlanOpsRequest (`expected_version` ignored) | PlanOpsResult: what `/api/plan/ops` would answer, nothing stored (no version, no history step) |
 
 Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status. Auth codes:
 `unauthenticated`, `token_expired` (refresh, then retry once), `refresh_invalid`,
 `sdu_session_expired` (sign in with SDU again), `sdu_unavailable`.
+
+Per-day time windows. `PlanPreferences.day_windows: DayWindowPref[]` (`day`, `earliest_start`, `latest_end` as
+`HH:MM` or null, `hard`, `bias` `early|late|null`), at most one per day. The `set_preferences` op takes
+`day_windows: DayWindowInput[]` (same fields, times free-form like `TimeInput`: `10`, `10.30`, `10:30`), replacing the
+whole list (a day listed twice keeps its last entry), and `clear` accepts `"day_windows"`. A window with
+`earliest_start` later than `latest_end` is rejected as `invalid_time`. Per bound: a day's own window bound replaces the
+plan-wide `earliest_start` / `latest_end` for that day, and a bound the window leaves out falls back to the plan-wide
+one (a window with only a `bias` changes no time). A hard window filters sections (the filter is named
+`day_window:<weekday>`, like `free_day:<day>`; relaxation `kind: "day_window"`, `ref` the weekday); a soft one costs
+`soft_early_start` / `soft_late_end` for that day only. `bias` is a small penalty (`early_bias` / `late_bias`, weight 1):
+the periods by which a biased day's classes sit later (`early`) or earlier (`late`) than each course's own best pick on
+that day, summed over all biased days and capped at 2 for the whole timetable. So it beats a gap period (1) but never
+a free day (4) or an early start (3). A change to the wishes the timetable is scored on (free days, times, day windows,
+gaps, instructors; not `interests`) rebuilds the timetable fresh, without the repair penalty of 5 per moved section;
+pins and an up-to-date checklist still hold. Every other op keeps the placed sections where they are.
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.

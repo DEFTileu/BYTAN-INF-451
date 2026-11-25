@@ -94,6 +94,11 @@ export function relaxOp(prefs: PlanPreferences, r: Relaxation): PlanOp {
         op: 'set_preferences',
         latest_end: { time: prefs.latest_end?.time ?? r.ref, hard: false },
       }
+    case 'day_window':
+      return {
+        op: 'set_preferences',
+        day_windows: prefs.day_windows.map((w) => (w.day === r.ref ? { ...w, hard: false } : w)),
+      }
     case 'avoid_instructor':
       return {
         op: 'set_preferences',
@@ -159,7 +164,7 @@ export function variantDiff(current: string[], alt: AlternativeRef) {
   }
 }
 
-/** Server filter tokens look like `free_day:fri`; unknown tokens pass through unchanged. */
+/** Server filter tokens look like `free_day:fri` or `day_window:mon`; unknown tokens pass through unchanged. */
 export function filterLabel(token: string, t: Strings): string {
   const at = token.indexOf(':')
   const kind = at < 0 ? token : token.slice(0, at)
@@ -167,6 +172,8 @@ export function filterLabel(token: string, t: Strings): string {
   switch (kind) {
     case 'free_day':
       return t.filter.free_day(t.days.short[ref as Weekday] ?? ref)
+    case 'day_window':
+      return t.filter.day_window(t.days.short[ref as Weekday] ?? ref)
     case 'earliest_start':
       return t.filter.earliest_start(ref)
     case 'latest_end':

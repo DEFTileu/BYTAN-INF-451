@@ -276,8 +276,20 @@ class TimePref(BaseModel):
     hard: bool = False
 
 
+class DayWindowPref(BaseModel):
+    """Times for one weekday. A bound it names replaces the plan-wide one for that day; a bound it leaves out falls back to the plan-wide one."""
+
+    day: Weekday
+    earliest_start: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+    latest_end: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+    hard: bool = Field(default=False, description="A hard window filters sections; a soft one costs points")
+    bias: Optional[Literal["early", "late"]] = Field(
+        default=None, description="A small penalty (at most 2 for the whole timetable), not a filter: early prefers the day's classes earlier, late later")
+
+
 class PlanPreferences(BaseModel):
     free_days: list[FreeDayPref] = Field(default_factory=list)
+    day_windows: list[DayWindowPref] = Field(default_factory=list, description="At most one per day")
     earliest_start: Optional[TimePref] = None
     latest_end: Optional[TimePref] = None
     minimize_gaps: bool = True
@@ -359,6 +371,14 @@ class TimeInput(BaseModel):
     hard: bool = False
 
 
+class DayWindowInput(BaseModel):
+    day: Weekday
+    earliest_start: Optional[str] = Field(default=None, max_length=8, description="Free form: '10', '10.30', '9:30'")
+    latest_end: Optional[str] = Field(default=None, max_length=8, description="Free form: '10', '10.30', '9:30'")
+    hard: bool = False
+    bias: Optional[Literal["early", "late"]] = None
+
+
 class SetPreferencesOp(BaseModel):
     """Only the keys given change. Times may come as '10', '10.30' or '10:30'; the domain normalizes them."""
 
@@ -366,11 +386,13 @@ class SetPreferencesOp(BaseModel):
     free_days: Optional[list[FreeDayPref]] = None
     earliest_start: Optional[TimeInput] = None
     latest_end: Optional[TimeInput] = None
+    day_windows: Optional[list[DayWindowInput]] = Field(
+        default=None, description="Replaces the whole list; a day listed twice keeps its last entry")
     minimize_gaps: Optional[bool] = None
     avoid_instructors: Optional[list[str]] = None
     prefer_instructors: Optional[list[str]] = None
     interests: Optional[list[InterestTag]] = None
-    clear: list[Literal["free_days", "earliest_start", "latest_end", "avoid_instructors",
+    clear: list[Literal["free_days", "earliest_start", "latest_end", "day_windows", "avoid_instructors",
                         "prefer_instructors", "interests"]] = Field(default_factory=list)
 
 
@@ -431,7 +453,7 @@ Stage = Literal["courses", "timetable", "final"]
 
 class PenaltyItem(BaseModel):
     signal: Literal["soft_free_day", "soft_early_start", "soft_late_end", "gap", "missed_instructor",
-                    "low_seats", "changed_section"]
+                    "low_seats", "changed_section", "early_bias", "late_bias"]
     weight: int
     count: int
     ref: Optional[str] = None
@@ -464,8 +486,8 @@ class Unplaced(BaseModel):
 
 
 class Relaxation(BaseModel):
-    kind: Literal["free_day", "earliest_start", "latest_end", "avoid_instructor", "pin"]
-    ref: str = Field(description="fri, 10:00, an instructor name or a section id")
+    kind: Literal["free_day", "earliest_start", "latest_end", "day_window", "avoid_instructor", "pin"]
+    ref: str = Field(description="fri, 10:00, an instructor name or a section id; day_window: the weekday")
     cost: int = Field(description="free_day: classes that day; time: days that break it; pin: sections changed")
     section_ids: list[str]
 

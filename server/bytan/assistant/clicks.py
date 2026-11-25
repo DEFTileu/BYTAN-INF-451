@@ -16,7 +16,7 @@ from bytan.assistant.tools_v2 import (
 )
 from bytan.plan_service import PlanError
 from bytan.schemas import (
-    AddOp, ChooseElectiveOp, ClearElectiveOp, DismissRepairOp, FreeDayPref, PinOp, PlanOp, PlanView, RemoveOp,
+    AddOp, ChooseElectiveOp, ClearElectiveOp, DayWindowInput, DismissRepairOp, FreeDayPref, PinOp, PlanOp, PlanView, RemoveOp,
     SetPreferencesOp, TimeInput, UnpinOp,
 )
 
@@ -159,6 +159,10 @@ def _relaxation(view: PlanView, option: str) -> PlanOp:
                                            for f in prefs.free_days])
     if kind in ("earliest_start", "latest_end"):
         return SetPreferencesOp(**{kind: TimeInput(time=rest, hard=False)})
+    if kind == "day_window":
+        return SetPreferencesOp(day_windows=[DayWindowInput(day=w.day, earliest_start=w.earliest_start, latest_end=w.latest_end,
+                                                            bias=w.bias, hard=False if w.day == rest else w.hard)
+                                             for w in prefs.day_windows])
     if kind == "avoid_instructor":
         return SetPreferencesOp(avoid_instructors=[n for n in prefs.avoid_instructors if n != rest])
     if kind == "pin":

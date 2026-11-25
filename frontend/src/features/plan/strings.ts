@@ -396,6 +396,7 @@ const ru = {
   },
   filter: {
     free_day: (day: string) => `${day} свободна`,
+    day_window: (day: string) => `время в ${day}`,
     earliest_start: (time: string) => `с ${time}`,
     latest_end: (time: string) => `до ${time}`,
     avoid_instructor: (name: string) => `без преподавателя ${name}`,
@@ -409,6 +410,7 @@ const ru = {
     dropTitle: 'Или изменить состав плана',
     relax: {
       free_day: (day: string) => `Сделать ${day} пожеланием`,
+      day_window: (day: string) => `Сделать время на ${day} пожеланием`,
       earliest_start: (time: string) => `Сделать «с ${time}» пожеланием`,
       latest_end: (time: string) => `Сделать «до ${time}» пожеланием`,
       avoid_instructor: (name: string) => `Разрешить преподавателя ${name}`,
@@ -416,6 +418,8 @@ const ru = {
     },
     cost: {
       free_day: (n: number, day: string) => `${n} ${ruPlural(n, 'пара', 'пары', 'пар')} в ${day}`,
+      day_window: (n: number, day: string) =>
+        `${n} ${ruPlural(n, 'пара', 'пары', 'пар')} вне окна: ${day}`,
       earliest_start: (n: number) => `начало раньше в ${n} ${ruPlural(n, 'день', 'дня', 'дней')}`,
       latest_end: (n: number) => `конец позже в ${n} ${ruPlural(n, 'день', 'дня', 'дней')}`,
       avoid_instructor: () => '',
@@ -885,6 +889,7 @@ const en: Strings = {
   },
   filter: {
     free_day: (day) => `${day} free`,
+    day_window: (day) => `${day} hours`,
     earliest_start: (time) => `from ${time}`,
     latest_end: (time) => `until ${time}`,
     avoid_instructor: (name) => `without instructor ${name}`,
@@ -898,6 +903,7 @@ const en: Strings = {
     dropTitle: 'Or change the plan',
     relax: {
       free_day: (day) => `Make ${day} a preference`,
+      day_window: (day) => `Make the ${day} hours a preference`,
       earliest_start: (time) => `Make "from ${time}" a preference`,
       latest_end: (time) => `Make "until ${time}" a preference`,
       avoid_instructor: (name) => `Allow instructor ${name}`,
@@ -905,6 +911,8 @@ const en: Strings = {
     },
     cost: {
       free_day: (n, day) => `${n} ${enPlural(n, 'class', 'classes')} on ${day}`,
+      day_window: (n, day) =>
+        `${n} ${enPlural(n, 'class', 'classes')} outside the window on ${day}`,
       earliest_start: (n) => `earlier start on ${n} ${enPlural(n, 'day', 'days')}`,
       latest_end: (n) => `later end on ${n} ${enPlural(n, 'day', 'days')}`,
       avoid_instructor: () => '',

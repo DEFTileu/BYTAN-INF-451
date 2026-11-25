@@ -138,6 +138,8 @@ def _preference_params(op) -> dict[str, str]:
             params[key] = normalize_time(pref.time) or pref.time
             if pref.hard:
                 params[f"{key}_hard"] = "true"
+    if op.day_windows is not None:
+        params["day_windows"] = ",".join(_window_text(w) for w in op.day_windows)
     if op.minimize_gaps is not None:
         params["minimize_gaps"] = str(op.minimize_gaps).lower()
     for key in ("avoid_instructors", "prefer_instructors", "interests"):
@@ -147,6 +149,12 @@ def _preference_params(op) -> dict[str, str]:
     if op.clear:
         params["clear"] = ",".join(op.clear)
     return params
+
+
+def _window_text(w) -> str:
+    """'mon:08:30-14:00' with ':hard' and '+early' when set; an open end is left empty."""
+    lo, hi = (normalize_time(t) or t if t else "" for t in (w.earliest_start, w.latest_end))
+    return f"{w.day}:{lo}-{hi}" + (":hard" if w.hard else "") + (f"+{w.bias}" if w.bias else "")
 
 
 def _repair_params(proposal_id: str, proposal) -> dict[str, str]:
@@ -253,6 +261,16 @@ class PlanService:
         self.db.commit()
         view = build_view(out.state, opened.ctx, now, out.build, history)
         return PlanOpsResult(view=view, results=out.results, diff=_diff(before, out.state, opened.ctx))
+
+    def preview(self, term_id: str, ops: list[PlanOp], actor: Actor) -> PlanOpsResult:
+        """What `apply` would answer, on a copy: no version, no history step, nothing stored."""
+        opened = self._open(term_id)
+        now, before = self._clock(), opened.state
+        out = apply_ops(before, ops, opened.ctx, actor, now)
+        result = PlanOpsResult(view=build_view(out.state, opened.ctx, now, out.build, opened.history),
+                               results=out.results, diff=_diff(before, out.state, opened.ctx))
+        self.db.rollback()  # what opening synced (a first plan row, registered courses) is stored by the next real read
+        return result
 
     def alternatives(self, term_id: str) -> PlanView:
         opened = self._open(term_id)

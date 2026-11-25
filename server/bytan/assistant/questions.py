@@ -146,6 +146,9 @@ def _relax(ts: TurnState, view: PlanView, ref: str | None) -> QuestionV2:
                            t(lang, "m_classes", n=r.cost)))
         elif r.kind in ("earliest_start", "latest_end"):
             out.append(opt(f"{r.kind}:{r.ref}", t(lang, f"x_{r.kind}", time=r.ref)))
+        elif r.kind == "day_window":
+            out.append(opt(f"day_window:{r.ref}", t(lang, "x_day_window", day=day_short(lang, r.ref)),
+                           t(lang, "m_classes", n=r.cost)))
         elif r.kind == "avoid_instructor":
             out.append(opt(f"avoid_instructor:{r.ref}", t(lang, "x_avoid_instructor", name=r.ref)))
         elif r.kind == "pin":

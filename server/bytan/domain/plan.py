@@ -18,7 +18,7 @@ from bytan.domain.conflicts import find_conflicts
 from bytan.domain.eligibility import check_course
 from bytan.domain.state import AddedCourse, PlanState, TimetableRef
 from bytan.domain.term import TermRequirements
-from bytan.domain.timetable import backups, build_v2, bundles, measure, meetings_of
+from bytan.domain.timetable import DAYS, _norm, backups, build_v2, bundles, measure, meetings_of
 from bytan.schemas import (
     AlternativeRef,
     BuildOutcome,
@@ -37,6 +37,7 @@ from bytan.schemas import (
     PlanCourse,
     PlanIssue,
     PlanOp,
+    DayWindowPref,
     PlanPreferences,
     PlanSlot,
     PlanView,
@@ -137,6 +138,18 @@ def from_v1(prefs: Preferences) -> PlanPreferences:
         free_days=[FreeDayPref(day=d, hard=False) for d in prefs.free_days],
         earliest_start=TimePref(time=prefs.earliest_start, hard=False) if prefs.earliest_start else None,
     )
+
+
+def normalize_preferences(prefs: PlanPreferences) -> PlanPreferences:
+    """The wishes in one canonical order, so that comparing two of them with == ignores how the client listed them:
+    days in week order (a later entry of a day wins), instructors once each, sorted by the name the scorer uses."""
+    out = prefs.model_copy(deep=True)
+    out.free_days = sorted({f.day: f for f in prefs.free_days}.values(), key=lambda f: DAYS.index(f.day))
+    out.day_windows = sorted({w.day: w for w in prefs.day_windows}.values(), key=lambda w: DAYS.index(w.day))
+    for key in ("avoid_instructors", "prefer_instructors"):
+        names = {_norm(n): n for n in reversed(getattr(prefs, key))}
+        setattr(out, key, [names[k] for k in sorted(names)])
+    return out
 
 
 def normalize_time(raw: str) -> str | None:
@@ -472,6 +485,18 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             if time is None:
                 return _result(op, key, "rejected", "invalid_time", f"'{value.time}' is not a time of day")
             times[key] = TimePref(time=time, hard=value.hard)
+    windows = {}
+    for w in op.day_windows or []:
+        bounds = {}
+        for key in ("earliest_start", "latest_end"):
+            raw = getattr(w, key)
+            bounds[key] = None if raw is None else normalize_time(raw)
+            if raw is not None and bounds[key] is None:
+                return _result(op, f"{w.day}.{key}", "rejected", "invalid_time", f"'{raw}' is not a time of day")
+        if bounds["earliest_start"] and bounds["latest_end"] and bounds["earliest_start"] > bounds["latest_end"]:
+            return _result(op, w.day, "rejected", "invalid_time",
+                           f"{bounds['earliest_start']} is later than {bounds['latest_end']}")
+        windows[w.day] = DayWindowPref(day=w.day, hard=w.hard, bias=w.bias, **bounds)
     prefs = state.preferences.model_copy(deep=True)
     interests = list(state.interests)
     for key in op.clear:
@@ -479,19 +504,22 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             interests = []
         elif key in ("earliest_start", "latest_end"):
             setattr(prefs, key, None)
-        else:
+        else:  # list-valued wishes, day_windows among them
             setattr(prefs, key, [])
     for key, value in times.items():
         setattr(prefs, key, value)
     if op.free_days is not None:
         prefs.free_days = list({f.day: f for f in op.free_days}.values())
+    if op.day_windows is not None:
+        prefs.day_windows = list(windows.values())
     for key in ("minimize_gaps", "avoid_instructors", "prefer_instructors"):
         value = getattr(op, key)
         if value is not None:
             setattr(prefs, key, value)
     if op.interests is not None:
         interests = list(dict.fromkeys(op.interests))
-    if prefs == state.preferences and interests == state.interests:
+    prefs = normalize_preferences(prefs)
+    if prefs == normalize_preferences(state.preferences) and interests == state.interests:
         return _result(op, "preferences", "unchanged")
     state.preferences, state.interests = prefs, interests
     return _result(op, "preferences", "applied", message="Preferences updated")
@@ -519,7 +547,8 @@ def apply_ops(state: PlanState, ops: list[PlanOp], ctx: PlanContext, actor: Acto
         new.version += 1
         return OpsOutcome(new, results, True)
     _after_plan_change(new)
-    build = rebuild(new, ctx, now)
+    # Only a change to what the timetable is scored on rebuilds fresh; interests alone do not.
+    build = rebuild(new, ctx, now, sticky=normalize_preferences(new.preferences) == normalize_preferences(state.preferences))
     return OpsOutcome(new, results, True, build, plan_changed=True)
 
 
@@ -550,14 +579,18 @@ def _kept(state: PlanState, ctx: PlanContext) -> set[str]:
     return {r.section_id for r in state.final.rows if not r.registered and r.section_id in index}
 
 
-def rebuild(state: PlanState, ctx: PlanContext, now: datetime) -> BuildOutcome | None:
-    """Repair the stored timetable in place; a preview term has no sections, so nothing is built."""
+def rebuild(state: PlanState, ctx: PlanContext, now: datetime, sticky: bool = True) -> BuildOutcome | None:
+    """Repair the stored timetable in place; a preview term has no sections, so nothing is built.
+
+    `sticky=False` builds as if fresh (no penalty for moving sections), for a change of wishes: the student
+    asked for a different timetable, so staying put must not win. Pins and an up-to-date checklist still hold.
+    """
     if not ctx.live:
         return None
     current = state.timetable.section_ids
     outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
-                       pins=set(state.pins), keep=_kept(state, ctx), current=current,
-                       mode="repair" if current else "fresh", limit=1, slots=_slot_map(state, ctx))
+                       pins=set(state.pins), keep=_kept(state, ctx), current=current if sticky else None,
+                       mode="repair" if current and sticky else "fresh", limit=1, slots=_slot_map(state, ctx))
     if outcome.timetables:
         ids = outcome.timetables[0].section_ids
     elif current and not outcome.search_complete:
