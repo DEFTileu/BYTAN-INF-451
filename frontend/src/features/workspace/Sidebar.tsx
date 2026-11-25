@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Button, IconButton } from '@/components/ui/primitives'
@@ -43,6 +43,18 @@ export function Sidebar({
   words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
+  // The rail replaces the full contents only once the width has finished closing; swapping at once
+  // makes the chats vanish while the icons fall into a still-wide column.
+  const [railReady, setRailReady] = useState(collapsed)
+  useEffect(() => {
+    if (!collapsed) {
+      setRailReady(false)
+      return
+    }
+    const timer = window.setTimeout(() => setRailReady(true), 250)
+    return () => window.clearTimeout(timer)
+  }, [collapsed])
+  const rail = collapsed && railReady
   const q = query.trim().toLowerCase()
   const shown = q ? chats.filter((c) => `${c.title} ${c.meta}`.toLowerCase().includes(q)) : chats
 
@@ -58,7 +70,7 @@ export function Sidebar({
           : 'flex-basis 250ms var(--ease-move), padding 250ms var(--ease-move)',
       }}
     >
-      {collapsed ? (
+      {rail ? (
         <div className="anim-fade flex min-h-0 flex-1 flex-col items-center gap-2">
           <IconButton
             label={words.expand}
@@ -94,7 +106,10 @@ export function Sidebar({
           <AvatarButton me={me} onOpen={onOpenProfile} />
         </div>
       ) : (
-        <div className="anim-fade flex min-h-0 flex-1 flex-col gap-5">
+        <div
+          className={`flex min-h-0 shrink-0 flex-col gap-5 ${collapsed ? '' : 'anim-fade'}`}
+          style={{ width: width - 32 }}
+        >
           <div className="flex items-center justify-between gap-2 pl-1">
             <span className="flex items-center gap-2">
               <BrandMark data-bi="tMark" className="h-[22px]" />
