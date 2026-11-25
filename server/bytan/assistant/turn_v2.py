@@ -153,12 +153,13 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
     env.db.refresh(chat, attribute_names=["messages"])  # a long-lived session may hold a stale list
     messages = list(chat.messages)
     last_reply = next((m for m in reversed(messages) if m.role == "assistant"), None)
-    previous = (((last_reply.payload or {}).get("v2") or {}).get("lang") if last_reply else None)
+    last_v2 = ((last_reply.payload or {}).get("v2") or {}) if last_reply else {}
     text = body.text
-    lang = detect_language(text or "", previous, env.account.language or "en")
+    lang = detect_language(text or "", last_v2.get("lang"), env.account.language or "en")
     ts = TurnState(env, body.term_id, lang, turn_id, chat.id)
     path, usage, rounds = "text", Counter(), 0
     answer: str | None = None
+    clarify_click = offline_window_answer = offline_window_question = False
     named: list[str] = []  # the problem courses the server named in this reply (once per chat)
     gate = Gate(ts, started)
     error: dict | None = None
@@ -189,7 +190,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
     try:
         if body.action is not None:
             path = "greeting" if body.action.question_id.partition(":")[0] == clicks.GREETING else "click"
-            last_q = ((last_reply.payload or {}).get("v2") or {}).get("question") if last_reply else None
+            last_q = last_v2.get("question")
             click = await _in_thread(clicks.run, ts, body.action, QuestionV2(**last_q) if last_q else None)
             if click.model_text is None:
                 if click.label:
@@ -203,6 +204,13 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                 if answer:
                     yield "delta", {"text": answer}
             else:  # clarify: the one click that goes to the model
+                clarify_click = True
+                offline_window_answer = bool(
+                    last_reply and last_reply.term_id == body.term_id and last_q
+                    and last_v2.get("offline_window_question") and len(body.action.option_ids) == 1
+                    and body.action.question_id in ("clarify", last_q["id"])
+                    and body.action.option_ids[0] in {o["id"] for o in last_q["options"]}
+                )
                 text = click.model_text
                 user_row = MessageRow(chat_id=chat.id, role="user", text=click.label, term_id=body.term_id,
                                       payload={"v2": {"click": click.line, "action": body.action.model_dump()}})
@@ -213,7 +221,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             await _in_thread(ts.current_view)
             ts.facts.absorb_text(text)
             done = fallback_v2.is_done(text)  # the «Готово» button, typed: no model, the same path as the click
-            fell_back = provider is None or done
+            fell_back = provider is None or done or offline_window_answer
             if not fell_back:
                 path = "text"
                 async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
@@ -223,7 +231,11 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                 fell_back = ts.fallback
             if fell_back:
                 path, answer = ("done" if done else "fallback"), ""
-                await _in_thread(fallback_v2.run, ts, text)
+                if clarify_click and not offline_window_answer:
+                    # Model-authored labels can omit other pending wishes or their hardness.
+                    fallback_v2.restate_wishes(ts)
+                else:
+                    await _in_thread(fallback_v2.run, ts, text)
                 for call in ts.calls:
                     yield "tool", trace(call.id, call.name, call.status, call.note)
                 if ts.dirty:
@@ -233,6 +245,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             if ts.stopped != "violation":  # a stopped answer ends the turn as it is
                 await _in_thread(questions.settle, ts, text, not fell_back)
             if fell_back:
+                offline_window_question = ts.question is not None and ts.question.purpose == "clarify"
                 answer = " ".join(ts.sentences)
                 if answer:
                     yield "delta", {"text": answer}
@@ -261,6 +274,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             "tools": [trace(c.id, c.name, c.status, c.note) for c in ts.calls],
             "cards": [c.model_dump(mode="json") for c in selected],
             "question": ts.question.model_dump(mode="json") if ts.question else None,
+            **({"offline_window_question": True} if offline_window_question else {}),
             "actions": ts.actions, "named": named, "lang": lang, "path": path, "plan_version": ts.version, "turn_id": turn_id}})
         env.db.add(reply)
         if ts.view is not None:

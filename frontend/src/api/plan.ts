@@ -1,4 +1,11 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  replaceEqualDeep,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 
 import { ApiError, api } from '@/api/http'
 import type {
@@ -27,6 +34,9 @@ export const planKeys = {
   factsOf: (term: string) => ['plan-course', term] as const,
   facts: (term: string, code: string) => ['plan-course', term, code] as const,
   checklist: ['plan-checklist'] as const,
+  pinPreviewsOf: (term: string, version: number) => ['plan-preview', term, version] as const,
+  pinPreview: (term: string, version: number, section: string) =>
+    [...planKeys.pinPreviewsOf(term, version), section] as const,
 }
 
 const at = (path: string, term: string) => `${path}?term=${encodeURIComponent(term)}`
@@ -34,12 +44,22 @@ const at = (path: string, term: string) => `${path}?term=${encodeURIComponent(te
 export const useTerms = (enabled = true) =>
   useQuery({ queryKey: planKeys.terms, queryFn: () => api<TermList>('/api/terms'), enabled })
 
-export const usePlanView = (term: string | undefined) =>
-  useQuery({
-    queryKey: planKeys.view(term ?? ''),
-    queryFn: () => api<PlanView>(at('/api/plan', term ?? '')),
+export function usePlanView(term: string | undefined) {
+  const qc = useQueryClient()
+  const key = planKeys.view(term ?? '')
+  return useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }) => {
+      const next = await api<PlanView>(at('/api/plan', term ?? ''), { signal })
+      const current = qc.getQueryData<PlanView>(key)
+      if (current?.version === next.version && replaceEqualDeep(current, next) !== current) {
+        resetPinPreviews(qc, next)
+      }
+      return next
+    },
     enabled: !!term,
   })
+}
 
 export const electiveOptionsQuery = (term: string, slot: string) => ({
   queryKey: planKeys.electives(term, slot),
@@ -62,6 +82,14 @@ export const courseFactsQuery = (term: string, code: string) => ({
   queryFn: () => api<CourseFacts>(courseAt('courses', term, code)),
 })
 
+function resetPinPreviews(qc: QueryClient, view: PlanView) {
+  // A seat or catalog update can change a dry run at the same version. Drop cached answers
+  // and restart any open preview, including one whose first request is still in flight.
+  const queryKey = planKeys.pinPreviewsOf(view.term.term_id, view.version)
+  qc.removeQueries({ queryKey, type: 'inactive' })
+  void qc.resetQueries({ queryKey, type: 'active' })
+}
+
 /**
  * A plan view the server just sent goes into the cache, so the pane shows it without asking again;
  * the options, section bundles and verdicts that depend on the plan are marked stale.
@@ -69,6 +97,7 @@ export const courseFactsQuery = (term: string, code: string) => ({
 export function storePlanView(qc: QueryClient, view: PlanView) {
   const term = view.term.term_id
   qc.setQueryData(planKeys.view(term), view)
+  resetPinPreviews(qc, view)
   for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {
     void qc.invalidateQueries({ queryKey: key(term) })
   }
@@ -77,12 +106,18 @@ export function storePlanView(qc: QueryClient, view: PlanView) {
 export interface PlanCall {
   route: 'ops' | 'alternatives' | 'select' | 'refresh' | 'repair' | 'finalize' | 'undo'
   body?: Record<string, unknown>
-  /** Sends the cached view's version as expected_version. */
+  /** Sends expected_version, defaulting to the cached view's version. */
   versioned?: boolean
+  expectedVersion?: number
 }
 
 export const planCall = {
-  ops: (ops: PlanOp[]): PlanCall => ({ route: 'ops', body: { ops }, versioned: true }),
+  ops: (ops: PlanOp[], expectedVersion?: number): PlanCall => ({
+    route: 'ops',
+    body: { ops },
+    versioned: true,
+    expectedVersion,
+  }),
   alternatives: (): PlanCall => ({ route: 'alternatives' }),
   select: (alternative_id: string): PlanCall => ({
     route: 'select',
@@ -125,7 +160,9 @@ export function usePlanCall(term: string | undefined) {
     mutationFn: async (call: PlanCall): Promise<PlanOutcome> => {
       const path = at(`/api/plan/${call.route}`, term ?? '')
       const version = qc.getQueryData<PlanView>(planKeys.view(term ?? ''))?.version
-      const body = call.versioned ? { ...call.body, expected_version: version } : call.body
+      const body = call.versioned
+        ? { ...call.body, expected_version: call.expectedVersion ?? version }
+        : call.body
       try {
         const reply = await api<PlanReply>(path, { method: 'POST', body })
         return {
@@ -172,4 +209,64 @@ export function usePlanChecklist(term: string | undefined) {
     mutation.mutate(next)
   }
   return { toggle, isError: mutation.isError, reset: mutation.reset }
+}
+
+/** What pinning one section would do to the plan, asked of the server and stored nowhere. */
+export const pinPreviewQuery = (
+  term: string,
+  version: number,
+  section: string,
+  onStale?: () => void,
+) => ({
+  queryKey: planKeys.pinPreview(term, version, section),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const result = await api<PlanOpsResult>(at('/api/plan/preview', term), {
+      method: 'POST',
+      body: { ops: [{ op: 'pin', section_id: section }], expected_version: version },
+      signal,
+    })
+    // The dry run advances the simulated version only for an applied operation.
+    const previewVersion = result.results.some((op) => op.status === 'applied')
+      ? version + 1
+      : version
+    if (result.view.version !== previewVersion) {
+      onStale?.()
+      throw new Error('The plan changed while the preview was on its way')
+    }
+    return result
+  },
+  staleTime: 30_000,
+})
+
+/**
+ * The section whose pin is being previewed, and what the server answered for it. The answer is
+ * cached by plan version and section; leaving a section aborts a request still on its way, and
+ * only the answer for the section now asked about is ever returned.
+ */
+export function usePinPreview(term: string | undefined, version: number | undefined) {
+  const qc = useQueryClient()
+  const [section, show] = useState<string | null>(null)
+  const query = useQuery({
+    ...pinPreviewQuery(
+      term ?? '',
+      version ?? 0,
+      section ?? '',
+      () => void qc.invalidateQueries({ queryKey: planKeys.view(term ?? '') }),
+    ),
+    enabled: !!term && version !== undefined && section !== null,
+    retry: false,
+  })
+  const settled = query.fetchStatus === 'idle'
+  const preview =
+    section === null
+      ? null
+      : {
+          sectionId: section,
+          state: settled && query.isSuccess
+            ? ({ status: 'ready', data: query.data } as const)
+            : settled && query.isError
+              ? ({ status: 'error' } as const)
+              : ({ status: 'loading' } as const),
+        }
+  return { preview, show, retry: () => void query.refetch() }
 }

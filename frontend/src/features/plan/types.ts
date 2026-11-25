@@ -4,6 +4,7 @@ import type {
   ElectiveOptionsView,
   OpResult,
   PlanOp,
+  PlanOpsResult,
   PlanView,
   SeatChange,
   TermList,
@@ -19,8 +20,14 @@ export type ElectiveOptionsState =
 /** A lookup the pane asked for by course code: on its way, failed, or here. */
 export type Lookup<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T }
 
+/** The section whose pin the pane previews, and the server's dry run of it. */
+export interface PinPreview {
+  sectionId: string
+  state: Lookup<PlanOpsResult>
+}
+
 export interface PlanActions {
-  onOp: (op: PlanOp) => void
+  onOp: (op: PlanOp, expectedVersion?: number) => void
   onSelectTerm: (termId: string) => void
   onUndo: () => void
   onFinalize: (confirmed: boolean) => void
@@ -35,6 +42,8 @@ export interface PlanActions {
   onRequestSections?: (code: string) => void
   /** A course's facts are wanted: the caller loads them into `facts`. */
   onRequestFacts?: (code: string) => void
+  /** The pin of this section is to be previewed (null: no longer): the caller loads it into `preview`. */
+  onPreviewPin?: (sectionId: string | null) => void
 }
 
 export interface PlanPaneProps extends PlanActions {
@@ -53,6 +62,8 @@ export interface PlanPaneProps extends PlanActions {
   sections?: Record<string, Lookup<CourseSections>>
   /** By course code: the facts behind a prerequisite link. */
   facts?: Record<string, Lookup<CourseFacts>>
+  /** What pinning the section named in `onPreviewPin` would do; nothing is saved. */
+  preview?: PinPreview | null
   /** Seat counts the last refresh found moved. */
   seatChanges?: SeatChange[]
   /** Phone layout. */

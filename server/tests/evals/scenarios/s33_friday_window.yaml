@@ -1,0 +1,14 @@
+# golden 33: a time wish about one day is a Friday window, set directly (nothing to ask), never a plan-wide time
+golden: 33
+turns:
+  - text: "в пятницу не позже 14:00"
+    model:
+      - calls: [{name: set_preferences, arguments: {day_windows: [{day: fri, latest_end: "14:00", hard: true}]}}]
+      - text: "Пятница: конец не позже 14:00."
+expect:
+  tools_must: [set_preferences]
+  tools_must_not: [ask_question]
+  no_violations: true
+  plan:
+    no_plan_wide_times: true
+    day_windows: [{day: fri, latest_end: "14:00", hard: true}]

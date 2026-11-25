@@ -36,6 +36,7 @@ export function PlanPane({
   electiveOptions = NO_OPTIONS,
   sections = NO_SECTIONS,
   facts = NO_FACTS,
+  preview = null,
   seatChanges = NO_CHANGES,
   compact = false,
   now,
@@ -58,7 +59,17 @@ export function PlanPane({
         <PlanError t={t} onRetry={onRetry} />
       ) : (
         <PlanProvider
-          value={{ t, lang: language, view, actions, sections, facts, compact, now: now ?? new Date() }}
+          value={{
+            t,
+            lang: language,
+            view,
+            actions,
+            sections,
+            facts,
+            preview,
+            compact,
+            now: now ?? new Date(),
+          }}
         >
           <p role="status" className="sr-only">
             {busy ? t.busy : ''}

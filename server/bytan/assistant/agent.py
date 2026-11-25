@@ -94,12 +94,13 @@ async def _llm_turn(turn: Turn, text: str, answer: dict | None,
     user = text if not answer else f"{text}\n(answered: {json.dumps(answer, ensure_ascii=False)})"
     system_prompt = SYSTEM_PROMPT
     if turn.ctx.account.source == "email":
-        system_prompt += ("\nThis is a demo scenario set before an upcoming semester, like planning in August; "
-                          "do not claim this is the actual date. The demo study plan is a starting draft, "
-                          "not enrolled or registered courses. Its credits are draft credits, not occupied "
-                          "registration places. Include eligible draft courses among options, distinguish "
-                          "passed courses from upcoming choices, and help the student choose or replace "
-                          "courses and build a timetable using explicit course_codes when requested. Never claim that a saved timetable changes the study plan. Saving a timetable is not SDU registration.")
+        system_prompt += (
+            "\nIn this demo scenario, plan for an upcoming semester without claiming an actual date. "
+            "Study-plan courses and credits are drafts, not enrolled or registered places. Include "
+            "eligible draft courses among options and distinguish them from passed courses. Help the "
+            "student choose or replace courses. When building their chosen timetable, pass explicit "
+            "course_codes. Saving a timetable leaves both the study plan and SDU registration unchanged."
+        )
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt},
                                       *({"role": r, "content": t} for r, t in history),
                                       {"role": "user", "content": user}]

@@ -8,6 +8,7 @@ from typing import Any
 
 from bytan.assistant.runtime import TurnState
 from bytan.db import MessageRow
+from bytan.domain.plan import normalize_time
 from bytan.schemas import PlanView
 
 HISTORY_TURNS = 8  # §8.5: up to 8 turns, and 4 oldest go at a time so the cached prefix breaks less often
@@ -87,12 +88,20 @@ def _prefs(view: PlanView) -> str:
     for key, pref in (("start >=", p.earliest_start), ("end <=", p.latest_end)):
         if pref:
             out.append(f"{key} {pref.time} ({'hard' if pref.hard else 'soft'})")
+    out.extend(window_text(w) for w in p.day_windows)
     if p.avoid_instructors:
         out.append("avoid " + ", ".join(esc(n, 40) for n in p.avoid_instructors))
     if p.prefer_instructors:
         out.append("prefer " + ", ".join(esc(n, 40) for n in p.prefer_instructors))
     out.append("minimize gaps" if p.minimize_gaps else "gaps do not matter")
     return " · ".join(out)
+
+
+def window_text(w: Any) -> str:
+    """One day's window as <state> and the history say it: 'mon only: end <= 14:00 (soft), as early as possible'."""
+    bounds = [f"{label} {normalize_time(raw) or raw}" for label, raw in (("start >=", w.earliest_start), ("end <=", w.latest_end)) if raw]
+    out = f"{w.day} only: " + " and ".join(bounds) + (f" ({'hard' if w.hard else 'soft'})" if bounds else "")
+    return out + (", " if bounds and w.bias else "") + (f"as {w.bias} as possible" if w.bias else "")
 
 
 def _timetable(view: PlanView) -> str:
@@ -136,6 +145,15 @@ def action_line(payload: dict[str, Any]) -> str:
     return f"[actions: {'; '.join(actions)}]" if actions else ""
 
 
+def asked_line(payload: dict[str, Any]) -> str:
+    """A clarify question the model asked is shown on a card, not in the reply text; the click that answers it
+    ('The student chose: ...') only makes sense when the model can see what was asked."""
+    q = (payload.get("v2") or {}).get("question")
+    if not q or q.get("purpose") != "clarify":
+        return ""
+    return f"[asked: {esc(q['title'], 160)} options: {' | '.join(esc(o['label'], 60) for o in q['options'])}]"
+
+
 def history(messages: list[MessageRow]) -> list[dict[str, str]]:
     """The earlier turns as chat messages. A turn is a user message and the reply to it. Over 8 turns, the 4
     oldest go (and 4 more each time the window fills again), so the prefix changes rarely."""
@@ -152,6 +170,6 @@ def history(messages: list[MessageRow]) -> list[dict[str, str]]:
             if m.role == "user":
                 out.append({"role": "user", "content": ((m.payload or {}).get("v2") or {}).get("click") or m.text})
             else:
-                line = action_line(m.payload or {})
-                out.append({"role": "assistant", "content": f"{m.text}\n{line}" if line else m.text})
+                lines = [m.text, action_line(m.payload or {}), asked_line(m.payload or {})]
+                out.append({"role": "assistant", "content": "\n".join(x for x in lines if x)})
     return out

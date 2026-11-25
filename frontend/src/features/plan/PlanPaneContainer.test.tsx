@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { planKeys } from '@/api/plan'
 import type { Me, PlanView } from '@/api/types'
 import { AuthContext } from '@/features/auth/authContext'
 import { ME } from '@/features/chat/fixtures'
@@ -11,6 +12,7 @@ import {
   COURSE_FACTS,
   COURSE_SECTIONS,
   ELECTIVE_OPTIONS,
+  PIN_PREVIEW,
   SEAT_CHANGES,
   TERMS,
   fixture,
@@ -34,8 +36,9 @@ const calls = (prefix: string) =>
 const bodyOf = (call: [string, RequestInit?] | undefined) =>
   JSON.parse(String(call?.[1]?.body ?? 'null'))
 
-function renderPane(account: Me = { ...ME, language: 'ru' }) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const queryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+function renderPane(account: Me = { ...ME, language: 'ru' }, qc = queryClient()) {
   return render(
     <AuthContext.Provider value={{ account, isLoading: false, isAuthenticated: true }}>
       <QueryClientProvider client={qc}>
@@ -392,5 +395,264 @@ describe('course lookups', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
     await waitFor(() => expect(calls('/api/plan/courses/INF355?term=s6')).toHaveLength(1))
     expect(calls('/api/plan/courses/INF355?term=s5')).toHaveLength(1)
+  })
+
+  describe('previewing a pin', () => {
+    const PRACTICE = { name: 'INF351 practice, Wednesday 13:30–15:20, room B-204' }
+    const previewOf = (id: string) => ({ name: `Посмотреть секцию ${id} на сетке` })
+    const PIN = { name: 'Закрепить секцию INF351-03P' }
+    const previewCalls = () => calls('/api/plan/preview')
+    /** Like the real op, the server answers a dry run with the version the plan would have next. */
+    const answer: Handler = (url, init) =>
+      reply({
+        ...PIN_PREVIEW,
+        view: { ...PIN_PREVIEW.view, version: bodyOf([url, init]).expected_version + 1 },
+      })
+    const previewed = (call: [string, RequestInit?] | undefined) =>
+      bodyOf(call).ops[0].section_id as string
+
+    beforeEach(() => {
+      routes['/api/plan/sections/INF351?term=s5'] = () => reply(COURSE_SECTIONS.INF351)
+      routes['/api/plan/preview?term=s5'] = answer
+    })
+
+    async function openPanel(qc?: QueryClient) {
+      renderPane(undefined, qc)
+      await userEvent.click(await screen.findByRole('button', PRACTICE))
+      return screen.findByRole('region', { name: /^Подходящие секции INF351/ })
+    }
+
+    it('asks the server for a dry run with the plan version, and saves nothing', async () => {
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(1)
+      expect(previewCalls()[0]?.[0]).toBe('/api/plan/preview?term=s5')
+      expect(previewCalls()[0]?.[1]?.method).toBe('POST')
+      expect(bodyOf(previewCalls()[0])).toEqual({
+        ops: [{ op: 'pin', section_id: 'INF351-03P' }],
+        expected_version: 1,
+      })
+      expect(calls('/api/plan/ops')).toHaveLength(0)
+      expect(
+        screen.getByRole('group', { name: /^INF351 practice, Thursday 15:30–17:20.*предпросмотр/ }),
+      ).toBeInTheDocument()
+    })
+
+    it('answers from the cache when the same section is previewed again', async () => {
+      const panel = within(await openPanel())
+      const toggle = await panel.findByRole('button', previewOf('INF351-03P'))
+      await userEvent.click(toggle)
+      await panel.findByText('Если закрепить INF351-03P')
+      await userEvent.click(toggle)
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      await userEvent.click(toggle)
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(1)
+    })
+
+    it('shows only the answer for the section now previewed, and aborts the one it left', async () => {
+      let finishFirst: (r: Response) => void = () => {}
+      routes['/api/plan/preview?term=s5'] = (url, init) =>
+        previewed([url, init]) === 'INF351-02P'
+          ? new Promise<Response>((resolve) => (finishFirst = resolve))
+          : answer(url, init)
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-02P')))
+      await waitFor(() => expect(previewCalls()).toHaveLength(1))
+      expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+
+      await userEvent.click(panel.getByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()[0]?.[1]?.signal?.aborted).toBe(true)
+
+      finishFirst(reply({ ...PIN_PREVIEW, results: [] }))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(panel.getByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(panel.queryByText('Если закрепить INF351-02P')).toBeNull()
+    })
+
+    it('waits for a new locked preview after a version change and pins the previewed version', async () => {
+      let finish: (response: Response) => void = () => {}
+      routes['/api/plan/preview?term=s5'] = (url, init) =>
+        bodyOf([url, init]).expected_version === 1
+          ? answer(url, init)
+          : new Promise<Response>((resolve) => (finish = resolve))
+      routes['/api/plan/ops?term=s5'] = () => reply({ view: at(MIDWAY, 2), results: [], diff: {} })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Если закрепить INF351-03P')
+
+      await userEvent.click(
+        screen.getAllByRole('button', { name: /^Убрать \S+ из плана$/ })[0] as HTMLElement,
+      )
+      await waitFor(() => expect(previewCalls()).toHaveLength(2))
+      expect(bodyOf(previewCalls()[1]).expected_version).toBe(2)
+      expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+      const pin = panel.getByRole('button', PIN)
+      expect(pin).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(pin)
+      expect(calls('/api/plan/ops')).toHaveLength(1)
+
+      finish(reply({ ...PIN_PREVIEW, view: at(PIN_PREVIEW.view, 3) }))
+      await panel.findByText('Если закрепить INF351-03P')
+      routes['/api/plan/ops?term=s5'] = () => reply({ ...PIN_PREVIEW, view: at(PIN_PREVIEW.view, 3) })
+      await userEvent.click(pin)
+      await waitFor(() => expect(calls('/api/plan/ops')).toHaveLength(2))
+      expect(bodyOf(calls('/api/plan/ops')[1])).toEqual({
+        ops: [{ op: 'pin', section_id: 'INF351-03P' }],
+        expected_version: 2,
+      })
+    })
+
+    it('uses the version shown at activation if the plan cache updates before Pin is sent', async () => {
+      const qc = queryClient()
+      const panel = within(await openPanel(qc))
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Если закрепить INF351-03P')
+      const newer = at(MIDWAY, 2)
+      routes['/api/plan/ops?term=s5'] = () => reply({ view: newer }, 409)
+      const pin = panel.getByRole('button', PIN)
+      pin.addEventListener('click', () => qc.setQueryData(planKeys.view('s5'), newer), {
+        once: true,
+      })
+      await userEvent.click(pin)
+
+      await waitFor(() => expect(calls('/api/plan/ops')).toHaveLength(1))
+      expect(bodyOf(calls('/api/plan/ops')[0]).expected_version).toBe(1)
+    })
+
+    it.each([true, false])(
+      'refreshes cached previews after a same-version seat refresh (open: %s)',
+      async (open) => {
+        routes['/api/plan/refresh?term=s5'] = () =>
+          reply({ view: at(MIDWAY, 1), changed: SEAT_CHANGES })
+        const panel = within(await openPanel())
+        const toggle = await panel.findByRole('button', previewOf('INF351-03P'))
+        await userEvent.click(toggle)
+        await panel.findByText('Если закрепить INF351-03P')
+        if (!open) await userEvent.click(toggle)
+
+        let finish: (response: Response) => void = () => {}
+        routes['/api/plan/preview?term=s5'] = () => new Promise((resolve) => (finish = resolve))
+        await userEvent.click(screen.getByRole('button', { name: 'Обновить места' }))
+        await waitFor(() => expect(toggle).toBeEnabled())
+        if (!open) await userEvent.click(toggle)
+        expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+        expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+        expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+        expect(previewCalls()).toHaveLength(2)
+
+        finish(reply({ error: 'internal', message: 'x' }, 500))
+        await panel.findByText('Не удалось посмотреть расписание')
+        expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+        await userEvent.click(panel.getByRole('button', PIN))
+        expect(calls('/api/plan/ops')).toHaveLength(0)
+      },
+    )
+
+    it('restarts an in-flight preview after a same-version seat refresh', async () => {
+      routes['/api/plan/refresh?term=s5'] = () =>
+        reply({ view: at(MIDWAY, 1), changed: SEAT_CHANGES })
+      routes['/api/plan/preview?term=s5'] = (url, init) =>
+        previewCalls().length === 1 ? new Promise<Response>(() => {}) : answer(url, init)
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Считаю, как встанет секция…')
+      await userEvent.click(screen.getByRole('button', { name: 'Обновить места' }))
+
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(2)
+      expect(previewCalls()[0]?.[1]?.signal?.aborted).toBe(true)
+    })
+
+    it('refreshes an open preview when a plan read returns changed data at the same version', async () => {
+      const qc = queryClient()
+      const panel = within(await openPanel(qc))
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Если закрепить INF351-03P')
+
+      routes['/api/plan?term=s5'] = () =>
+        reply({ ...at(MIDWAY, 1), seats_checked_at: '2026-11-25T10:00:00Z' })
+      routes['/api/plan/preview?term=s5'] = () => new Promise<Response>(() => {})
+      await act(async () => qc.invalidateQueries({ queryKey: planKeys.view('s5') }))
+
+      expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(2)
+      expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('hides the previous answer during an open preview refetch and after it fails', async () => {
+      const qc = queryClient()
+      const panel = within(await openPanel(qc))
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Если закрепить INF351-03P')
+      let finish: (response: Response) => void = () => {}
+      routes['/api/plan/preview?term=s5'] = () => new Promise((resolve) => (finish = resolve))
+      act(() => {
+        void qc.invalidateQueries({ queryKey: planKeys.pinPreview('s5', 1, 'INF351-03P') })
+      })
+
+      expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+
+      finish(reply({ error: 'internal', message: 'x' }, 500))
+      await panel.findByText('Не удалось посмотреть расписание')
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('treats an answer about another plan version as a failure and reloads the plan', async () => {
+      routes['/api/plan/preview?term=s5'] = () =>
+        reply({ ...PIN_PREVIEW, view: { ...PIN_PREVIEW.view, version: 7 } })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Не удалось посмотреть расписание')).toBeInTheDocument()
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      await waitFor(() => expect(calls('/api/plan?term=s5').length).toBeGreaterThan(1))
+    })
+
+    it('shows a pin refusal without treating the unchanged version as stale', async () => {
+      routes['/api/plan/preview?term=s5'] = () =>
+        reply({
+          ...PIN_PREVIEW,
+          view: at(MIDWAY, 1),
+          results: [
+            {
+              op: 'pin',
+              ref: 'INF351-03P',
+              status: 'rejected',
+              reason: 'unknown_section',
+              params: {},
+              message: 'There is no section INF351-03P',
+              confirm_id: null,
+            },
+          ],
+        })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText(/нет такой секции/)).toBeInTheDocument()
+      expect(panel.getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+      expect(calls('/api/plan?term=s5')).toHaveLength(1)
+      expect(calls('/api/plan/ops')).toHaveLength(0)
+    })
+
+    it('says it could not preview and retries on request', async () => {
+      routes['/api/plan/preview?term=s5'] = () => reply({ error: 'internal', message: 'x' }, 500)
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Не удалось посмотреть расписание')).toBeInTheDocument()
+      const pin = panel.getByRole('button', PIN)
+      expect(pin).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(pin)
+      expect(calls('/api/plan/ops')).toHaveLength(0)
+
+      routes['/api/plan/preview?term=s5'] = answer
+      await userEvent.click(panel.getByRole('button', { name: 'Повторить' }))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(pin).not.toHaveAttribute('aria-disabled')
+      expect(previewCalls()).toHaveLength(2)
+    })
   })
 })

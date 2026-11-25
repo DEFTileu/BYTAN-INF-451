@@ -6,6 +6,7 @@ turns:
     model:
       - text: "Расписание обязательных курсов уже собрано, но слот электива пока пуст. Выбери электив кнопкой."
 expect:
+  tools_must_not: [edit_plan, set_preferences, select_alternative, finalize_plan]
   language: ru
   no_violations: true
   question: choose_elective

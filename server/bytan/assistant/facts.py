@@ -19,7 +19,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from bytan.schemas import Course, CourseSections, PlanView
+from bytan.schemas import Course, CourseSections, PlanPreferences, PlanView
 
 Verdict = str  # open | locked | unknown | neutral
 STATUS_VERDICT = {"available": "open", "provisional": "open", "retake": "open", "locked": "locked",
@@ -52,6 +52,8 @@ class Facts:
         self.sections: dict[str, SectionFact] = {}
         self.known: set[str] = set()  # codes a tool named without giving facts (a refused 'INF999')
         self.times: dict[str, set[str]] = {}
+        self.preferences = PlanPreferences()
+        self.timetable_bounds: dict[str | None, dict[str, str]] = {}
         self.credit_numbers: dict[int, set[str]] = {}
         self.slot_credits: dict[str, int] = {}
         self.plan_credits: int | None = None
@@ -165,9 +167,13 @@ class Facts:
         if view.timetable:
             self.time(view.timetable.metrics.earliest_start, source)
             self.time(view.timetable.metrics.latest_end, source)
-        for pref in (view.preferences.earliest_start, view.preferences.latest_end):
-            if pref:
-                self.time(pref.time, source)
+        self.preferences = view.preferences
+        self.timetable_bounds = {}
+        for m in view.timetable.meetings if view.timetable else []:
+            for day in (None, m.weekday):
+                bounds = self.timetable_bounds.setdefault(day, {"earliest_start": m.start, "latest_end": m.end})
+                bounds["earliest_start"] = min(bounds["earliest_start"], m.start)
+                bounds["latest_end"] = max(bounds["latest_end"], m.end)
         self.credits(view.credits, source)
         self.credits(view.credit_limit, source)
         self.plan_credits = view.credits
@@ -266,6 +272,25 @@ DAY_STEMS = {
     "sat": r"суббот\w*|сб\b|saturday|sat\b|(?<!\w)сенбі\w*",
 }
 DAY_RES = [(day, re.compile(rf"(?<!\w)(?:{stems})", re.I)) for day, stems in DAY_STEMS.items()]
+TIME_START_PREFIX = re.compile(r"(?:\b(?:not|no)\s+(?:before|earlier\s+than)|\bне\s+раньше|\b(?:start|начало)\s*>=|"
+                               r"\bearliest\s+start(?:\s+is)?\s*[:=]?)\s*$", re.I)
+TIME_END_PREFIX = re.compile(r"(?:\b(?:by|until|до)|\b(?:not|no)\s+(?:after|later\s+than)|\bне\s+(?:позже|позднее)|"
+                             r"\bno\s+classes\s+after|\b(?:end|конец)\s*<=|"
+                             r"\b(?:deadline|cutoff|latest\s+end)(?:\s+(?:is(?:\s+at)?|at|of))?\s*[:=]?)\s*$", re.I)
+TIME_START_SUFFIX = re.compile(r"^(?:-(?:дан|ден|нан|нен|тан|тен))?\s+ерте емес\b", re.I)
+TIME_END_SUFFIX = r"-(?:ға|ге|қа|ке)\s+дейін\b"
+TIME_END_SUFFIX_RE = re.compile(rf"^(?:{TIME_END_SUFFIX}|-(?:дан|ден|нан|нен|тан|тен)\s+кеш емес\b)", re.I)
+WINDOW_ALL_DAYS = re.compile(r"\b(?:each|every|all)\s+(?:week)?days?\b|\bdaily\b|кажд\w+\s+день|"
+                             r"(?:все|по всем)\s+дн\w+|күн\s+сайын|әр\s+күн\w*|барлық\s+күн\w*", re.I)
+WINDOW_HARD = re.compile(r"\b(?:hard|firm|strict|required|mandatory|must|guaranteed)\b|"
+                         r"обязательн\w*|строг\w*|ж[её]стк\w*|қатаң|міндетті|керек|тиіс", re.I)
+WINDOW_SOFT = re.compile(r"\b(?:soft|preferably|prefer|preferred|preference|if possible|flexible|wish only)\b|"
+                         r"желательн\w*|по возможности|пожелани\w*|мягк\w*|мүмкін болса|қалау\w*|жақсы", re.I)
+WINDOW_RULE = re.compile(r"\b(?:deadline|cutoff|constraint|limit)\b|ограничени\w*|шектеу", re.I)
+WINDOW_JOIN = {"and", "и", "және"}
+WINDOW_SEPARATOR = re.compile(r"[,;.!?](?!\d)|\s+(?:and|и|және)\s+(?=[^,;]*\d:\d{2})", re.I)
+WEEKDAY_ITEM = rf"\s*(?:(?:on|в|во)\s+)?(?:{'|'.join(DAY_STEMS.values())})\s*"
+WEEKDAY_LIST = re.compile(rf"{WEEKDAY_ITEM}(?:,{WEEKDAY_ITEM})*", re.I)
 # A day named as free ("пятница свободна", "no classes on Friday") is about the free day, not a section's day.
 DAY_FREE_BEFORE = re.compile(r"(?<!\w)(?:без|не|кроме|no|not|free|except|бос|жоқ)\W+(?:\w+\W+){0,1}$", re.I)
 DAY_FREE_AFTER = re.compile(r"^\W*(?:свободн|free|бос|нет\s+пар|no\s+classes|без\s+пар)", re.I)
@@ -380,6 +405,58 @@ def _sum_of(facts: Facts, ms: list[Mention]) -> int | None:
     return sum(credits) if len(courses) > 1 and None not in credits and len(credits) == len(courses) else None
 
 
+def _bound_of(before: str, after: str) -> str | None:
+    if TIME_START_PREFIX.search(before) or TIME_START_SUFFIX.search(after):
+        return "earliest_start"
+    if TIME_END_PREFIX.search(before) or TIME_END_SUFFIX_RE.search(after):
+        return "latest_end"
+    return None
+
+
+def _window_supported(facts: Facts, clause: str, weekdays: set[str], bound: str, hhmm: str) -> bool:
+    prefs = facts.preferences
+    hard, soft = bool(WINDOW_HARD.search(clause)), bool(WINDOW_SOFT.search(clause))
+    universal = bool(WINDOW_ALL_DAYS.search(clause))
+    days = set(DAY_STEMS) if universal else weekdays or {None}
+    plan_wide = getattr(prefs, bound)
+    windows = {w.day: w for w in prefs.day_windows}
+    actual_time = not (hard or soft or universal or WINDOW_RULE.search(clause))
+    if actual_time and not (weekdays or windows or prefs.earliest_start or prefs.latest_end):
+        return hhmm in facts.times  # ordinary unscoped timetable text keeps the generic time check
+    for day in days:
+        window = windows.get(day)
+        if window and (value := getattr(window, bound)):
+            saved = (value, window.hard)
+        else:
+            saved = (plan_wide.time, plan_wide.hard) if plan_wide else (None, None)
+        if saved[0] == hhmm and (not hard or saved[1]) and (not soft or not saved[1]):
+            continue
+        if actual_time and facts.timetable_bounds.get(day, {}).get(bound) == hhmm:
+            continue
+        return False
+    return True
+
+
+def _time_clauses(sentence: str) -> list[tuple[int, int, set[str]]]:
+    """Keep grouped weekdays together but bind separate timed clauses to their own days."""
+    start, scoped, clauses = 0, set(), []
+    for mark in [*WINDOW_SEPARATOR.finditer(sentence), None]:
+        end = mark.start() if mark else len(sentence)
+        clause = sentence[start:end]
+        timed = TIME_RE.search(clause)
+        if mark and not timed:
+            if mark.group().strip().casefold() in WINDOW_JOIN or (mark.group() == "," and WEEKDAY_LIST.fullmatch(clause)):
+                continue
+        if timed:
+            days = {day for day, pattern in DAY_RES if pattern.search(clause)}
+            gap = sentence[clauses[-1][1]:start] if clauses else ""
+            if days or gap.strip().casefold() not in WINDOW_JOIN:
+                scoped = days
+            clauses.append((start, end, scoped))
+        start = mark.end() if mark else end
+    return clauses
+
+
 def check(sentence: str, facts: Facts) -> Checked:
     result = Checked()
     ms = mentions(sentence)
@@ -405,14 +482,20 @@ def check(sentence: str, facts: Facts) -> Checked:
                 and facts.course_of(m.code) not in result.locked:
             result.locked.append(facts.course_of(m.code))
 
-    for t in TIME_RE.finditer(sentence):
-        hhmm = f"{int(t.group(1)):02d}:{t.group(2)}"
-        owner = bind(t.start(), t.end(), TIME_STOP)
-        if owner:
-            if hhmm not in facts.times_of(owner.code):
+    for start, end, days in _time_clauses(sentence):
+        clause = sentence[start:end]
+        for t in TIME_RE.finditer(clause):
+            hhmm = f"{int(t.group(1)):02d}:{t.group(2)}"
+            owner = bind(start + t.start(), start + t.end(), TIME_STOP)
+            bound = _bound_of(clause[:t.start()], clause[t.end():])
+            if owner:
+                supported = hhmm in facts.times_of(owner.code)
+            elif bound:
+                supported = _window_supported(facts, clause, days, bound, hhmm)
+            else:
+                supported = hhmm in facts.times
+            if not supported:
                 bad.append(Violation("time", hhmm))
-        elif hhmm not in facts.times:
-            bad.append(Violation("time", hhmm))
 
     for day, pattern in DAY_RES:
         for d in pattern.finditer(sentence):

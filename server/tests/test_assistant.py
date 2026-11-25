@@ -1,5 +1,6 @@
-"""Assistant turns over HTTP, through the keyword router (no OpenRouter key in tests)."""
+"""V1 assistant turns through the WebSocket, with the keyword router or a scripted model."""
 
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +11,7 @@ from bytan.config import Settings
 from bytan.db import Account, SessionLocal
 from bytan.main import app
 from tests.conftest import ws_turn
+from tests.evals.harness import ScriptedProvider
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +35,31 @@ def assert_stream_shape(events: list[tuple[str, dict]]) -> None:
 
 def tool_finals(events):
     return [data for name, data in events if name == "tool" and data["status"] != "running"]
+
+
+def test_v1_routes_availability_and_specific_eligibility_through_model_tools(signed_in, client, monkeypatch):
+    provider = ScriptedProvider([
+        {"calls": [{"name": "get_available_courses", "arguments": {}}]},
+        {"text": "Here are the available courses."},
+        {"calls": [{"name": "check_eligibility", "arguments": {"code": "INF451"}}]},
+        {"text": "INF451 requires INF351."},
+    ])
+    monkeypatch.setattr(agent, "settings", lambda: Settings(openrouter_key="scripted"))
+    monkeypatch.setattr(agent.llm, "stream_chat", provider)
+    chat = client.post("/api/chats", json={}).json()
+    available = ws_turn(client, chat["id"], {"text": "What courses can I take?"})
+    eligible = ws_turn(client, chat["id"], {"text": "Can I take INF451?"})
+
+    for frames, name in ((available, "get_available_courses"), (eligible, "check_eligibility")):
+        assert_stream_shape(frames)
+        assert [(t["name"], t["status"]) for t in tool_finals(frames)] == [(name, "ok")]
+    prompt = provider.seen[0]["messages"][0]["content"]
+    assert "available options use get_available_courses" in prompt
+    assert "specific eligibility verdict use check_eligibility" in prompt
+    assert "INF361" in json.loads(provider.seen[1]["messages"][-1]["content"])["data"]["codes"]
+    verdict = json.loads(provider.seen[3]["messages"][-1]["content"])["data"]["check"]
+    assert verdict["eligible"] is False and "INF351" in verdict["missing"]
+    assert not provider.rounds
 
 
 def test_build_timetable_streams_variants(signed_in, client):

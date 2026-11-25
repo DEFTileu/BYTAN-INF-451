@@ -5,6 +5,7 @@ import { CompactWeek } from '@/features/timetable/CompactWeek'
 import { Legend } from '@/features/timetable/Legend'
 import type { Meeting } from '@/api/types'
 import { placeMeetings, type MeetingPick } from '@/features/timetable/layout'
+import { placePreview } from '@/features/timetable/previewLayout'
 import { WeekGrid } from '@/features/timetable/WeekGrid'
 
 import { AlternativesList } from './AlternativesList'
@@ -17,12 +18,20 @@ import { RepairCard } from './RepairCard'
 import { UnplacedList } from './UnplacedList'
 
 export function TimetableSection() {
-  const { t, lang, view, compact } = usePlan()
+  const { t, lang, view, compact, preview: pinPreview } = usePlan()
   const timetable = view.timetable
   const preview = view.term.mode === 'preview'
   const placed = useMemo(
     () => (timetable ? placeMeetings(timetable.meetings, []) : []),
     [timetable],
+  )
+  const after = pinPreview?.state.status === 'ready' ? pinPreview.state.data.view.timetable : null
+  const shown = useMemo(
+    () =>
+      timetable && after && pinPreview
+        ? placePreview(timetable.meetings, after.meetings, pinPreview.sectionId)
+        : placed,
+    [timetable, after, pinPreview, placed],
   )
   const plan = view.courses.map((c) => c.code)
   const [picked, setPicked] = useState<Meeting | null>(null)
@@ -57,11 +66,17 @@ export function TimetableSection() {
               </p>
               <Legend lang={lang} />
               {compact ? (
-                <CompactWeek placed={placed} plan={plan} building={false} pick={pick} lang={lang} />
+                <CompactWeek placed={shown} plan={plan} building={false} pick={pick} lang={lang} />
               ) : (
-                <WeekGrid placed={placed} plan={plan} building={false} pick={pick} lang={lang} />
+                <WeekGrid placed={shown} plan={plan} building={false} pick={pick} lang={lang} />
               )}
-              {picked && <PinPanel meeting={picked} onClose={() => setPicked(null)} />}
+              {picked && (
+                <PinPanel
+                  key={picked.section_id}
+                  meeting={picked}
+                  onClose={() => setPicked(null)}
+                />
+              )}
               {timetable.full_sections.length > 0 && (
                 <Notice tone="warning">
                   {t.timetable.fullSections(timetable.full_sections.join(', '))}

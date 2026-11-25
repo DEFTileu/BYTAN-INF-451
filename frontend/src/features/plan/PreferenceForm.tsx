@@ -4,14 +4,21 @@ import type { PlanOp, Weekday } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button } from '@/components/ui/primitives'
 
+import { DayWindowFields } from './DayWindowFields'
+import {
+  draftForDay,
+  EMPTY_WINDOW,
+  TIME,
+  windowError,
+  windowsWith,
+  type WindowDraft,
+} from './dayWindows'
 import { usePlan } from './PlanContext'
 import { TOUCH } from './tone'
 
-type Kind = 'free_day' | 'earliest_start' | 'latest_end' | 'minimize_gaps'
-const KINDS: Kind[] = ['free_day', 'earliest_start', 'latest_end', 'minimize_gaps']
+type Kind = 'free_day' | 'earliest_start' | 'latest_end' | 'day_window' | 'minimize_gaps'
+const KINDS: Kind[] = ['free_day', 'earliest_start', 'latest_end', 'day_window', 'minimize_gaps']
 const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-// SDU students type "10", "10.30" or "9:30"; the server normalizes, this only rejects non-times.
-const TIME = /^([01]?\d|2[0-3])([:.][0-5]\d)?$/
 
 const FIELD =
   'h-10 w-full rounded-[10px] border border-line-strong bg-surface px-3 text-base text-fg outline-none focus:border-accent aria-[invalid=true]:border-danger max-sm:h-11'
@@ -25,34 +32,68 @@ export function PreferenceForm() {
   const [day, setDay] = useState<Weekday>('fri')
   const [time, setTime] = useState('')
   const [hard, setHard] = useState(true)
+  const [windowDay, setWindowDay] = useState<Weekday>(EMPTY_WINDOW.day)
+  const [windowEdits, setWindowEdits] = useState<Partial<Omit<WindowDraft, 'day'>>>({})
   const [touched, setTouched] = useState(false)
+  const [tried, setTried] = useState(false)
 
+  const dayWindow = { ...draftForDay(view.preferences.day_windows, windowDay), ...windowEdits }
   const needsTime = kind === 'earliest_start' || kind === 'latest_end'
+  // Leaving the first field of an empty window is no mistake yet: «nothing set» waits for the submit.
+  // A window that sets no time has nothing to be strict about.
+  const timedWindow = !!(dayWindow.from.trim() || dayWindow.to.trim())
+  const strictChoice = kind === 'day_window' ? timedWindow : kind !== 'minimize_gaps'
+  const found = windowError(dayWindow)
+  const windowShown = touched && (found !== 'empty' || tried) ? found : null
   const timeError = needsTime && touched && !TIME.test(time.trim())
+
+  const loadDay = (day: Weekday) => {
+    setWindowDay(day)
+    setWindowEdits({})
+    setTouched(false)
+    setTried(false)
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
+    setTried(true)
     if (needsTime && !TIME.test(time.trim())) return
+    if (kind === 'day_window' && windowError(dayWindow)) return
     const prefs = view.preferences
     const op: PlanOp =
-      kind === 'free_day'
+      kind === 'day_window'
         ? {
             op: 'set_preferences',
-            free_days: [...prefs.free_days.filter((f) => f.day !== day), { day, hard }],
+            day_windows: windowsWith(prefs.day_windows, dayWindow),
           }
-        : kind === 'minimize_gaps'
-          ? { op: 'set_preferences', minimize_gaps: true }
-          : { op: 'set_preferences', [kind]: { time: time.trim(), hard } }
+        : kind === 'free_day'
+          ? {
+              op: 'set_preferences',
+              free_days: [...prefs.free_days.filter((f) => f.day !== day), { day, hard }],
+            }
+          : kind === 'minimize_gaps'
+            ? { op: 'set_preferences', minimize_gaps: true }
+            : { op: 'set_preferences', [kind]: { time: time.trim(), hard } }
     actions.onOp(op)
     setOpen(false)
     setTime('')
+    setWindowDay(EMPTY_WINDOW.day)
+    setWindowEdits({})
     setTouched(false)
+    setTried(false)
   }
 
   if (!open) {
     return (
-      <Button size="sm" className={`self-start ${TOUCH}`} onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        className={`self-start ${TOUCH}`}
+        onClick={() => {
+          if (kind === 'day_window') loadDay(dayWindow.day)
+          setOpen(true)
+        }}
+      >
         <Icon name="tune" size={14} />
         {t.prefs.add}
       </Button>
@@ -73,7 +114,11 @@ export function PreferenceForm() {
         <select
           id={`${ids}-kind`}
           value={kind}
-          onChange={(e) => setKind(e.target.value as Kind)}
+          onChange={(e) => {
+            const next = e.target.value as Kind
+            if (next === 'day_window') loadDay(dayWindow.day)
+            setKind(next)
+          }}
           className={FIELD}
         >
           {KINDS.map((k) => (
@@ -132,12 +177,28 @@ export function PreferenceForm() {
         </div>
       )}
 
-      {kind !== 'minimize_gaps' && (
+      {kind === 'day_window' && (
+        <DayWindowFields
+          draft={dayWindow}
+          error={windowShown}
+          onChange={({ day, ...patch }) => {
+            if (day && day !== windowDay) loadDay(day)
+            else setWindowEdits((edits) => ({ ...edits, ...patch }))
+          }}
+          onBlur={() => setTouched(true)}
+        />
+      )}
+
+      {strictChoice && (
         <label className="flex items-center gap-2 text-[13px] max-sm:min-h-11">
           <input
             type="checkbox"
-            checked={hard}
-            onChange={(e) => setHard(e.target.checked)}
+            checked={kind === 'day_window' ? dayWindow.hard : hard}
+            onChange={(e) => {
+              const checked = e.target.checked
+              if (kind === 'day_window') setWindowEdits((edits) => ({ ...edits, hard: checked }))
+              else setHard(checked)
+            }}
             className="size-4 accent-accent"
           />
           {t.prefs.hardLabel}
@@ -154,6 +215,7 @@ export function PreferenceForm() {
           onClick={() => {
             setOpen(false)
             setTouched(false)
+            setTried(false)
           }}
         >
           {t.prefs.cancel}
