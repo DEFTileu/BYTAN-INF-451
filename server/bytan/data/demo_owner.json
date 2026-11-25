@@ -266,7 +266,7 @@
      "id": "CSS280-02P",
      "instructor": "Teacher 3",
      "cap": 30,
-     "seats": 30,
+     "seats": 18,
      "slots": [
       "mon P11 VR 93"
      ]
@@ -284,8 +284,8 @@
     {
      "id": "INF451-04N",
      "instructor": "Teacher 4",
-     "cap": 60,
-     "seats": 60,
+     "cap": 43,
+     "seats": 12,
      "slots": [
       "tue P1 I 301"
      ],
@@ -296,8 +296,8 @@
     {
      "id": "INF451-15P",
      "instructor": "Teacher 4",
-     "cap": 30,
-     "seats": 30,
+     "cap": 22,
+     "seats": 5,
      "slots": [
       "thu P4-5 F304"
      ]
@@ -316,7 +316,7 @@
      "id": "MDE153-01N",
      "instructor": "Teacher 8",
      "cap": 60,
-     "seats": 60,
+     "seats": 0,
      "slots": [
       "fri P7 VR 88"
      ]
@@ -325,7 +325,7 @@
      "id": "MDE153-02N",
      "instructor": "Teacher 8",
      "cap": 60,
-     "seats": 60,
+     "seats": 15,
      "slots": [
       "mon P8 VR 32"
      ]
@@ -334,7 +334,7 @@
      "id": "MDE153-03N",
      "instructor": "Teacher 8",
      "cap": 60,
-     "seats": 60,
+     "seats": 38,
      "slots": [
       "mon P7 VR 57"
      ]
@@ -352,7 +352,7 @@
      "id": "MDE153-07N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 7,
      "slots": [
       "mon P2 VR 35"
      ]
@@ -361,7 +361,7 @@
      "id": "MDE153-08N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 24,
      "slots": [
       "wed P2 VR 48"
      ]
@@ -370,7 +370,7 @@
      "id": "MDE153-09N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 52,
      "slots": [
       "mon P1 VR 100"
      ]
@@ -379,7 +379,7 @@
      "id": "MDE153-10N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 0,
      "slots": [
       "mon P8 VR 98"
      ]
@@ -388,7 +388,7 @@
      "id": "MDE153-11N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 31,
      "slots": [
       "fri P2 VR 59"
      ]
@@ -397,7 +397,7 @@
      "id": "MDE153-12N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 12,
      "slots": [
       "wed P1 VR 78"
      ]
@@ -406,7 +406,7 @@
      "id": "MDE153-13N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 46,
      "slots": [
       "wed P4 VR 73"
      ]
@@ -415,7 +415,7 @@
      "id": "MDE153-14N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 3,
      "slots": [
       "tue P6 VR 14"
      ]
@@ -433,7 +433,7 @@
      "id": "MDE153-16N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 19,
      "slots": [
       "mon P4 VR 53"
      ]
@@ -442,7 +442,7 @@
      "id": "MDE153-17N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 0,
      "slots": [
       "mon P3 VR 1"
      ]
@@ -451,7 +451,7 @@
      "id": "MDE153-18N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 28,
      "slots": [
       "fri P8 VR 91"
      ]
@@ -460,7 +460,7 @@
      "id": "MDE153-19N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 9,
      "slots": [
       "mon P6 VR 2"
      ]
@@ -469,7 +469,7 @@
      "id": "MDE153-20N",
      "instructor": "Teacher 9",
      "cap": 60,
-     "seats": 60,
+     "seats": 41,
      "slots": [
       "tue P2 VR 86"
      ]
@@ -478,7 +478,7 @@
      "id": "MDE153-21N",
      "instructor": "Teacher 8",
      "cap": 60,
-     "seats": 60,
+     "seats": 22,
      "slots": [
       "tue P9 VR 11"
      ]
@@ -496,8 +496,8 @@
     {
      "id": "MDE154-07N",
      "instructor": "Teacher 2",
-     "cap": 60,
-     "seats": 60,
+     "cap": 17,
+     "seats": 9,
      "slots": [
       "mon P2 VR 68"
      ],
@@ -525,7 +525,7 @@
        "id": "INF376-03N",
        "instructor": "Teacher 5",
        "cap": 60,
-       "seats": 60,
+       "seats": 13,
        "slots": [
         "tue P2-3 I 202"
        ],
@@ -536,8 +536,8 @@
       {
        "id": "INF376-06P",
        "instructor": "Teacher 5",
-       "cap": 30,
-       "seats": 30,
+       "cap": 20,
+       "seats": 1,
        "slots": [
         "thu P3 F305"
        ]
@@ -555,7 +555,7 @@
        "id": "INF345-01N",
        "instructor": "Teacher 6",
        "cap": 60,
-       "seats": 60,
+       "seats": 34,
        "slots": [
         "tue P7-8 VR 10"
        ],
@@ -567,7 +567,7 @@
        "id": "INF345-02P",
        "instructor": "Teacher 6",
        "cap": 30,
-       "seats": 30,
+       "seats": 7,
        "slots": [
         "tue P9 VR 100"
        ]
@@ -596,8 +596,8 @@
       {
        "id": "MDE162-03N",
        "instructor": "Teacher 1",
-       "cap": 60,
-       "seats": 60,
+       "cap": 22,
+       "seats": 15,
        "slots": [
         "tue P4-5 D113"
        ],
@@ -608,8 +608,8 @@
       {
        "id": "MDE162-08P",
        "instructor": "Teacher 1",
-       "cap": 30,
-       "seats": 30,
+       "cap": 5,
+       "seats": 2,
        "slots": [
         "mon P1 H 202"
        ]
@@ -639,7 +639,7 @@
        "id": "INF376-03N",
        "instructor": "Teacher 5",
        "cap": 60,
-       "seats": 60,
+       "seats": 13,
        "slots": [
         "tue P2-3 I 202"
        ],
@@ -650,8 +650,8 @@
       {
        "id": "INF376-06P",
        "instructor": "Teacher 5",
-       "cap": 30,
-       "seats": 30,
+       "cap": 20,
+       "seats": 1,
        "slots": [
         "thu P3 F305"
        ]
@@ -669,7 +669,7 @@
        "id": "INF345-01N",
        "instructor": "Teacher 6",
        "cap": 60,
-       "seats": 60,
+       "seats": 34,
        "slots": [
         "tue P7-8 VR 10"
        ],
@@ -681,7 +681,7 @@
        "id": "INF345-02P",
        "instructor": "Teacher 6",
        "cap": 30,
-       "seats": 30,
+       "seats": 7,
        "slots": [
         "tue P9 VR 100"
        ]
@@ -699,7 +699,7 @@
        "id": "CSS216-01N",
        "instructor": "Teacher 7",
        "cap": 60,
-       "seats": 60,
+       "seats": 22,
        "slots": [
         "thu P7-8 I 310, I 311"
        ],
@@ -711,7 +711,7 @@
        "id": "CSS216-02P",
        "instructor": "Teacher 7",
        "cap": 30,
-       "seats": 30,
+       "seats": 15,
        "slots": [
         "thu P9 F204"
        ]
@@ -741,7 +741,7 @@
        "id": "INF376-03N",
        "instructor": "Teacher 5",
        "cap": 60,
-       "seats": 60,
+       "seats": 13,
        "slots": [
         "tue P2-3 I 202"
        ],
@@ -752,8 +752,8 @@
       {
        "id": "INF376-06P",
        "instructor": "Teacher 5",
-       "cap": 30,
-       "seats": 30,
+       "cap": 20,
+       "seats": 1,
        "slots": [
         "thu P3 F305"
        ]
@@ -771,7 +771,7 @@
        "id": "INF345-01N",
        "instructor": "Teacher 6",
        "cap": 60,
-       "seats": 60,
+       "seats": 34,
        "slots": [
         "tue P7-8 VR 10"
        ],
@@ -783,7 +783,7 @@
        "id": "INF345-02P",
        "instructor": "Teacher 6",
        "cap": 30,
-       "seats": 30,
+       "seats": 7,
        "slots": [
         "tue P9 VR 100"
        ]
@@ -801,7 +801,7 @@
        "id": "CSS216-01N",
        "instructor": "Teacher 7",
        "cap": 60,
-       "seats": 60,
+       "seats": 22,
        "slots": [
         "thu P7-8 I 310, I 311"
        ],
@@ -813,7 +813,7 @@
        "id": "CSS216-02P",
        "instructor": "Teacher 7",
        "cap": 30,
-       "seats": 30,
+       "seats": 15,
        "slots": [
         "thu P9 F204"
        ]
