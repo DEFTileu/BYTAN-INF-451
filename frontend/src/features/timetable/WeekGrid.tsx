@@ -13,7 +13,7 @@ import {
   type Placed,
 } from './layout'
 import { gridText } from './gridText'
-import { BREAK_TICK, kindStyle } from './kindStyle'
+import { BREAK_TICK, kindStyle, MARK_CLASS } from './kindStyle'
 import { MeetingBox } from './MeetingBox'
 
 const BREAK_BAND = 'repeating-linear-gradient(transparent 0 40px, var(--color-line-2) 40px 46px)'
@@ -113,10 +113,12 @@ function MeetingBlock({
   return (
     <MeetingBox
       meeting={m}
-      pick={pick}
+      pick={p.mark ? undefined : pick}
+      note={p.mark && text.markLabel[p.mark]}
       className={cn(
         'anim-land absolute box-border flex flex-col overflow-hidden rounded-md px-1.5 py-1 text-xs leading-tight',
         k.className,
+        p.mark && MARK_CLASS[p.mark],
       )}
       style={{ ...k.style, ...boxStyle(p, ROW, 6), animationDelay: `${index * 40}ms` }}
     >
@@ -132,10 +134,10 @@ function MeetingBlock({
       {count > 1 ? (
         <>
           <span className="truncate">{text.kind(m.kind)}</span>
-          <span className="truncate opacity-80">{m.room}</span>
+          <span className="truncate opacity-80">{p.mark ? text.mark[p.mark] : m.room}</span>
         </>
       ) : (
-        <span className="truncate">{m.room}</span>
+        <span className="truncate">{p.mark ? text.mark[p.mark] : m.room}</span>
       )}
     </MeetingBox>
   )

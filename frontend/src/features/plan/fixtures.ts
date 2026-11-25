@@ -14,6 +14,7 @@ import type {
   OpResult,
   PlanCandidate,
   PlanCourse,
+  PlanOpsResult,
   PlanPreferences,
   PlanSlot,
   PlanView,
@@ -1057,6 +1058,37 @@ const REJECTED_ADD: OpResult = {
   params: { missing: 'INF271' },
   message: "Needs INF271, which you haven't passed yet",
   confirm_id: null,
+}
+
+const MAT271_P2 = meeting('MAT271-02P', 'practice', 'fri', '13:30', '15:20', 'A-108')
+const PIN_AFTER = [INF351_N, INF351_P3, MAT271_N, MAT271_P2]
+
+/** What the server answers when asked to preview pinning INF351-03P on the midway plan: nothing is saved. */
+export const PIN_PREVIEW: PlanOpsResult = {
+  view: {
+    ...MIDWAY,
+    pins: ['INF351-03P'],
+    timetable: timetable(PIN_AFTER, { metrics: metricsOf(PIN_AFTER, 0) }),
+  },
+  results: [
+    {
+      op: 'pin',
+      ref: 'INF351-03P',
+      status: 'applied',
+      reason: null,
+      params: {},
+      message: '',
+      confirm_id: null,
+    },
+  ],
+  diff: {
+    courses_added: [],
+    courses_removed: [],
+    sections_added: ['INF351-03P', 'MAT271-02P'],
+    sections_removed: ['INF351-02P', 'MAT271-01P'],
+    credits_before: MIDWAY.credits,
+    credits_after: MIDWAY.credits,
+  },
 }
 
 export const FIXTURES: PlanFixture[] = [

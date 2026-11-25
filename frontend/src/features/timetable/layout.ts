@@ -31,6 +31,9 @@ export const KIND_SHORT: Record<SectionKind, string> = {
   lab: 'Lab',
 }
 
+/** A pin preview: the section that would be pinned, one that would move, one that would leave. */
+export type PreviewMark = 'ghost' | 'moved' | 'gone'
+
 export interface Placed {
   meeting: Meeting
   /** 0 = Monday. */
@@ -41,6 +44,8 @@ export interface Placed {
   clash: boolean
   /** Which half a clashing meeting takes. */
   lane: 0 | 1
+  /** Only set on a preview overlay; the block is then drawn marked and cannot be picked. */
+  mark?: PreviewMark
 }
 
 /** Makes the meetings of a grid clickable; `selected` is the section id the caller is showing. */

@@ -12,5 +12,7 @@ export function gridText(lang: Lang = 'en') {
     kind: (k: SectionKind) => cap(t.kind[k]),
     kindShort: (k: SectionKind) => t.grid.kindShort[k],
     break: t.grid.break,
+    mark: t.grid.mark,
+    markLabel: t.grid.markLabel,
   }
 }

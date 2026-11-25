@@ -76,10 +76,11 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const response = await send(path, {
     method: init.method ?? 'GET',
+    signal: init.signal,
     headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
