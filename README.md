@@ -27,89 +27,72 @@ One monorepo ([ADR-0001](docs/adr/0001-monorepo.md)).
 
 ```text
 frontend/            React 19 + TypeScript + Vite + Tailwind
-  src/api/generated/   generated from the backend's OpenAPI schema — never hand-edited
-backend/             FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic
-  app/api/             HTTP only
-  app/services/        application layer
-  app/domain/          deterministic engines: eligibility · timetable · recommendations
-  app/repositories/    persistence, fixtures, the SDU adapter
-  app/ai/              LLM orchestration, tools, prompts, evals
-fixtures/synthetic/  the offline dataset the demo runs on
-docs/                architecture, API contract, design system, ADRs, course material
+  src/api/types.ts     the API types, mirrored by hand from server/bytan/schemas.py
+server/              FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic (the running API)
+  bytan/routes/        HTTP only
+  bytan/domain/        deterministic engines: eligibility · conflicts · timetable · recommendations · plan
+  bytan/assistant/     LLM orchestration, tools, prompts, keyword fallback
+  bytan/sdu_*.py       the SDU adapter: sign-in, live catalog, profile, transcript
+  migrations/          Alembic
+backend/             the old implementation, kept as a reference only
+docs/                architecture, design system, ADRs, course material, deployment
 weeks/               sprint deliverables
 .claude/             project subagents, skills, guard hooks
-.github/             CI, PR template, CODEOWNERS
+.github/             PR template, CODEOWNERS, CI workflows (Actions are off)
 ```
+
+Production: Vercel serves `frontend/` at `bytan.javazhan.tech` and proxies `/api/*` to Railway, which
+runs `server/`. **Both deploy on every push to `main`.** See
+[docs/railway-deployment.md](docs/railway-deployment.md).
 
 ## Setup
 
-Prerequisites: **Python ≥ 3.9**, **Node ≥ 20**, and Docker only if you need the database.
+Prerequisites: **Python ≥ 3.12**, **Node ≥ 20**, and Docker for the local PostgreSQL.
 
 ```bash
 git clone https://github.com/DEFTileu/BYTAN-INF-451.git
 cd BYTAN-INF-451
-cp .env.example .env      # fill in as needed; .env is git-ignored and stays that way
-make setup                # backend venv + frontend node_modules
+pip install -r server/requirements.txt    # in a 3.12+ venv
+cd frontend && npm ci
 ```
 
-Everything reads `fixtures/synthetic/` by default, so a fresh clone runs with **no database and no
-SDU credentials**.
+The server runs offline: without `BYTAN_LLM_API_KEY` the assistant uses a keyword router, and email
+accounts read the demo catalog in `server/bytan/data/`. No SDU credentials are needed.
 
 ## Running
 
+Always unset `DATABASE_URL` for server commands: in this repo it can point at an old production
+database, and the server refuses anything but the local container outside production.
+
 ```bash
-make backend     # API   → http://localhost:8000   (docs at /docs)
-make frontend    # web   → http://localhost:5173
+docker start bytan-v2-db        # PostgreSQL 16 on 127.0.0.1:55440 (dbs bytan_v2, bytan_v2_test)
+cd server && env -u DATABASE_URL python -m alembic upgrade head
+cd server && env -u DATABASE_URL python -m uvicorn bytan.main:app --reload --port 8010
+cd frontend && BYTAN_API_PROXY_TARGET=http://localhost:8010 npx vite --port 5180
 ```
 
-Two terminals, or run them in the background. The Vite dev server proxies `/api` to the backend, so
-there is one origin in development.
-
-To run the local UI against the **deployed** API instead of a local backend, copy
-`frontend/.env.example` to `frontend/.env` and set
-`BYTAN_API_PROXY_TARGET=https://api-bytan.javazhan.tech`, then `make frontend`. Everything you do
+To run the local UI against the **deployed** API instead, copy `frontend/.env.example` to
+`frontend/.env` and set `BYTAN_API_PROXY_TARGET=https://api-bytan.javazhan.tech`. Everything you do
 while signed in then writes to the production database. SDU Platform sign-in still returns to the
 production site, because its redirect URI is fixed.
 
-### Database
-
-Only needed for the stories that write — accounts, the registration cart, advisor review.
-
-```bash
-make db          # docker compose up -d db   (PostgreSQL 16 on :5432)
-make migrate     # alembic upgrade head
-make db-down     # stop it; add -v yourself to drop the volume
-```
-
 ## Tests and checks
 
-These are exactly what CI runs. Run them before marking a PR ready.
+GitHub Actions are off, so run these yourself before merging and put the summary lines in the PR
+body.
 
 ```bash
-make check            # everything below
-make backend-check    # ruff check · ruff format --check · pytest
-make frontend-check   # lint · typecheck · test · build
-make evals            # AI eval suite, no live model call
+cd server && env -u DATABASE_URL python -m pytest -q -o addopts=""
+cd frontend && npx vitest run && npx tsc -b --noEmit && npx eslint src
 ```
 
-## Registration tools without a model
-
-The deterministic preparation API exposes the current student context, data gaps and validated
-algorithm calls at `/api/v1/registration/context` and `/api/v1/registration/tools`.
-See [registration foundation](docs/registration-foundation.md) for examples, live-data limitations
-and compatibility changes.
+More detail, including what is live and what is not: [HANDOFF.md](HANDOFF.md).
 
 ## The API contract
 
-FastAPI's OpenAPI schema is the contract between backend and frontend. The TypeScript client is
-generated from it and committed; CI fails if the two disagree.
-
-```bash
-make api    # export backend/openapi.json, then regenerate frontend/src/api/generated/
-```
-
-Never hand-edit `frontend/src/api/generated/`. A contract change starts in `backend/app/schemas/`.
-Rules: [docs/api-contract.md](docs/api-contract.md), [ADR-0003](docs/adr/0003-openapi-generated-typescript-client.md).
+`server/bytan/schemas.py` and [server/README.md](server/README.md) define the HTTP and SSE
+contract. `frontend/src/api/types.ts` mirrors it field for field by hand. Change both in the same
+PR.
 
 ## How we work
 
@@ -127,9 +110,9 @@ Rules: [docs/api-contract.md](docs/api-contract.md), [ADR-0003](docs/adr/0003-op
 ```
 
 The agent resolves the issue, checks Definition of Ready, moves it to `В работе`, branches, routes
-the work to the right subagent, runs the same checks CI runs, opens the PR with `@DEFTileu` as
-reviewer, and stops. After a human merges, `/done BYTAN-21` verifies the Definition of Done and
-moves the issue to `Готово`.
+the work to the right subagent, runs the checks, opens the PR with `@DEFTileu` as reviewer and
+merges it once the checks pass and the independent review is clean. Merging deploys to production.
+Then `/done BYTAN-21` verifies the Definition of Done and moves the issue to `Готово`.
 
 Both need the **Atlassian MCP connector**; without it every agent is required to stop rather than
 guess board state.
@@ -143,7 +126,7 @@ instead of him.
 NO DIRECT CHANGE TO MAIN
 ```
 
-Every change goes through a branch and a pull request, and **a human merges**.
+Every change goes through a branch and a pull request. Merging a PR deploys it to production.
 
 ```text
 1 Jira issue  →  1 branch  →  1 PR

@@ -13,7 +13,6 @@
 
 - committing while on `main`;
 - `git push` to `main`, or force-pushing it;
-- `gh pr merge` (a human merges);
 - creating an engineering branch without a `BYTAN-<n>` key;
 - staging or committing `.env`, private keys, cookie/session dumps, or a diff containing something
   credential-shaped.

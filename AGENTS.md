@@ -103,9 +103,9 @@ Pick one agent per unit of work; do not run three of them at the same file.
 
 | Agent | Owns | Never |
 |---|---|---|
-| [`bytan-frontend-engineer`](.claude/agents/bytan-frontend-engineer.md) | React/TypeScript, routing, forms, responsive UI, generated API client, frontend tests, accessibility | change the backend contract, invent backend fields, or decide eligibility/timetable rules in UI code |
+| [`bytan-frontend-engineer`](.claude/agents/bytan-frontend-engineer.md) | React/TypeScript, routing, forms, responsive UI, API types, frontend tests, accessibility | change the backend contract, invent backend fields, or decide eligibility/timetable rules in UI code |
 | [`bytan-backend-engineer`](.claude/agents/bytan-backend-engineer.md) | FastAPI routes, Pydantic schemas, services, repositories, migrations, backend tests, OpenAPI quality | put business logic in routers, or let a prompt become the source of a business rule |
-| [`bytan-ai-ml-engineer`](.claude/agents/bytan-ai-ml-engineer.md) | LLM orchestration, context engineering, prompts, tool calling, structured output, conversation state, grounding, evals | let the model decide eligibility, conflicts or scores; those come from `backend/app/domain/` |
+| [`bytan-ai-ml-engineer`](.claude/agents/bytan-ai-ml-engineer.md) | LLM orchestration, context engineering, prompts, tool calling, structured output, conversation state, grounding, evals | let the model decide eligibility, conflicts or scores; those come from `server/bytan/domain/` |
 | [`bytan-product-designer`](.claude/agents/bytan-product-designer.md) | user flows, information hierarchy, UX states, responsive behaviour, accessibility, design tokens, implementation-ready specs | ship generic marketing aesthetics into an application flow |
 | [`bytan-code-reviewer`](.claude/agents/bytan-code-reviewer.md) | reviewing a diff against the Jira acceptance criteria — architecture fit, contract compatibility, tests, privacy, scope creep | approve its own implementation work |
 
@@ -118,23 +118,23 @@ arbitrary:
 bytan-product-designer      a substantial new screen → the spec goes into the Jira issue,
                             or docs/design/<short-title>.md for direct no-Jira work
         ↓                   (a screen built without a spec gets rebuilt)
-bytan-backend-engineer      schemas, routes, domain, migration, `make api`
-        ↓                   (the frontend needs the generated client to exist)
-bytan-frontend-engineer     UI against that client
+bytan-backend-engineer      schemas, routes, domain, migration
+        ↓                   (the frontend needs the schema to exist)
+bytan-frontend-engineer     UI against that schema
         ↓
 bytan-code-reviewer         pre-review of the whole diff
         ↓
 @DEFTileu                   human review
         ↓
-human merge  →  /done BYTAN-<n>  →  Готово
+merge (checks green)  →  /done BYTAN-<n>  →  Готово
 ```
 
-`bytan-ai-ml-engineer` slots in where `backend/app/ai/` is touched — after the services it calls
+`bytan-ai-ml-engineer` slots in where `server/bytan/assistant/` is touched — after the services it calls
 exist, never before.
 
 For Jira-backed work, still **one issue, one branch, one PR** across all of them. Direct no-Jira
 requests use one branch and one PR. Split by layer in the commits, not in
-the branches: a schema change and the client regenerated from it belong in the same PR, or `main`
+the branches: a schema change and its frontend type mirror belong in the same PR, or `main`
 holds a contract nobody can satisfy.
 
 If the backend implementation is not ready but the frontend is blocked on it, land the Pydantic
@@ -152,7 +152,7 @@ requests him automatically; `/task` also sets him as reviewer on the PR.
 
 `bytan-code-reviewer` is the pass that runs **before** him, not instead of him. Its job is to catch
 the blockers so a human is not spending review time on a missing migration. An agent never approves
-its own work, and an agent never merges.
+its own work.
 
 TODO(team): decide who reviews when Tileuzhan is the author — GitHub will not request review from
 the PR author, so those PRs currently have no reviewer assigned.
@@ -187,7 +187,8 @@ sheet before writing any date. Marks anything unverified as `TODO(team)` rather 
 - Course facts come from `docs/lectures/*.md` and `docs/syllabus.md` only.
 - Deliverables in English; team chat can be in any language.
 - No fabricated deadlines, grades, instructor statements, board state or Jira state.
-- No direct change to `main` — branch, PR, human merge. See
+- No direct change to `main` — branch, PR, merge once checks are green. A merge deploys to
+  production. See
   [`.claude/skills/git-pr-workflow/SKILL.md`](.claude/skills/git-pr-workflow/SKILL.md).
 - Direct user requests can proceed without Jira. Follow the no-Jira path in [CLAUDE.md](CLAUDE.md)
   when no issue key is supplied or the user asks to skip Jira; never guess or report board state.

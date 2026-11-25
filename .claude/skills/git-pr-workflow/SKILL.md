@@ -17,12 +17,12 @@ request. An agent may **never**:
 - commit on `main`;
 - push to `main`;
 - force-push `main`;
-- merge its own PR;
+- merge a PR whose checks are red or whose independent review has an open Blocker or Required
+  finding;
 - mark a Jira issue `Готово` before the PR is merged.
 
-A human merges. This is also enforced by GitHub branch protection
-(`docs/github-branch-protection.md`) and by the local guard hooks in `.claude/hooks/` — the hooks
-are defence in depth, not the rule itself.
+An agent may squash merge its own PR once those gates are green. The local guard hooks in
+`.claude/hooks/` are defence in depth, not the rule itself.
 
 ## Mapping
 
@@ -140,8 +140,9 @@ move Jira back to `В работе`.
 
 ## Merging
 
-Squash merge, done by a human. The squash commit keeps the PR title, so the Jira key survives into
-`main`'s history. Delete the branch after merge.
+Squash merge (merge commits are disabled). The squash commit keeps the PR title, so the Jira key
+survives into `main`'s history. Delete the branch after merge. Merging deploys to production —
+see `CLAUDE.md` §5.
 
 Then, and only then, `/done BYTAN-<n>` — it re-checks that the PR really is merged and that the
 Definition of Done holds before it moves the issue to `Готово`. Nothing marks itself done.

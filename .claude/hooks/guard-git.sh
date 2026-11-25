@@ -59,11 +59,6 @@ For a direct no-Jira request, use codex/<short-title>."
   fi
 fi
 
-# --- merging into main -----------------------------------------------------
-if printf '%s' "$command_text" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+merge'; then
-  deny "merging a pull request." "A human merges BYTAN pull requests. Mark the PR ready for review instead: gh pr ready"
-fi
-
 # --- branch must be issue-linked or a direct no-Jira task --------------------
 if printf '%s' "$command_text" | grep -Eq 'git[[:space:]]+(checkout[[:space:]]+-b|switch[[:space:]]+-c)[[:space:]]'; then
   new_branch="$(printf '%s' "$command_text" | sed -nE 's/.*git[[:space:]]+(checkout[[:space:]]+-b|switch[[:space:]]+-c)[[:space:]]+([^[:space:];&|]+).*/\2/p')"
