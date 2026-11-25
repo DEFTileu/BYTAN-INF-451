@@ -82,6 +82,7 @@ def test_a_softener_with_one_plain_bound_makes_it_soft(ts):
     "в пятницу не позже 2 часов ночи", "friday by 12 am", "в пятницу не позже 12 ночи",
     # an end earlier than 12:00 is not stored from free text
     "в пятницу не позже 7", "в пятницу не позже 11:00", "в пятницу не позже 8 утра",
+    "Friday by 14 am", "Friday by 14:00 pm", "Friday by 14:60",
 ])
 def test_a_count_a_unit_or_an_hour_nobody_plans_classes_around_is_never_stored_as_a_time(ts, text):
     fallback_v2.run(ts, text)
@@ -263,6 +264,43 @@ def test_an_earlier_for_every_day_still_asks_which_day(ts):
 def test_a_start_time_for_every_day_is_still_the_plan_wide_start(ts):
     fallback_v2.run(ts, "не раньше 10")
     assert ts.view.preferences.earliest_start.time == "10:00" and not ts.view.preferences.day_windows
+
+
+def test_a_polite_plan_wide_start_can_still_be_a_soft_preference(ts):
+    fallback_v2.run(ts, "Please start classes not before 10 if possible")
+    start = ts.view.preferences.earliest_start
+    assert (start.time, start.hard) == ("10:00", False)
+
+
+@pytest.mark.parametrize("text", [
+    "Could you check if classes start not before 10?",
+    "Check if classes start not before 10",
+    "Is it possible to start not before 10",
+    "not before 14 am",
+    "not before 10:7",
+    "not before 10:60",
+])
+def test_plan_wide_start_does_not_bypass_the_clock_or_read_only_guards(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts)
+
+
+@pytest.mark.parametrize("text", [
+    "Add INF271 and Friday by 14:00",
+    "Delete INF271 and keep Friday free",
+    "Friday by 14 am and add INF271",
+    "Friday before 14:00 and add INF271",
+    "қос INF271 және жұма 14:00-ге дейін",
+    "Monday earlier for work, Friday by 14:00",
+    "Monday earlier for work Friday by 14:00",
+    "Friday by 14:00, Monday earlier for work",
+    "Preferably Monday Friday by 14:00",
+])
+def test_unrepresentable_mixed_wishes_ask_for_restatement_before_any_write(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts)
+    assert ts.question is None
+    assert ts.sentences == [templates.t(ts.lang, "q_win_restate")]
 
 
 def test_a_named_day_is_never_turned_into_a_plan_wide_start(ts):

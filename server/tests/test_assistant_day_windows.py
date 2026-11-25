@@ -108,6 +108,60 @@ def test_a_sentence_about_a_stored_window_passes_the_fact_check_and_another_time
     assert not check("Понедельник: конец не позже 15:00.", ts.facts).ok
 
 
+def test_window_claims_use_the_saved_weekday_bound_and_hardness(ts):
+    run_tool(ts, "set_preferences", {"day_windows": [{"day": "mon", "latest_end": "14:00", "hard": False}]})
+    ts.facts.time("14:00", "unrelated_tool_time")
+    for sentence in (
+        "Monday: preferably finish by 14:00.",
+        "В понедельник желательно закончить не позже 14:00.",
+        "Дүйсенбіде сабақтар 14:00-ге дейін аяқталса жақсы.",
+    ):
+        assert check(sentence, ts.facts).ok, sentence
+    for sentence in (
+        "Friday: finish by 14:00.",
+        "End by 14:00 every day.",
+        "Monday: start no earlier than 14:00.",
+        "Monday: a firm finish by 14:00.",
+        "Monday and Friday: finish by 14:00.",
+        "Friday and Monday: finish by 14:00.",
+        "Friday, Tuesday, Monday: finish by 14:00.",
+        "Monday: finish by 14:00, and Friday: finish by 14:00.",
+        "В пятницу до 14:00.",
+        "Жұмада сабақтар 14:00-ге дейін аяқталады.",
+    ):
+        assert not check(sentence, ts.facts).ok, sentence
+    run_tool(ts, "set_preferences", {"day_windows": [{"day": "mon", "latest_end": "15:00", "hard": True}]})
+    assert not check("Monday: finish by 14:00.", ts.facts).ok
+    assert not check("Monday: preferably finish by 15:00.", ts.facts).ok
+
+
+def test_grounding_keeps_distinct_bounds_scoped_in_the_same_sentence(ts):
+    run_tool(ts, "set_preferences", {"day_windows": [
+        {"day": "mon", "latest_end": "14:00", "hard": False},
+        {"day": "fri", "earliest_start": "10:00", "hard": True},
+    ]})
+    assert check("Monday: preferably finish by 14:00 and Friday: start not before 10:00.", ts.facts).ok
+    assert not check("Monday: preferably finish by 14:00 and start not before 10:00.", ts.facts).ok
+
+
+def test_model_clarification_does_not_replay_one_fragment_offline():
+    from tests.assistant_v2 import scripted
+
+    with SessionLocal() as db:
+        env = make_env(db, provider=scripted({"calls": [{"name": "ask_question", "arguments": {
+            "purpose": "clarify", "title": "Which day?", "options": [
+                {"label": "Monday: by 14:00"}, {"label": "Friday: by 14:00"}],
+        }}]}, {"text": "Choose one day."}))
+        chat = make_chat(db, env)
+        asked = run_turn(env, chat, text="Preferably Monday Friday by 14:00")
+        q = events(asked, "question")[0]
+        env.provider = None
+        answer = run_turn(env, chat, action=(q["id"], [q["options"][0]["id"]]))
+        assert not events(answer, "plan") and not events(answer, "error")
+        assert events(answer, "done")[0]["text"] == templates.t("en", "q_win_restate")
+        assert not PlanService(db, env.account, env.loader).view("s5").preferences.day_windows
+
+
 def test_the_clarify_question_may_offer_times_but_not_state_a_time_the_data_lacks(ts):
     options = [{"label": "до 12:00"}, {"label": "до 14:00"}, {"label": "как можно раньше"}]
     ok = run_tool(ts, "ask_question", {"purpose": "clarify", "title": "До какого времени в понедельник нужно закончить?", "options": options})
@@ -120,6 +174,9 @@ def test_the_clarify_question_may_offer_times_but_not_state_a_time_the_data_lack
 @pytest.mark.parametrize("title, label", [
     ("Сейчас в понедельник пары до 19:30. До какого времени закончить?", "до 12:00"),  # a time claim in the title
     ("До какого времени в понедельник закончить?", "INF351-03N после 20:00"),  # a section's time claim in a label
+    ("Жұмада қай уақытта аяқталсын?", "INF351-03N 14:00-ге дейін"),
+    ("Жұмада сабақ 07:45-ке дейін аяқталады ма?", "14:00-ге дейін"),
+    ("Жұмада қай уақытта аяқталсын?", "Практика 07:45-ке дейін аяқталады"),
 ])
 def test_the_exemption_is_for_option_labels_without_a_code_only(ts, title, label):
     out = run_tool(ts, "ask_question", {"purpose": "clarify", "title": title,

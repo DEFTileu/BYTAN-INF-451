@@ -18,7 +18,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstr
 from bytan.assistant import cards, questions, templates
 from bytan.assistant.context import window_text
 from bytan.assistant.contract import Purpose, SourceCard
-from bytan.assistant.facts import COURSE_RE, SECTION_RE, STATUS_VERDICT, check
+from bytan.assistant.facts import COURSE_RE, DAY_STEMS, SECTION_RE, STATUS_VERDICT, TIME_END_SUFFIX, TIME_RE, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
 from bytan.assistant.templates import join, step_phrase, t
 from bytan.domain.electives import tags_for
@@ -255,6 +255,7 @@ def _hint(model: type[BaseModel]) -> str:
 
 OFFERED_TIME = re.compile(r"(?<!\w)(?:до|после|by|until|before|after|not\s+(?:later|earlier)\s+than|не\s+(?:позже|раньше))\s*"
                           r"(?:[01]?\d|2[0-3]):[0-5]\d", re.I)
+OFFERED_KK_DEADLINE = re.compile(rf"(?:(?:{'|'.join(DAY_STEMS.values())})\s*:\s*)?{TIME_RE.pattern}{TIME_END_SUFFIX}", re.I)
 CODE_IN_TITLE = re.compile(f"{SECTION_RE.pattern}|{COURSE_RE.pattern}")
 
 
@@ -950,7 +951,9 @@ def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:
     # may offer a time ("до 12:00") as a choice, and only when it names no course or section: the title and any label
     # with a code state facts.
     def offered(text: str) -> str:
-        return text if CODE_IN_TITLE.search(text) else OFFERED_TIME.sub("", text)
+        if CODE_IN_TITLE.search(text):
+            return text
+        return "" if OFFERED_KK_DEADLINE.fullmatch(text.strip()) else OFFERED_TIME.sub("", text)
 
     texts = [args.title, *((offered(x) if args.purpose == "clarify" else x) for x in labels or [])]
     if not all(check(text, ts.facts).ok for text in texts):
