@@ -43,8 +43,9 @@ export function Sidebar({
   words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
-  // The rail replaces the full contents only once the width has finished closing; swapping at once
-  // makes the chats vanish while the icons fall into a still-wide column.
+  // Closing: the full contents fade out while the width shrinks, and the rail appears only once the
+  // width has stopped. Swapping earlier makes the icons fall into a still-wide column; swapping while
+  // the contents are visible makes them blink out at the end.
   const [railReady, setRailReady] = useState(collapsed)
   useEffect(() => {
     if (!collapsed) {
@@ -108,7 +109,12 @@ export function Sidebar({
       ) : (
         <div
           className={`flex min-h-0 shrink-0 flex-col gap-5 ${collapsed ? '' : 'anim-fade'}`}
-          style={{ width: width - 32 }}
+          style={{
+            width: width - 32,
+            opacity: collapsed ? 0 : 1,
+            pointerEvents: collapsed ? 'none' : undefined,
+            transition: 'opacity 150ms var(--ease-out)',
+          }}
         >
           <div className="flex items-center justify-between gap-2 pl-1">
             <span className="flex items-center gap-2">
