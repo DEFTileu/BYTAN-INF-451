@@ -142,6 +142,10 @@ export function Sidebar({
       <div
         inert={collapsed}
         aria-hidden={collapsed}
+        onFocusCapture={(event) => {
+          // Tab can enter before a pointer-triggered expansion has finished.
+          if (event.target.matches(':focus-visible')) setKeyboardToggle(true)
+        }}
         className={cn(
           'flex min-h-0 flex-1 flex-col gap-5 px-4 py-5',
           !keyboardToggle && 'transition-opacity duration-150 ease-out',

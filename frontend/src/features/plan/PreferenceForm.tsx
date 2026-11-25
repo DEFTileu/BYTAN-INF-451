@@ -5,7 +5,14 @@ import { Icon } from '@/components/icons/Icon'
 import { Button } from '@/components/ui/primitives'
 
 import { DayWindowFields } from './DayWindowFields'
-import { draftForDay, EMPTY_WINDOW, TIME, windowError, windowsWith, type WindowDraft } from './dayWindows'
+import {
+  draftForDay,
+  EMPTY_WINDOW,
+  TIME,
+  windowError,
+  windowsWith,
+  type WindowDraft,
+} from './dayWindows'
 import { usePlan } from './PlanContext'
 import { TOUCH } from './tone'
 
@@ -25,10 +32,12 @@ export function PreferenceForm() {
   const [day, setDay] = useState<Weekday>('fri')
   const [time, setTime] = useState('')
   const [hard, setHard] = useState(true)
-  const [dayWindow, setDayWindow] = useState<WindowDraft>(EMPTY_WINDOW)
+  const [windowDay, setWindowDay] = useState<Weekday>(EMPTY_WINDOW.day)
+  const [windowEdits, setWindowEdits] = useState<Partial<Omit<WindowDraft, 'day'>>>({})
   const [touched, setTouched] = useState(false)
   const [tried, setTried] = useState(false)
 
+  const dayWindow = { ...draftForDay(view.preferences.day_windows, windowDay), ...windowEdits }
   const needsTime = kind === 'earliest_start' || kind === 'latest_end'
   // Leaving the first field of an empty window is no mistake yet: «nothing set» waits for the submit.
   // A window that sets no time has nothing to be strict about.
@@ -39,7 +48,8 @@ export function PreferenceForm() {
   const timeError = needsTime && touched && !TIME.test(time.trim())
 
   const loadDay = (day: Weekday) => {
-    setDayWindow(draftForDay(view.preferences.day_windows, day))
+    setWindowDay(day)
+    setWindowEdits({})
     setTouched(false)
     setTried(false)
   }
@@ -68,7 +78,8 @@ export function PreferenceForm() {
     actions.onOp(op)
     setOpen(false)
     setTime('')
-    setDayWindow(EMPTY_WINDOW)
+    setWindowDay(EMPTY_WINDOW.day)
+    setWindowEdits({})
     setTouched(false)
     setTried(false)
   }
@@ -170,9 +181,9 @@ export function PreferenceForm() {
         <DayWindowFields
           draft={dayWindow}
           error={windowShown}
-          onChange={(patch) => {
-            if (patch.day && patch.day !== dayWindow.day) loadDay(patch.day)
-            else setDayWindow((w) => ({ ...w, ...patch }))
+          onChange={({ day, ...patch }) => {
+            if (day && day !== windowDay) loadDay(day)
+            else setWindowEdits((edits) => ({ ...edits, ...patch }))
           }}
           onBlur={() => setTouched(true)}
         />
@@ -185,7 +196,7 @@ export function PreferenceForm() {
             checked={kind === 'day_window' ? dayWindow.hard : hard}
             onChange={(e) => {
               const checked = e.target.checked
-              if (kind === 'day_window') setDayWindow((w) => ({ ...w, hard: checked }))
+              if (kind === 'day_window') setWindowEdits((edits) => ({ ...edits, hard: checked }))
               else setHard(checked)
             }}
             className="size-4 accent-accent"

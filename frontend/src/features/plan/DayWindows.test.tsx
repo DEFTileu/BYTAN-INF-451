@@ -6,6 +6,7 @@ import type { DayWindowPref, PlanPreferences, PlanView } from '@/api/types'
 
 import { EMPTY_WINDOW, windowError, windowsWith } from './dayWindows'
 import { fixture } from './fixtures'
+import { PlanPane } from './PlanPane'
 import { renderPane } from './renderPane'
 
 const MON: DayWindowPref = {
@@ -155,6 +156,20 @@ describe('the day window form', () => {
         asInput(MON),
         { day: 'wed', earliest_start: '10:00', latest_end: '16', hard: false, bias: 'late' },
       ],
+    })
+  })
+
+  it('preserves a newer change to any field the student leaves alone', async () => {
+    const { actions, props, rerender } = await openForm([MON])
+    await userEvent.clear(screen.getByLabelText('Не позже'))
+    await userEvent.type(screen.getByLabelText('Не позже'), '16')
+    const current = { ...MON, hard: false }
+    rerender(<PlanPane {...props} view={{ ...(props.view as PlanView), ...prefs([current]) }} />)
+
+    await submit()
+    expect(actions.onOp).toHaveBeenCalledWith({
+      op: 'set_preferences',
+      day_windows: [{ ...current, latest_end: '16' }],
     })
   })
 
