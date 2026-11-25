@@ -492,6 +492,32 @@ describe('course lookups', () => {
       await waitFor(() => expect(calls('/api/plan?term=s5').length).toBeGreaterThan(1))
     })
 
+    it('shows a pin refusal without treating the unchanged version as stale', async () => {
+      routes['/api/plan/preview?term=s5'] = () =>
+        reply({
+          ...PIN_PREVIEW,
+          view: at(MIDWAY, 1),
+          results: [
+            {
+              op: 'pin',
+              ref: 'INF351-03P',
+              status: 'rejected',
+              reason: 'not_a_bundle',
+              params: {},
+              message: '',
+              confirm_id: null,
+            },
+          ],
+        })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(
+        await panel.findByText(/портал не принимает такую комбинацию секций/),
+      ).toBeInTheDocument()
+      expect(calls('/api/plan?term=s5')).toHaveLength(1)
+      expect(calls('/api/plan/ops')).toHaveLength(0)
+    })
+
     it('says it could not preview and retries on request', async () => {
       routes['/api/plan/preview?term=s5'] = () => reply({ error: 'internal', message: 'x' }, 500)
       const panel = within(await openPanel())

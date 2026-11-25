@@ -192,9 +192,11 @@ export const pinPreviewQuery = (
       body: { ops: [{ op: 'pin', section_id: section }], expected_version: version },
       signal,
     })
-    // A dry run answers like the real op would, so with the version it was asked about it comes back
-    // as version + 1. Anything else means the plan moved on: the answer would mislead, so fail it and reload.
-    if (result.view.version !== version + 1) {
+    // The dry run advances the simulated version only for an applied operation.
+    const previewVersion = result.results.some((op) => op.status === 'applied')
+      ? version + 1
+      : version
+    if (result.view.version !== previewVersion) {
       onStale?.()
       throw new Error('The plan changed while the preview was on its way')
     }
