@@ -515,61 +515,176 @@
    "slot": "Elective 2",
    "options": [
     {
-     "code": "INF376",
-     "title": "Natural Language Processing",
+     "code": "INF347",
+     "title": "Fundamentals of Cyber Security",
      "credits": 3,
      "ects": 5,
      "available": true,
      "sections": [
       {
-       "id": "INF376-03N",
-       "instructor": "Teacher 5",
+       "id": "INF347-01N",
+       "instructor": "Teacher 10",
        "cap": 60,
-       "seats": 40,
+       "seats": 48,
        "slots": [
-        "tue P2-3 I 202"
-       ],
-       "children": [
-        "INF376-06P"
+        "tue P8 F103"
        ]
       },
       {
-       "id": "INF376-06P",
-       "instructor": "Teacher 5",
-       "cap": 20,
-       "seats": 14,
+       "id": "INF347-02P",
+       "instructor": "Teacher 10",
+       "cap": 30,
+       "seats": 16,
        "slots": [
-        "thu P3 F305"
+        "tue P9-10 F103"
        ]
       }
      ]
     },
     {
-     "code": "INF345",
-     "title": "Fundamentals of DevOps",
+     "code": "INF316",
+     "title": "Web front",
      "credits": 3,
      "ects": 5,
      "available": true,
      "sections": [
       {
-       "id": "INF345-01N",
-       "instructor": "Teacher 6",
+       "id": "INF316-01N",
+       "instructor": "Teacher 11",
        "cap": 60,
-       "seats": 48,
+       "seats": 21,
        "slots": [
-        "tue P7-8 VR 10"
-       ],
-       "children": [
-        "INF345-02P"
+        "tue P7-8 I 201"
        ]
       },
       {
-       "id": "INF345-02P",
-       "instructor": "Teacher 6",
+       "id": "INF316-02P",
+       "instructor": "Teacher 11",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "tue P9 G103"
+       ]
+      },
+      {
+       "id": "INF316-03P",
+       "instructor": "Teacher 11",
+       "cap": 30,
+       "seats": 20,
+       "slots": [
+        "mon P2 F305"
+       ]
+      },
+      {
+       "id": "INF316-04P",
+       "instructor": "Teacher 11",
+       "cap": 30,
+       "seats": 4,
+       "slots": [
+        "mon P1 G302"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "CSS216",
+     "title": "Mobile Programming",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "CSS216-01N",
+       "instructor": "Teacher 7",
+       "cap": 60,
+       "seats": 45,
+       "slots": [
+        "thu P7-8 I 310, I 311"
+       ],
+       "children": [
+        "CSS216-02P"
+       ]
+      },
+      {
+       "id": "CSS216-02P",
+       "instructor": "Teacher 7",
+       "cap": 30,
+       "seats": 26,
+       "slots": [
+        "thu P9 F204"
+       ]
+      },
+      {
+       "id": "CSS216-03P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 27,
+       "slots": [
+        "fri P9 VR 97"
+       ]
+      },
+      {
+       "id": "CSS216-04P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 14,
+       "slots": [
+        "mon P1 F104",
+        "mon P1 VR 94"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF304",
+     "title": "Data collection and analysis",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF304-01N",
+       "instructor": "Teacher 13",
+       "cap": 60,
+       "seats": 15,
+       "slots": [
+        "tue P7-8 I 110, I 111"
+       ]
+      },
+      {
+       "id": "INF304-02P",
+       "instructor": "Teacher 13",
        "cap": 30,
        "seats": 21,
        "slots": [
-        "tue P9 VR 100"
+        "tue P9 G102"
+       ]
+      },
+      {
+       "id": "INF304-03P",
+       "instructor": "Teacher 13",
+       "cap": 30,
+       "seats": 0,
+       "slots": [
+        "mon P9 G301"
+       ]
+      },
+      {
+       "id": "INF304-04P",
+       "instructor": "Teacher 13",
+       "cap": 30,
+       "seats": 15,
+       "slots": [
+        "mon P1 F202"
+       ]
+      },
+      {
+       "id": "INF304-05P",
+       "instructor": "Teacher 13",
+       "cap": 30,
+       "seats": 24,
+       "slots": [
+        "mon P5 F302"
        ]
       }
      ]
@@ -586,6 +701,42 @@
    "kind": "elective",
    "slot": "General education elective",
    "options": [
+    {
+     "code": "MDE161",
+     "title": "Еconomy",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "MDE161-03N",
+       "instructor": "Teacher 12",
+       "cap": 18,
+       "seats": 10,
+       "slots": [
+        "tue P6-7 D117"
+       ]
+      },
+      {
+       "id": "MDE161-06P",
+       "instructor": "Teacher 12",
+       "cap": 1,
+       "seats": 0,
+       "slots": [
+        "thu P8 H 303"
+       ]
+      },
+      {
+       "id": "MDE161-08P",
+       "instructor": "Teacher 12",
+       "cap": 4,
+       "seats": 4,
+       "slots": [
+        "wed P1 H 103"
+       ]
+      }
+     ]
+    },
     {
      "code": "MDE162",
      "title": "Law",
@@ -606,12 +757,210 @@
        ]
       },
       {
+       "id": "MDE162-04P",
+       "instructor": "Teacher 14",
+       "cap": 4,
+       "seats": 3,
+       "slots": [
+        "mon P3 H 103"
+       ]
+      },
+      {
+       "id": "MDE162-05P",
+       "instructor": "Teacher 14",
+       "cap": 5,
+       "seats": 1,
+       "slots": [
+        "mon P2 H 01"
+       ]
+      },
+      {
+       "id": "MDE162-07P",
+       "instructor": "Teacher 14",
+       "cap": 4,
+       "seats": 4,
+       "slots": [
+        "mon P8 H 302"
+       ]
+      },
+      {
        "id": "MDE162-08P",
        "instructor": "Teacher 1",
        "cap": 5,
        "seats": 5,
        "slots": [
         "mon P1 H 202"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "MDE166",
+     "title": "Еntrepreneurship",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "MDE166-03N",
+       "instructor": "Teacher 15",
+       "cap": 15,
+       "seats": 7,
+       "slots": [
+        "tue P7-8 D113"
+       ]
+      },
+      {
+       "id": "MDE166-04P",
+       "instructor": "Teacher 15",
+       "cap": 3,
+       "seats": 1,
+       "slots": [
+        "fri P3 D113"
+       ]
+      },
+      {
+       "id": "MDE166-05P",
+       "instructor": "Teacher 15",
+       "cap": 3,
+       "seats": 2,
+       "slots": [
+        "thu P2 I 310, I 311"
+       ]
+      },
+      {
+       "id": "MDE166-06P",
+       "instructor": "Teacher 15",
+       "cap": 3,
+       "seats": 0,
+       "slots": [
+        "wed P6 H 111"
+       ]
+      },
+      {
+       "id": "MDE166-07P",
+       "instructor": "Teacher 15",
+       "cap": 3,
+       "seats": 2,
+       "slots": [
+        "thu P6 H 302"
+       ]
+      },
+      {
+       "id": "MDE166-08P",
+       "instructor": "Teacher 15",
+       "cap": 3,
+       "seats": 2,
+       "slots": [
+        "thu P1 I 310, I 311"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "MDE289",
+     "title": "Financial literacy",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "MDE289-01N",
+       "instructor": "Teacher 12",
+       "cap": 60,
+       "seats": 33,
+       "slots": [
+        "tue P1-2 I 310, I 311"
+       ]
+      },
+      {
+       "id": "MDE289-04N",
+       "instructor": "Teacher 12",
+       "cap": 65,
+       "seats": 23,
+       "slots": [
+        "wed P4-5 D113"
+       ]
+      },
+      {
+       "id": "MDE289-12N",
+       "instructor": "Teacher 12",
+       "cap": 12,
+       "seats": 12,
+       "slots": [
+        "mon P8-9 D214"
+       ]
+      },
+      {
+       "id": "MDE289-05P",
+       "instructor": "Teacher 12",
+       "cap": 12,
+       "seats": 8,
+       "slots": [
+        "fri P6 H 02"
+       ]
+      },
+      {
+       "id": "MDE289-06P",
+       "instructor": "Teacher 12",
+       "cap": 12,
+       "seats": 2,
+       "slots": [
+        "fri P1 H 03"
+       ]
+      },
+      {
+       "id": "MDE289-07P",
+       "instructor": "Teacher 12",
+       "cap": 11,
+       "seats": 10,
+       "slots": [
+        "thu P7 H 103"
+       ]
+      },
+      {
+       "id": "MDE289-08P",
+       "instructor": "Teacher 12",
+       "cap": 16,
+       "seats": 7,
+       "slots": [
+        "fri P4 I 309"
+       ]
+      },
+      {
+       "id": "MDE289-09P",
+       "instructor": "Teacher 12",
+       "cap": 14,
+       "seats": 4,
+       "slots": [
+        "mon P1 H 103"
+       ]
+      },
+      {
+       "id": "MDE289-10P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 21,
+       "slots": [
+        "thu P4 I 213"
+       ]
+      },
+      {
+       "id": "MDE289-11P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 0,
+       "slots": [
+        "thu P6 I 102"
+       ]
+      },
+      {
+       "id": "MDE289-13P",
+       "instructor": "Teacher 12",
+       "cap": 12,
+       "seats": 6,
+       "slots": [
+        "wed P3 E221"
        ]
       }
      ]
@@ -629,31 +978,139 @@
    "slot": "Elective 3",
    "options": [
     {
-     "code": "INF376",
-     "title": "Natural Language Processing",
+     "code": "INF322",
+     "title": "Graphic Design",
      "credits": 3,
      "ects": 5,
      "available": true,
      "sections": [
       {
-       "id": "INF376-03N",
-       "instructor": "Teacher 5",
-       "cap": 60,
-       "seats": 40,
+       "id": "INF322-02P",
+       "instructor": "Teacher 16",
+       "cap": 30,
+       "seats": 24,
        "slots": [
-        "tue P2-3 I 202"
-       ],
-       "children": [
-        "INF376-06P"
+        "wed P7-9 F205"
        ]
       },
       {
-       "id": "INF376-06P",
-       "instructor": "Teacher 5",
-       "cap": 20,
-       "seats": 14,
+       "id": "INF322-03P",
+       "instructor": "Teacher 16",
+       "cap": 30,
+       "seats": 16,
        "slots": [
-        "thu P3 F305"
+        "fri P1-3 G302"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF321",
+     "title": "Machine Learning",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF321-01N",
+       "instructor": "Teacher 17",
+       "cap": 60,
+       "seats": 21,
+       "slots": [
+        "fri P7 I 301",
+        "fri P7-8 I 301",
+        "fri P8 I 301"
+       ]
+      },
+      {
+       "id": "INF321-02P",
+       "instructor": "Teacher 17",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "mon P9 G101"
+       ]
+      },
+      {
+       "id": "INF321-03P",
+       "instructor": "Teacher 17",
+       "cap": 30,
+       "seats": 20,
+       "slots": [
+        "mon P3 F204",
+        "mon P3 F204"
+       ]
+      },
+      {
+       "id": "INF321-04P",
+       "instructor": "Teacher 17",
+       "cap": 30,
+       "seats": 4,
+       "slots": [
+        "mon P8 F204"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF318",
+     "title": "Introduction to Testing",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF318-01N",
+       "instructor": "Teacher 18",
+       "cap": 31,
+       "seats": 28,
+       "slots": [
+        "tue P7-8 I 210"
+       ]
+      },
+      {
+       "id": "INF318-02N",
+       "instructor": "Teacher 18",
+       "cap": 33,
+       "seats": 15,
+       "slots": [
+        "wed P7-8 G301"
+       ]
+      },
+      {
+       "id": "INF318-03P",
+       "instructor": "Teacher 19",
+       "cap": 16,
+       "seats": 4,
+       "slots": [
+        "tue P9 F301"
+       ]
+      },
+      {
+       "id": "INF318-04P",
+       "instructor": "Teacher 19",
+       "cap": 15,
+       "seats": 10,
+       "slots": [
+        "mon P3 F102"
+       ]
+      },
+      {
+       "id": "INF318-05P",
+       "instructor": "Teacher 18",
+       "cap": 16,
+       "seats": 0,
+       "slots": [
+        "fri P8 F204"
+       ]
+      },
+      {
+       "id": "INF318-06P",
+       "instructor": "Teacher 18",
+       "cap": 17,
+       "seats": 8,
+       "slots": [
+        "thu P9 F205"
        ]
       }
      ]
@@ -678,6 +1135,15 @@
        ]
       },
       {
+       "id": "INF345-06N",
+       "instructor": "Teacher 12",
+       "cap": 60,
+       "seats": 48,
+       "slots": [
+        "mon P5-6 VR 22"
+       ]
+      },
+      {
        "id": "INF345-02P",
        "instructor": "Teacher 6",
        "cap": 30,
@@ -685,35 +1151,77 @@
        "slots": [
         "tue P9 VR 100"
        ]
+      },
+      {
+       "id": "INF345-03P",
+       "instructor": "Teacher 20",
+       "cap": 30,
+       "seats": 16,
+       "slots": [
+        "wed P3 VR 10"
+       ]
+      },
+      {
+       "id": "INF345-04P",
+       "instructor": "Teacher 20",
+       "cap": 30,
+       "seats": 10,
+       "slots": [
+        "wed P8 VR 1"
+       ]
+      },
+      {
+       "id": "INF345-05P",
+       "instructor": "Teacher 20",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "wed P9 VR 17"
+       ]
+      },
+      {
+       "id": "INF345-07P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 20,
+       "slots": [
+        "tue P5 VR 18"
+       ]
+      },
+      {
+       "id": "INF345-08P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 4,
+       "slots": [
+        "tue P6 VR 18"
+       ]
       }
      ]
     },
     {
-     "code": "CSS216",
-     "title": "Mobile Programming",
+     "code": "CSS365",
+     "title": "Ethical Hacking and Penetration Testing",
      "credits": 3,
      "ects": 5,
      "available": true,
      "sections": [
       {
-       "id": "CSS216-01N",
-       "instructor": "Teacher 7",
+       "id": "CSS365-01N",
+       "instructor": "Teacher 10",
        "cap": 60,
-       "seats": 45,
+       "seats": 54,
        "slots": [
-        "thu P7-8 I 310, I 311"
-       ],
-       "children": [
-        "CSS216-02P"
+        "thu P8 F103"
        ]
       },
       {
-       "id": "CSS216-02P",
-       "instructor": "Teacher 7",
+       "id": "CSS365-02P",
+       "instructor": "Teacher 10",
        "cap": 30,
-       "seats": 26,
+       "seats": 14,
        "slots": [
-        "thu P9 F204"
+        "thu P9-10 F103"
        ]
       }
      ]
@@ -731,12 +1239,251 @@
    "slot": "Elective 4",
    "options": [
     {
+     "code": "INF359",
+     "title": "Game Design",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF359-01N",
+       "instructor": "Teacher 12",
+       "cap": 40,
+       "seats": 10,
+       "slots": [
+        "thu P2 I 110, I 111",
+        "thu P2-3 I 202",
+        "thu P3 I 110, I 111"
+       ]
+      },
+      {
+       "id": "INF359-02P",
+       "instructor": "Teacher 12",
+       "cap": 20,
+       "seats": 14,
+       "slots": [
+        "mon P6 F108"
+       ]
+      },
+      {
+       "id": "INF359-03P",
+       "instructor": "Teacher 12",
+       "cap": 20,
+       "seats": 0,
+       "slots": [
+        "mon P7 G302"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF365",
+     "title": "Fundamentals of Finance",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF365-01N",
+       "instructor": "Teacher 21",
+       "cap": 60,
+       "seats": 30,
+       "slots": [
+        "tue P4-5 I 301"
+       ]
+      },
+      {
+       "id": "INF365-02P",
+       "instructor": "Teacher 22",
+       "cap": 30,
+       "seats": 24,
+       "slots": [
+        "fri P5 G102"
+       ]
+      },
+      {
+       "id": "INF365-03P",
+       "instructor": "Teacher 21",
+       "cap": 30,
+       "seats": 16,
+       "slots": [
+        "tue P6 F305"
+       ]
+      },
+      {
+       "id": "INF365-04P",
+       "instructor": "Teacher 22",
+       "cap": 30,
+       "seats": 10,
+       "slots": [
+        "tue P8 F203"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF228",
+     "title": "UX/UI design",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF228-01N",
+       "instructor": "Teacher 12",
+       "cap": 60,
+       "seats": 60,
+       "slots": [
+        "wed P7-8 G103"
+       ]
+      },
+      {
+       "id": "INF228-03N",
+       "instructor": "Teacher 12",
+       "cap": 60,
+       "seats": 39,
+       "slots": [
+        "fri P2-3 D116"
+       ]
+      },
+      {
+       "id": "INF228-02P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 4,
+       "slots": [
+        "wed P9 F101"
+       ]
+      },
+      {
+       "id": "INF228-05P",
+       "instructor": "Teacher 23",
+       "cap": 30,
+       "seats": 27,
+       "slots": [
+        "fri P7 G104"
+       ]
+      },
+      {
+       "id": "INF228-06P",
+       "instructor": "Teacher 23",
+       "cap": 30,
+       "seats": 14,
+       "slots": [
+        "fri P6 G201"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF422",
+     "title": "Cloud Computing Essentials",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF422-02P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 8,
+       "slots": [
+        "wed P4 I 203",
+        "wed P4 F108",
+        "wed P4-5 F108",
+        "wed P5 F108",
+        "wed P5-6 I 203, F108",
+        "wed P6 I 203",
+        "wed P6 F108"
+       ]
+      },
+      {
+       "id": "INF422-03P",
+       "instructor": "Teacher 24",
+       "cap": 30,
+       "seats": 21,
+       "slots": [
+        "wed P7 F108",
+        "wed P7 I 203",
+        "wed P7-8 F108, I 203",
+        "wed P8 F108",
+        "wed P8-9 F108",
+        "wed P9 I 203",
+        "wed P9 F108"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF474",
+     "title": "Security Data Analytics",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF474-02P",
+       "instructor": "Teacher 10",
+       "cap": 30,
+       "seats": 0,
+       "slots": [
+        "wed P4-6 F103"
+       ]
+      },
+      {
+       "id": "INF474-03P",
+       "instructor": "Teacher 10",
+       "cap": 30,
+       "seats": 15,
+       "slots": [
+        "wed P7-9 F103"
+       ]
+      }
+     ]
+    },
+    {
+     "code": "INF450",
+     "title": "IT Infrastructure Security Administration",
+     "credits": 3,
+     "ects": 5,
+     "available": true,
+     "sections": [
+      {
+       "id": "INF450-01N",
+       "instructor": "Teacher 10",
+       "cap": 60,
+       "seats": 48,
+       "slots": [
+        "tue P4 F103"
+       ]
+      },
+      {
+       "id": "INF450-02P",
+       "instructor": "Teacher 10",
+       "cap": 30,
+       "seats": 16,
+       "slots": [
+        "tue P5-6 F103"
+       ]
+      }
+     ]
+    },
+    {
      "code": "INF376",
      "title": "Natural Language Processing",
      "credits": 3,
      "ects": 5,
      "available": true,
      "sections": [
+      {
+       "id": "INF376-01N",
+       "instructor": "Teacher 12",
+       "cap": 60,
+       "seats": 21,
+       "slots": [
+        "fri P7-8 VR 16"
+       ]
+      },
       {
        "id": "INF376-03N",
        "instructor": "Teacher 5",
@@ -750,72 +1497,39 @@
        ]
       },
       {
+       "id": "INF376-02P",
+       "instructor": "Teacher 12",
+       "cap": 30,
+       "seats": 30,
+       "slots": [
+        "fri P9 VR 38"
+       ]
+      },
+      {
+       "id": "INF376-04P",
+       "instructor": "Teacher 25",
+       "cap": 20,
+       "seats": 13,
+       "slots": [
+        "thu P4 F204"
+       ]
+      },
+      {
+       "id": "INF376-05P",
+       "instructor": "Teacher 25",
+       "cap": 20,
+       "seats": 3,
+       "slots": [
+        "tue P7 F202"
+       ]
+      },
+      {
        "id": "INF376-06P",
        "instructor": "Teacher 5",
        "cap": 20,
        "seats": 14,
        "slots": [
         "thu P3 F305"
-       ]
-      }
-     ]
-    },
-    {
-     "code": "INF345",
-     "title": "Fundamentals of DevOps",
-     "credits": 3,
-     "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "INF345-01N",
-       "instructor": "Teacher 6",
-       "cap": 60,
-       "seats": 48,
-       "slots": [
-        "tue P7-8 VR 10"
-       ],
-       "children": [
-        "INF345-02P"
-       ]
-      },
-      {
-       "id": "INF345-02P",
-       "instructor": "Teacher 6",
-       "cap": 30,
-       "seats": 21,
-       "slots": [
-        "tue P9 VR 100"
-       ]
-      }
-     ]
-    },
-    {
-     "code": "CSS216",
-     "title": "Mobile Programming",
-     "credits": 3,
-     "ects": 5,
-     "available": true,
-     "sections": [
-      {
-       "id": "CSS216-01N",
-       "instructor": "Teacher 7",
-       "cap": 60,
-       "seats": 45,
-       "slots": [
-        "thu P7-8 I 310, I 311"
-       ],
-       "children": [
-        "CSS216-02P"
-       ]
-      },
-      {
-       "id": "CSS216-02P",
-       "instructor": "Teacher 7",
-       "cap": 30,
-       "seats": 26,
-       "slots": [
-        "thu P9 F204"
        ]
       }
      ]
