@@ -2,16 +2,13 @@ import { useId } from 'react'
 
 import type { TermList } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
-import { Button, Tag } from '@/components/ui/primitives'
+import { Button, Select, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
 import { creditsOver, lastStepText, minutesAgo, termLabel } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH } from './tone'
-
-const SELECT =
-  'h-10 min-w-0 max-w-full cursor-pointer rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] font-medium text-fg outline-none focus:border-accent max-sm:h-11'
 
 export function PlanHeader({ terms }: { terms: TermList | null }) {
   const { t, view, actions, now } = usePlan()
@@ -27,18 +24,17 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
         <label htmlFor={selectId} className="sr-only">
           {t.term.select}
         </label>
-        <select
+        <Select
           id={selectId}
           value={view.term.term_id}
           onChange={(e) => actions.onSelectTerm(e.target.value)}
-          className={SELECT}
         >
           {list.map((term) => (
             <option key={term.term_id} value={term.term_id}>
               {termLabel(term, t)}
             </option>
           ))}
-        </select>
+        </Select>
         {preview ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             <StatusLine icon="wait" tone="muted">

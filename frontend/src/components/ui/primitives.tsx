@@ -1,5 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
+import { Icon } from '@/components/icons/Icon'
 import { cn } from '@/lib/cn'
 
 type Variant = 'primary' | 'ink' | 'secondary' | 'ghost' | 'danger'
@@ -60,6 +61,33 @@ export function IconButton({
     >
       {children}
     </button>
+  )
+}
+
+/**
+ * A native `<select>` (system menu, keyboard and screen readers for free) with our own chevron, so
+ * the browser's arrow never sits on top of a long label. `className` goes on the wrapper.
+ */
+export function Select({
+  className,
+  children,
+  ...rest
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'> & { className?: string }) {
+  return (
+    <span className={cn('relative inline-flex min-w-0 max-w-full', className)}>
+      <select
+        className="h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-[10px] border border-line-strong bg-surface pr-9 pl-3 text-[15px] font-medium text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11"
+        {...rest}
+      >
+        {children}
+      </select>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rotate-90 text-fg-muted"
+      >
+        <Icon name="chevron" size={16} />
+      </span>
+    </span>
   )
 }
 

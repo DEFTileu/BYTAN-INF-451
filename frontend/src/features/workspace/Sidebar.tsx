@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Button, IconButton } from '@/components/ui/primitives'
@@ -19,11 +19,20 @@ interface SidebarProps {
   onOpenProfile: () => void
   /** The v2 chat's strings in the student's language; English without the flag. */
   words?: typeof CHAT.en.sidebar
+  /** Full width in px. */
+  width?: number
+  /** A drag is moving the width: follow the pointer instead of animating. */
+  resizing?: boolean
+  /** The drag handle, shown only while the sidebar is full. */
+  resizer?: ReactNode
 }
 
-/** Desktop sidebar: full (256px) or a 72px rail. The width animates; the contents fade in. */
+/** Desktop sidebar: full (256px by default) or a 72px rail. The width animates; the contents fade in. */
 export function Sidebar({
   collapsed,
+  width = 256,
+  resizing = false,
+  resizer,
   onToggle,
   chats,
   activeId,
@@ -40,11 +49,13 @@ export function Sidebar({
   return (
     <aside
       aria-label={words.chats}
-      className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2"
+      className="relative flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2"
       style={{
-        flexBasis: collapsed ? 72 : 256,
+        flexBasis: collapsed ? 72 : width,
         padding: collapsed ? '16px 14px' : '20px 16px',
-        transition: 'flex-basis 250ms var(--ease-move), padding 250ms var(--ease-move)',
+        transition: resizing
+          ? 'none'
+          : 'flex-basis 250ms var(--ease-move), padding 250ms var(--ease-move)',
       }}
     >
       {collapsed ? (
@@ -122,6 +133,7 @@ export function Sidebar({
           </div>
         </div>
       )}
+      {!collapsed && resizer}
     </aside>
   )
 }
