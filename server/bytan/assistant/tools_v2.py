@@ -255,7 +255,8 @@ def _hint(model: type[BaseModel]) -> str:
 
 OFFERED_TIME = re.compile(r"(?<!\w)(?:до|после|by|until|before|after|not\s+(?:later|earlier)\s+than|не\s+(?:позже|раньше))\s*"
                           r"(?:[01]?\d|2[0-3]):[0-5]\d", re.I)
-OFFERED_KK_DEADLINE = re.compile(rf"(?:(?:{'|'.join(DAY_STEMS.values())})\s*:\s*)?{TIME_RE.pattern}{TIME_END_SUFFIX}", re.I)
+OFFERED_KK_DEADLINE = re.compile(
+    rf"(?:(?:{'|'.join(DAY_STEMS.values())})(?:\s*:\s*|\s+))?{TIME_RE.pattern}{TIME_END_SUFFIX}", re.I)
 CODE_IN_TITLE = re.compile(f"{SECTION_RE.pattern}|{COURSE_RE.pattern}")
 
 

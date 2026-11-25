@@ -46,6 +46,7 @@ START_WORDS = frozenset("set earliest first start starts begin begins начал
 # A question or a request to look something up is no wish: nothing is stored.
 READ_ONLY = re.compile(r"\?|какие|какой|какая|какое|\b(?:which|what|see|find|check|show)\b|можно ли|посмотр|"
                        r"узна|найт|найд|покаж|тексер|қандай")
+CLEAR_LATEST_END = re.compile(r"clear (?:the )?latest end|clear end time")
 BARE_BOUND = re.compile(r"\b(?:до|после|before|after|until|by)\s*\d|\d(?:-\w+)?\s+дейін")
 PREF_VERB = re.compile(r"хочу|хотел|сделай|поставь|пусть|можно|лучше|желательно|нужно|надо|давай|пожалуйста|"
                        r"\bwant|\bmake\b|\bset\b|\bprefer|would like|\bplease\b|қалаймын|керек")
@@ -100,6 +101,9 @@ def run(ts: TurnState, text: str) -> None:
     # The fallback cannot safely execute two different mutation clauses atomically.
     preference_edit = _is_preference_request(low)
     course_edit = codes and (any(p.search(low) for p in (ADD, REMOVE, REPLACE)) or re.search(r"\bdelete\b|убер|убра", low))
+    if course_edit and READ_ONLY.search(low):
+        _course(ts, call("get_course", code=codes[0]), codes[0])
+        return
     if course_edit and (preference_edit or _has_time_wish(low)):
         restate_wishes(ts)
         return
@@ -225,7 +229,7 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
         else:
             call("set_preferences", clear=["free_days"])
         return True
-    if re.search(r"clear (?:the )?latest end|clear end time", low):
+    if CLEAR_LATEST_END.search(low):
         call("set_preferences", clear=["latest_end"])
         return True
 
@@ -287,7 +291,7 @@ def _clock(low: str, m: re.Match) -> str | None:
     "12 am" and "12 ночи" are midnight, and nothing before 07:00 or after 22:00 is ever stored."""
     hour, digits, suffix = int(m.group(1)), m.group(2), m.group(3)
     minutes = int(digits or 0)
-    if minutes >= 60 or re.match(r"\d|[:.]\d", low[m.end():]):
+    if minutes >= 60 or re.match(r"\d|:|\.\d", low[m.end():]):
         return None
     if suffix:
         if not 1 <= hour <= 12 or suffix.endswith("ночи") or (
@@ -432,6 +436,8 @@ def _windows(ts: TurnState, call, low: str, free: bool) -> bool:
                 return False
             pending += c["days"]
             continue
+        if pending and bounded and SOFT.search(low):
+            return restate_wishes(ts)
         targets = list(dict.fromkeys([*pending, *c["days"]]))
         pending = []
         if len(c["days"]) != 1:  # a button can carry only one wish, with its default hardness
@@ -501,7 +507,7 @@ def _negated_action(low: str) -> bool:
 
 
 def _is_preference_request(low: str) -> bool:
-    return bool(re.search(r"free|свободн|без пар|болмасын|не раньше|not (?:before|earlier)|"
+    return bool(CLEAR_LATEST_END.search(low) or re.search(r"free|свободн|без пар|болмасын|не раньше|not (?:before|earlier)|"
                           r"ограничение начала|ограничение не раньше|убери ограничение|отмени ограничение|"
                           r"clear (?:all |earliest|latest|end)|don't clear|do not clear|"
                           r"не хочу свободн|отмени свободн|no classes", low))

@@ -277,6 +277,7 @@ def test_a_polite_plan_wide_start_can_still_be_a_soft_preference(ts):
     "Check if classes start not before 10",
     "Is it possible to start not before 10",
     "not before 14 am",
+    "not before 10:",
     "not before 10:7",
     "not before 10:60",
 ])
@@ -287,6 +288,7 @@ def test_plan_wide_start_does_not_bypass_the_clock_or_read_only_guards(ts, text)
 
 @pytest.mark.parametrize("text", [
     "Add INF271 and Friday by 14:00",
+    "Clear the latest end and add INF271",
     "Delete INF271 and keep Friday free",
     "Friday by 14 am and add INF271",
     "Friday before 14:00 and add INF271",
@@ -295,6 +297,7 @@ def test_plan_wide_start_does_not_bypass_the_clock_or_read_only_guards(ts, text)
     "Monday earlier for work Friday by 14:00",
     "Friday by 14:00, Monday earlier for work",
     "Preferably Monday Friday by 14:00",
+    "Preferably Monday, Friday by 14:00",
 ])
 def test_unrepresentable_mixed_wishes_ask_for_restatement_before_any_write(ts, text):
     fallback_v2.run(ts, text)
@@ -305,6 +308,11 @@ def test_unrepresentable_mixed_wishes_ask_for_restatement_before_any_write(ts, t
 
 def test_a_named_day_is_never_turned_into_a_plan_wide_start(ts):
     fallback_v2.run(ts, "в пятницу не раньше 10, а в понедельник ничего")
+    assert nothing_stored(ts)
+
+
+def test_a_hypothetical_course_edit_leaves_the_plan_unchanged(ts):
+    fallback_v2.run(ts, "What would happen if I add INF271 and Friday ends at 14:00?")
     assert nothing_stored(ts)
 
 

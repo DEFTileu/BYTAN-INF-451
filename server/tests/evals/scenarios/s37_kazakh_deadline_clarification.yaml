@@ -7,7 +7,7 @@ turns:
             arguments:
               purpose: clarify
               title: "Жұмада сабақ қай уақытқа дейін аяқталсын?"
-              options: [{label: "14:00-ге дейін"}, {label: "15:00-ге дейін"}, {label: "Мүмкіндігінше ерте"}]
+              options: [{label: "Жұмада 14:05-ке дейін"}, {label: "15:00-ге дейін"}, {label: "Мүмкіндігінше ерте"}]
       - text: "Жұма үшін қолайлы нұсқаны таңда."
     expect:
       question: clarify
@@ -16,12 +16,12 @@ turns:
       plan: {version_unchanged: true, no_day_windows: true}
   - click: {purpose: clarify, options: [o1]}
     model:
-      - calls: [{name: set_preferences, arguments: {day_windows: [{day: fri, latest_end: "14:00", hard: true}]}}]
-      - text: "Жұмада сабақтар 14:00-ге дейін аяқталуы керек."
+      - calls: [{name: set_preferences, arguments: {day_windows: [{day: fri, latest_end: "14:05", hard: true}]}}]
+      - text: "Жұмада сабақтар 14:05-ке дейін аяқталуы керек."
 expect:
   language: kk
   tools_must: [ask_question, set_preferences]
   no_violations: true
   plan:
     no_plan_wide_times: true
-    day_windows: [{day: fri, latest_end: "14:00", hard: true}]
+    day_windows: [{day: fri, latest_end: "14:05", hard: true}]

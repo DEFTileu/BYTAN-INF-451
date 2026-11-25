@@ -122,6 +122,7 @@ def test_window_claims_use_the_saved_weekday_bound_and_hardness(ts):
         "End by 14:00 every day.",
         "Monday: start no earlier than 14:00.",
         "Monday: a firm finish by 14:00.",
+        "The hard cutoff is at 14:00 on Friday.",
         "Monday and Friday: finish by 14:00.",
         "Friday and Monday: finish by 14:00.",
         "Friday, Tuesday, Monday: finish by 14:00.",
