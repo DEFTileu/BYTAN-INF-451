@@ -738,8 +738,8 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
                         "day_windows=[{day:'fri', latest_end:'14:00', hard:true}]; 'во вторник не раньше 10, это "
                         "обязательно' -> day_windows=[{day:'tue', earliest_start:'10:00', hard:true}]. Give only the "
                         "day you change: the windows of other days in <state> are kept. The timetable is rebuilt by "
-                        "itself; `effective` says what was stored and `moved` which sections changed. When the wishes "
-                        "cannot be met the result has diagnostics, and the server shows the student the concessions "
+                        "itself. On an applied change, effective describes the stored change. If moved is present, its "
+                        "added/removed lists report section changes. For unmet wishes, the result has diagnostics and the server shows concessions "
                         "to pick from.")
 def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
     windows = shown = None

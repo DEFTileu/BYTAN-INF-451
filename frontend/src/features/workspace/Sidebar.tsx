@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Button, IconButton } from '@/components/ui/primitives'
@@ -7,6 +7,11 @@ import type { ChatSummary, Me } from '@/api/types'
 import { AvatarButton, ProfileChip } from './ProfileChip'
 import { ChatList } from './ChatList'
 import { CHAT } from '@/features/chat/v2/strings'
+import { cn } from '@/lib/cn'
+
+const RAIL_WIDTH = 72
+
+type FocusTarget = 'toggle' | 'search' | 'recent'
 
 interface SidebarProps {
   collapsed: boolean
@@ -27,7 +32,7 @@ interface SidebarProps {
   resizer?: ReactNode
 }
 
-/** Desktop sidebar: full (256px by default) or a 72px rail. The width animates; the contents fade in. */
+/** Desktop sidebar: full (256px by default) or a 72px rail. */
 export function Sidebar({
   collapsed,
   width = 256,
@@ -43,117 +48,146 @@ export function Sidebar({
   words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
-  // Closing: the full contents fade out while the width shrinks, and the rail appears only once the
-  // width has stopped. Swapping earlier makes the icons fall into a still-wide column; swapping while
-  // the contents are visible makes them blink out at the end.
-  const [railReady, setRailReady] = useState(collapsed)
-  useEffect(() => {
-    if (!collapsed) {
-      setRailReady(false)
-      return
-    }
-    const timer = window.setTimeout(() => setRailReady(true), 250)
-    return () => window.clearTimeout(timer)
-  }, [collapsed])
-  const rail = collapsed && railReady
+  const sidebar = useRef<HTMLElement>(null)
+  const pendingFocus = useRef<FocusTarget | null>(null)
   const q = query.trim().toLowerCase()
   const shown = q ? chats.filter((c) => `${c.title} ${c.meta}`.toLowerCase().includes(q)) : chats
 
+  function toggleFromButton(event: MouseEvent<HTMLButtonElement>, target: FocusTarget = 'toggle') {
+    // Keyboard and assistive-technology activation have no pointer click count.
+    pendingFocus.current = event.detail === 0 ? target : null
+    onToggle()
+  }
+
+  useLayoutEffect(() => {
+    const focus = pendingFocus.current
+    const pane = sidebar.current
+    pendingFocus.current = null
+    if (!focus || !pane) return
+
+    const target =
+      focus === 'toggle'
+        ? pane.querySelector<HTMLElement>(`button[aria-expanded="${!collapsed}"]`)
+        : ((focus === 'recent' ? pane.querySelector<HTMLElement>('nav button') : null) ??
+          pane.querySelector<HTMLElement>('input[type="search"]'))
+    target?.focus({ preventScroll: focus !== 'recent' })
+  }, [collapsed])
+
   return (
     <aside
+      ref={sidebar}
       aria-label={words.chats}
-      className="relative flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2"
+      className="relative flex min-h-0 min-w-0 shrink-0 flex-col overflow-clip border-r border-line bg-surface-2"
       style={{
-        flexBasis: collapsed ? 72 : width,
-        padding: collapsed ? '16px 14px' : '20px 16px',
-        transition: resizing
-          ? 'none'
-          : 'flex-basis 250ms var(--ease-move), padding 250ms var(--ease-move)',
+        flexBasis: collapsed ? RAIL_WIDTH : width,
+        transition: resizing ? 'none' : 'flex-basis 250ms var(--ease-move)',
       }}
     >
-      {rail ? (
-        <div className="anim-fade flex min-h-0 flex-1 flex-col items-center gap-2">
-          <IconButton
-            label={words.expand}
-            aria-expanded={false}
-            onClick={onToggle}
-            size={44}
-            className="rounded-xl"
-          >
-            <BrandMark data-bi="tMark" className="h-7" />
-          </IconButton>
-          <span aria-hidden="true" className="my-1 h-px w-8 bg-line" />
-          <IconButton
-            label={words.newChat}
-            onClick={onNewChat}
-            className="rounded-xl bg-ink text-ink-fg hover:bg-ink hover:opacity-90 hover:text-ink-fg"
-          >
-            <Icon name="newChat" size={18} />
-          </IconButton>
-          <IconButton label={words.searchChats} onClick={onToggle} className="rounded-xl">
-            <Icon name="search" size={18} />
-          </IconButton>
-          <IconButton label={words.recentChats} onClick={onToggle} className="rounded-xl">
-            <Icon name="chats" size={18} />
-          </IconButton>
-          <IconButton
-            label={words.expand}
-            aria-expanded={false}
-            onClick={onToggle}
-            className="mt-0 rounded-xl"
-          >
-            <Icon name="panelOpen" size={18} />
-          </IconButton>
-          <AvatarButton me={me} onOpen={onOpenProfile} />
-        </div>
-      ) : (
-        <div
-          className={`flex min-h-0 shrink-0 flex-col gap-5 ${collapsed ? '' : 'anim-fade'}`}
-          style={{
-            width: width - 32,
-            opacity: collapsed ? 0 : 1,
-            pointerEvents: collapsed ? 'none' : undefined,
-            transition: 'opacity 150ms var(--ease-out)',
-          }}
+      {/* The rail stays at its final position while the sidebar clips the two fading layouts. */}
+      <div
+        inert={!collapsed}
+        aria-hidden={!collapsed}
+        className={cn(
+          'absolute inset-y-0 left-0 z-10 flex flex-col items-center gap-2 pt-4 pb-5 transition-opacity duration-150 ease-out',
+          collapsed ? 'opacity-100' : 'opacity-0',
+        )}
+        style={{ width: RAIL_WIDTH - 1 }}
+      >
+        <IconButton
+          label={words.expand}
+          aria-expanded={false}
+          onClick={toggleFromButton}
+          size={44}
+          className="rounded-xl"
         >
-          <div className="flex items-center justify-between gap-2 pl-1">
-            <span className="flex items-center gap-2">
-              <BrandMark data-bi="tMark" className="h-[22px]" />
-              <span data-bi="tWord" className="font-display text-xl font-medium">
-                BYTAN
-              </span>
+          <BrandMark data-bi={collapsed ? 'tMark' : undefined} className="h-7" />
+        </IconButton>
+        <span aria-hidden="true" className="my-1 h-px w-8 bg-line" />
+        <IconButton
+          label={words.newChat}
+          onClick={onNewChat}
+          className="rounded-xl bg-ink text-ink-fg hover:bg-ink hover:opacity-90 hover:text-ink-fg"
+        >
+          <Icon name="newChat" size={18} />
+        </IconButton>
+        <IconButton
+          label={words.searchChats}
+          onClick={(event) => toggleFromButton(event, 'search')}
+          className="rounded-xl"
+        >
+          <Icon name="search" size={18} />
+        </IconButton>
+        <IconButton
+          label={words.recentChats}
+          onClick={(event) => toggleFromButton(event, 'recent')}
+          className="rounded-xl"
+        >
+          <Icon name="chats" size={18} />
+        </IconButton>
+        <IconButton
+          label={words.expand}
+          aria-expanded={false}
+          onClick={toggleFromButton}
+          className="mt-0 rounded-xl"
+        >
+          <Icon name="panelOpen" size={18} />
+        </IconButton>
+        <AvatarButton me={me} onOpen={onOpenProfile} />
+      </div>
+      <div
+        inert={collapsed}
+        aria-hidden={collapsed}
+        className={cn(
+          'flex min-h-0 flex-1 flex-col gap-5 px-4 py-5 transition-opacity duration-150 ease-out',
+          collapsed ? 'opacity-0' : 'opacity-100',
+        )}
+        style={{ width: width - 1 }}
+      >
+        <div className="flex items-center justify-between gap-2 pl-1">
+          <span className="flex items-center gap-2">
+            <BrandMark data-bi={collapsed ? undefined : 'tMark'} className="h-[22px]" />
+            <span
+              data-bi={collapsed ? undefined : 'tWord'}
+              className="font-display text-xl font-medium"
+            >
+              BYTAN
             </span>
-            <IconButton label={words.collapse} size={36} aria-expanded={true} onClick={onToggle}>
-              <Icon name="panelClose" size={18} />
-            </IconButton>
-          </div>
-          <Button variant="ink" size="lg" onClick={onNewChat} className="w-full">
-            <Icon name="newChat" size={16} />
-            {words.newChat}
-          </Button>
-          <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
-            <Icon name="search" size={16} />
-            <span className="sr-only">{words.searchChats}</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={words.search}
-              className="w-full bg-transparent text-fg outline-none placeholder:text-fg-subtle"
-            />
-          </label>
-          <ChatList
-            chats={shown}
-            activeId={activeId}
-            onOpen={onOpenChat}
-            emptyText={q ? words.noMatch : words.empty}
-            words={words}
-          />
-          <div className="mt-auto">
-            <ProfileChip me={me} onOpen={onOpenProfile} />
-          </div>
+          </span>
+          <IconButton
+            label={words.collapse}
+            size={36}
+            aria-expanded={true}
+            onClick={toggleFromButton}
+          >
+            <Icon name="panelClose" size={18} />
+          </IconButton>
         </div>
-      )}
+        <Button variant="ink" size="lg" onClick={onNewChat} className="w-full">
+          <Icon name="newChat" size={16} />
+          {words.newChat}
+        </Button>
+        <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
+          <Icon name="search" size={16} />
+          <span className="sr-only">{words.searchChats}</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={words.search}
+            className="w-full bg-transparent text-fg outline-none placeholder:text-fg-subtle"
+          />
+        </label>
+        <ChatList
+          chats={shown}
+          activeId={activeId}
+          onOpen={onOpenChat}
+          emptyText={q ? words.noMatch : words.empty}
+          words={words}
+        />
+        <div className="mt-auto">
+          <ProfileChip me={me} onOpen={onOpenProfile} />
+        </div>
+      </div>
       {!collapsed && resizer}
     </aside>
   )
