@@ -135,6 +135,13 @@ def plan_ops(body: PlanOpsRequest, term: str | None = Query(default=None),
         return service.apply(_term(service, term), body.ops, "student", body.expected_version)
 
 
+@router.post("/plan/preview", response_model=PlanOpsResult)
+def plan_preview(body: PlanOpsRequest, term: str | None = Query(default=None),
+                 service: PlanService = Depends(plan_service)) -> PlanOpsResult:
+    with refusals():
+        return service.preview(_term(service, term), body.ops, "student")
+
+
 @router.post("/plan/alternatives", response_model=PlanView)
 def plan_alternatives(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> PlanView:
     with refusals():

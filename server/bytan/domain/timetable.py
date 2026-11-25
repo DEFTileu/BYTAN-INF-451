@@ -122,6 +122,7 @@ WEIGHTS = {  # proposal from the spec; the Product Owner approves weights (ADR-0
     "missed_instructor": 1, "low_seats": 2, "changed_section": 5,
 }
 LOW_SEATS = 2
+LAST_PERIOD = 10  # P11 (0-based 10) is the latest period a day has; the late bias counts back from it
 MAX_RELAX_RUNS = 6
 ID_SUFFIX_KIND = {"N": "lecture", "P": "practice", "L": "lab"}  # SDU section ids end in 01N / 02P / 03L
 
@@ -159,6 +160,37 @@ def bundles(course: Course) -> list[Bundle]:
     return [c for c in combos if not find_conflicts(list(c))]
 
 
+def soft_limits(prefs: PlanPreferences):
+    """day -> (earliest start, latest end) in minutes that cost points when broken; None means no such wish.
+
+    A day with a window uses only that window (its bounds count when the window is soft); every other day
+    uses the plan-wide wishes. A hard wish never appears here: it filtered the sections already.
+    """
+    def minutes(pref):
+        return to_minutes(pref.time) if pref and not pref.hard else None
+
+    default = (minutes(prefs.earliest_start), minutes(prefs.latest_end))
+    own = {w.day: (None, None) if w.hard else tuple(to_minutes(t) if t else None for t in (w.earliest_start, w.latest_end))
+           for w in prefs.day_windows}
+    return lambda day: own.get(day, default)
+
+
+def bias_cost(by_day: dict[str, list[tuple[int, int]]], prefs: PlanPreferences) -> dict[str, int]:
+    """Tie-break units of a timetable, by signal. `by_day` maps a day to its (first period, end period) per class.
+
+    early: the periods each class starts after P1; late: the periods each class ends before the last period.
+    Only a day with a window that names a bias counts. This is compared after the penalty, never added to it.
+    """
+    cost: dict[str, int] = {}
+    for w in {w.day: w for w in prefs.day_windows}.values():
+        if w.bias and w.day in by_day:
+            if w.bias == "early":
+                cost["early_bias"] = cost.get("early_bias", 0) + sum(first for first, _ in by_day[w.day])
+            else:
+                cost["late_bias"] = cost.get("late_bias", 0) + sum(LAST_PERIOD + 1 - end for _, end in by_day[w.day])
+    return cost
+
+
 class HardFilters:
     """Hard filters for one build. Each violation is named so diagnostics can say which one cut a course."""
 
@@ -167,6 +199,8 @@ class HardFilters:
         self.free = {f.day for f in prefs.free_days if f.hard}
         self.earliest = prefs.earliest_start.time if prefs.earliest_start and prefs.earliest_start.hard else None
         self.latest = prefs.latest_end.time if prefs.latest_end and prefs.latest_end.hard else None
+        # A day with a window answers to that window alone, whichever plan-wide times are hard.
+        self.windows = {w.day: w for w in prefs.day_windows}
         self.avoid = {_norm(n) for n in prefs.avoid_instructors}
 
     def section_violations(self, s: Section) -> set[str]:
@@ -176,6 +210,12 @@ class HardFilters:
         for sl in s.slots:
             if sl.weekday in self.free:
                 found.add(f"free_day:{sl.weekday}")
+            window = self.windows.get(sl.weekday)
+            if window:
+                if window.hard and (window.earliest_start and to_minutes(sl.start) < to_minutes(window.earliest_start)
+                                    or window.latest_end and to_minutes(sl.end) > to_minutes(window.latest_end)):
+                    found.add("day_window")
+                continue
             if self.earliest and to_minutes(sl.start) < to_minutes(self.earliest):
                 found.add("earliest_start")
             if self.latest and to_minutes(sl.end) > to_minutes(self.latest):
@@ -223,12 +263,13 @@ def measure(chosen: list[Section], fixed: list[Section], prefs: PlanPreferences,
 
     soft_free = {f.day for f in prefs.free_days if not f.hard}
     add("soft_free_day", sum(1 for d in soft_free if d in by_day))
-    if prefs.earliest_start and not prefs.earliest_start.hard:
-        limit = to_minutes(prefs.earliest_start.time)
-        add("soft_early_start", sum(1 for ms in by_day.values() if min(to_minutes(m.start) for m in ms) < limit))
-    if prefs.latest_end and not prefs.latest_end.hard:
-        limit = to_minutes(prefs.latest_end.time)
-        add("soft_late_end", sum(1 for ms in by_day.values() if max(to_minutes(m.end) for m in ms) > limit))
+    limits = soft_limits(prefs)
+    for day, ms in by_day.items():
+        early, late = limits(day)
+        if early is not None and min(to_minutes(m.start) for m in ms) < early:
+            add("soft_early_start")
+        if late is not None and max(to_minutes(m.end) for m in ms) > late:
+            add("soft_late_end")
     gaps = 0
     for ms in by_day.values():
         for a, b in pairwise(ms):
@@ -252,6 +293,8 @@ def measure(chosen: list[Section], fixed: list[Section], prefs: PlanPreferences,
         add("changed_section", sum(1 for sid, code in current.items() if code in placed and sid not in chosen_ids))
 
     breakdown = [PenaltyItem(signal=k, weight=WEIGHTS[k], count=v) for k, v in counts.items()]
+    spans = {d: [(f, f + c) for f, c in (period_span(m.start, m.end) for m in ms)] for d, ms in by_day.items()}
+    breakdown += [PenaltyItem(signal=k, weight=0, count=v) for k, v in bias_cost(spans, prefs).items() if v]
     metrics = TimetableMetrics(
         gaps=gaps, days=[d for d in DAYS if d in by_day],
         earliest_start=min((m.start for m in meetings), key=to_minutes, default=None),
@@ -316,7 +359,7 @@ class _Info:
 
 @dataclass
 class _Pick:
-    key: tuple[int, int]  # (courses left out, penalty)
+    key: tuple[int, ...]  # (courses left out, penalty), plus the bias units when a day window has a bias
     ids: list[str]
     chosen: list[Section]
     score: tuple
@@ -359,11 +402,12 @@ def _search(order: list[str], choices: dict[str, list[Bundle]], fixed: list[Sect
     chosen bundles carry alone, the cheapest each remaining course can still do, the soft-day, early-start and
     late-end penalties of the days used so far (adding classes never removes them), and the gaps so far less
     the periods the remaining courses could still put into them. Ties go to the first one found, which the
-    fixed order makes deterministic. The result is optimal unless `capped` (the node limit stopped the search).
+    fixed order makes deterministic. With a day-window bias the key gains a last part, the tie-break units, and a
+    node is then cut only when its bound is above the best penalty. The result is optimal unless `capped` (the node limit stopped the search).
     """
     soft_free = {f.day for f in prefs.free_days if not f.hard}
-    early = to_minutes(prefs.earliest_start.time) if prefs.earliest_start and not prefs.earliest_start.hard else None
-    late = to_minutes(prefs.latest_end.time) if prefs.latest_end and not prefs.latest_end.hard else None
+    limits = soft_limits(prefs)
+    biased = any(w.bias for w in prefs.day_windows)
     preferred = {_norm(n) for n in prefs.prefer_instructors}
     infos: dict[str, list[_Info]] = {}
     for code in order:
@@ -397,6 +441,7 @@ def _search(order: list[str], choices: dict[str, list[Bundle]], fixed: list[Sect
         for day, (start, end, first, last, count) in agg.items():
             if day in soft_free:
                 total += WEIGHTS["soft_free_day"]
+            early, late = limits(day)
             if early is not None and start < early:
                 total += WEIGHTS["soft_early_start"]
             if late is not None and end > late:
@@ -424,6 +469,8 @@ def _search(order: list[str], choices: dict[str, list[Bundle]], fixed: list[Sect
                 chosen = [s for x in picked if x for s in x.bundle]
                 score = measure(chosen, fixed, prefs, choices, cur)
                 key = (skipped, score[0])
+                if biased:  # the tie-break; a shorter bound key never prunes an equal penalty, so ties are all tried
+                    key += (sum(i.count for i in score[1] if i.weight == 0),)
                 ids = sorted(s.id for s in chosen)
                 if (best is None or key < best.key) and all(
                         _differs(set(ids), set(p.ids), score[2].days, p.score[2].days) for p in picks):
@@ -582,6 +629,11 @@ def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclu
             p = prefs.model_copy(deep=True)
             setattr(p, key, TimePref(time=value.time, hard=False))
             relaxed.append((key, value.time, p, pins))
+    for w in prefs.day_windows:
+        if w.hard:
+            p = prefs.model_copy(deep=True)
+            p.day_windows = [x if x.day != w.day else x.model_copy(update={"hard": False}) for x in p.day_windows]
+            relaxed.append(("day_window", w.day, p, pins))
     for name in prefs.avoid_instructors:
         p = prefs.model_copy(deep=True)
         p.avoid_instructors = [n for n in p.avoid_instructors if n != name]
@@ -601,6 +653,11 @@ def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclu
             elif kind == "latest_end":
                 cost = sum(1 for d in best.metrics.days
                            if max(to_minutes(m.end) for m in best.meetings if m.weekday == d) > to_minutes(ref))
+            elif kind == "day_window":
+                window = next(w for w in prefs.day_windows if w.day == ref)
+                cost = sum(1 for m in best.meetings if m.weekday == ref and (
+                    window.earliest_start and to_minutes(m.start) < to_minutes(window.earliest_start)
+                    or window.latest_end and to_minutes(m.end) > to_minutes(window.latest_end)))
             elif kind == "pin":
                 cost = 0 if ref in best.section_ids else 1
             else:

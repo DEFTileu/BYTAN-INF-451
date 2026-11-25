@@ -37,6 +37,7 @@ from bytan.schemas import (
     PlanCourse,
     PlanIssue,
     PlanOp,
+    DayWindowPref,
     PlanPreferences,
     PlanSlot,
     PlanView,
@@ -472,6 +473,15 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             if time is None:
                 return _result(op, key, "rejected", "invalid_time", f"'{value.time}' is not a time of day")
             times[key] = TimePref(time=time, hard=value.hard)
+    windows = {}
+    for w in op.day_windows or []:
+        bounds = {}
+        for key in ("earliest_start", "latest_end"):
+            raw = getattr(w, key)
+            bounds[key] = None if raw is None else normalize_time(raw)
+            if raw is not None and bounds[key] is None:
+                return _result(op, f"{w.day}.{key}", "rejected", "invalid_time", f"'{raw}' is not a time of day")
+        windows[w.day] = DayWindowPref(day=w.day, hard=w.hard, bias=w.bias, **bounds)
     prefs = state.preferences.model_copy(deep=True)
     interests = list(state.interests)
     for key in op.clear:
@@ -479,12 +489,14 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             interests = []
         elif key in ("earliest_start", "latest_end"):
             setattr(prefs, key, None)
-        else:
+        else:  # list-valued wishes, day_windows among them
             setattr(prefs, key, [])
     for key, value in times.items():
         setattr(prefs, key, value)
     if op.free_days is not None:
         prefs.free_days = list({f.day: f for f in op.free_days}.values())
+    if op.day_windows is not None:
+        prefs.day_windows = list(windows.values())
     for key in ("minimize_gaps", "avoid_instructors", "prefer_instructors"):
         value = getattr(op, key)
         if value is not None:

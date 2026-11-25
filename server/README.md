@@ -93,10 +93,24 @@ server/
 | DELETE | /api/chats/{id} | | 204 |
 | WS | /api/chats/{id}/ws | SendMessage (first frame) | `{event, data}` frames, see below |
 | PUT | /api/chats/{id}/plan | SavePlan | SavedPlan |
+| POST | /api/plan/preview?term= | PlanOpsRequest (`expected_version` ignored) | PlanOpsResult: what `/api/plan/ops` would answer, nothing stored (no version, no history step) |
 
 Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status. Auth codes:
 `unauthenticated`, `token_expired` (refresh, then retry once), `refresh_invalid`,
 `sdu_session_expired` (sign in with SDU again), `sdu_unavailable`.
+
+Per-day time windows. `PlanPreferences.day_windows: DayWindowPref[]` (`day`, `earliest_start`, `latest_end` as
+`HH:MM` or null, `hard`, `bias` `early|late|null`), at most one per day. The `set_preferences` op takes
+`day_windows: DayWindowInput[]` (same fields, times free-form like `TimeInput`: `10`, `10.30`, `10:30`), replacing the
+whole list (a day listed twice keeps its last entry), and `clear` accepts `"day_windows"`. A day with a window answers
+to that window alone: the plan-wide `earliest_start`/`latest_end` do not apply on it. A hard window filters sections
+(diagnostics name it `day_window`, relaxation `kind: "day_window"`, `ref` the weekday); a soft one costs
+`soft_early_start` / `soft_late_end` for that day only. `bias` is a tie-break: among timetables with the same
+penalty the planner prefers the one with classes earlier (`early`: sum of class start periods after P1) or later
+(`late`: sum of periods between class end and the last period) on that day. It appears in `breakdown` as
+`early_bias` / `late_bias` with `weight: 0` and is not part of `penalty`. Preferences changed by an op rebuild the
+timetable with a repair penalty (5 per moved section), so a bias moves an already placed section only through a pin
+or a fresh build.
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.
