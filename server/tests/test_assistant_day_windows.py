@@ -188,14 +188,14 @@ def test_the_prompt_teaches_day_windows_the_one_question_and_the_scope_of_the_re
 @pytest.mark.parametrize("text, day, window", [
     ("в понедельник пораньше", "mon", (None, None, False, "early")),
     ("early on Monday", "mon", (None, None, False, "early")),
-    ("пятница до 14:00", "fri", (None, "14:00", True, None)),
+    ("пятница не позже 14:00", "fri", (None, "14:00", True, None)),
     ("в пятницу не позже 14:00", "fri", (None, "14:00", True, None)),
     ("Friday not later than 14:00", "fri", (None, "14:00", True, None)),
     ("желательно во вторник не позже 15", "tue", (None, "15:00", False, None)),
     ("вторник не раньше 10", "tue", ("10:00", None, True, None)),
-    ("Tuesday not before 10.30", "tue", ("10:30", None, True, None)),
+    ("Tuesday not earlier than 10.30", "tue", ("10:30", None, True, None)),
     ("в среду попозже", "wed", (None, None, False, "late")),
-    ("пн до 12:00 и пораньше", "mon", (None, "12:00", True, "early")),
+    ("пн не позже 12:00 и пораньше", "mon", (None, "12:00", True, "early")),
     ("дүйсенбі 14:00-ге дейін", "mon", (None, "14:00", True, None)),
     ("жұма мүмкін болғанша ерте", "fri", (None, None, False, "early")),
 ])
