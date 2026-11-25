@@ -343,7 +343,7 @@
    "options": [
     {
      "code": "INF376",
-     "title": "INF 376",
+     "title": "Natural Language Processing",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -373,7 +373,7 @@
     },
     {
      "code": "INF345",
-     "title": "INF 345",
+     "title": "Fundamentals of DevOps",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -415,7 +415,7 @@
    "options": [
     {
      "code": "MDE162",
-     "title": "MDE 162",
+     "title": "Law",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -457,7 +457,7 @@
    "options": [
     {
      "code": "INF376",
-     "title": "INF 376",
+     "title": "Natural Language Processing",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -487,7 +487,7 @@
     },
     {
      "code": "INF345",
-     "title": "INF 345",
+     "title": "Fundamentals of DevOps",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -517,7 +517,7 @@
     },
     {
      "code": "CSS216",
-     "title": "CSS 216",
+     "title": "Mobile Programming",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -559,7 +559,7 @@
    "options": [
     {
      "code": "INF376",
-     "title": "INF 376",
+     "title": "Natural Language Processing",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -589,7 +589,7 @@
     },
     {
      "code": "INF345",
-     "title": "INF 345",
+     "title": "Fundamentals of DevOps",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -619,7 +619,7 @@
     },
     {
      "code": "CSS216",
-     "title": "CSS 216",
+     "title": "Mobile Programming",
      "credits": 3,
      "ects": 5,
      "available": true,
@@ -692,98 +692,98 @@
    "options": [
     {
      "code": "INF371",
-     "title": "INF 371",
+     "title": "Automation in Testing",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF373",
-     "title": "INF 373",
+     "title": "Web back",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF356",
-     "title": "INF 356",
+     "title": "Game Development 1",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF374",
-     "title": "INF 374",
+     "title": "Business Process Modelling",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF234",
-     "title": "INF 234",
+     "title": "Mobile Application Development 2",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "CSS415",
-     "title": "CSS 415",
+     "title": "IT Management",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF388",
-     "title": "INF 388",
+     "title": "Human resource management",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF332",
-     "title": "INF 332",
+     "title": "Enterprise Architecture",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF379",
-     "title": "INF 379",
+     "title": "Introduction to self-driving cars",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF368",
-     "title": "INF 368",
+     "title": "The Go programming language",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF389",
-     "title": "INF 389",
+     "title": "Information technology infrastructure library",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF430",
-     "title": "INF 430",
+     "title": "Fundamentals of SOC (Security Operations Center)",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF424",
-     "title": "INF 424",
+     "title": "AI services on AWS",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF400",
-     "title": "INF 400",
+     "title": "Cloud Security",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -801,70 +801,70 @@
    "options": [
     {
      "code": "INF375",
-     "title": "INF 375",
+     "title": "Artificial Intelligence",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF429",
-     "title": "INF 429",
+     "title": "IT Audit and controls",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF300",
-     "title": "INF 300",
+     "title": "Product management",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF367",
-     "title": "INF 367",
+     "title": "3D Animation And Visual Effects",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF369",
-     "title": "INF 369",
+     "title": "Data visuallisation and storytelling",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF390",
-     "title": "INF 390",
+     "title": "Advanced DevOps",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF427",
-     "title": "INF 427",
+     "title": "Game Development 2",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF337",
-     "title": "INF 337",
+     "title": "Deep Learning",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "CSS360",
-     "title": "CSS 360",
+     "title": "Network Security",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "CSS439",
-     "title": "CSS 439",
+     "title": "Distributed Big Data Systems",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -882,70 +882,70 @@
    "options": [
     {
      "code": "INF362",
-     "title": "INF 362",
+     "title": "Design for Manufacture",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF391",
-     "title": "INF 391",
+     "title": "Management in IT Ops",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "CSS375",
-     "title": "CSS 375",
+     "title": "RedHat - System Administration (I + II)",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF392",
-     "title": "INF 392",
+     "title": "Blockchain technology",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF377",
-     "title": "INF 377",
+     "title": "Automation Testing (INF new)",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF423",
-     "title": "INF 423",
+     "title": "Statistics and Visualization for Data Analysis",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF378",
-     "title": "INF 378",
+     "title": "AWS Cloud Computing",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF434",
-     "title": "INF 434",
+     "title": "Advanced Cloud Computing",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF454",
-     "title": "INF 454",
+     "title": "Security Operations Technologies",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF324",
-     "title": "INF 324",
+     "title": "Computer vision",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -977,21 +977,21 @@
    "options": [
     {
      "code": "INF363",
-     "title": "INF 363",
+     "title": "Advanced VFX and Post Production",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF406",
-     "title": "INF 406",
+     "title": "Data Ethics & Applied Analytics",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF407",
-     "title": "INF 407",
+     "title": "Business Analysis and System Development",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -1009,14 +1009,14 @@
    "options": [
     {
      "code": "INF452",
-     "title": "INF 452",
+     "title": "Engineering and computer graphics",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF414",
-     "title": "INF 414",
+     "title": "IT Governance, Risk, Compliance",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -1034,21 +1034,21 @@
    "options": [
     {
      "code": "INF410",
-     "title": "INF 410",
+     "title": "Introduction to Building Information Modelling",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF412",
-     "title": "INF 412",
+     "title": "IT Asset Management",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "CSS314",
-     "title": "CSS 314",
+     "title": "Parallel Computing",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -1066,14 +1066,14 @@
    "options": [
     {
      "code": "INF416",
-     "title": "INF 416",
+     "title": "Extended Reality",
      "credits": 3,
      "ects": 5,
      "available": true
     },
     {
      "code": "INF415",
-     "title": "INF 415",
+     "title": "Leadership in IT",
      "credits": 3,
      "ects": 5,
      "available": true
@@ -1105,14 +1105,14 @@
    "options": [
     {
      "code": "CSS479",
-     "title": "CSS 479",
+     "title": "Рreparing and passing a comprehensive exam",
      "credits": 6,
      "ects": 8,
      "available": true
     },
     {
      "code": "CSS487",
-     "title": "CSS 487",
+     "title": "Writing and defending a diploma thesis, diploma project",
      "credits": 6,
      "ects": 8,
      "available": true
@@ -1130,14 +1130,14 @@
    "options": [
     {
      "code": "CSS486",
-     "title": "CSS 486",
+     "title": "Industrial practice 3",
      "credits": 3,
      "ects": 6,
      "available": true
     },
     {
      "code": "CSS495",
-     "title": "CSS 495",
+     "title": "Pre-graduation practice",
      "credits": 3,
      "ects": 6,
      "available": true
