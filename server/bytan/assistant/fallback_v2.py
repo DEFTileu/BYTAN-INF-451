@@ -19,22 +19,23 @@ CODE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{3}\d{3})(?![A-Za-z0-9])")
 DAYS = {"mon": r"понедельник|\bпн\b|monday|\bmon\b|дүйсенбі", "tue": r"вторник|\bвт\b|tuesday|\btue\b|сейсенбі",
         "wed": r"сред[ауы]|\bср\b|wednesday|\bwed\b|сәрсенбі", "thu": r"четверг|\bчт\b|thursday|\bthu\b|бейсенбі",
         "fri": r"пятниц|\bпт\b|friday|\bfri\b|жұма", "sat": r"суббот|\bсб\b|saturday|\bsat\b|(?<!\w)сенбі"}
-SOFT = re.compile(r"желательно|лучше|по возможности|if possible|prefer|мүмкін болса|жақсы болар", re.I)
+SOFT = re.compile(r"желательно|лучше|по возможности|if possible|if you can|prefer|мүмкін болса|жақсы болар", re.I)
 # A time wish about one day. The router is a fallback and works from an allow-list: a clause is acted on only when
 # every word of it is one of the phrases below or a plain filler word; anything else (a negation, a question, "после
 # обеда", a bare "до 14") leaves the message to the older branches. A missed phrase is fine, a wrong limit is not.
 _T = r"(\d{1,2})(?:[:.](\d{2}))?(?:\s*((?:час\w*\s+)?(?:дня|вечера|утра|ночи)|[ap]\.?m\b))?"
 END_PHRASES = [re.compile(rf"(?<!\w)(?:не позже|не позднее|не дольше|no later than|not later than|by)\s*{_T}"),
-               re.compile(rf"(?<!\w)к\s*{_T}\s+(?:закончить|освободиться)"),
-               re.compile(rf"(?<!\w){_T}-?(?:ге|ке|қа|ка)\s+дейін")]
+               re.compile(rf"(?<!\w)к\s*{_T}\s+(?:закончить|освободиться)")]
 START_PHRASES = [re.compile(rf"(?<!\w)(?:не раньше|not earlier than|no earlier than)\s*{_T}"),
                  re.compile(rf"(?<!\w){_T}-?(?:дан|ден|нан|нен|тан|тен)\s+ерте емес")]
 BIAS_EARLY = re.compile(r"(?<!\w)(?:по\s?раньше|как можно раньше|as early as possible|earl(?:y|ier)|мүмкін болғанша ерте)(?!\w)")
 BIAS_LATE = re.compile(r"(?<!\w)(?:по\s?позже|как можно позже|as late as possible|lat(?:e|er)|мүмкін болғанша кеш)(?!\w)")
 # What may stand in a clause besides the wish itself.
-FILLER = frozenset("""в во на и а но же on in at and but the a i i'd i'm like would want wish please can could my make
-    мне хочу хочется хотел хотела бы можно пожалуйста сделай поставь пусть давай лучше желательно по возможности if possible
-    prefer let's""".split())
+FILLER = frozenset("""в во на и а но же on in at and but the a i i'd i'm like want please my make мне хочу хочется хотел
+    хотела бы можно пожалуйста сделай поставь пусть давай let's""".split())
+# A softener is a whole phrase, taken out of the clause before its words are checked: "if" or "can" alone is no filler.
+SOFTENER = re.compile(r"(?<!\w)(?:желательно|лучше|по возможности|if possible|if you can|prefer(?:ably)?|would like|"
+                      r"мүмкін болса|жақсы болар)(?!\w)")
 PREPOSITIONS = frozenset("в во на и а но on in at and but the a".split())
 EVERY_DAY = frozenset("""пары пар пара занятия занятий заканчивались заканчивались закончились заканчивать чтобы classes
     lessons end finish to all every day days каждый день все дни""".split())
@@ -46,8 +47,9 @@ PREF_VERB = re.compile(r"хочу|хотел|сделай|поставь|пус�
 BACKWARD = re.compile(r"покаж|показать|верни|вернуть|как было|как раньше|назад|\bshow\b|\bdisplay\b|\brevert\b|\brestore\b|"
                       r"\breset\b|\bundo\b|\bback\b|раньше (?:был|было|была|были)|(?:был|было|была|были) раньше|\bused to\b|"
                       r"\bpreviously\b")
-WHY = re.compile(r"чтобы|что бы|на работу|для работы|потому|so (?:that )?i\b|to (?:go|get|make)|for work|because|\bwork\b|жұмысқа")
+WHY = re.compile(r"чтобы|что бы|на работу|для работы|потому|so (?:that )?i\b|to (?:go|get|make)|for work|because|жұмысқа")
 CLASSES = re.compile(r"\bпар[аыуе]?\b|занят|\bclasses\b|\blessons?\b|\blectures?\b|лекци|расписан|timetable|сабақ")
+CONTRAST = re.compile(r"(?<!\w)(?:а|но|but)(?!\w)")
 DELIM = re.compile(r"[;,]|(?<!\w)(?:а|но|и|and|but)(?!\w)")
 # The old plan-wide start ("не раньше 10", no day named).
 OLD_START = [re.compile(rf"(?<!\w)(?:не раньше|not (?:before|earlier than))\s*{_T}"),
@@ -273,7 +275,7 @@ def _clock(low: str, m: re.Match) -> str | None:
     "12 am" and "12 ночи" are midnight, and nothing before 07:00 or after 22:00 is ever stored."""
     hour, minutes, suffix = int(m.group(1)), m.group(2), m.group(3)
     if suffix:
-        if suffix.startswith("ночи") or (suffix.startswith("a") and hour == 12):
+        if suffix.startswith("ночи") or (hour == 12 and suffix.endswith(("вечера", "утра")) or suffix.startswith("a") and hour == 12):
             return None
         if hour < 12 and (suffix.endswith(("дня", "вечера")) or suffix.startswith("p")):
             hour += 12
@@ -338,6 +340,7 @@ def _clause(text: str, extra: frozenset[str] = frozenset()) -> dict[str, Any]:
     if reason:  # "…пораньше, чтобы успеть на работу": the reason is not a wish
         text = text[:reason.start()]
     days = _days_in(text)
+    text = SOFTENER.sub(" ", text)
     text, ends = _consume(text, END_PHRASES, "latest_end")
     text, starts = _consume(text, START_PHRASES, "earliest_start")
     text, early = _consume(text, [BIAS_EARLY], "early")
@@ -361,7 +364,7 @@ def _label(call, low: str) -> bool:
                 if m:
                     if spec in ("early", "late"):
                         call("set_preferences", day_windows=[{"day": day, "bias": spec}])
-                    elif "07:00" <= m.group(1) <= "22:00":
+                    elif ("12:00" if spec == "latest_end" else "07:00") <= m.group(1) <= "22:00":
                         call("set_preferences", day_windows=[{"day": day, spec: m.group(1), "hard": True}])
                     return True
     return False
@@ -394,9 +397,11 @@ def _windows(ts: TurnState, call, low: str, free: bool) -> bool:
     lang = ts.lang
     pending: list[str] = []
     plan: dict[str, dict[str, str]] = {}
-    for lo, hi, c in clauses:
+    for i, (lo, hi, c) in enumerate(clauses):
         if not (c["latest_end"] or c["earliest_start"] or c["bias"]):
             if not c["bare"]:  # a day with a wish word of its own that this router does not read
+                return False
+            if i + 1 < len(clauses) and CONTRAST.search(low[hi:clauses[i + 1][0]]):  # "в пятницу, а в понедельник…"
                 return False
             pending += c["days"]
             continue
@@ -430,7 +435,7 @@ def _windows(ts: TurnState, call, low: str, free: bool) -> bool:
 def _ask_day(ts: TurnState, c: dict[str, Any], days: list[str]) -> bool:
     """A time (or "earlier") that no single day owns: ask which of the days it is for, one option per day."""
     lang = ts.lang
-    if len(days) < 2:
+    if len(days) < 2 or sum(bool(c[k]) for k in ("latest_end", "earliest_start", "bias")) > 1:
         return False
     if c["latest_end"]:
         key, time = "o_win_until", c["latest_end"][0]

@@ -196,7 +196,6 @@ def test_the_prompt_teaches_day_windows_the_one_question_and_the_scope_of_the_re
     ("Tuesday not earlier than 10.30", "tue", ("10:30", None, True, None)),
     ("в среду попозже", "wed", (None, None, False, "late")),
     ("пн не позже 12:00 и пораньше", "mon", (None, "12:00", True, "early")),
-    ("дүйсенбі 14:00-ге дейін", "mon", (None, "14:00", True, None)),
     ("жұма мүмкін болғанша ерте", "fri", (None, None, False, "early")),
 ])
 def test_the_router_turns_a_one_day_time_wish_into_a_day_window_not_a_plan_wide_time(ts, text, day, window):
