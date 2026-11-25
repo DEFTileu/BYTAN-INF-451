@@ -284,7 +284,7 @@ class DayWindowPref(BaseModel):
     latest_end: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
     hard: bool = Field(default=False, description="A hard window filters sections; a soft one costs points")
     bias: Optional[Literal["early", "late"]] = Field(
-        default=None, description="Tie-break only: among equally good timetables prefer classes earlier / later that day")
+        default=None, description="A small penalty (at most 2 a day), not a filter: early prefers the day's classes earlier, late prefers them later")
 
 
 class PlanPreferences(BaseModel):
@@ -454,7 +454,7 @@ Stage = Literal["courses", "timetable", "final"]
 class PenaltyItem(BaseModel):
     signal: Literal["soft_free_day", "soft_early_start", "soft_late_end", "gap", "missed_instructor",
                     "low_seats", "changed_section", "early_bias", "late_bias"]
-    weight: int = Field(description="0 for early_bias/late_bias: they only break ties between equal penalties")
+    weight: int
     count: int
     ref: Optional[str] = None
 

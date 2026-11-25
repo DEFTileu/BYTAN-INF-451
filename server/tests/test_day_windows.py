@@ -14,6 +14,7 @@ from bytan.domain.timetable import HardFilters, build_v2, bundles, measure
 from bytan.plan_service import PlanService, describe_op
 from bytan.schemas import (
     ChooseElectiveOp,
+    RemoveOp,
     Course,
     DayWindowInput,
     DayWindowPref,
@@ -81,30 +82,47 @@ def test_a_window_lifts_the_plan_wide_hard_time_on_its_day():
     assert not build_v2([c], lifted, limit=1, diagnose=False).unplaced
 
 
-def test_bias_breaks_a_tie_toward_the_earlier_or_later_section_and_shows_in_the_breakdown():
+def test_bias_moves_the_practice_earlier_or_later_and_shows_as_a_named_penalty():
     c = two_mondays()
+    choices = {"AAA": bundles(c)}
     _, ids = best([c], PlanPreferences())
-    assert ids == {"AAA-01N", "AAA-01P"}  # tie: the first id wins
+    assert ids == {"AAA-01N", "AAA-01P"}  # no wish: the first id wins
     early = PlanPreferences(day_windows=[win("mon", bias="early")])
     outcome, ids = best([c], early)
     assert ids == {"AAA-01N", "AAA-02P"}
     assert outcome.timetables[0].penalty == 0 and outcome.timetables[0].breakdown == []
-    later = [s for s in c.sections if s.id in ("AAA-01N", "AAA-01P")]
-    assert [(i.signal, i.weight, i.count) for i in measure(later, [], early, {}, None)[1]] == [("early_bias", 0, 2)]
-    assert [(i.signal, i.count) for i in measure(later, [], PlanPreferences(day_windows=[win("mon", bias="late")]),
-                                                 {}, None)[1]] == [("late_bias", 8)]
-    _, ids = best([c], PlanPreferences(day_windows=[win("mon", bias="late")]))
-    assert ids == {"AAA-01N", "AAA-01P"}
+    at_1030 = [s for s in c.sections if s.id in ("AAA-01N", "AAA-01P")]
+    penalty, breakdown, _ = measure(at_1030, [], early, choices, None)
+    assert (penalty, [(i.signal, i.weight, i.count) for i in breakdown]) == (2, [("early_bias", 1, 2)])
+    late = PlanPreferences(day_windows=[win("mon", bias="late")])
+    outcome, ids = best([c], late)
+    assert ids == {"AAA-01N", "AAA-01P"} and outcome.timetables[0].penalty == 0
+    at_0830 = [s for s in c.sections if s.id in ("AAA-01N", "AAA-02P")]
+    assert [(i.signal, i.count) for i in measure(at_0830, [], late, choices, None)[1]] == [("late_bias", 2)]
 
 
-def test_bias_never_outweighs_a_penalty():
+def test_bias_is_at_most_two_a_day_and_counts_only_against_a_courses_own_best_pick():
+    def far(code):
+        return course(code, sec(f"{code}-01N", "lecture", 9, ("tue", "13:30", "14:20"), children=[f"{code}-01P", f"{code}-02P"]),
+                      sec(f"{code}-01P", "practice", 9, ("mon", "08:30", "09:20")),
+                      sec(f"{code}-02P", "practice", 9, ("mon", "16:30", "17:20")))
+    a, b = far("AAA"), far("BBB")
+    choices = {"AAA": bundles(a), "BBB": bundles(b)}
+    prefs = PlanPreferences(day_windows=[win("mon", bias="early")])
+    both_late = [s for s in a.sections + b.sections if s.id.endswith(("N", "02P"))]
+    assert [(i.signal, i.count) for i in measure(both_late, [], prefs, choices, None)[1]] == [("early_bias", 2)]
+    both_early = [s for s in a.sections + b.sections if s.id.endswith(("N", "01P"))]
+    assert measure(both_early, [], prefs, choices, None)[0] == 0
+
+
+def test_bias_beats_a_gap_but_not_a_soft_early_start():
     c = two_mondays()
-    prefs = PlanPreferences(day_windows=[win("mon", earliest_start="10:00", bias="early")])
-    outcome, ids = best([c], prefs)
-    assert ids == {"AAA-01N", "AAA-01P"} and outcome.timetables[0].penalty == 0  # the 10:30 one breaks no window
+    soft_start = PlanPreferences(day_windows=[win("mon", earliest_start="10:00", bias="early")])
+    outcome, ids = best([c], soft_start)
+    assert ids == {"AAA-01N", "AAA-01P"} and outcome.timetables[0].penalty == 2  # 2 for the bias, not 3 for the early start
 
 
-def exhaustive_with_bias(courses, prefs):
+def exhaustive_best_penalty(courses, prefs):
     filters = HardFilters(prefs, set(), set())
     choices = {c.code: [b for b in bundles(c) if not filters.violations(c, b)] for c in courses}
     found = None
@@ -112,9 +130,8 @@ def exhaustive_with_bias(courses, prefs):
         chosen = [s for b in combo for s in b]
         if find_conflicts(chosen):
             continue
-        penalty, breakdown, _ = measure(chosen, [], prefs, choices, None)
-        key = (penalty, sum(i.count for i in breakdown if i.weight == 0))
-        found = key if found is None else min(found, key)
+        penalty = measure(chosen, [], prefs, choices, None)[0]
+        found = penalty if found is None else min(found, penalty)
     return found
 
 
@@ -127,16 +144,15 @@ WINDOWS = [
 
 
 @pytest.mark.parametrize("seed", range(24))
-def test_the_search_with_day_windows_equals_exhaustive_search_on_penalty_and_bias(seed):
+def test_the_search_with_day_windows_equals_exhaustive_search_on_the_total_penalty(seed):
     courses = instance(300 + seed, courses=3 + seed % 2, lectures=2, practices=2)
     prefs = PlanPreferences(day_windows=WINDOWS[seed % len(WINDOWS)], minimize_gaps=seed % 3 != 0)
-    expected = exhaustive_with_bias(courses, prefs)
+    expected = exhaustive_best_penalty(courses, prefs)
     outcome = build_v2(courses, prefs, limit=1, diagnose=False)
     assert outcome.search_complete
     if expected is None or outcome.unplaced:
         return
-    t = outcome.timetables[0]
-    assert (t.penalty, sum(i.count for i in t.breakdown if i.weight == 0)) == expected
+    assert outcome.timetables[0].penalty == expected
 
 
 def test_old_stored_state_and_preferences_without_day_windows_still_load():
@@ -191,20 +207,35 @@ MONDAY = [DayWindowInput(day="mon", latest_end="14:00", bias="early")]
 def test_a_monday_window_with_an_early_bias_puts_the_practice_at_08_30_on_the_owner_demo(owner):
     with SessionLocal() as db:
         service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
-        plain = choose_four(service, owner, gaps=False)
-        assert mde162(plain.view) == ["MDE162-04P"]  # equal penalty: the first id wins
+        plain = choose_four(service, owner)  # minimize_gaps on
+        assert mde162(plain.view) == ["MDE162-04P"]
     with SessionLocal() as db:
         service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
-        out = choose_four(service, owner, gaps=False, windows=MONDAY)
+        out = choose_four(service, owner, windows=MONDAY)
         assert mde162(out.view) == ["MDE162-08P"]
-        assert out.view.timetable.penalty == plain.view.timetable.penalty + 2  # the 18:30 practice ends after 14:00
+        assert {i.signal for i in out.view.timetable.breakdown} >= {"soft_late_end", "gap"}
+        assert "early_bias" not in {i.signal for i in out.view.timetable.breakdown}
 
 
-def test_the_bias_is_only_a_tie_break_so_a_gap_period_still_keeps_the_practice_at_10_30(owner):
+def test_a_change_of_wishes_rebuilds_fresh_and_moves_a_placed_section(owner):
     with SessionLocal() as db:
         service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
-        out = choose_four(service, owner, gaps=True, windows=MONDAY)  # 08:30 would add one gap period on Monday
-        assert mde162(out.view) == ["MDE162-04P"]
+        first = choose_four(service, owner)
+        assert mde162(first.view) == ["MDE162-04P"]
+        out = service.apply("s5", [SetPreferencesOp(day_windows=MONDAY)], "student", first.view.version)
+        assert mde162(out.view) == ["MDE162-08P"]
+        # Any other op is sticky again: removing a course leaves MDE162 where it is.
+        after = service.apply("s5", [RemoveOp(code="INF376")], "student", out.view.version)
+        assert [r.status for r in after.results] == ["applied"] and mde162(after.view) == ["MDE162-08P"]
+
+
+def test_a_pin_set_before_the_change_of_wishes_survives_it(owner):
+    with SessionLocal() as db:
+        service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
+        first = choose_four(service, owner)
+        pinned = service.apply("s5", [PinOp(section_id="MDE162-04P")], "student", first.view.version)
+        out = service.apply("s5", [SetPreferencesOp(day_windows=MONDAY)], "student", pinned.view.version)
+        assert [r.status for r in out.results] == ["applied"] and mde162(out.view) == ["MDE162-04P"]
 
 
 def test_preview_returns_the_result_of_apply_and_leaves_the_stored_plan_untouched(owner):

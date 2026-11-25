@@ -531,7 +531,7 @@ def apply_ops(state: PlanState, ops: list[PlanOp], ctx: PlanContext, actor: Acto
         new.version += 1
         return OpsOutcome(new, results, True)
     _after_plan_change(new)
-    build = rebuild(new, ctx, now)
+    build = rebuild(new, ctx, now, sticky=not any(r.op == "set_preferences" for r in applied))
     return OpsOutcome(new, results, True, build, plan_changed=True)
 
 
@@ -562,14 +562,18 @@ def _kept(state: PlanState, ctx: PlanContext) -> set[str]:
     return {r.section_id for r in state.final.rows if not r.registered and r.section_id in index}
 
 
-def rebuild(state: PlanState, ctx: PlanContext, now: datetime) -> BuildOutcome | None:
-    """Repair the stored timetable in place; a preview term has no sections, so nothing is built."""
+def rebuild(state: PlanState, ctx: PlanContext, now: datetime, sticky: bool = True) -> BuildOutcome | None:
+    """Repair the stored timetable in place; a preview term has no sections, so nothing is built.
+
+    `sticky=False` builds as if fresh (no penalty for moving sections), for a change of wishes: the student
+    asked for a different timetable, so staying put must not win. Pins and an up-to-date checklist still hold.
+    """
     if not ctx.live:
         return None
     current = state.timetable.section_ids
     outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
-                       pins=set(state.pins), keep=_kept(state, ctx), current=current,
-                       mode="repair" if current else "fresh", limit=1, slots=_slot_map(state, ctx))
+                       pins=set(state.pins), keep=_kept(state, ctx), current=current if sticky else None,
+                       mode="repair" if current and sticky else "fresh", limit=1, slots=_slot_map(state, ctx))
     if outcome.timetables:
         ids = outcome.timetables[0].section_ids
     elif current and not outcome.search_complete:

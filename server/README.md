@@ -105,12 +105,11 @@ Per-day time windows. `PlanPreferences.day_windows: DayWindowPref[]` (`day`, `ea
 whole list (a day listed twice keeps its last entry), and `clear` accepts `"day_windows"`. A day with a window answers
 to that window alone: the plan-wide `earliest_start`/`latest_end` do not apply on it. A hard window filters sections
 (diagnostics name it `day_window`, relaxation `kind: "day_window"`, `ref` the weekday); a soft one costs
-`soft_early_start` / `soft_late_end` for that day only. `bias` is a tie-break: among timetables with the same
-penalty the planner prefers the one with classes earlier (`early`: sum of class start periods after P1) or later
-(`late`: sum of periods between class end and the last period) on that day. It appears in `breakdown` as
-`early_bias` / `late_bias` with `weight: 0` and is not part of `penalty`. Preferences changed by an op rebuild the
-timetable with a repair penalty (5 per moved section), so a bias moves an already placed section only through a pin
-or a fresh build.
+`soft_early_start` / `soft_late_end` for that day only. `bias` is a small penalty (`early_bias` / `late_bias`, weight 1,
+at most 2 a day): the periods by which the day's classes sit later (`early`) or earlier (`late`) than each course's own
+best pick on that day, so it beats a gap period (1) but never an early start (3) or a free day (4). A change of wishes
+(`set_preferences` that changes something) rebuilds the timetable fresh, without the repair penalty of 5 per moved
+section; pins and an up-to-date checklist still hold. Every other op keeps the placed sections where they are.
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.
