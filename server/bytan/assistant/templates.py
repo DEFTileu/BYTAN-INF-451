@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from bytan.domain.plan import normalize_time
 from bytan.schemas import OpResult, PlanIssue, PlanPreferences, PlanView, StepItem, Term
 
 KK_LETTERS = re.compile("[әғқңөұүһі]", re.I)
@@ -56,6 +57,8 @@ S: dict[str, dict[str, str]] = {
         "q_next_step": "С чего начнём?",
         "q_choose_term": "Какой семестр показать?",
         "q_clarify_course": "Какой курс ты имеешь в виду?",
+        "q_win_until": "{day}: до какого времени нужно закончить?", "q_win_day": "Для какого дня это?",
+        "o_win_until": "{day}: до {time}", "o_win_early": "{day}: как можно раньше", "o_win_late": "{day}: как можно позже",
         "q_choose_elective": "Какой электив выбрать для слота {group}?",
         "q_choose_alternative": "Какой вариант расписания взять?",
         "q_pick_section": "Какую секцию закрепить: {code}, {kind}?",
@@ -154,6 +157,9 @@ S: dict[str, dict[str, str]] = {
         "p_hard": "жёстко", "p_soft": "желательно", "p_gaps_on": "меньше окон", "p_gaps_off": "окна не важны",
         "p_avoid": "без преподавателя {names}", "p_prefer": "лучше преподаватель {names}", "p_interests": "интересы: {tags}",
         "p_cleared": "сброшено: {keys}",
+        "p_day": "{day}: {what}", "p_bias_early": "лучше как можно раньше", "p_bias_late": "лучше как можно позже",
+        "tt_moved": "Расписание изменилось: {what}.", "tt_in": "теперь {ids}", "tt_out": "ушло {ids}",
+        "tt_same": "Расписание не изменилось: секции остались теми же. Если нужна другая секция, могу закрепить её.",
         "m_option": "Вариант {id}",
         "m_live": "регистрация идёт", "m_preview": "предпросмотр", "m_credits": "{n} кр", "m_gaps": "окон: {n}", "m_days": "дней: {n}",
         "lbl_fewest_gaps": "меньше окон", "lbl_fewest_days": "меньше дней в университете", "lbl_free_day": "свободная {day}",
@@ -173,6 +179,8 @@ S: dict[str, dict[str, str]] = {
         "q_next_step": "Where should we start?",
         "q_choose_term": "Which semester should I show?",
         "q_clarify_course": "Which course do you mean?",
+        "q_win_until": "{day}: until what time should classes end?", "q_win_day": "Which day is this for?",
+        "o_win_until": "{day}: by {time}", "o_win_early": "{day}: as early as possible", "o_win_late": "{day}: as late as possible",
         "q_choose_elective": "Which elective for the slot {group}?",
         "q_choose_alternative": "Which timetable option do you want?",
         "q_pick_section": "Which section should I pin: {code}, {kind}?",
@@ -271,6 +279,9 @@ S: dict[str, dict[str, str]] = {
         "p_hard": "hard", "p_soft": "preferred", "p_gaps_on": "fewer gaps", "p_gaps_off": "gaps do not matter",
         "p_avoid": "not with {names}", "p_prefer": "prefer {names}", "p_interests": "interests: {tags}",
         "p_cleared": "cleared: {keys}",
+        "p_day": "{day}: {what}", "p_bias_early": "as early as possible", "p_bias_late": "as late as possible",
+        "tt_moved": "The timetable changed: {what}.", "tt_in": "now {ids}", "tt_out": "gone {ids}",
+        "tt_same": "The timetable did not change: the sections stayed the same. If you want another section, I can pin it.",
         "m_option": "Option {id}",
         "m_live": "registration open", "m_preview": "preview", "m_credits": "{n} cr", "m_gaps": "gaps: {n}", "m_days": "days: {n}",
         "lbl_fewest_gaps": "fewest gaps", "lbl_fewest_days": "fewest days on campus", "lbl_free_day": "{day} free",
@@ -290,6 +301,8 @@ S: dict[str, dict[str, str]] = {
         "q_next_step": "Неден бастаймыз?",
         "q_choose_term": "Қай семестрді көрсетейін?",
         "q_clarify_course": "Қай курсты айтасың?",
+        "q_win_until": "{day}: сабақ қай уақытқа дейін бітуі керек?", "q_win_day": "Бұл қай күнге қатысты?",
+        "o_win_until": "{day}: {time}-ге дейін", "o_win_early": "{day}: мүмкін болғанша ерте", "o_win_late": "{day}: мүмкін болғанша кеш",
         "q_choose_elective": "{group} слоты үшін қай элективті таңдаймыз?",
         "q_choose_alternative": "Кестенің қай нұсқасын аламыз?",
         "q_pick_section": "Қай секцияны бекітейін: {code}, {kind}?",
@@ -388,6 +401,9 @@ S: dict[str, dict[str, str]] = {
         "p_hard": "қатаң", "p_soft": "қалау", "p_gaps_on": "терезе аз", "p_gaps_off": "терезе маңызды емес",
         "p_avoid": "{names} оқытушысыз", "p_prefer": "{names} оқытушысы артық", "p_interests": "қызығушылық: {tags}",
         "p_cleared": "тазаланды: {keys}",
+        "p_day": "{day}: {what}", "p_bias_early": "мүмкін болғанша ерте", "p_bias_late": "мүмкін болғанша кеш",
+        "tt_moved": "Кесте өзгерді: {what}.", "tt_in": "енді {ids}", "tt_out": "кетті {ids}",
+        "tt_same": "Кесте өзгерген жоқ: секциялар сол күйінде қалды. Басқа секция керек болса, оны бекітіп беремін.",
         "m_option": "{id} нұсқасы",
         "m_live": "тіркеу ашық", "m_preview": "алдын ала көрініс", "m_credits": "{n} кр", "m_gaps": "терезе: {n}", "m_days": "күн: {n}",
         "lbl_fewest_gaps": "терезе аз", "lbl_fewest_days": "университетте күн аз", "lbl_free_day": "{day} бос",
@@ -418,6 +434,25 @@ def day_name(lang: str, day: str) -> str:
     return DAYS_FULL[lang][day]
 
 
+def window_phrase(lang: str, w: Any) -> str:
+    """One day's window ('понедельник: конец не позже 14:00 (желательно), лучше как можно раньше'): only the scope
+    it was stored with, so a wish about one day never reads as a plan-wide one."""
+    mode = t(lang, "p_hard" if w.hard else "p_soft")
+    parts = [t(lang, key, time=normalize_time(raw) or raw, mode=mode)
+             for key, raw in (("p_earliest", w.earliest_start), ("p_latest", w.latest_end)) if raw]
+    if w.bias:
+        parts.append(t(lang, f"p_bias_{w.bias}"))
+    return t(lang, "p_day", day=day_name(lang, w.day), what=join(parts))
+
+
+def timetable_moved(lang: str, added: list[str], removed: list[str]) -> str:
+    """What a change of wishes did to the timetable, from the plan diff; or plainly that it did nothing."""
+    if not added and not removed:
+        return t(lang, "tt_same")
+    what = join([*([t(lang, "tt_in", ids=join(added))] if added else []), *([t(lang, "tt_out", ids=join(removed))] if removed else [])])
+    return t(lang, "tt_moved", what=what)
+
+
 def pref_phrases(lang: str, prefs: PlanPreferences) -> list[str]:
     """The wishes as short phrases, in the student's language."""
     out = []
@@ -426,6 +461,7 @@ def pref_phrases(lang: str, prefs: PlanPreferences) -> list[str]:
     for key, pref in (("p_earliest", prefs.earliest_start), ("p_latest", prefs.latest_end)):
         if pref:
             out.append(t(lang, key, time=pref.time, mode=t(lang, "p_hard" if pref.hard else "p_soft")))
+    out.extend(window_phrase(lang, w) for w in prefs.day_windows)
     out.append(t(lang, "p_gaps_on" if prefs.minimize_gaps else "p_gaps_off"))
     if prefs.avoid_instructors:
         out.append(t(lang, "p_avoid", names=join(prefs.avoid_instructors)))
@@ -480,6 +516,7 @@ def _op_prefs(lang: str, op: Any) -> list[str]:
     for key, pref in (("p_earliest", op.earliest_start), ("p_latest", op.latest_end)):
         if pref:
             parts.append(t(lang, key, time=pref.time, mode=t(lang, "p_hard" if pref.hard else "p_soft")))
+    parts.extend(window_phrase(lang, w) for w in op.day_windows or [])
     if op.minimize_gaps is not None:
         parts.append(t(lang, "p_gaps_on" if op.minimize_gaps else "p_gaps_off"))
     if op.avoid_instructors:

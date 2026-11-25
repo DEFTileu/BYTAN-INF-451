@@ -5,9 +5,10 @@ scenario; the live layer (tests/evals/test_live_evals.py) hands the same scenari
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Any
 import yaml
 from pydantic import TypeAdapter
 
+from bytan import demo_v2
 from bytan.assistant import llm
 from bytan.assistant.contract import ActionV2, Frame, SendMessageV2
 from bytan.assistant.runtime import Env
@@ -28,6 +30,7 @@ from bytan.schemas import PlanOp, PlanView
 
 SCENARIOS = Path(__file__).parent / "scenarios"
 NOW = datetime(2027, 8, 12, 10, 0, tzinfo=UTC)
+OWNER_DATA = Path(__file__).resolve().parents[2] / "bytan" / "data" / "demo_owner.json"
 OP = TypeAdapter(PlanOp)
 
 
@@ -128,7 +131,24 @@ def substitute(value: Any, view: PlanView) -> Any:
     return value.replace("$repair", view.repair.id) if isinstance(value, str) and view.repair else value
 
 
+@contextlib.contextmanager
+def _demo_data(name: str | None) -> Iterator[None]:
+    """`demo: owner` runs a scenario on the owner's real Fall 2026 sections instead of the synthetic demo."""
+    saved = demo_v2.DATA
+    if name == "owner":
+        demo_v2.DATA = OWNER_DATA
+    try:
+        yield
+    finally:
+        demo_v2.DATA = saved
+
+
 def run_scenario(db, scenario: dict[str, Any], provider_factory=None) -> Run:
+    with _demo_data(scenario.get("demo")):
+        return _run_scenario(db, scenario, provider_factory)
+
+
+def _run_scenario(db, scenario: dict[str, Any], provider_factory=None) -> Run:
     account = Account(email="eval@example.com", program="Information Systems", year=3, credit_limit=21,
                       source="email", language=scenario.get("account_language", "en"))
     db.add(account)
@@ -260,6 +280,18 @@ def _check_plan(run: Run, plan: dict[str, Any]) -> None:
         found = (pref.time, pref.hard) if pref else None
         want = (plan["earliest_start"]["time"], plan["earliest_start"]["hard"])
         assert found == want, f"earliest start (time, hard) is {found}, expected {want}"
+    for want in plan.get("day_windows", []):
+        got = next((w for w in prefs.day_windows if w.day == want["day"]), None)
+        assert got and all(getattr(got, k) == v for k, v in want.items()), \
+            f"window of {want['day']} is {got}, expected {want}; windows: {prefs.day_windows}"
+    if plan.get("no_plan_wide_times"):
+        assert prefs.earliest_start is None and prefs.latest_end is None, \
+            f"a plan-wide time is set: start {prefs.earliest_start}, end {prefs.latest_end}"
+    sections = view.timetable.section_ids if view.timetable else []
+    for sid in plan.get("sections_include", []):
+        assert sid in sections, f"{sid} is not in the timetable: {sections}"
+    for sid in plan.get("sections_exclude", []):
+        assert sid not in sections, f"{sid} is in the timetable: {sections}"
     issues = sorted({i.code for i in view.issues})
     for code in plan.get("issues_include", []):
         assert code in issues, f"issue {code} missing; issues: {issues}"

@@ -11,7 +11,7 @@ from typing import Any
 
 from bytan.assistant import clicks, questions
 from bytan.assistant.runtime import ToolOut, TurnState
-from bytan.assistant.templates import S, join, t
+from bytan.assistant.templates import S, day_name, join, t
 from bytan.assistant.tools_v2 import execute
 from bytan.domain.electives import tags_for
 
@@ -20,6 +20,16 @@ DAYS = {"mon": r"понедельник|\bпн\b|monday|\bmon\b|дүйсенбі
         "wed": r"сред[ауы]|\bср\b|wednesday|\bwed\b|сәрсенбі", "thu": r"четверг|\bчт\b|thursday|\bthu\b|бейсенбі",
         "fri": r"пятниц|\bпт\b|friday|\bfri\b|жұма", "sat": r"суббот|\bсб\b|saturday|\bsat\b|(?<!\w)сенбі"}
 SOFT = re.compile(r"желательно|лучше|по возможности|if possible|prefer|мүмкін болса|жақсы болар", re.I)
+# A time wish about one day. The hour group is (h)(:mm)?; Kazakh puts the word after the time.
+_T = r"(\d{1,2})(?:[:.](\d{2}))?"
+LATEST = [re.compile(rf"(?<!\w)(?:не позже|до|by|(?<!not )before|until|not (?:later|after)(?: than)?)\s*{_T}"),
+          re.compile(rf"{_T}(?:-?\w{{1,2}})?\s*дейін")]
+EARLIEST = [re.compile(rf"(?<!\w)(?:не раньше|после|not (?:before|earlier than)|(?<!not )after)\s*{_T}"),
+            re.compile(rf"{_T}\s*(?:-?дан|-?ден)\s*ерте емес")]
+EARLY = re.compile(r"по\s?раньше|(?<!\w)раньше(?!\w)|(?<!\w)earl(?:y|ier)(?!\w)|(?<!\w)ерте(?!\w)")
+LATE = re.compile(r"по\s?позже|(?<!\w)позже(?!\w)|(?<!\w)lat(?:e|er)(?!\w)|(?<!\w)кеш(?!\w)")
+WHY = re.compile(r"чтобы|что бы|на работу|для работы|потому|so (?:that )?i\b|to (?:go|get|make)|for work|because|\bwork\b|жұмысқа")
+CLASSES = re.compile(r"\bпар[аыуе]?\b|занят|\bclasses\b|\blessons?\b|\blectures?\b|лекци|расписан|timetable|сабақ")
 INTENTS = [
     ("register", r"зарегистрир|запиши меня|register me|enrol+ me|sign me up|тіркеп бер|тіркей сал"),
     ("undo", r"отмени\s+(?:последнее изменение|последнее действие|последний шаг)|"
@@ -214,6 +224,9 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
         call("set_preferences", free_days=[{"day": d, "hard": hard} for d, hard in by_day.items()])
         return True
 
+    if _windows(ts, call, low, bool(free)):
+        return True
+
     start = re.search(r"не раньше\s*(\d{1,2})(?:[:.](\d{2}))?|not (?:before|earlier than)\s*(\d{1,2})(?:[:.](\d{2}))?"
                       r"|(\d{1,2})(?:[:.](\d{2}))?\s*(?:-?дан|-?ден)\s*ерте емес", low)
     add_day = bool(re.search(r"too|also|and\b|тоже|ещё|также|тағы|\badd\b|добав", low))
@@ -230,6 +243,53 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
         minutes = next((g for g in start.groups()[1::2] if g), "00")
         args["earliest_start"] = {"time": f"{int(hour):02d}:{minutes}", "hard": hard}
     call("set_preferences", **args)  # with diagnostics, the tool itself offers the concessions
+    return True
+
+
+def _bound(patterns: list[re.Pattern], low: str) -> tuple[str | None, str]:
+    """The first 'до 14:00' style time among the patterns as HH:MM, with the words it was read from."""
+    for pattern in patterns:
+        m = pattern.search(low)
+        if m and int(m.group(1)) <= 23:
+            return f"{int(m.group(1)):02d}:{m.group(2) or '00'}", m.group(0)
+    return None, ""
+
+
+def _windows(ts: TurnState, call, low: str, free: bool) -> bool:
+    """A time wish about ONE day is a day window, never a plan-wide time. When the day is missing, or "earlier" may
+    mean a deadline or "as early as possible", the router asks instead of guessing."""
+    end, end_words = _bound(LATEST, low)
+    start, start_words = _bound(EARLIEST, low)
+    rest = low
+    for words in (end_words, start_words):
+        rest = rest.replace(words, " ") if words else rest
+    early, late = bool(EARLY.search(rest)), bool(LATE.search(rest))
+    days = [d for d, p in DAYS.items() if re.search(p, low)]
+    if not (end or start or early or late) or (free and days):  # a free day with a time: the plan-wide path below
+        return False
+    lang, clarify = ts.lang, lambda title, labels: ts.ask(questions.build(ts, "clarify", None, title, labels))
+    if not days:
+        tt = (ts.view or ts.current_view()).timetable
+        known = tt.metrics.days if tt else []
+        if start or not CLASSES.search(low) or len(known) < 2:  # "не раньше 10" alone is the plan-wide start
+            return False
+        key, time = ("o_win_until", end) if end else ("o_win_early", None) if early else ("o_win_late", None)
+        clarify(t(lang, "q_win_day"), [t(lang, key, day=day_name(lang, d).capitalize(), time=time) for d in known[:4]])
+        return True
+    if (early and late) or (len(days) > 1 and not (end or start) and WHY.search(low)):
+        ts.say(t(lang, "help"))
+        return True
+    if (early or late) and not (end or start) and WHY.search(low):
+        day = day_name(lang, days[0]).capitalize()
+        clarify(t(lang, "q_win_until", day=day), [t(lang, "o_win_until", day=day, time="12:00"),
+                                                  t(lang, "o_win_until", day=day, time="14:00"),
+                                                  t(lang, "o_win_early" if early else "o_win_late", day=day)])
+        return True
+    bounds: dict[str, Any] = {k: v for k, v in (("earliest_start", start), ("latest_end", end)) if v}
+    if bounds:
+        bounds["hard"] = not SOFT.search(low)
+    call("set_preferences", day_windows=[{"day": d, **bounds, **({"bias": "early" if early else "late"} if early or late else {})}
+                                         for d in days])
     return True
 
 
