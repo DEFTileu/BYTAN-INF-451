@@ -168,6 +168,9 @@ class Facts:
         for pref in (view.preferences.earliest_start, view.preferences.latest_end):
             if pref:
                 self.time(pref.time, source)
+        for w in view.preferences.day_windows:
+            self.time(w.earliest_start, source)
+            self.time(w.latest_end, source)
         self.credits(view.credits, source)
         self.credits(view.credit_limit, source)
         self.plan_credits = view.credits

@@ -16,19 +16,20 @@ from typing import Annotated, Any, Callable, Literal, Optional
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from bytan.assistant import cards, questions, templates
+from bytan.assistant.context import window_text
 from bytan.assistant.contract import Purpose, SourceCard
 from bytan.assistant.facts import COURSE_RE, SECTION_RE, STATUS_VERDICT, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
 from bytan.assistant.templates import join, step_phrase, t
 from bytan.domain.electives import tags_for
 from bytan.domain.grades import gpa
-from bytan.domain.plan import plan_slots, step_text
+from bytan.domain.plan import normalize_time, plan_slots, step_text
 from bytan.domain.term import last_final_semester, next_semester
 from bytan.plan_service import PlanError, describe_op
 from bytan.schemas import (
-    AddOp, ChooseElectiveOp, ClearElectiveOp, CourseFacts, CourseSections, FreeDayPref, InterestTag, OpResult, PinOp,
-    PlanOp, PlanOpsResult, PlanView, RemoveOp, RestoreOp, Section, SetPreferencesOp, SkipSlotOp, TimeInput, UnpinOp,
-    Weekday,
+    AddOp, ChooseElectiveOp, ClearElectiveOp, CourseFacts, CourseSections, DayWindowInput, DayWindowPref, FreeDayPref,
+    InterestTag, OpResult, PinOp, PlanOp, PlanOpsResult, PlanView, RemoveOp, RestoreOp, Section, SetPreferencesOp,
+    SkipSlotOp, TimeInput, UnpinOp, Weekday,
 )
 
 log = logging.getLogger(__name__)
@@ -103,17 +104,36 @@ class TimePrefIn(Strict):
     hard: bool = Field(description="true for 'not earlier than', 'must'; false only when softened")
 
 
+class DayWindowIn(Strict):
+    day: Weekday
+    earliest_start: Optional[str] = Field(default=None, max_length=8, description="HH:MM; '10' and '10.30' are read too")
+    latest_end: Optional[str] = Field(default=None, max_length=8, description="HH:MM; '10' and '10.30' are read too")
+    hard: Optional[bool] = Field(default=None, description="true for a limit that must hold ('not later than', 'must'), "
+                                 "false when softened; leave out to keep what the day already has (or soft for a new one)")
+    bias: Optional[Literal["early", "late"]] = Field(default=None, description="'as early/late as possible' on that day: "
+                                                     "a small preference, never a limit")
+
+    @model_validator(mode="after")
+    def _something(self) -> "DayWindowIn":
+        if not (self.earliest_start or self.latest_end or self.bias):
+            raise ValueError("give earliest_start, latest_end or bias for the day")
+        return self
+
+
 class SetPreferencesIn(Strict):
     free_days: Optional[list[DayPrefIn]] = Field(default=None, max_length=6, description="Replaces the free days")
-    earliest_start: Optional[TimePrefIn] = None
-    latest_end: Optional[TimePrefIn] = None
+    earliest_start: Optional[TimePrefIn] = Field(default=None, description="For every day; a wish about one day is a day window")
+    latest_end: Optional[TimePrefIn] = Field(default=None, description="For every day; a wish about one day is a day window")
+    day_windows: Optional[list[DayWindowIn]] = Field(
+        default=None, max_length=6, description="Times for ONE weekday, merged into the windows <state> already has: only "
+        "the days and fields you give change. With clear=['day_windows'] the list is exactly what you give")
     minimize_gaps: Optional[bool] = None
     avoid_instructors: Optional[list[str]] = Field(default=None, max_length=5)
     prefer_instructors: Optional[list[str]] = Field(default=None, max_length=5)
     interests: Optional[list[InterestTag]] = Field(default=None, max_length=6, description="Only what the student says "
                                                    "they like ('мне интересно', 'I like'); never for 'add a course'")
-    clear: list[Literal["free_days", "earliest_start", "latest_end", "avoid_instructors", "prefer_instructors",
-                        "interests"]] = Field(default_factory=list, description="Wishes to drop")
+    clear: list[Literal["free_days", "earliest_start", "latest_end", "day_windows", "avoid_instructors",
+                        "prefer_instructors", "interests"]] = Field(default_factory=list, description="Wishes to drop")
 
     @model_validator(mode="after")
     def _something(self) -> "SetPreferencesIn":
@@ -232,6 +252,8 @@ def _hint(model: type[BaseModel]) -> str:
                       ensure_ascii=False)
 
 
+OFFERED_TIME = re.compile(r"(?<!\w)(?:до|после|by|until|before|after|not\s+(?:later|earlier)\s+than|не\s+(?:позже|раньше))\s*"
+                          r"(?:[01]?\d|2[0-3]):[0-5]\d", re.I)
 CODE_IN_TITLE = re.compile(f"{SECTION_RE.pattern}|{COURSE_RE.pattern}")
 
 
@@ -364,6 +386,7 @@ def _action(op: PlanOp) -> str:
     for key, pref in (("start >=", op.earliest_start), ("end <=", op.latest_end)):
         if pref:
             parts.append(f"{key} {pref.time} ({'hard' if pref.hard else 'soft'})")
+    parts.extend(window_text(w) for w in op.day_windows or [])
     if op.minimize_gaps is not None:
         parts.append("minimize gaps" if op.minimize_gaps else "gaps do not matter")
     if op.avoid_instructors:
@@ -706,22 +729,33 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
     return ToolOut(data=data, view=view)
 
 
-@tool(SetPreferencesIn, "Set timetable wishes. Hard means 'without', 'not earlier than', 'must', 'no classes on' and a "
-                        "day said to be free ('пятница свободна'); soft only when softened ('preferably', 'if "
-                        "possible'). Only the given keys change. The timetable is rebuilt by itself. When the "
-                        "wishes cannot be met the result has diagnostics, and the server shows the student the "
-                        "concessions to pick from.")
+@tool(SetPreferencesIn, "Set timetable wishes. Hard means 'without', 'not earlier than', 'not later than', 'must', 'no "
+                        "classes on' and a day said to be free ('пятница свободна'); soft only when softened "
+                        "('preferably', 'if possible'). Only the given keys change. A wish about ONE day is a day "
+                        "window, never earliest_start/latest_end (those are for every day): 'в понедельник пораньше' "
+                        "-> day_windows=[{day:'mon', bias:'early'}]; 'в пятницу не позже 14:00' -> "
+                        "day_windows=[{day:'fri', latest_end:'14:00', hard:true}]; 'во вторник не раньше 10, это "
+                        "обязательно' -> day_windows=[{day:'tue', earliest_start:'10:00', hard:true}]. Give only the "
+                        "day you change: the windows of other days in <state> are kept. The timetable is rebuilt by "
+                        "itself; `effective` says what was stored and `moved` which sections changed. When the wishes "
+                        "cannot be met the result has diagnostics, and the server shows the student the concessions "
+                        "to pick from.")
 def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
+    windows = shown = None
+    if args.day_windows is not None:
+        windows, shown = _merge_windows((ts.view or ts.current_view()).preferences.day_windows, args.day_windows,
+                                        "day_windows" in args.clear)
     op = SetPreferencesOp(
         free_days=None if args.free_days is None else [FreeDayPref(day=d.day, hard=d.hard) for d in args.free_days],
         earliest_start=TimeInput(time=args.earliest_start.time, hard=args.earliest_start.hard) if args.earliest_start else None,
         latest_end=TimeInput(time=args.latest_end.time, hard=args.latest_end.hard) if args.latest_end else None,
-        minimize_gaps=args.minimize_gaps, avoid_instructors=args.avoid_instructors,
+        day_windows=windows, minimize_gaps=args.minimize_gaps, avoid_instructors=args.avoid_instructors,
         prefer_instructors=args.prefer_instructors, interests=args.interests, clear=args.clear)
     result = _apply(ts, [op])
     r = result.results[0]
     changed = _changed(result)
-    _record(ts, [op], result.results, changed)
+    stored = op.model_copy(update={"day_windows": shown})  # the sentence and the history name what changed, not every window
+    _record(ts, [stored], result.results, changed)
     view = result.view
     if r.status == "rejected":
         return ToolOut("validation_error", r.message or "the wishes were not accepted", view=view,
@@ -729,9 +763,36 @@ def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
     data: dict[str, Any] = {"preferences": view.preferences.model_dump(mode="json", exclude_defaults=False),
                             "interests": view.interests, "timetable": timetable_summary(view, changed),
                             "credits": view.credits}
+    if r.status == "applied":
+        data["effective"] = _action(stored)
+        if view.timetable is not None and _rescored(op):
+            moved = {"added": result.diff.sections_added, "removed": result.diff.sections_removed}
+            data["moved"] = moved
+            ts.say(templates.timetable_moved(ts.lang, moved["added"], moved["removed"]))
     if view.diagnostics and view.unplaced:
         data["diagnostics"] = _diagnostics(view)
     return ToolOut(data=data, view=view)
+
+
+def _rescored(op: SetPreferencesOp) -> bool:
+    """Does the op change a wish the timetable is built from (not just the interests)?"""
+    return any(v not in (None, []) for k, v in op.model_dump(exclude={"op", "interests", "clear"}).items()) \
+        or any(c != "interests" for c in op.clear)
+
+
+def _window_sig(w: DayWindowInput | DayWindowPref) -> tuple:
+    return (w.day, *(normalize_time(x) or x if x else None for x in (w.earliest_start, w.latest_end)), w.hard, w.bias)
+
+
+def _merge_windows(stored: list[DayWindowPref], given: list[DayWindowIn], replace: bool) -> tuple[list[DayWindowInput], list[DayWindowInput]]:
+    """The whole list the op sets (the student's windows plus this change: a day given again keeps the fields it was
+    not given), and those of it that differ from what was stored. `replace`: only what was given."""
+    by_day = {} if replace else {w.day: DayWindowInput(**w.model_dump()) for w in stored}
+    for g in given:
+        by_day[g.day] = DayWindowInput(**{**by_day[g.day].model_dump(), **g.model_dump(exclude_none=True)}) \
+            if g.day in by_day else DayWindowInput(**g.model_dump(exclude_none=True))
+    before = {w.day: _window_sig(w) for w in stored}
+    return list(by_day.values()), [w for w in by_day.values() if _window_sig(w) != before.get(w.day)]
 
 
 def _diagnostics(view: PlanView) -> dict[str, Any]:
@@ -871,15 +932,18 @@ def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
 
 
 @tool(AskQuestionIn, "Ask the student to decide, with buttons. Pick a purpose; the server fills in the options "
-                     "(clarify is the only one where you give 2-4 short labels, copied from find_courses when the "
-                     "student's course name matches several). choose_term: any wish to look at or plan another "
+                     "(clarify is the only one where you give 2-4 short labels: copied from find_courses when the "
+                     "student's course name matches several, or the readings of a wish that could mean different "
+                     "constraints). choose_term: any wish to look at or plan another "
                      "semester. Not needed for relax (after diagnostics) and pick_section (after get_sections of a "
                      "course in the plan): the server asks those itself.")
 def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:
     labels = [o.label for o in args.options] if args.options else None
     q = questions.build(ts, args.purpose, args.ref, args.title, labels)
-    # What the model wrote for a card is checked like its sentences (§8.9).
-    if not all(check(text, ts.facts).ok for text in [args.title, *(labels or [])]):
+    # What the model wrote for a card is checked like its sentences (§8.9). A time offered as a choice ("до 12:00")
+    # is a proposal, not a claim about the data.
+    offered = (lambda text: OFFERED_TIME.sub("", text)) if args.purpose == "clarify" else (lambda text: text)
+    if not all(check(offered(text), ts.facts).ok for text in [args.title, *(labels or [])]):
         ts.violations += 1
         log.warning("fact_check_violation kinds=question")
         return ToolOut("validation_error", "The question was not shown: it names data the server cannot confirm.", stop=True)
