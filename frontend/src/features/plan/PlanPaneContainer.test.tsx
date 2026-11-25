@@ -399,12 +399,18 @@ describe('course lookups', () => {
     const PRACTICE = { name: 'INF351 practice, Wednesday 13:30–15:20, room B-204' }
     const previewOf = (id: string) => ({ name: `Посмотреть секцию ${id} на сетке` })
     const previewCalls = () => calls('/api/plan/preview')
+    /** The server answers a dry run against the version it was asked about. */
+    const answer: Handler = (url, init) =>
+      reply({
+        ...PIN_PREVIEW,
+        view: { ...PIN_PREVIEW.view, version: bodyOf([url, init]).expected_version },
+      })
     const previewed = (call: [string, RequestInit?] | undefined) =>
       bodyOf(call).ops[0].section_id as string
 
     beforeEach(() => {
       routes['/api/plan/sections/INF351?term=s5'] = () => reply(COURSE_SECTIONS.INF351)
-      routes['/api/plan/preview?term=s5'] = () => reply(PIN_PREVIEW)
+      routes['/api/plan/preview?term=s5'] = answer
     })
 
     async function openPanel() {
@@ -447,7 +453,7 @@ describe('course lookups', () => {
       routes['/api/plan/preview?term=s5'] = (url, init) =>
         previewed([url, init]) === 'INF351-02P'
           ? new Promise<Response>((resolve) => (finishFirst = resolve))
-          : reply(PIN_PREVIEW)
+          : answer(url, init)
       const panel = within(await openPanel())
       await userEvent.click(await panel.findByRole('button', previewOf('INF351-02P')))
       await waitFor(() => expect(previewCalls()).toHaveLength(1))
@@ -476,13 +482,23 @@ describe('course lookups', () => {
       expect(bodyOf(previewCalls()[1]).expected_version).toBe(2)
     })
 
+    it('treats an answer about another plan version as a failure and reloads the plan', async () => {
+      routes['/api/plan/preview?term=s5'] = () =>
+        reply({ ...PIN_PREVIEW, view: { ...PIN_PREVIEW.view, version: 7 } })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Не удалось посмотреть расписание')).toBeInTheDocument()
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      await waitFor(() => expect(calls('/api/plan?term=s5').length).toBeGreaterThan(1))
+    })
+
     it('says it could not preview and retries on request', async () => {
       routes['/api/plan/preview?term=s5'] = () => reply({ error: 'internal', message: 'x' }, 500)
       const panel = within(await openPanel())
       await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
       expect(await panel.findByText('Не удалось посмотреть расписание')).toBeInTheDocument()
 
-      routes['/api/plan/preview?term=s5'] = () => reply(PIN_PREVIEW)
+      routes['/api/plan/preview?term=s5'] = answer
       await userEvent.click(panel.getByRole('button', { name: 'Повторить' }))
       expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
       expect(previewCalls()).toHaveLength(2)

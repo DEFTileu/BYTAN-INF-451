@@ -107,6 +107,23 @@ describe('the day window form', () => {
     })
   })
 
+  it('has nothing to be strict about in a window that only leans early or late', async () => {
+    const { actions } = await openForm()
+    const strict = { name: 'Жёстко (иначе — желательно)' }
+    await userEvent.type(screen.getByLabelText('Не позже'), '14')
+    expect(screen.getByRole('checkbox', strict)).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Не позже'))
+    await userEvent.selectOptions(screen.getByLabelText('Какие пары'), 'early')
+    expect(screen.queryByRole('checkbox', strict)).toBeNull()
+    await submit()
+    expect(actions.onOp).toHaveBeenCalledWith({
+      op: 'set_preferences',
+      day_windows: [
+        { day: 'mon', earliest_start: null, latest_end: null, hard: false, bias: 'early' },
+      ],
+    })
+  })
+
   it('takes a preference instead of a rule when the box is unticked', async () => {
     const { actions } = await openForm()
     await userEvent.type(screen.getByLabelText('Не раньше'), '10.30')

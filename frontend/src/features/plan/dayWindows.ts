@@ -45,13 +45,15 @@ export function windowsWith(
   draft: WindowDraft,
   hard: boolean,
 ): DayWindowInput[] {
+  const timed = !!(draft.from.trim() || draft.to.trim())
   return [
     ...stored.filter((w) => w.day !== draft.day).map(windowInput),
     {
       day: draft.day,
       earliest_start: draft.from.trim() || null,
       latest_end: draft.to.trim() || null,
-      hard,
+      // A window that only leans early or late has no time to be strict about.
+      hard: timed && hard,
       bias: draft.bias === 'none' ? null : draft.bias,
     },
   ]

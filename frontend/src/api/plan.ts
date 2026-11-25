@@ -179,14 +179,26 @@ export function usePlanChecklist(term: string | undefined) {
 }
 
 /** What pinning one section would do to the plan, asked of the server and stored nowhere. */
-export const pinPreviewQuery = (term: string, version: number, section: string) => ({
+export const pinPreviewQuery = (
+  term: string,
+  version: number,
+  section: string,
+  onStale?: () => void,
+) => ({
   queryKey: planKeys.pinPreview(term, version, section),
-  queryFn: ({ signal }: { signal: AbortSignal }) =>
-    api<PlanOpsResult>(at('/api/plan/preview', term), {
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const result = await api<PlanOpsResult>(at('/api/plan/preview', term), {
       method: 'POST',
       body: { ops: [{ op: 'pin', section_id: section }], expected_version: version },
       signal,
-    }),
+    })
+    // Compared with a plan that has moved on, the answer would mislead: fail it and reload the plan.
+    if (result.view.version !== version) {
+      onStale?.()
+      throw new Error('The plan changed while the preview was on its way')
+    }
+    return result
+  },
   staleTime: 30_000,
 })
 
@@ -196,9 +208,15 @@ export const pinPreviewQuery = (term: string, version: number, section: string) 
  * only the answer for the section now asked about is ever returned.
  */
 export function usePinPreview(term: string | undefined, version: number | undefined) {
+  const qc = useQueryClient()
   const [section, show] = useState<string | null>(null)
   const query = useQuery({
-    ...pinPreviewQuery(term ?? '', version ?? 0, section ?? ''),
+    ...pinPreviewQuery(
+      term ?? '',
+      version ?? 0,
+      section ?? '',
+      () => void qc.invalidateQueries({ queryKey: planKeys.view(term ?? '') }),
+    ),
     enabled: !!term && version !== undefined && section !== null,
     retry: false,
   })
