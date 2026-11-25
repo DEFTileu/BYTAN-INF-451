@@ -310,7 +310,180 @@
    "sem": 5,
    "credits": 1,
    "ects": 2,
-   "grade": "IP"
+   "grade": "IP",
+   "sections": [
+    {
+     "id": "MDE153-01N",
+     "instructor": "Teacher 8",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "fri P7 VR 88"
+     ]
+    },
+    {
+     "id": "MDE153-02N",
+     "instructor": "Teacher 8",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P8 VR 32"
+     ]
+    },
+    {
+     "id": "MDE153-03N",
+     "instructor": "Teacher 8",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P7 VR 57"
+     ]
+    },
+    {
+     "id": "MDE153-04N",
+     "instructor": "Teacher 8",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "tue P8 VR 20"
+     ]
+    },
+    {
+     "id": "MDE153-07N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P2 VR 35"
+     ]
+    },
+    {
+     "id": "MDE153-08N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "wed P2 VR 48"
+     ]
+    },
+    {
+     "id": "MDE153-09N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P1 VR 100"
+     ]
+    },
+    {
+     "id": "MDE153-10N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P8 VR 98"
+     ]
+    },
+    {
+     "id": "MDE153-11N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "fri P2 VR 59"
+     ]
+    },
+    {
+     "id": "MDE153-12N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "wed P1 VR 78"
+     ]
+    },
+    {
+     "id": "MDE153-13N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "wed P4 VR 73"
+     ]
+    },
+    {
+     "id": "MDE153-14N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "tue P6 VR 14"
+     ]
+    },
+    {
+     "id": "MDE153-15N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "fri P3 VR 6"
+     ]
+    },
+    {
+     "id": "MDE153-16N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P4 VR 53"
+     ]
+    },
+    {
+     "id": "MDE153-17N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P3 VR 1"
+     ]
+    },
+    {
+     "id": "MDE153-18N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "fri P8 VR 91"
+     ]
+    },
+    {
+     "id": "MDE153-19N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "mon P6 VR 2"
+     ]
+    },
+    {
+     "id": "MDE153-20N",
+     "instructor": "Teacher 9",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "tue P2 VR 86"
+     ]
+    },
+    {
+     "id": "MDE153-21N",
+     "instructor": "Teacher 8",
+     "cap": 60,
+     "seats": 60,
+     "slots": [
+      "tue P9 VR 11"
+     ]
+    }
+   ]
   },
   {
    "code": "MDE154",

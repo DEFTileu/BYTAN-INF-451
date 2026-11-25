@@ -71,8 +71,14 @@ def test_the_owner_rebuilds_his_timetable_from_the_twelve_real_sections(owner):
         assert out.view.timetable is not None and set(out.view.timetable.section_ids) == SECTIONS
 
 
+def test_mde153_offers_the_fall_2026_lecture_sections_so_the_student_can_correct_his_own(owner):
+    sections = owner.courses["MDE153"].sections
+    assert len(sections) == 19 and {s.kind for s in sections} == {"lecture"}
+    assert all(s.instructor.startswith("Teacher ") and len(s.slots) == 1 for s in sections)
+
+
 def test_every_section_has_free_seats_and_the_links_are_known_only_where_a_lecture_links_its_practices(owner):
-    sections = [s for c in owner.courses.values() for s in c.sections]
+    sections = [s for c in owner.courses.values() if c.code != "MDE153" for s in c.sections]
     assert {s.id for s in sections} == SECTIONS
     for s in sections:
         assert s.seats_left == s.capacity, s.id
