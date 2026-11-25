@@ -126,7 +126,7 @@ describe('WorkspacePage', () => {
     await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(aside).toHaveStyle({ flexBasis: '72px' })
     expect(window.localStorage.getItem('bytan.sidebarCollapsed')).toBe('1')
-    expect(screen.getAllByRole('button', { name: 'Expand sidebar' })[0]).toHaveAttribute(
+    expect((await screen.findAllByRole('button', { name: 'Expand sidebar' }))[0]).toHaveAttribute(
       'aria-expanded',
       'false',
     )
