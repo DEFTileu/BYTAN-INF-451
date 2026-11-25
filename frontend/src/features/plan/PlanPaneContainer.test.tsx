@@ -399,11 +399,11 @@ describe('course lookups', () => {
     const PRACTICE = { name: 'INF351 practice, Wednesday 13:30–15:20, room B-204' }
     const previewOf = (id: string) => ({ name: `Посмотреть секцию ${id} на сетке` })
     const previewCalls = () => calls('/api/plan/preview')
-    /** The server answers a dry run against the version it was asked about. */
+    /** Like the real op, the server answers a dry run with the version the plan would have next. */
     const answer: Handler = (url, init) =>
       reply({
         ...PIN_PREVIEW,
-        view: { ...PIN_PREVIEW.view, version: bodyOf([url, init]).expected_version },
+        view: { ...PIN_PREVIEW.view, version: bodyOf([url, init]).expected_version + 1 },
       })
     const previewed = (call: [string, RequestInit?] | undefined) =>
       bodyOf(call).ops[0].section_id as string
