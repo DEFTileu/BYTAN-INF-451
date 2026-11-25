@@ -31,6 +31,9 @@ export function PreferenceForm() {
 
   const needsTime = kind === 'earliest_start' || kind === 'latest_end'
   // Leaving the first field of an empty window is no mistake yet: «nothing set» waits for the submit.
+  // A window that sets no time has nothing to be strict about.
+  const timedWindow = !!(dayWindow.from.trim() || dayWindow.to.trim())
+  const strictChoice = kind === 'day_window' ? timedWindow : kind !== 'minimize_gaps'
   const found = windowError(dayWindow)
   const windowShown = touched && (found !== 'empty' || tried) ? found : null
   const timeError = needsTime && touched && !TIME.test(time.trim())
@@ -155,7 +158,7 @@ export function PreferenceForm() {
         />
       )}
 
-      {kind !== 'minimize_gaps' && (
+      {strictChoice && (
         <label className="flex items-center gap-2 text-[13px] max-sm:min-h-11">
           <input
             type="checkbox"

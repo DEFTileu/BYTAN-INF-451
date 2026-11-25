@@ -143,7 +143,9 @@ describe('the summary under the options', () => {
     expect(panel().getByText('Закрепить нельзя')).toBeInTheDocument()
     expect(panel().getByText('портал не принимает такую комбинацию секций')).toBeInTheDocument()
     const pin = panel().getByRole('button', PIN)
-    expect(pin).toBeDisabled()
+    expect(pin).toHaveAttribute('aria-disabled', 'true')
+    pin.focus()
+    expect(pin).toHaveFocus()
     expect(pin).toHaveAccessibleDescription(/портал не принимает такую комбинацию секций/)
     expect(panel().getByRole('button', { name: 'Закрепить секцию INF351-02P' })).toBeEnabled()
   })
@@ -160,6 +162,7 @@ describe('the summary under the options', () => {
       panel().getByText('MAT271 не встанет в расписание: не находится места без пересечений'),
     ).toBeInTheDocument()
     await userEvent.click(panel().getByRole('button', PIN))
+    expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
     expect(actions.onOp).not.toHaveBeenCalled()
   })
 
@@ -174,7 +177,7 @@ describe('the summary under the options', () => {
     await open({ preview: preview({ status: 'ready', data: result({ view }) }) })
     expect(panel().getByText('пересечение в расписании: INF351')).toBeInTheDocument()
     expect(panel().getByText('закреплённая секция заполнилась: INF351-03P')).toBeInTheDocument()
-    expect(panel().getByRole('button', PIN)).toBeDisabled()
+    expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('does not blame the pin for a problem the plan already has', async () => {
@@ -219,5 +222,54 @@ describe('the grid with a preview', () => {
     await open({ preview: preview({ status: 'loading' }) })
     expect(screen.getByRole('button', PRACTICE)).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: ghost })).toBeNull()
+  })
+})
+
+describe('what counts as a problem the pin brings', () => {
+  const issue = (code: 'timetable_conflict' | 'section_full' | 'pinned_full', ref: string) => ({
+    code,
+    severity: 'warning' as const,
+    ref,
+    message: '',
+  })
+  const answer = (issues: ReturnType<typeof issue>[]) =>
+    preview({ status: 'ready', data: result({ view: { ...PIN_PREVIEW.view, issues } }) })
+
+  it('is not fooled by the server naming a full section pinned once it is previewed', async () => {
+    await open(
+      { preview: answer([issue('pinned_full', 'INF351-02P')]) },
+      { issues: [issue('section_full', 'INF351-02P')] },
+    )
+    expect(panel().getByRole('button', PIN)).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('does not blame the pin when the rebuild swaps one full section for another', async () => {
+    await open(
+      { preview: answer([issue('section_full', 'MAT271-02P')]) },
+      { issues: [issue('section_full', 'MAT271-01P')] },
+    )
+    expect(panel().getByRole('button', PIN)).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('does not blame the pin when a clash only changes sides (A to A2 still against F)', async () => {
+    await open(
+      { preview: answer([issue('timetable_conflict', 'INF361-02P')]) },
+      { issues: [issue('timetable_conflict', 'INF361-01P')] },
+    )
+    expect(panel().getByRole('button', PIN)).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('blames the pin when it adds a clash or a full section to the ones already there', async () => {
+    await open(
+      {
+        preview: answer([
+          issue('timetable_conflict', 'INF361-01P'),
+          issue('timetable_conflict', 'INF351-03P'),
+        ]),
+      },
+      { issues: [issue('timetable_conflict', 'INF361-01P')] },
+    )
+    expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
+    expect(panel().getByText('пересечение в расписании: INF351-03P')).toBeInTheDocument()
   })
 })

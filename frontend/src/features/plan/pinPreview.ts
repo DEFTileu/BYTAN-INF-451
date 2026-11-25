@@ -1,17 +1,10 @@
-import type {
-  IssueCode,
-  Meeting,
-  PlanIssue,
-  PlanOpsResult,
-  PlanView,
-  TimetableMetrics,
-} from '@/api/types'
+import type { IssueCode, Meeting, PlanOpsResult, PlanView, TimetableMetrics } from '@/api/types'
 
 import { opResultText } from './format'
 import type { Strings } from './strings'
 
-/** What the plan would gain that the student has to know about before pinning. */
-const PROBLEM_ISSUES = new Set<IssueCode>(['timetable_conflict', 'section_full', 'pinned_full'])
+/** What the plan could gain that the student has to know about before pinning; the server words a full section by whether it is pinned. */
+const PROBLEM_ISSUES: IssueCode[][] = [['timetable_conflict'], ['section_full', 'pinned_full']]
 
 export interface PinReading {
   /** Why the pin cannot be taken: the server refused it, or the plan would break. Empty when it can. */
@@ -24,8 +17,6 @@ export interface PinReading {
   /** The pin changes nothing in the timetable. */
   unchanged: boolean
 }
-
-const issueKey = (i: PlanIssue) => `${i.code}:${i.ref ?? ''}`
 
 interface Group {
   first: Meeting
@@ -87,10 +78,13 @@ export function readPinPreview(
   if (op?.status === 'rejected') {
     problems.push(opResultText(op, t))
   } else {
-    const known = new Set(view.issues.map(issueKey))
-    for (const issue of result.view.issues) {
-      if (PROBLEM_ISSUES.has(issue.code) && !known.has(issueKey(issue)))
-        problems.push(`${t.issue[issue.code]}${issue.ref ? `: ${issue.ref}` : ''}`)
+    // A pin rebuilds the timetable and a ref names one side of a clash or one full section: compare how many there are, not which.
+    for (const codes of PROBLEM_ISSUES) {
+      const of = (v: PlanView) => v.issues.filter((i) => codes.includes(i.code))
+      if (of(result.view).length > of(view).length)
+        problems.push(
+          ...of(result.view).map((i) => `${t.issue[i.code]}${i.ref ? `: ${i.ref}` : ''}`),
+        )
     }
     const placed = new Set(view.unplaced.map((u) => u.code))
     for (const u of result.view.unplaced) {

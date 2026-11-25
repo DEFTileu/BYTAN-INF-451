@@ -121,11 +121,16 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
                   <Button
                     variant="primary"
                     size="sm"
-                    className={TOUCH}
                     aria-label={t.pin.pinLabel(s.id)}
-                    disabled={blocked}
+                    aria-disabled={blocked || undefined}
                     aria-describedby={blocked ? summaryId : undefined}
+                    className={cn(
+                      TOUCH,
+                      'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+                    )}
                     onClick={() => {
+                      // aria-disabled, not disabled: a disabled button cannot be focused, so its reason would never be read.
+                      if (blocked) return
                       trigger.reset()
                       actions.onOp({ op: 'pin', section_id: s.id })
                     }}
