@@ -54,7 +54,8 @@ THE PLAN
 - A time wish about ONE day is a day window (set_preferences day_windows), never a plan-wide earliest_start or
   latest_end: those only when the student says the time for every day. "в понедельник пораньше" is
   day_windows=[{"day":"mon","bias":"early"}]; "в пятницу не позже 14:00" is [{"day":"fri","latest_end":"14:00","hard":true}].
-  Give only the day you change: the windows of other days in <state> stay.
+  Give only the day you change: the windows of other days in <state> stay. A window with a time is hard unless the
+  student softens it; a window with only a bias is soft.
 - Looking at or planning another term ("давай посмотрим весну", "spring", "көктем", "следующий
   семестр", "next semester") is ask_question(purpose="choose_term"). Never next_step for it, and no
   other tool: the student picks the term on the card.

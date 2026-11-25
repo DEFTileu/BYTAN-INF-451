@@ -1,0 +1,33 @@
+# golden 32: the owner's real chat. "Monday earlier so I can go to work" is a deadline or "as early as possible": the
+# model asks once; the answer becomes a Monday window, never a plan-wide time, and the timetable really moves.
+golden: 32
+demo: owner
+initial_ops:
+  - {op: choose_elective, slot: INF3XX, code: CSS216}
+  - {op: choose_elective, slot: XXX16X, code: MDE162}
+  - {op: choose_elective, slot: XXXXXX, code: INF345}
+  - {op: choose_elective, slot: "XXXXXX#2", code: INF376}
+  - {op: set_preferences, free_days: [{day: fri, hard: true}, {day: mon, hard: false}]}
+turns:
+  - text: "и Понедельник можно по раньше чтобы дальше на работу"
+    model:
+      - calls: [{name: ask_question, arguments: {purpose: clarify, title: "До какого времени в понедельник нужно закончить?", options: [{label: "до 12:00"}, {label: "до 14:00"}, {label: "как можно раньше"}]}}]
+      - text: "Уточни кнопкой, до какого времени в понедельник нужно закончить."
+    expect:
+      question: clarify
+      no_violations: true
+      tools_must_not: [set_preferences]
+      plan: {version_unchanged: true, no_day_windows: true, no_plan_wide_times: true}
+  - text: "как можно раньше"
+    model:
+      - calls: [{name: set_preferences, arguments: {day_windows: [{day: mon, bias: early}]}}]
+      - text: "Понедельник: лучше как можно раньше, другие дни не тронуты. Расписание изменилось: теперь MDE162-08P вместо MDE162-04P."
+expect:
+  tools_must: [set_preferences]
+  no_violations: true
+  no_question: true
+  reply_not_contains: [каждый день, все дни]
+  plan:
+    no_plan_wide_times: true
+    day_windows: [{day: mon, bias: early, earliest_start: null, latest_end: null}]
+    sections_include: [MDE162-08P]

@@ -109,7 +109,8 @@ class DayWindowIn(Strict):
     earliest_start: Optional[str] = Field(default=None, max_length=8, description="HH:MM; '10' and '10.30' are read too")
     latest_end: Optional[str] = Field(default=None, max_length=8, description="HH:MM; '10' and '10.30' are read too")
     hard: Optional[bool] = Field(default=None, description="true for a limit that must hold ('not later than', 'must'), "
-                                 "false when softened; leave out to keep what the day already has (or soft for a new one)")
+                                 "false when softened; left out, a window with a time is hard and a bias-only window is soft (a bias "
+                                 "given alone to a day that has times keeps that day's hardness)")
     bias: Optional[Literal["early", "late"]] = Field(default=None, description="'as early/late as possible' on that day: "
                                                      "a small preference, never a limit")
 
@@ -742,9 +743,12 @@ def edit_plan(ts: TurnState, args: EditPlanIn) -> ToolOut:
                         "to pick from.")
 def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
     windows = shown = None
+    stored_days = [w.day for w in (ts.view or ts.current_view()).preferences.day_windows]
+    dropped = stored_days if "day_windows" in args.clear else []
     if args.day_windows is not None:
         windows, shown = _merge_windows((ts.view or ts.current_view()).preferences.day_windows, args.day_windows,
                                         "day_windows" in args.clear)
+        dropped = [d for d in stored_days if d not in {w.day for w in windows}]
     op = SetPreferencesOp(
         free_days=None if args.free_days is None else [FreeDayPref(day=d.day, hard=d.hard) for d in args.free_days],
         earliest_start=TimeInput(time=args.earliest_start.time, hard=args.earliest_start.hard) if args.earliest_start else None,
@@ -764,7 +768,7 @@ def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
                             "interests": view.interests, "timetable": timetable_summary(view, changed),
                             "credits": view.credits}
     if r.status == "applied":
-        data["effective"] = _action(stored)
+        data["effective"] = _action(stored) + (f"; day windows dropped: {', '.join(dropped)}" if dropped else "")
         if view.timetable is not None and _rescored(op):
             moved = {"added": result.diff.sections_added, "removed": result.diff.sections_removed}
             data["moved"] = moved
@@ -789,8 +793,10 @@ def _merge_windows(stored: list[DayWindowPref], given: list[DayWindowIn], replac
     not given), and those of it that differ from what was stored. `replace`: only what was given."""
     by_day = {} if replace else {w.day: DayWindowInput(**w.model_dump()) for w in stored}
     for g in given:
-        by_day[g.day] = DayWindowInput(**{**by_day[g.day].model_dump(), **g.model_dump(exclude_none=True)}) \
-            if g.day in by_day else DayWindowInput(**g.model_dump(exclude_none=True))
+        given_fields = g.model_dump(exclude_none=True)
+        if "hard" not in given_fields and (g.earliest_start or g.latest_end):
+            given_fields["hard"] = True  # a wish without a softener is hard (a bias alone never is)
+        by_day[g.day] = DayWindowInput(**{**(by_day[g.day].model_dump() if g.day in by_day else {}), **given_fields})
     before = {w.day: _window_sig(w) for w in stored}
     return list(by_day.values()), [w for w in by_day.values() if _window_sig(w) != before.get(w.day)]
 
@@ -940,10 +946,14 @@ def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
 def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:
     labels = [o.label for o in args.options] if args.options else None
     q = questions.build(ts, args.purpose, args.ref, args.title, labels)
-    # What the model wrote for a card is checked like its sentences (§8.9). A time offered as a choice ("до 12:00")
-    # is a proposal, not a claim about the data.
-    offered = (lambda text: OFFERED_TIME.sub("", text)) if args.purpose == "clarify" else (lambda text: text)
-    if not all(check(offered(text), ts.facts).ok for text in [args.title, *(labels or [])]):
+    # What the model wrote for a card is checked like its sentences (§8.9). Only an option label of a clarify question
+    # may offer a time ("до 12:00") as a choice, and only when it names no course or section: the title and any label
+    # with a code state facts.
+    def offered(text: str) -> str:
+        return text if CODE_IN_TITLE.search(text) else OFFERED_TIME.sub("", text)
+
+    texts = [args.title, *((offered(x) if args.purpose == "clarify" else x) for x in labels or [])]
+    if not all(check(text, ts.facts).ok for text in texts):
         ts.violations += 1
         log.warning("fact_check_violation kinds=question")
         return ToolOut("validation_error", "The question was not shown: it names data the server cannot confirm.", stop=True)

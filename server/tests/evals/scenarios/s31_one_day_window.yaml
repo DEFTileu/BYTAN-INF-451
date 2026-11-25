@@ -22,7 +22,7 @@ turns:
     expect:
       question: clarify
       no_violations: true
-      plan: {no_plan_wide_times: true, sections_include: [MDE162-04P], day_windows: []}
+      plan: {no_plan_wide_times: true, sections_include: [MDE162-04P], no_day_windows: true}
   - click: {purpose: clarify, options: [o3]}
     model:
       - calls: [{name: set_preferences, arguments: {day_windows: [{day: mon, bias: early}]}}]

@@ -284,6 +284,8 @@ def _check_plan(run: Run, plan: dict[str, Any]) -> None:
         got = next((w for w in prefs.day_windows if w.day == want["day"]), None)
         assert got and all(getattr(got, k) == v for k, v in want.items()), \
             f"window of {want['day']} is {got}, expected {want}; windows: {prefs.day_windows}"
+    if plan.get("no_day_windows"):
+        assert not prefs.day_windows, f"day windows are set: {prefs.day_windows}"
     if plan.get("no_plan_wide_times"):
         assert prefs.earliest_start is None and prefs.latest_end is None, \
             f"a plan-wide time is set: start {prefs.earliest_start}, end {prefs.latest_end}"

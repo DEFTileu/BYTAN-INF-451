@@ -117,6 +117,16 @@ def test_the_clarify_question_may_offer_times_but_not_state_a_time_the_data_lack
     assert bad.status == "validation_error"
 
 
+@pytest.mark.parametrize("title, label", [
+    ("Сейчас в понедельник пары до 19:30. До какого времени закончить?", "до 12:00"),  # a time claim in the title
+    ("До какого времени в понедельник закончить?", "INF351-03N после 20:00"),  # a section's time claim in a label
+])
+def test_the_exemption_is_for_option_labels_without_a_code_only(ts, title, label):
+    out = run_tool(ts, "ask_question", {"purpose": "clarify", "title": title,
+                                        "options": [{"label": label}, {"label": "как можно раньше"}]})
+    assert out.status == "validation_error" and ts.question is None
+
+
 def test_the_history_shows_the_model_the_clarify_question_it_asked():
     row = MessageRow(role="assistant", text="", payload={"v2": {"question": {
         "purpose": "clarify", "title": "До какого времени в понедельник нужно закончить?",
@@ -243,7 +253,7 @@ def test_a_free_day_with_a_start_time_keeps_its_old_meaning(ts):
 @pytest.mark.parametrize("lang, days", [("ru", templates.DAYS_FULL["ru"]), ("en", templates.DAYS_FULL["en"]), ("kk", templates.DAYS_FULL["kk"])])
 def test_every_option_the_router_offers_is_read_back_by_the_router(lang, days):
     for day in days:
-        for key, time in (("o_win_until", "14:00"), ("o_win_early", None), ("o_win_late", None)):
+        for key, time in (("o_win_until", "14:00"), ("o_win_from", "10:00"), ("o_win_early", None), ("o_win_late", None)):
             label = templates.t(lang, key, day=templates.day_name(lang, day).capitalize(), time=time)
             with SessionLocal() as db:
                 ts = make_ts(db, lang=lang)
@@ -251,6 +261,7 @@ def test_every_option_the_router_offers_is_read_back_by_the_router(lang, days):
                 got = windows(ts)
                 assert list(got) == [day], (label, got)
                 assert (got[day][1] == "14:00") == (key == "o_win_until"), label
+                assert (got[day][0] == "10:00") == (key == "o_win_from"), label
                 assert got[day][3] == {"o_win_early": "early", "o_win_late": "late"}.get(key), label
 
 
