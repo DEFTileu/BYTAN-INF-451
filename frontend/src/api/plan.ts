@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from '@/api/http'
@@ -27,6 +28,9 @@ export const planKeys = {
   factsOf: (term: string) => ['plan-course', term] as const,
   facts: (term: string, code: string) => ['plan-course', term, code] as const,
   checklist: ['plan-checklist'] as const,
+  /** A dry run is only good for the plan version it was asked against. */
+  pinPreview: (term: string, version: number, section: string) =>
+    ['plan-preview', term, version, section] as const,
 }
 
 const at = (path: string, term: string) => `${path}?term=${encodeURIComponent(term)}`
@@ -172,4 +176,42 @@ export function usePlanChecklist(term: string | undefined) {
     mutation.mutate(next)
   }
   return { toggle, isError: mutation.isError, reset: mutation.reset }
+}
+
+/** What pinning one section would do to the plan, asked of the server and stored nowhere. */
+export const pinPreviewQuery = (term: string, version: number, section: string) => ({
+  queryKey: planKeys.pinPreview(term, version, section),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    api<PlanOpsResult>(at('/api/plan/preview', term), {
+      method: 'POST',
+      body: { ops: [{ op: 'pin', section_id: section }], expected_version: version },
+      signal,
+    }),
+  staleTime: 30_000,
+})
+
+/**
+ * The section whose pin is being previewed, and what the server answered for it. The answer is
+ * cached by plan version and section; leaving a section aborts a request still on its way, and
+ * only the answer for the section now asked about is ever returned.
+ */
+export function usePinPreview(term: string | undefined, version: number | undefined) {
+  const [section, show] = useState<string | null>(null)
+  const query = useQuery({
+    ...pinPreviewQuery(term ?? '', version ?? 0, section ?? ''),
+    enabled: !!term && version !== undefined && section !== null,
+    retry: false,
+  })
+  const preview =
+    section === null
+      ? null
+      : {
+          sectionId: section,
+          state: query.data
+            ? ({ status: 'ready', data: query.data } as const)
+            : query.isError
+              ? ({ status: 'error' } as const)
+              : ({ status: 'loading' } as const),
+        }
+  return { preview, show, retry: () => void query.refetch() }
 }

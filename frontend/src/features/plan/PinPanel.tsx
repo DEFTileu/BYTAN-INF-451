@@ -1,11 +1,17 @@
+import { useId, type PointerEvent } from 'react'
+
 import type { CourseSections, Meeting, Section } from '@/api/types'
 import { Button, Tag } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
 
 import { sectionText } from './format'
 import { LookupView } from './LookupView'
+import { readPinPreview } from './pinPreview'
+import { PinPreviewSummary } from './PinPreviewSummary'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TOUCH } from './tone'
+import { usePreviewTrigger } from './usePreviewTrigger'
 
 /** The sections of the clicked course and kind that fit the timetable, as bundles the portal accepts. */
 function compatible(data: CourseSections, kind: Meeting['kind']): Section[] {
@@ -47,9 +53,15 @@ export function PinPanel({ meeting, onClose }: { meeting: Meeting; onClose: () =
 }
 
 function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }) {
-  const { t, view, actions } = usePlan()
+  const { t, view, preview, actions } = usePlan()
+  const trigger = usePreviewTrigger(actions.onPreviewPin)
+  const summaryId = useId()
   const options = compatible(data, kind)
   const inTimetable = new Set(view.timetable?.section_ids)
+  const reading =
+    preview?.state.status === 'ready'
+      ? readPinPreview(view, preview.state.data, preview.sectionId, t)
+      : null
   if (options.length === 0) return <p className="m-0 text-[13px] text-fg-muted">{t.pin.none}</p>
   return (
     <>
@@ -57,10 +69,21 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {options.map((s) => {
           const pinned = data.pins.includes(s.id)
+          const previewed = preview?.sectionId === s.id
+          const blocked = previewed && !!reading && reading.problems.length > 0
+          const mouseOnly = (go: () => void) => (e: PointerEvent<HTMLLIElement>) =>
+            e.pointerType === 'mouse' && go()
           return (
             <li
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted p-3"
+              onPointerEnter={pinned ? undefined : mouseOnly(() => trigger.hover(s.id))}
+              onPointerLeave={pinned ? undefined : mouseOnly(() => trigger.hover(null))}
+              onFocus={pinned ? undefined : () => trigger.hover(s.id)}
+              onBlur={pinned ? undefined : () => trigger.hover(null)}
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
+                previewed && 'ring-2 ring-accent',
+              )}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-[13px] text-fg-2">{sectionText(s, t)}</span>
@@ -85,20 +108,37 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
                   {t.course.unpin}
                 </Button>
               ) : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className={TOUCH}
-                  aria-label={t.pin.pinLabel(s.id)}
-                  onClick={() => actions.onOp({ op: 'pin', section_id: s.id })}
-                >
-                  {t.pin.pin}
-                </Button>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    className={TOUCH}
+                    aria-label={t.pin.previewLabel(s.id)}
+                    aria-pressed={trigger.locked === s.id}
+                    onClick={() => trigger.toggle(s.id)}
+                  >
+                    {t.pin.preview}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className={TOUCH}
+                    aria-label={t.pin.pinLabel(s.id)}
+                    disabled={blocked}
+                    aria-describedby={blocked ? summaryId : undefined}
+                    onClick={() => {
+                      trigger.reset()
+                      actions.onOp({ op: 'pin', section_id: s.id })
+                    }}
+                  >
+                    {t.pin.pin}
+                  </Button>
+                </span>
               )}
             </li>
           )
         })}
       </ul>
+      <PinPreviewSummary id={summaryId} reading={reading} />
     </>
   )
 }

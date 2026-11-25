@@ -23,6 +23,7 @@ export function spies(): Spies {
     onRequestElectiveOptions: vi.fn(),
     onRequestSections: vi.fn(),
     onRequestFacts: vi.fn(),
+    onPreviewPin: vi.fn(),
   }
 }
 

@@ -3,16 +3,9 @@ import { PERIODS } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 import { cn } from '@/lib/cn'
 
-import {
-  boxStyle,
-  COMPACT_ROW,
-  DAYS,
-  openSlots,
-  type MeetingPick,
-  type Placed,
-} from './layout'
+import { boxStyle, COMPACT_ROW, DAYS, openSlots, type MeetingPick, type Placed } from './layout'
 import { gridText } from './gridText'
-import { kindStyle } from './kindStyle'
+import { kindStyle, MARK_CLASS } from './kindStyle'
 import { MeetingBox } from './MeetingBox'
 
 const TOTAL = PERIODS.length * COMPACT_ROW - 4
@@ -110,15 +103,17 @@ function CompactBlock({
   return (
     <MeetingBox
       meeting={m}
-      pick={pick}
+      pick={p.mark ? undefined : pick}
+      note={p.mark && text.markLabel[p.mark]}
       className={cn(
         'anim-land absolute box-border overflow-hidden rounded-md px-1 py-0.5 text-[11px] leading-tight',
         k.className,
+        p.mark && MARK_CLASS[p.mark],
       )}
       style={{ ...k.style, ...boxStyle(p, COMPACT_ROW, 4), animationDelay: `${index * 30}ms` }}
     >
       <span className="block truncate font-semibold">{m.course_code}</span>
-      <span className="block truncate">{text.kindShort(m.kind)}</span>
+      <span className="block truncate">{p.mark ? text.mark[p.mark] : text.kindShort(m.kind)}</span>
     </MeetingBox>
   )
 }

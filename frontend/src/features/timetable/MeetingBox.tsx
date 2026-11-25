@@ -9,19 +9,23 @@ import { meetingLabel, type MeetingPick } from './layout'
 export function MeetingBox({
   meeting,
   pick,
+  note,
   className,
   style,
   children,
 }: {
   meeting: Meeting
   pick?: MeetingPick
+  /** Said after the meeting's name, e.g. that it is only a preview. */
+  note?: string
   className: string
   style: CSSProperties
   children: ReactNode
 }) {
+  const label = note ? `${meetingLabel(meeting)}, ${note}` : meetingLabel(meeting)
   if (!pick?.canPick(meeting)) {
     return (
-      <div role="group" aria-label={meetingLabel(meeting)} className={className} style={style}>
+      <div role="group" aria-label={label} className={className} style={style}>
         {children}
       </div>
     )

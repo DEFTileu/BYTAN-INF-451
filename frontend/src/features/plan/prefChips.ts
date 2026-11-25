@@ -1,5 +1,6 @@
 import type { PlanOp, PlanPreferences, InterestTag } from '@/api/types'
 
+import { windowInput } from './dayWindows'
 import type { Strings } from './strings'
 
 export interface PrefChip {
@@ -44,6 +45,31 @@ export function prefChips(
         free_days: prefs.free_days.map((x) => (x.day === f.day ? { ...x, hard: !x.hard } : x)),
       }),
       remove: without(prefs.free_days, f, 'free_days', (free_days) => ({ free_days })),
+    })
+  }
+  for (const w of prefs.day_windows) {
+    const timed = !!(w.earliest_start || w.latest_end)
+    const day = t.days.short[w.day]
+    chips.push({
+      key: `window:${w.day}`,
+      label: t.prefs.dayWindow(
+        day.charAt(0).toUpperCase() + day.slice(1),
+        w.earliest_start,
+        w.latest_end,
+        w.bias,
+      ),
+      // A window that only leans early or late has no time to be strict about.
+      hard: timed ? w.hard : null,
+      toggle: timed
+        ? set({
+            day_windows: prefs.day_windows.map((x) =>
+              x.day === w.day ? { ...windowInput(x), hard: !x.hard } : windowInput(x),
+            ),
+          })
+        : null,
+      remove: without(prefs.day_windows, w, 'day_windows', (rest) => ({
+        day_windows: rest.map(windowInput),
+      })),
     })
   }
   if (prefs.earliest_start) {

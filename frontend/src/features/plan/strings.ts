@@ -11,6 +11,7 @@ import type {
   Unplaced,
   Weekday,
 } from '@/api/types'
+import type { PreviewMark } from '@/features/timetable/layout'
 
 import type { Lang } from './types'
 
@@ -215,6 +216,25 @@ const ru = {
     inTimetable: 'в расписании',
     none: 'Других подходящих секций нет',
     close: 'Закрыть',
+    preview: 'Посмотреть',
+    previewLabel: (id: string) => `Посмотреть секцию ${id} на сетке`,
+    previewState: {
+      loading: 'Считаю, как встанет секция…',
+      error: 'Не удалось посмотреть расписание',
+      retry: 'Повторить',
+    },
+    previewResult: {
+      heading: (id: string) => `Если закрепить ${id}`,
+      blocked: 'Закрепить нельзя',
+      unchanged: 'Расписание не изменится',
+      noTimetable: 'расписание с этой секцией не соберётся',
+      compare: (now: string, after: string) => `Сейчас: ${now}. Станет: ${after}`,
+      moved: (code: string, kind: string, from: string, to: string) =>
+        `${code}, ${kind}: с ${from} на ${to}`,
+      added: (code: string, kind: string, to: string) => `${code}, ${kind}: добавится, ${to}`,
+      removed: (code: string, kind: string, from: string) => `${code}, ${kind}: уйдёт (${from})`,
+      unplaced: (code: string, why: string) => `${code} не встанет в расписание: ${why}`,
+    },
   },
   facts: {
     open: (code: string) => `О курсе ${code}`,
@@ -308,6 +328,14 @@ const ru = {
     avoid: (name: string) => `без: ${name}`,
     prefer: (name: string) => `лучше: ${name}`,
     interest: (tag: string) => `интерес: ${tag}`,
+    dayWindow: (
+      day: string,
+      from: string | null,
+      to: string | null,
+      bias: 'early' | 'late' | null,
+    ) =>
+      [day, from && `с ${from}`, to && `до ${to}`].filter(Boolean).join(' ') +
+      (bias ? ` · ${bias === 'early' ? 'пораньше' : 'попозже'}` : ''),
     makeSoft: (label: string) => `${label}: сделать желательным`,
     makeHard: (label: string) => `${label}: сделать жёстким`,
     remove: (label: string) => `Убрать пожелание: ${label}`,
@@ -318,8 +346,15 @@ const ru = {
       earliest_start: 'Не раньше',
       latest_end: 'Не позже',
       minimize_gaps: 'Меньше окон',
+      day_window: 'Время на день',
     },
     day: 'День',
+    from: 'Не раньше',
+    to: 'Не позже',
+    bias: 'Какие пары',
+    biasOptions: { none: 'Без разницы', early: 'Пораньше', late: 'Попозже' },
+    windowEmpty: 'Укажите время или выберите «пораньше» или «попозже»',
+    windowOrder: 'Начало не может быть позже конца',
     time: 'Время',
     timeHint: 'Например, 10:00 или 10.30',
     timeInvalid: 'Введите время как 10:00',
@@ -531,6 +566,12 @@ const ru = {
   grid: {
     kindShort: { lecture: 'лек.', practice: 'пр.', lab: 'лаб.' } as Record<SectionKind, string>,
     break: 'перерыв 10 мин',
+    mark: { ghost: 'превью', moved: 'сдвиг', gone: 'уйдёт' } as Record<PreviewMark, string>,
+    markLabel: {
+      ghost: 'предпросмотр: секция встанет сюда',
+      moved: 'сдвинется при закреплении',
+      gone: 'уйдёт отсюда при закреплении',
+    } as Record<PreviewMark, string>,
   },
 
   states: {
@@ -712,6 +753,24 @@ const en: Strings = {
     inTimetable: 'in the timetable',
     none: 'No other sections fit',
     close: 'Close',
+    preview: 'Preview',
+    previewLabel: (id) => `Preview section ${id} on the grid`,
+    previewState: {
+      loading: 'Working out how the section would fit…',
+      error: 'Could not preview the timetable',
+      retry: 'Retry',
+    },
+    previewResult: {
+      heading: (id) => `If you pin ${id}`,
+      blocked: 'Cannot pin',
+      unchanged: 'The timetable would not change',
+      noTimetable: 'no timetable can be built with this section',
+      compare: (now, after) => `Now: ${now}. After: ${after}`,
+      moved: (code, kind, from, to) => `${code} ${kind} moves from ${from} to ${to}`,
+      added: (code, kind, to) => `${code} ${kind} is added, ${to}`,
+      removed: (code, kind, from) => `${code} ${kind} drops out (${from})`,
+      unplaced: (code, why) => `${code} would not fit in the timetable: ${why}`,
+    },
   },
   facts: {
     open: (code) => `About ${code}`,
@@ -805,6 +864,9 @@ const en: Strings = {
     avoid: (name) => `not: ${name}`,
     prefer: (name) => `prefer: ${name}`,
     interest: (tag) => `interest: ${tag}`,
+    dayWindow: (day, from, to, bias) =>
+      [day, from && `≥ ${from}`, to && `≤ ${to}`].filter(Boolean).join(' ') +
+      (bias ? ` · ${bias === 'early' ? 'earlier' : 'later'}` : ''),
     makeSoft: (label) => `${label}: make it a preference`,
     makeHard: (label) => `${label}: make it strict`,
     remove: (label) => `Remove preference: ${label}`,
@@ -815,8 +877,19 @@ const en: Strings = {
       earliest_start: 'Not before',
       latest_end: 'Not after',
       minimize_gaps: 'Fewer gaps',
+      day_window: 'Day window',
     },
     day: 'Day',
+    from: 'Not before',
+    to: 'Not after',
+    bias: 'Classes',
+    biasOptions: {
+      none: 'No preference',
+      early: 'As early as possible',
+      late: 'As late as possible',
+    },
+    windowEmpty: 'Enter a time, or choose earlier or later',
+    windowOrder: 'The start cannot be after the end',
     time: 'Time',
     timeHint: 'For example 10:00 or 10.30',
     timeInvalid: 'Enter a time like 10:00',
@@ -1023,6 +1096,12 @@ const en: Strings = {
   grid: {
     kindShort: { lecture: 'Lec', practice: 'Pr', lab: 'Lab' },
     break: '10-min break',
+    mark: { ghost: 'preview', moved: 'moves', gone: 'leaves' },
+    markLabel: {
+      ghost: 'preview: the section would sit here',
+      moved: 'would move if pinned',
+      gone: 'would leave this slot if pinned',
+    },
   },
 
   states: {

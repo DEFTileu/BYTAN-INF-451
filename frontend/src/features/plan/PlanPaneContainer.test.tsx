@@ -11,6 +11,7 @@ import {
   COURSE_FACTS,
   COURSE_SECTIONS,
   ELECTIVE_OPTIONS,
+  PIN_PREVIEW,
   SEAT_CHANGES,
   TERMS,
   fixture,
@@ -392,5 +393,99 @@ describe('course lookups', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
     await waitFor(() => expect(calls('/api/plan/courses/INF355?term=s6')).toHaveLength(1))
     expect(calls('/api/plan/courses/INF355?term=s5')).toHaveLength(1)
+  })
+
+  describe('previewing a pin', () => {
+    const PRACTICE = { name: 'INF351 practice, Wednesday 13:30–15:20, room B-204' }
+    const previewOf = (id: string) => ({ name: `Посмотреть секцию ${id} на сетке` })
+    const previewCalls = () => calls('/api/plan/preview')
+    const previewed = (call: [string, RequestInit?] | undefined) =>
+      bodyOf(call).ops[0].section_id as string
+
+    beforeEach(() => {
+      routes['/api/plan/sections/INF351?term=s5'] = () => reply(COURSE_SECTIONS.INF351)
+      routes['/api/plan/preview?term=s5'] = () => reply(PIN_PREVIEW)
+    })
+
+    async function openPanel() {
+      renderPane()
+      await userEvent.click(await screen.findByRole('button', PRACTICE))
+      return screen.findByRole('region', { name: /^Подходящие секции INF351/ })
+    }
+
+    it('asks the server for a dry run with the plan version, and saves nothing', async () => {
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(1)
+      expect(previewCalls()[0]?.[0]).toBe('/api/plan/preview?term=s5')
+      expect(previewCalls()[0]?.[1]?.method).toBe('POST')
+      expect(bodyOf(previewCalls()[0])).toEqual({
+        ops: [{ op: 'pin', section_id: 'INF351-03P' }],
+        expected_version: 1,
+      })
+      expect(calls('/api/plan/ops')).toHaveLength(0)
+      expect(
+        screen.getByRole('group', { name: /^INF351 practice, Thursday 15:30–17:20.*предпросмотр/ }),
+      ).toBeInTheDocument()
+    })
+
+    it('answers from the cache when the same section is previewed again', async () => {
+      const panel = within(await openPanel())
+      const toggle = await panel.findByRole('button', previewOf('INF351-03P'))
+      await userEvent.click(toggle)
+      await panel.findByText('Если закрепить INF351-03P')
+      await userEvent.click(toggle)
+      expect(panel.queryByText('Если закрепить INF351-03P')).toBeNull()
+      await userEvent.click(toggle)
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(1)
+    })
+
+    it('shows only the answer for the section now previewed, and aborts the one it left', async () => {
+      let finishFirst: (r: Response) => void = () => {}
+      routes['/api/plan/preview?term=s5'] = (url, init) =>
+        previewed([url, init]) === 'INF351-02P'
+          ? new Promise<Response>((resolve) => (finishFirst = resolve))
+          : reply(PIN_PREVIEW)
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-02P')))
+      await waitFor(() => expect(previewCalls()).toHaveLength(1))
+      expect(await panel.findByText('Считаю, как встанет секция…')).toBeInTheDocument()
+
+      await userEvent.click(panel.getByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()[0]?.[1]?.signal?.aborted).toBe(true)
+
+      finishFirst(reply({ ...PIN_PREVIEW, results: [] }))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(panel.getByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(panel.queryByText('Если закрепить INF351-02P')).toBeNull()
+    })
+
+    it('asks again for the new plan version after the plan changes', async () => {
+      routes['/api/plan/ops?term=s5'] = () => reply({ view: at(MIDWAY, 2), results: [], diff: {} })
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      await panel.findByText('Если закрепить INF351-03P')
+
+      await userEvent.click(
+        screen.getAllByRole('button', { name: /^Убрать \S+ из плана$/ })[0] as HTMLElement,
+      )
+      await waitFor(() => expect(previewCalls()).toHaveLength(2))
+      expect(bodyOf(previewCalls()[1]).expected_version).toBe(2)
+    })
+
+    it('says it could not preview and retries on request', async () => {
+      routes['/api/plan/preview?term=s5'] = () => reply({ error: 'internal', message: 'x' }, 500)
+      const panel = within(await openPanel())
+      await userEvent.click(await panel.findByRole('button', previewOf('INF351-03P')))
+      expect(await panel.findByText('Не удалось посмотреть расписание')).toBeInTheDocument()
+
+      routes['/api/plan/preview?term=s5'] = () => reply(PIN_PREVIEW)
+      await userEvent.click(panel.getByRole('button', { name: 'Повторить' }))
+      expect(await panel.findByText('Если закрепить INF351-03P')).toBeInTheDocument()
+      expect(previewCalls()).toHaveLength(2)
+    })
   })
 })

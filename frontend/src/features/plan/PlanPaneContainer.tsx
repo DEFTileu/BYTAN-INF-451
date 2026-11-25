@@ -1,4 +1,4 @@
-import { planCall, usePlanCall, usePlanChecklist, usePlanView } from '@/api/plan'
+import { planCall, usePinPreview, usePlanCall, usePlanChecklist, usePlanView } from '@/api/plan'
 import { useAuth } from '@/features/auth/useAuth'
 
 import { PlanPane } from './PlanPane'
@@ -27,6 +27,7 @@ export function PlanPaneContainer({
   const checklist = usePlanChecklist(term)
   const electives = useElectiveOptions(term)
   const lookups = useCourseLookups(term)
+  const pinPreview = usePinPreview(term, view.data?.version)
 
   const run = (c: Parameters<typeof call.mutate>[0]) => call.mutate(c)
   const actions: PlanActions = {
@@ -46,6 +47,11 @@ export function PlanPaneContainer({
     onRequestElectiveOptions: electives.request,
     onRequestSections: lookups.requestSections,
     onRequestFacts: lookups.requestFacts,
+    onPreviewPin: (id) => {
+      const failedNow = pinPreview.preview?.state.status === 'error'
+      if (failedNow && id === pinPreview.preview?.sectionId) pinPreview.retry()
+      pinPreview.show(id)
+    },
   }
 
   const failed = (terms.isError && !terms.data) || (view.isError && !view.data)
@@ -62,6 +68,7 @@ export function PlanPaneContainer({
       electiveOptions={electives.options}
       sections={lookups.sections}
       facts={lookups.facts}
+      preview={pinPreview.preview}
       seatChanges={call.data?.changed}
       compact={compact}
       onRetry={() => {
