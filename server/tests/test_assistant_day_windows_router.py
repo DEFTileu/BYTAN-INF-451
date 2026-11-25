@@ -114,15 +114,17 @@ def test_a_clear_time_of_day_is_read_as_one(ts, text, expected):
     ("жұма 11-ден ерте емес", ("11:00", None, True, None)),
     ("жұма 8-ден ерте емес", ("08:00", None, True, None)),
     ("жұма 10:30-дан ерте емес", ("10:30", None, True, None)),
-    ("жұма 14-ке дейін", (None, "14:00", True, None)),
-    ("жұма 14:00-ге дейін", (None, "14:00", True, None)),
-    ("жұма 15-ке дейін", (None, "15:00", True, None)),
-    ("жұма 12-ге дейін", (None, "12:00", True, None)),
-    ("жұма 17-ге дейін", (None, "17:00", True, None)),
 ])
-def test_the_kazakh_start_and_end_forms_are_read_with_their_case_endings(ts, text, expected):
+def test_the_kazakh_start_forms_are_read_with_their_case_endings(ts, text, expected):
     fallback_v2.run(ts, text)
     assert windows(ts) == {"fri": expected}
+
+
+@pytest.mark.parametrize("text", ["жұма 14-ке дейін", "жұмада 14-ке дейін", "жұма 14:00-ге дейін", "дүйсенбі 15-ке дейін",
+                                  "жұма 17-ге дейін"])
+def test_the_kazakh_bare_end_form_is_a_card_label_only_never_free_text(ts, text):
+    fallback_v2.run(ts, text)  # like "в пятницу до 14": a bare "до" is not an end bound
+    assert nothing_stored(ts), (text, windows(ts))
 
 
 @pytest.mark.parametrize("text", ["в пятницу не раньше 10", "Friday not earlier than 10", "Friday no earlier than 10",
@@ -316,3 +318,63 @@ def test_a_change_that_drops_nothing_says_nothing_about_dropped_windows(ts):
     run_tool(ts, "set_preferences", {"day_windows": [{"day": "mon", "bias": "early"}]})
     out = run_tool(ts, "set_preferences", {"day_windows": [{"day": "fri", "bias": "late"}]})
     assert "dropped" not in out.data["effective"]
+
+
+# ---------- third review ----------
+
+@pytest.mark.parametrize("text", ["Понедельник: до 10:00", "понедельник: до 08:00", "The student chose: Пятница: до 07:00",
+                                  "Жұма: 08:00-ге дейін", "Friday: by 11:00", "Понедельник: до 11:59"])
+def test_a_typed_label_with_an_end_before_noon_is_never_stored(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts), (text, windows(ts))
+
+
+@pytest.mark.parametrize("text", [
+    "would friday by 14 work", "would friday by 2pm work for me", "can friday by 14 work", "could monday not later than 15 work",
+    "if friday by 14", "friday by 14 possible", "friday by 14 if", "can friday by 14",
+])
+def test_a_modal_or_a_lone_if_is_no_filler_for_a_bound_clause(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts), (text, windows(ts))
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("friday by 14 if possible", (None, "14:00", False, None)),
+    ("if you can friday by 14", (None, "14:00", False, None)),
+    ("в пятницу не позже 14 по возможности", (None, "14:00", False, None)),
+    ("i would like friday by 14", (None, "14:00", True, None)),
+])
+def test_a_softener_is_a_whole_phrase_that_softens_its_one_bound(ts, text, expected):
+    fallback_v2.run(ts, text)
+    assert windows(ts) == {"fri": expected}
+
+
+def test_the_word_work_alone_is_no_reason_for_a_question(ts):
+    fallback_v2.run(ts, "monday earlier work")
+    assert nothing_stored(ts) and (ts.question is None or ts.question.purpose != "clarify")
+
+
+@pytest.mark.parametrize("text", ["в пятницу не позже 12 вечера", "в пятницу не позже 12 утра", "friday by 12 am"])
+def test_twelve_in_the_evening_the_morning_or_at_night_is_not_noon(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts), text
+
+
+@pytest.mark.parametrize("text", ["в пятницу, но в понедельник не позже 14", "в пятницу а в понедельник не позже 14",
+                                  "в пятницу, а в понедельник не позже 14", "friday but monday by 14"])
+def test_a_bare_day_before_a_contrast_takes_nothing_so_nothing_is_stored(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts), (text, windows(ts))
+
+
+@pytest.mark.parametrize("text", ["в пятницу и в понедельник не позже 14", "friday and monday by 14", "в пятницу, в понедельник не позже 14"])
+def test_a_bare_day_before_and_or_a_comma_still_shares_the_next_limit(ts, text):
+    fallback_v2.run(ts, text)
+    assert windows(ts) == {"fri": (None, "14:00", True, None), "mon": (None, "14:00", True, None)}
+
+
+@pytest.mark.parametrize("text", ["в пятницу не позже 14 в понедельник не раньше 10", "friday by 14 monday not earlier than 10",
+                                  "в пятницу не позже 14 в понедельник пораньше"])
+def test_a_clause_with_two_kinds_of_wish_and_two_days_is_not_asked_with_an_option_that_drops_one(ts, text):
+    fallback_v2.run(ts, text)
+    assert nothing_stored(ts) and (ts.question is None or ts.question.purpose != "clarify"), text
