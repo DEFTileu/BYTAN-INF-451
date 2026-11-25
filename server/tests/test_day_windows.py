@@ -14,16 +14,16 @@ from bytan.domain.timetable import HardFilters, build_v2, bundles, measure
 from bytan.plan_service import PlanService, describe_op
 from bytan.schemas import (
     ChooseElectiveOp,
-    RemoveOp,
-    UnpinOp,
     Course,
     DayWindowInput,
     DayWindowPref,
     FreeDayPref,
     PinOp,
     PlanPreferences,
+    RemoveOp,
     SetPreferencesOp,
     TimePref,
+    UnpinOp,
 )
 from tests.assistant_v2 import make_account
 from tests.planner_data import course, sec
@@ -100,6 +100,20 @@ def test_a_window_with_no_bounds_does_not_switch_off_the_plan_wide_times():
     assert HardFilters(only_end, set(), set()).section_violations(c.sections[2]) == {"earliest_start"}
     late_hard = PlanPreferences(latest_end=TimePref(time="11:00", hard=True), day_windows=[win("mon", earliest_start="08:00", hard=True)])
     assert HardFilters(late_hard, set(), set()).section_violations(c.sections[1]) == {"latest_end"}  # AAA-01P ends 11:20
+
+
+def test_relaxing_a_plan_wide_time_does_not_count_a_day_whose_own_window_replaces_it():
+    c = course("AAA", sec("AAA-01N", "lecture", 9, ("mon", "08:30", "09:20"), children=["AAA-01P"]),
+               sec("AAA-01P", "practice", 9, ("tue", "08:30", "09:20")))
+    prefs = PlanPreferences(earliest_start=TimePref(time="10:00", hard=True),
+                            day_windows=[win("mon", earliest_start="08:00")])
+    blocker = course("BBB", sec("BBB-01N", "lecture", 9, ("wed", "08:30", "09:20")))
+    outcome = build_v2([c, blocker], prefs, limit=1)
+    relax = {r.kind: r for r in outcome.diagnostics.relaxations}
+    assert relax["earliest_start"].cost == 2  # Tuesday and Wednesday; Monday has its own earliest start
+    end = PlanPreferences(latest_end=TimePref(time="08:50", hard=True), day_windows=[win("mon", latest_end="12:00")])
+    outcome = build_v2([c, blocker], end, limit=1)
+    assert {r.kind: r.cost for r in outcome.diagnostics.relaxations}["latest_end"] == 2
 
 
 def test_bias_moves_the_practice_earlier_or_later_and_shows_as_a_named_penalty():
@@ -280,11 +294,11 @@ def test_a_pin_set_before_the_change_of_wishes_survives_it(owner):
         assert [r.status for r in out.results] == ["applied"] and mde162(out.view) == ["MDE162-04P"]
 
 
-def pinned_then_free(service, owner):
+def pinned_then_free(service, owner, **wishes):
     """MDE162-04P pinned in a plan whose fresh optimum is 08P (Monday early bias, gaps on), then unpinned."""
     open5 = [r for r in owner.rows if r.semester == 5 and r.is_slot and r.grade is None]
     ops = [ChooseElectiveOp(slot=k, code=PICK[r.slot_group]) for k, r in slot_keys(open5).items()]
-    ops += [SetPreferencesOp(day_windows=MONDAY), PinOp(section_id="MDE162-04P")]
+    ops += [SetPreferencesOp(**{"day_windows": MONDAY, **wishes}), PinOp(section_id="MDE162-04P")]
     first = service.apply("s5", ops, "student", None)
     assert mde162(first.view) == ["MDE162-04P"]
     return service.apply("s5", [UnpinOp(section_id="MDE162-04P")], "student", first.view.version)
@@ -308,6 +322,27 @@ def test_a_change_of_interests_alone_stays_sticky_but_a_change_that_is_scored_re
         assert [r.status for r in liked.results] == ["applied"] and mde162(liked.view) == ["MDE162-04P"]
         scored = service.apply("s5", [SetPreferencesOp(prefer_instructors=["Nobody At All"])], "student", liked.view.version)
         assert [r.status for r in scored.results] == ["applied"] and mde162(scored.view) == ["MDE162-08P"]
+
+
+def test_listing_the_same_wishes_in_another_order_is_no_change_and_keeps_the_timetable(owner):
+    quiet = DayWindowInput(day="tue", latest_end="20:00")
+    wishes = dict(free_days=[FreeDayPref(day="sat"), FreeDayPref(day="wed")], prefer_instructors=["Zed Nobody", "adam nobody"])
+    with SessionLocal() as db:
+        service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
+        unpinned = pinned_then_free(service, owner, **{**wishes, "day_windows": [*MONDAY, quiet]})
+        assert mde162(unpinned.view) == ["MDE162-04P"]
+        version = unpinned.view.version
+        stored = unpinned.view.preferences
+        assert [f.day for f in stored.free_days] == ["wed", "sat"] and [w.day for w in stored.day_windows] == ["mon", "tue"]
+        assert stored.prefer_instructors == ["adam nobody", "Zed Nobody"]
+        for reordered in (
+            {"free_days": [FreeDayPref(day="wed"), FreeDayPref(day="sat")]},
+            {"prefer_instructors": ["adam nobody", "Zed Nobody", "zed nobody"]},
+            {"day_windows": [quiet, *MONDAY]},
+        ):
+            out = service.apply("s5", [SetPreferencesOp(**reordered)], "student", None)
+            assert [r.status for r in out.results] == ["unchanged"], reordered
+            assert mde162(out.view) == ["MDE162-04P"] and out.view.version == version
 
 
 def test_preview_returns_the_result_of_apply_and_leaves_the_stored_plan_untouched(owner):

@@ -18,7 +18,7 @@ from bytan.domain.conflicts import find_conflicts
 from bytan.domain.eligibility import check_course
 from bytan.domain.state import AddedCourse, PlanState, TimetableRef
 from bytan.domain.term import TermRequirements
-from bytan.domain.timetable import backups, build_v2, bundles, measure, meetings_of
+from bytan.domain.timetable import DAYS, _norm, backups, build_v2, bundles, measure, meetings_of
 from bytan.schemas import (
     AlternativeRef,
     BuildOutcome,
@@ -138,6 +138,18 @@ def from_v1(prefs: Preferences) -> PlanPreferences:
         free_days=[FreeDayPref(day=d, hard=False) for d in prefs.free_days],
         earliest_start=TimePref(time=prefs.earliest_start, hard=False) if prefs.earliest_start else None,
     )
+
+
+def normalize_preferences(prefs: PlanPreferences) -> PlanPreferences:
+    """The wishes in one canonical order, so that comparing two of them with == ignores how the client listed them:
+    days in week order (a later entry of a day wins), instructors once each, sorted by the name the scorer uses."""
+    out = prefs.model_copy(deep=True)
+    out.free_days = sorted({f.day: f for f in prefs.free_days}.values(), key=lambda f: DAYS.index(f.day))
+    out.day_windows = sorted({w.day: w for w in prefs.day_windows}.values(), key=lambda w: DAYS.index(w.day))
+    for key in ("avoid_instructors", "prefer_instructors"):
+        names = {_norm(n): n for n in reversed(getattr(prefs, key))}
+        setattr(out, key, [names[k] for k in sorted(names)])
+    return out
 
 
 def normalize_time(raw: str) -> str | None:
@@ -506,7 +518,8 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             setattr(prefs, key, value)
     if op.interests is not None:
         interests = list(dict.fromkeys(op.interests))
-    if prefs == state.preferences and interests == state.interests:
+    prefs = normalize_preferences(prefs)
+    if prefs == normalize_preferences(state.preferences) and interests == state.interests:
         return _result(op, "preferences", "unchanged")
     state.preferences, state.interests = prefs, interests
     return _result(op, "preferences", "applied", message="Preferences updated")
@@ -535,7 +548,7 @@ def apply_ops(state: PlanState, ops: list[PlanOp], ctx: PlanContext, actor: Acto
         return OpsOutcome(new, results, True)
     _after_plan_change(new)
     # Only a change to what the timetable is scored on rebuilds fresh; interests alone do not.
-    build = rebuild(new, ctx, now, sticky=new.preferences == state.preferences)
+    build = rebuild(new, ctx, now, sticky=normalize_preferences(new.preferences) == normalize_preferences(state.preferences))
     return OpsOutcome(new, results, True, build, plan_changed=True)
 
 

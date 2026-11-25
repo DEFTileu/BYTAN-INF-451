@@ -277,14 +277,14 @@ class TimePref(BaseModel):
 
 
 class DayWindowPref(BaseModel):
-    """Times for one weekday. For that day it replaces the plan-wide earliest_start/latest_end (both bounds)."""
+    """Times for one weekday. A bound it names replaces the plan-wide one for that day; a bound it leaves out falls back to the plan-wide one."""
 
     day: Weekday
     earliest_start: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
     latest_end: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
     hard: bool = Field(default=False, description="A hard window filters sections; a soft one costs points")
     bias: Optional[Literal["early", "late"]] = Field(
-        default=None, description="A small penalty (at most 2 a day), not a filter: early prefers the day's classes earlier, late prefers them later")
+        default=None, description="A small penalty (at most 2 for the whole timetable), not a filter: early prefers the day's classes earlier, late later")
 
 
 class PlanPreferences(BaseModel):

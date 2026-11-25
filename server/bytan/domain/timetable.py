@@ -657,6 +657,8 @@ def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclu
     for pin in sorted(pins):
         relaxed.append(("pin", pin, prefs, pins - {pin}))
 
+    own = {key: {w.day for w in prefs.day_windows if getattr(w, key)} for key in ("earliest_start", "latest_end")}
+
     for kind, ref, p, pin_set in relaxed[:MAX_RELAX_RUNS]:
         outcome = run(p, pin_set)
         if placed_all(outcome):
@@ -664,11 +666,11 @@ def _diagnose(courses, prefs: PlanPreferences, registered, pins: set[str], exclu
             if kind == "free_day":
                 cost = sum(1 for m in best.meetings if m.weekday == ref)
             elif kind == "earliest_start":
-                cost = sum(1 for d in best.metrics.days
-                           if min(to_minutes(m.start) for m in best.meetings if m.weekday == d) < to_minutes(ref))
+                cost = sum(1 for d in best.metrics.days if d not in own[kind]  # a day's own bound replaces this one
+                           and min(to_minutes(m.start) for m in best.meetings if m.weekday == d) < to_minutes(ref))
             elif kind == "latest_end":
-                cost = sum(1 for d in best.metrics.days
-                           if max(to_minutes(m.end) for m in best.meetings if m.weekday == d) > to_minutes(ref))
+                cost = sum(1 for d in best.metrics.days if d not in own[kind]
+                           and max(to_minutes(m.end) for m in best.meetings if m.weekday == d) > to_minutes(ref))
             elif kind == "day_window":
                 window = next(w for w in prefs.day_windows if w.day == ref)
                 cost = sum(1 for m in best.meetings if m.weekday == ref and (
