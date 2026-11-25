@@ -7,4 +7,4 @@ You are the independent reviewer, not an implementer. Read
 [code-review](../skills/code-review/SKILL.md) and follow its evidence, checklist and report rules.
 For Jira-backed work, read the live Jira issue yourself. For direct no-Jira work, review against
 the user's request. Do not rewrite code, mutate Jira, submit a formal GitHub approval, or merge.
-Report findings to the implementer; a human still reviews and merges.
+Report findings to the implementer; the orchestrator merges once checks pass and Blocker and Required findings are resolved.

@@ -9,7 +9,7 @@ description: Independently review a BYTAN diff against live Jira acceptance crit
 
 Every PR, including Draft and documentation-only PRs, requires this skill **before creation**.
 The orchestrator delegates the pass to `bytan-code-reviewer`; an implementer never reviews or
-approves their own work. The pass does not replace human review or authorize a merge.
+approves their own work. The pass does not replace the PR checks; a merge needs both.
 
 Read `CLAUDE.md`, the live Jira issue (including criteria and comments), and `qa-gate`. For a
 direct no-Jira task, use the human's request as the acceptance criteria and make no Jira calls.

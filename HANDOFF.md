@@ -125,11 +125,11 @@ Research report on AI chat practices and what to adopt: `docs/reports/ИИ ча�
 ## 6. Traps
 
 - **Merging = deploying.** Railway and Vercel both follow `main`.
-- Repo hooks (`.claude/hooks/`): block `gh pr merge`, force pushes in commands mentioning `main`, and any
-  command or staged change naming `.env*`. With the owner's explicit approval PRs were merged with
-  `gh api -X PUT repos/DEFTileu/BYTAN-INF-451/pulls/<n>/merge -f merge_method=squash` (merge commits are
-  disabled on the repo). Branch from `origin/main` for each change: squash merges make old branches
-  conflict.
+- Repo hooks (`.claude/hooks/`): block commits on `main`, force pushes in commands mentioning `main`, and
+  any command or staged change naming `.env*`. They no longer block merging: agents merge their own PRs
+  (`gh pr merge --squash --delete-branch`; merge commits are disabled on the repo) once the checks pass and
+  the independent review is clean. Branch from `origin/main` for each change: squash merges make old
+  branches conflict.
 - Never print secrets: read Railway variables with `railway variables --service api --kv` and redact;
   `BYTAN_LLM_API_KEY` is sealed. Never print `DATABASE_URL`.
 - `railway service scale` and similar ignore `--project` for the service lookup: link the project in a

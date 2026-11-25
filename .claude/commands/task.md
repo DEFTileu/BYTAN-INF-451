@@ -5,10 +5,11 @@ argument-hint: BYTAN-21 | "what the developer asked for"
 
 Run the BYTAN delivery pipeline for: **$ARGUMENTS**
 
-You are the orchestrator. You route the implementation to the right subagent, verify, and open the
-PR. For Jira-backed work, resolve the issue and keep Jira current. A direct request without an
-issue key follows the no-Jira path in `CLAUDE.md`; missing Atlassian MCP does not block it.
-**You stop before the merge** — a human merges.
+You are the orchestrator. You route the implementation to the right subagent, verify, open the PR
+and merge it once the checks pass and the independent review is clean. For Jira-backed work,
+resolve the issue and keep Jira current. A direct request without an issue key follows the no-Jira
+path in `CLAUDE.md`; missing Atlassian MCP does not block it.
+A merge to `main` is a production deploy (`CLAUDE.md` §5).
 
 Work through the steps in order. Do not skip a step because the task looks small; the steps exist
 because each one has been skipped before and cost a sprint. Report at the end using the template
@@ -167,8 +168,10 @@ For Jira-backed work, then transition `→ В процессе проверки`
 - the check results, using `PASSED` / `FAILED` / `NOT RUN`,
 - anything that needs a human.
 
-**Stop here.** A human reviews and merges. For Jira-backed work, only after the merge does anyone
-move the issue to `Готово` — a separate, deliberate step, not part of this command.
+Then merge: squash merge the PR (`gh pr merge --squash --delete-branch`) once every check is
+`PASSED` and the independent review has no open Blocker or Required finding. After the merge, check
+`/health` and one affected authenticated endpoint on production. For Jira-backed work, moving the
+issue to `Готово` stays a separate, deliberate step (`/done`), not part of this command.
 
 ## Review round trips
 

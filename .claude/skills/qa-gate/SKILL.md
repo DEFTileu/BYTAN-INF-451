@@ -20,7 +20,7 @@ Before implementing a normal story, all of these must hold:
 
 For a direct no-Jira task, use the request and codebase for scope and acceptance criteria. The Jira
 issue, ownership, transitions, and Jira-specific evidence do not apply; do not infer them. All
-implementation, verification, review, PR and human-merge gates still apply.
+implementation, verification, review, PR and merge gates still apply.
 
 ### The acceptance-criteria ladder
 
@@ -77,7 +77,7 @@ A story is Done only when every applicable item is true:
 - [ ] a migration is included if the data model changed;
 - [ ] documentation updated;
 - [ ] no unresolved blocker;
-- [ ] **PR merged to `main` by a human**;
+- [ ] **PR merged to `main`**;
 - [ ] Jira moved to `Готово`.
 
 Writing code is not Done. Opening a PR is not Done. An approval is not Done.

@@ -61,14 +61,14 @@ needed and Atlassian MCP is unavailable, report that limitation rather than gues
 Atlassian MCP is absent. If the user gives no Jira key or asks to work without Jira, implement and
 review from the request and codebase. Do not create, transition or comment on Jira or claim board
 state. Use a `codex/<short-title>` branch, plain imperative commits and a PR that names the user
-request as its acceptance criteria. Independent code review, checks, the PR and human merge still
-apply. Jira-linked tasks and requests to manage the board follow the Jira workflow.
+request as its acceptance criteria. Independent code review, checks and the PR still apply. Jira-linked tasks and requests to manage the board follow the Jira workflow.
 
 ## 4. Hard invariants
 
 1. **No direct change to `main`.** Every change — code, config, docs, CI, fixtures — goes through
-   a branch and a pull request. Never push to `main`, never force-push `main`, never self-merge.
-   A human merges.
+   a branch and a pull request. Never push to `main`, never force-push `main`. An agent may squash
+   merge its own PR once the checks pass and the independent review has no open Blocker or Required
+   finding. **A merge to `main` is a production deploy** — see §5.
 2. **One Jira issue → one branch → one PR** for Jira-backed work. A direct no-Jira task still uses
    one branch and one PR.
    Before creating any PR, including Draft, run an independent `bytan-code-reviewer` pass using
@@ -91,13 +91,31 @@ apply. Jira-linked tasks and requests to manage the board follow the Jira workfl
 |---|---|
 | Frontend | React 19 + TypeScript, Vite, React Router, TanStack Query, Tailwind CSS, shadcn/ui-style components, Lucide icons |
 | Backend | `server/`: Python + FastAPI + Pydantic v2, SQLAlchemy 2.x, Alembic (`server/migrations`), pytest |
-| Database | SQLite through `BYTAN_DB_URL` (never `DATABASE_URL`, which points at production) |
+| Database | PostgreSQL through `BYTAN_DB_URL` (never `DATABASE_URL`, which points at an old production database): local container `bytan-v2-db` for development and tests, the `bytan` database on a shared AWS RDS in production |
 | API contract | `server/bytan/schemas.py` ↔ `frontend/src/api/types.ts` (hand-mirrored) |
+| Production | Vercel serves `frontend/` and proxies `/api/*` to Railway, which runs `server/` from `Dockerfile.api` |
+
+`backend/` is the old implementation, kept only as a reference until nobody needs it. Do not change
+it.
 
 No Redux. No vector database unless a real retrieval need is demonstrated
 (see `.claude/skills/ai-ml-engineering/rag.md`).
 
-Setup and commands: [README.md](README.md).
+Setup and commands: [README.md](README.md) and [HANDOFF.md](HANDOFF.md) §3.
+
+### Production and merging
+
+- Site `bytan.javazhan.tech` is Vercel (project `bytan-inf-451`); the API `api-bytan.javazhan.tech`
+  is Railway (project `bytan`, environment `production`, service `api`). Details, variables and the
+  WebSocket ticket flow: [docs/railway-deployment.md](docs/railway-deployment.md).
+- **Both deploy on every push to `main`.** Merging a PR deploys it. Railway runs
+  `alembic upgrade head` before promoting the new API, so a migration must be safe to run against
+  the live database.
+- GitHub Actions are off on purpose. Before merging, run the server and frontend checks from
+  [HANDOFF.md](HANDOFF.md) §3 yourself and put the summary lines in the PR body.
+- After a merge, check `/health` and one affected authenticated endpoint, not `/health` alone.
+- The production database is shared with other projects: touch only the `bytan` database, and never
+  print `DATABASE_URL`, tokens or other secrets.
 
 ## 6. How a task starts
 
@@ -109,8 +127,9 @@ direct no-Jira requests follow the path above.
 ```
 
 `/task` is the orchestrator (`.claude/commands/task.md`): it checks Definition of Ready, branches,
-routes to the right subagent, verifies, opens the PR, and **stops before the merge**. For Jira-linked
-tasks it also resolves and transitions the issue. It requests `@DEFTileu` as reviewer when he is
+routes to the right subagent, verifies, runs the independent review, opens the PR and merges it once
+the checks pass and the review is clean. For Jira-linked tasks it also resolves and transitions the
+issue. It requests `@DEFTileu` as reviewer when he is
 not the PR author.
 
 `/done BYTAN-21` is the other half — it verifies the PR is actually merged and the Definition of
