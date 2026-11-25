@@ -8,11 +8,11 @@ from bytan import demo_v2
 from bytan.db import SessionLocal
 from bytan.domain.plan import slot_keys
 from bytan.plan_service import PlanService
-from bytan.schemas import ChooseElectiveOp
+from bytan.schemas import ChooseElectiveOp, PinOp
 from tests.assistant_v2 import make_account
 
 OWNER = Path(__file__).resolve().parents[1] / "bytan" / "data" / "demo_owner.json"
-PICK = {"Elective 2": "INF376", "General education elective": "MDE162", "Elective 3": "INF345", "Elective 4": "CSS216"}
+PICK = {"Elective 2": "CSS216", "General education elective": "MDE162", "Elective 3": "INF345", "Elective 4": "INF376"}
 REAL = {  # the owner's Fall 2026 timetable: section -> (day, start, end, room)
     "MDE162-08P": ("mon", "08:30", "09:20", "H 202"), "MDE162-03N": ("tue", "11:30", "13:20", "D113"),
     "MDE154-07N": ("mon", "09:30", "10:20", "VR 68"), "CSS280-02P": ("mon", "18:30", "19:20", "VR 93"),
@@ -65,6 +65,8 @@ def test_the_owner_rebuilds_his_timetable_from_the_twelve_real_sections(owner):
         open5 = [r for r in owner.rows if r.semester == 5 and r.is_slot and r.grade is None]
         ops = [ChooseElectiveOp(slot=k, code=PICK[r.slot_group]) for k, r in slot_keys(open5).items()]
         assert len(ops) == 4
+        # Each elective now has several sections, so the owner's own are pinned.
+        ops += [PinOp(section_id=sid) for sid in sorted(SECTIONS) if sid.split("-")[0] in PICK.values()]
         out = service.apply("s5", ops, "student", None, "owner-demo")
         assert [r.status for r in out.results] == ["applied"] * len(ops)
         assert out.view.unplaced == []
@@ -78,11 +80,15 @@ def test_mde153_offers_the_fall_2026_lecture_sections_so_the_student_can_correct
     assert any(s.seats_left == 0 for s in sections) and any(s.seats_left > 0 for s in sections)
 
 
-def test_every_section_has_free_seats_and_the_links_are_known_only_where_a_lecture_links_its_practices(owner):
-    sections = [s for c in owner.courses.values() if c.code != "MDE153" for s in c.sections]
-    assert {s.id for s in sections} == SECTIONS
-    for s in sections:
-        assert 0 < s.seats_left <= s.capacity, s.id
-        assert [(m.weekday, m.start, m.end, m.room) for m in s.slots] == [REAL[s.id]], s.id
+def test_the_owners_twelve_sections_keep_their_real_times_and_have_free_seats(owner):
+    by_id = {s.id: s for c in owner.courses.values() for s in c.sections}
+    assert SECTIONS <= set(by_id)
+    for sid in SECTIONS:
+        s = by_id[sid]
+        assert 0 < s.seats_left <= s.capacity, sid
+        assert [(m.weekday, m.start, m.end, m.room) for m in s.slots] == [REAL[sid]], sid
+    for c in owner.courses.values():
+        for s in c.sections:
+            assert 0 <= s.seats_left <= s.capacity, s.id
     assert owner.courses["CSS280"].links_known is False
     assert owner.courses["INF451"].links_known is True
