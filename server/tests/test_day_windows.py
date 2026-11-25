@@ -15,9 +15,11 @@ from bytan.plan_service import PlanService, describe_op
 from bytan.schemas import (
     ChooseElectiveOp,
     RemoveOp,
+    UnpinOp,
     Course,
     DayWindowInput,
     DayWindowPref,
+    FreeDayPref,
     PinOp,
     PlanPreferences,
     SetPreferencesOp,
@@ -55,31 +57,49 @@ def test_a_soft_window_costs_points_on_its_own_day_only():
     assert measure(c.sections, [], PlanPreferences(day_windows=[win("wed", earliest_start="10:30")]), {}, None)[0] == 0
 
 
-def test_a_window_replaces_the_plan_wide_times_for_its_day():
+def test_a_window_bound_replaces_the_plan_wide_bound_for_its_day_and_only_that_bound():
     c = course("AAA", sec("AAA-01N", "lecture", 9, ("mon", "08:30", "09:20"), ("tue", "08:30", "09:20")))
-    prefs = PlanPreferences(earliest_start=TimePref(time="10:30"), day_windows=[win("mon", latest_end="14:00")])
-    assert measure(c.sections, [], prefs, {}, None)[0] == 3  # Tuesday only: Monday has no earliest_start now
+    wide = TimePref(time="10:30")
+    own = PlanPreferences(earliest_start=wide, day_windows=[win("mon", earliest_start="08:00", latest_end="14:00")])
+    assert measure(c.sections, [], own, {}, None)[0] == 3  # Tuesday only: Monday has its own earliest start
+    no_bound = PlanPreferences(earliest_start=wide, day_windows=[win("mon", latest_end="14:00")])
+    assert measure(c.sections, [], no_bound, {}, None)[0] == 6  # the window names no earliest start: the plan-wide one holds
+    only_bias = PlanPreferences(earliest_start=wide, day_windows=[win("mon", bias="early")])
+    assert [(i.signal, i.count) for i in measure(c.sections, [], only_bias, {}, None)[1]] == [("soft_early_start", 2)]
 
 
 def test_a_hard_window_filters_the_sections_and_the_course_names_it():
     c = two_mondays()
     prefs = PlanPreferences(day_windows=[win("mon", earliest_start="10:00", hard=True)])
-    assert HardFilters(prefs, set(), set()).section_violations(c.sections[2]) == {"day_window"}
+    assert HardFilters(prefs, set(), set()).section_violations(c.sections[2]) == {"day_window:mon"}
     _, ids = best([c], prefs)
     assert ids == {"AAA-01N", "AAA-01P"}
     tight = PlanPreferences(day_windows=[win("mon", earliest_start="12:00", hard=True)])
     outcome = build_v2([c], tight, limit=1)
-    assert [(u.code, u.reason, u.filters) for u in outcome.unplaced] == [("AAA", "filtered", ["day_window"])]
+    assert [(u.code, u.reason, u.filters) for u in outcome.unplaced] == [("AAA", "filtered", ["day_window:mon"])]
     relax = outcome.diagnostics.relaxations
     assert [(r.kind, r.ref, r.cost) for r in relax] == [("day_window", "mon", 1)]
 
 
-def test_a_window_lifts_the_plan_wide_hard_time_on_its_day():
+def test_a_windows_own_bound_lifts_the_plan_wide_hard_time_on_its_day():
     c = two_mondays()
     plain = PlanPreferences(earliest_start=TimePref(time="12:00", hard=True))
     assert build_v2([c], plain, limit=1, diagnose=False).unplaced[0].filters == ["earliest_start"]
-    lifted = PlanPreferences(earliest_start=TimePref(time="12:00", hard=True), day_windows=[win("mon", latest_end="12:00")])
+    lifted = PlanPreferences(earliest_start=TimePref(time="12:00", hard=True),
+                             day_windows=[win("mon", earliest_start="08:00")])
     assert not build_v2([c], lifted, limit=1, diagnose=False).unplaced
+
+
+def test_a_window_with_no_bounds_does_not_switch_off_the_plan_wide_times():
+    c = two_mondays()
+    prefs = PlanPreferences(earliest_start=TimePref(time="10:00", hard=True), day_windows=[win("mon", bias="early")])
+    assert HardFilters(prefs, set(), set()).section_violations(c.sections[2]) == {"earliest_start"}  # AAA-02P, 08:30
+    _, ids = best([c], prefs)
+    assert ids == {"AAA-01N", "AAA-01P"}
+    only_end = PlanPreferences(earliest_start=TimePref(time="10:00", hard=True), day_windows=[win("mon", latest_end="12:00")])
+    assert HardFilters(only_end, set(), set()).section_violations(c.sections[2]) == {"earliest_start"}
+    late_hard = PlanPreferences(latest_end=TimePref(time="11:00", hard=True), day_windows=[win("mon", earliest_start="08:00", hard=True)])
+    assert HardFilters(late_hard, set(), set()).section_violations(c.sections[1]) == {"latest_end"}  # AAA-01P ends 11:20
 
 
 def test_bias_moves_the_practice_earlier_or_later_and_shows_as_a_named_penalty():
@@ -101,7 +121,7 @@ def test_bias_moves_the_practice_earlier_or_later_and_shows_as_a_named_penalty()
     assert [(i.signal, i.count) for i in measure(at_0830, [], late, choices, None)[1]] == [("late_bias", 2)]
 
 
-def test_bias_is_at_most_two_a_day_and_counts_only_against_a_courses_own_best_pick():
+def test_bias_counts_only_against_a_courses_own_best_pick_and_stops_at_the_cap():
     def far(code):
         return course(code, sec(f"{code}-01N", "lecture", 9, ("tue", "13:30", "14:20"), children=[f"{code}-01P", f"{code}-02P"]),
                       sec(f"{code}-01P", "practice", 9, ("mon", "08:30", "09:20")),
@@ -111,8 +131,25 @@ def test_bias_is_at_most_two_a_day_and_counts_only_against_a_courses_own_best_pi
     prefs = PlanPreferences(day_windows=[win("mon", bias="early")])
     both_late = [s for s in a.sections + b.sections if s.id.endswith(("N", "02P"))]
     assert [(i.signal, i.count) for i in measure(both_late, [], prefs, choices, None)[1]] == [("early_bias", 2)]
+    mixed = PlanPreferences(day_windows=[win("mon", bias="early"), win("tue", bias="late")])
+    assert sum(i.count for i in measure(both_late, [], mixed, choices, None)[1]) <= 2
     both_early = [s for s in a.sections + b.sections if s.id.endswith(("N", "01P"))]
     assert measure(both_early, [], prefs, choices, None)[0] == 0
+
+
+def test_bias_is_capped_for_the_whole_timetable_so_it_never_outweighs_a_free_day():
+    def lecture(sid, *slots):
+        return sec(sid, "lecture", 9, *slots)
+    mon_tue_wed = [(d, "12:30", "13:20") for d in ("mon", "tue", "wed")]
+    early = [(d, "08:30", "09:20") for d in ("mon", "tue", "wed", "fri")]
+    c = course("BBB", lecture("BBB-01N", *mon_tue_wed), lecture("BBB-02N", *early))
+    prefs = PlanPreferences(free_days=[FreeDayPref(day="fri")],
+                            day_windows=[win(d, bias="early") for d in ("mon", "tue", "wed")])
+    choices = {"BBB": bundles(c)}
+    penalty, breakdown, _ = measure([c.sections[0]], [], prefs, choices, None)
+    assert (penalty, [(i.signal, i.count) for i in breakdown]) == (2, [("early_bias", 2)])
+    outcome, ids = best([c], prefs)
+    assert ids == {"BBB-01N"} and outcome.timetables[0].penalty == 2  # the free Friday (4) would cost more
 
 
 def test_bias_beats_a_gap_but_not_a_soft_early_start():
@@ -179,7 +216,12 @@ def test_day_window_input_times_are_normalized_and_validated_by_the_op():
         bad = service.apply("s5", [SetPreferencesOp(day_windows=[DayWindowInput(day="mon", latest_end="25:00")])],
                             "student", out.view.version)
         assert [(r.status, r.reason) for r in bad.results] == [("rejected", "invalid_time")]
-        cleared = service.apply("s5", [SetPreferencesOp(clear=["day_windows"])], "student", out.view.version)
+        backwards = DayWindowInput(day="mon", earliest_start="14:00", latest_end="10.30")
+        bad = service.apply("s5", [SetPreferencesOp(day_windows=[backwards])], "student", out.view.version)
+        assert [(r.status, r.reason) for r in bad.results] == [("rejected", "invalid_time")]
+        same = DayWindowInput(day="mon", earliest_start="10", latest_end="10:00")
+        assert service.apply("s5", [SetPreferencesOp(day_windows=[same])], "student", out.view.version).results[0].status == "applied"
+        cleared = service.apply("s5", [SetPreferencesOp(clear=["day_windows"])], "student", None)
         assert cleared.view.preferences.day_windows == []
 
 
@@ -236,6 +278,36 @@ def test_a_pin_set_before_the_change_of_wishes_survives_it(owner):
         pinned = service.apply("s5", [PinOp(section_id="MDE162-04P")], "student", first.view.version)
         out = service.apply("s5", [SetPreferencesOp(day_windows=MONDAY)], "student", pinned.view.version)
         assert [r.status for r in out.results] == ["applied"] and mde162(out.view) == ["MDE162-04P"]
+
+
+def pinned_then_free(service, owner):
+    """MDE162-04P pinned in a plan whose fresh optimum is 08P (Monday early bias, gaps on), then unpinned."""
+    open5 = [r for r in owner.rows if r.semester == 5 and r.is_slot and r.grade is None]
+    ops = [ChooseElectiveOp(slot=k, code=PICK[r.slot_group]) for k, r in slot_keys(open5).items()]
+    ops += [SetPreferencesOp(day_windows=MONDAY), PinOp(section_id="MDE162-04P")]
+    first = service.apply("s5", ops, "student", None)
+    assert mde162(first.view) == ["MDE162-04P"]
+    return service.apply("s5", [UnpinOp(section_id="MDE162-04P")], "student", first.view.version)
+
+
+def test_an_op_that_is_not_a_change_of_wishes_keeps_the_placed_sections_even_if_a_fresh_build_differs(owner):
+    with SessionLocal() as db:
+        service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
+        unpinned = pinned_then_free(service, owner)
+        assert [r.status for r in unpinned.results] == ["applied"]
+        assert mde162(unpinned.view) == ["MDE162-04P"]  # a fresh build would say 08P (see the test above)
+        removed = service.apply("s5", [RemoveOp(code="INF376")], "student", unpinned.view.version)
+        assert [r.status for r in removed.results] == ["applied"] and mde162(removed.view) == ["MDE162-04P"]
+
+
+def test_a_change_of_interests_alone_stays_sticky_but_a_change_that_is_scored_rebuilds_fresh(owner):
+    with SessionLocal() as db:
+        service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
+        unpinned = pinned_then_free(service, owner)
+        liked = service.apply("s5", [SetPreferencesOp(interests=["ai_ml"])], "student", unpinned.view.version)
+        assert [r.status for r in liked.results] == ["applied"] and mde162(liked.view) == ["MDE162-04P"]
+        scored = service.apply("s5", [SetPreferencesOp(prefer_instructors=["Nobody At All"])], "student", liked.view.version)
+        assert [r.status for r in scored.results] == ["applied"] and mde162(scored.view) == ["MDE162-08P"]
 
 
 def test_preview_returns_the_result_of_apply_and_leaves_the_stored_plan_untouched(owner):

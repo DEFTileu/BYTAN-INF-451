@@ -120,7 +120,7 @@ Bundle = tuple[Section, ...]
 WEIGHTS = {  # proposal from the spec; the Product Owner approves weights (ADR-0004, §13 Q12)
     "soft_free_day": 4, "soft_early_start": 3, "soft_late_end": 2, "gap": 1,
     "missed_instructor": 1, "low_seats": 2, "changed_section": 5,
-    "early_bias": 1, "late_bias": 1,  # a day window's bias, at most BIAS_CAP per day: above one gap period, below an early start (3)
+    "early_bias": 1, "late_bias": 1,  # a day window's bias: at most BIAS_CAP for the whole timetable, so above one gap period and below an early start (3)
 }
 LOW_SEATS = 2
 BIAS_CAP = 2
@@ -165,14 +165,17 @@ def bundles(course: Course) -> list[Bundle]:
 def soft_limits(prefs: PlanPreferences):
     """day -> (earliest start, latest end) in minutes that cost points when broken; None means no such wish.
 
-    A day with a window uses only that window (its bounds count when the window is soft); every other day
-    uses the plan-wide wishes. A hard wish never appears here: it filtered the sections already.
+    Per bound: a day's own window bound if it has one (it counts here when the window is soft), else the
+    plan-wide wish. A hard wish never appears here: it filtered the sections already.
     """
     def minutes(pref):
         return to_minutes(pref.time) if pref and not pref.hard else None
 
     default = (minutes(prefs.earliest_start), minutes(prefs.latest_end))
-    own = {w.day: (None, None) if w.hard else tuple(to_minutes(t) if t else None for t in (w.earliest_start, w.latest_end))
+    def bound(w, own, plan_wide):
+        return plan_wide if own is None else None if w.hard else to_minutes(own)
+
+    own = {w.day: (bound(w, w.earliest_start, default[0]), bound(w, w.latest_end, default[1]))
            for w in prefs.day_windows}
     return lambda day: own.get(day, default)
 
@@ -185,7 +188,7 @@ class HardFilters:
         self.free = {f.day for f in prefs.free_days if f.hard}
         self.earliest = prefs.earliest_start.time if prefs.earliest_start and prefs.earliest_start.hard else None
         self.latest = prefs.latest_end.time if prefs.latest_end and prefs.latest_end.hard else None
-        # A day with a window answers to that window alone, whichever plan-wide times are hard.
+        # A day's own window bound replaces the plan-wide one for that bound only.
         self.windows = {w.day: w for w in prefs.day_windows}
         self.avoid = {_norm(n) for n in prefs.avoid_instructors}
 
@@ -196,15 +199,16 @@ class HardFilters:
         for sl in s.slots:
             if sl.weekday in self.free:
                 found.add(f"free_day:{sl.weekday}")
-            window = self.windows.get(sl.weekday)
-            if window:
-                if window.hard and (window.earliest_start and to_minutes(sl.start) < to_minutes(window.earliest_start)
-                                    or window.latest_end and to_minutes(sl.end) > to_minutes(window.latest_end)):
-                    found.add("day_window")
-                continue
-            if self.earliest and to_minutes(sl.start) < to_minutes(self.earliest):
+            w = self.windows.get(sl.weekday)
+            if w and w.earliest_start:
+                if w.hard and to_minutes(sl.start) < to_minutes(w.earliest_start):
+                    found.add(f"day_window:{sl.weekday}")
+            elif self.earliest and to_minutes(sl.start) < to_minutes(self.earliest):
                 found.add("earliest_start")
-            if self.latest and to_minutes(sl.end) > to_minutes(self.latest):
+            if w and w.latest_end:
+                if w.hard and to_minutes(sl.end) > to_minutes(w.latest_end):
+                    found.add(f"day_window:{sl.weekday}")
+            elif self.latest and to_minutes(sl.end) > to_minutes(self.latest):
                 found.add("latest_end")
         if s.instructor and _norm(s.instructor) in self.avoid:
             found.add(f"avoid_instructor:{s.instructor}")
@@ -280,9 +284,14 @@ def measure(chosen: list[Section], fixed: list[Section], prefs: PlanPreferences,
             add("soft_early_start")
         if late is not None and max(to_minutes(m.end) for m in ms) > late:
             add("soft_late_end")
+    bias: dict[str, int] = {}
     for w in {w.day: w for w in prefs.day_windows}.values():
         if w.bias:
-            add(f"{w.bias}_bias", min(BIAS_CAP, _lateness(chosen, choices, w.day, w.bias)))
+            bias[f"{w.bias}_bias"] = bias.get(f"{w.bias}_bias", 0) + _lateness(chosen, choices, w.day, w.bias)
+    room = BIAS_CAP  # the cap is for the whole timetable, so the bias can never outweigh a free day or an early start
+    for signal in sorted(bias):
+        add(signal, min(bias[signal], room))
+        room -= min(bias[signal], room)
     gaps = 0
     for ms in by_day.values():
         for a, b in pairwise(ms):

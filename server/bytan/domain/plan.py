@@ -481,6 +481,9 @@ def _set_preferences(state: PlanState, op: SetPreferencesOp) -> OpResult:
             bounds[key] = None if raw is None else normalize_time(raw)
             if raw is not None and bounds[key] is None:
                 return _result(op, f"{w.day}.{key}", "rejected", "invalid_time", f"'{raw}' is not a time of day")
+        if bounds["earliest_start"] and bounds["latest_end"] and bounds["earliest_start"] > bounds["latest_end"]:
+            return _result(op, w.day, "rejected", "invalid_time",
+                           f"{bounds['earliest_start']} is later than {bounds['latest_end']}")
         windows[w.day] = DayWindowPref(day=w.day, hard=w.hard, bias=w.bias, **bounds)
     prefs = state.preferences.model_copy(deep=True)
     interests = list(state.interests)
@@ -531,7 +534,8 @@ def apply_ops(state: PlanState, ops: list[PlanOp], ctx: PlanContext, actor: Acto
         new.version += 1
         return OpsOutcome(new, results, True)
     _after_plan_change(new)
-    build = rebuild(new, ctx, now, sticky=not any(r.op == "set_preferences" for r in applied))
+    # Only a change to what the timetable is scored on rebuilds fresh; interests alone do not.
+    build = rebuild(new, ctx, now, sticky=new.preferences == state.preferences)
     return OpsOutcome(new, results, True, build, plan_changed=True)
 
 

@@ -27,6 +27,11 @@ function relaxText(r: Relaxation, t: Strings): { label: string; cost: string } {
         label: t.diagnostics.relax.latest_end(r.ref),
         cost: t.diagnostics.cost.latest_end(r.cost),
       }
+    case 'day_window':
+      return {
+        label: t.diagnostics.relax.day_window(day),
+        cost: t.diagnostics.cost.day_window(r.cost, day),
+      }
     case 'avoid_instructor':
       return { label: t.diagnostics.relax.avoid_instructor(r.ref), cost: '' }
     case 'pin':

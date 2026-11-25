@@ -67,6 +67,7 @@ const DEMO_TERMS: TermList = {
 
 const PREFS: PlanPreferences = {
   free_days: [],
+  day_windows: [],
   earliest_start: null,
   latest_end: null,
   minimize_gaps: true,

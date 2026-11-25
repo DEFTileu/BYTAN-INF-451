@@ -274,8 +274,23 @@ export interface TimePref {
   hard: boolean
 }
 
+/** Times for one weekday; for that day a bound it names replaces the plan-wide one. */
+export interface DayWindowPref {
+  day: Weekday
+  /** HH:MM */
+  earliest_start: string | null
+  /** HH:MM */
+  latest_end: string | null
+  /** A hard window filters sections; a soft one costs points. */
+  hard: boolean
+  /** A small penalty (at most 2 for the whole timetable), not a filter: early prefers the day's classes earlier, late later. */
+  bias: 'early' | 'late' | null
+}
+
 export interface PlanPreferences {
   free_days: FreeDayPref[]
+  /** At most one per day. */
+  day_windows: DayWindowPref[]
   earliest_start: TimePref | null
   latest_end: TimePref | null
   minimize_gaps: boolean
@@ -304,6 +319,15 @@ export interface TimeInput {
   hard?: boolean
 }
 
+/** Times are free form like TimeInput: '10', '10.30', '9:30'. */
+export interface DayWindowInput {
+  day: Weekday
+  earliest_start?: string | null
+  latest_end?: string | null
+  hard?: boolean
+  bias?: 'early' | 'late' | null
+}
+
 export type PlanOp =
   | { op: 'add'; code: string }
   | { op: 'remove'; code: string }
@@ -321,6 +345,8 @@ export type PlanOp =
       free_days?: FreeDayPref[] | null
       earliest_start?: TimeInput | null
       latest_end?: TimeInput | null
+      /** Replaces the whole list; a day listed twice keeps its last entry. */
+      day_windows?: DayWindowInput[] | null
       minimize_gaps?: boolean | null
       avoid_instructors?: string[] | null
       prefer_instructors?: string[] | null
@@ -329,6 +355,7 @@ export type PlanOp =
         | 'free_days'
         | 'earliest_start'
         | 'latest_end'
+        | 'day_windows'
         | 'avoid_instructors'
         | 'prefer_instructors'
         | 'interests'
@@ -438,6 +465,8 @@ export interface PenaltyItem {
     | 'missed_instructor'
     | 'low_seats'
     | 'changed_section'
+    | 'early_bias'
+    | 'late_bias'
   weight: number
   count: number
   ref: string | null
@@ -473,7 +502,8 @@ export interface Unplaced {
 }
 
 export interface Relaxation {
-  kind: 'free_day' | 'earliest_start' | 'latest_end' | 'avoid_instructor' | 'pin'
+  kind: 'free_day' | 'earliest_start' | 'latest_end' | 'day_window' | 'avoid_instructor' | 'pin'
+  /** fri, 10:00, an instructor name or a section id; day_window: the weekday. */
   ref: string
   cost: number
   section_ids: string[]

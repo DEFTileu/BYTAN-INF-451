@@ -2,6 +2,8 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import type { DayWindowPref } from '@/api/types'
+
 import { COURSE_SECTIONS, fixture } from './fixtures'
 import { renderPane } from './renderPane'
 
@@ -120,6 +122,44 @@ describe('timetable', () => {
     })
     await userEvent.click(screen.getByRole('button', { name: 'Открепить секцию INF351-01N' }))
     expect(actions.onOp).toHaveBeenLastCalledWith({ op: 'unpin', section_id: 'INF351-01N' })
+  })
+
+  it('offers a hard day window as a concession and names it in the filter', async () => {
+    const window: DayWindowPref = {
+      day: 'mon',
+      earliest_start: '10:00',
+      latest_end: null,
+      hard: true,
+      bias: null,
+    }
+    const prefs = fixture('unplaced').view?.preferences
+    if (!prefs) throw new Error('the unplaced fixture has a plan')
+    const { actions } = renderPane(
+      'unplaced',
+      {},
+      {
+        preferences: { ...prefs, day_windows: [window] },
+        unplaced: [
+          { code: 'INF361', reason: 'filtered', filters: ['day_window:mon'], conflicts_with: [] },
+        ],
+        diagnostics: {
+          no_choice: [],
+          incompatible_pairs: [],
+          relaxations: [{ kind: 'day_window', ref: 'mon', cost: 2, section_ids: ['INF361-04P'] }],
+          drops: [],
+          search_complete: true,
+        },
+      },
+    )
+    expect(screen.getByText(/мешает: время в пн/)).toBeInTheDocument()
+    expect(screen.getByText('2 пары вне окна: понедельник')).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Сделать время на понедельник пожеланием' }),
+    )
+    expect(actions.onOp).toHaveBeenLastCalledWith({
+      op: 'set_preferences',
+      day_windows: [{ ...window, hard: false }],
+    })
   })
 
   it('offers dropping a course, or choosing another elective for its slot', async () => {
