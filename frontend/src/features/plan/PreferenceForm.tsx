@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons/Icon'
 import { Button } from '@/components/ui/primitives'
 
 import { DayWindowFields } from './DayWindowFields'
-import { EMPTY_WINDOW, TIME, windowError, windowsWith, type WindowDraft } from './dayWindows'
+import { draftForDay, EMPTY_WINDOW, TIME, windowError, windowsWith, type WindowDraft } from './dayWindows'
 import { usePlan } from './PlanContext'
 import { TOUCH } from './tone'
 
@@ -38,6 +38,12 @@ export function PreferenceForm() {
   const windowShown = touched && (found !== 'empty' || tried) ? found : null
   const timeError = needsTime && touched && !TIME.test(time.trim())
 
+  const loadDay = (day: Weekday) => {
+    setDayWindow(draftForDay(view.preferences.day_windows, day))
+    setTouched(false)
+    setTried(false)
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
@@ -49,7 +55,7 @@ export function PreferenceForm() {
       kind === 'day_window'
         ? {
             op: 'set_preferences',
-            day_windows: windowsWith(prefs.day_windows, dayWindow, hard),
+            day_windows: windowsWith(prefs.day_windows, dayWindow),
           }
         : kind === 'free_day'
           ? {
@@ -69,7 +75,14 @@ export function PreferenceForm() {
 
   if (!open) {
     return (
-      <Button size="sm" className={`self-start ${TOUCH}`} onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        className={`self-start ${TOUCH}`}
+        onClick={() => {
+          if (kind === 'day_window') loadDay(dayWindow.day)
+          setOpen(true)
+        }}
+      >
         <Icon name="tune" size={14} />
         {t.prefs.add}
       </Button>
@@ -90,7 +103,11 @@ export function PreferenceForm() {
         <select
           id={`${ids}-kind`}
           value={kind}
-          onChange={(e) => setKind(e.target.value as Kind)}
+          onChange={(e) => {
+            const next = e.target.value as Kind
+            if (next === 'day_window') loadDay(dayWindow.day)
+            setKind(next)
+          }}
           className={FIELD}
         >
           {KINDS.map((k) => (
@@ -153,7 +170,10 @@ export function PreferenceForm() {
         <DayWindowFields
           draft={dayWindow}
           error={windowShown}
-          onChange={(patch) => setDayWindow((w) => ({ ...w, ...patch }))}
+          onChange={(patch) => {
+            if (patch.day && patch.day !== dayWindow.day) loadDay(patch.day)
+            else setDayWindow((w) => ({ ...w, ...patch }))
+          }}
           onBlur={() => setTouched(true)}
         />
       )}
@@ -162,8 +182,12 @@ export function PreferenceForm() {
         <label className="flex items-center gap-2 text-[13px] max-sm:min-h-11">
           <input
             type="checkbox"
-            checked={hard}
-            onChange={(e) => setHard(e.target.checked)}
+            checked={kind === 'day_window' ? dayWindow.hard : hard}
+            onChange={(e) => {
+              const checked = e.target.checked
+              if (kind === 'day_window') setDayWindow((w) => ({ ...w, hard: checked }))
+              else setHard(checked)
+            }}
             className="size-4 accent-accent"
           />
           {t.prefs.hardLabel}

@@ -8,9 +8,23 @@ export interface WindowDraft {
   from: string
   to: string
   bias: 'none' | 'early' | 'late'
+  hard: boolean
 }
 
-export const EMPTY_WINDOW: WindowDraft = { day: 'mon', from: '', to: '', bias: 'none' }
+export const EMPTY_WINDOW: WindowDraft = { day: 'mon', from: '', to: '', bias: 'none', hard: true }
+
+export function draftForDay(stored: DayWindowPref[], day: Weekday): WindowDraft {
+  const saved = stored.find((w) => w.day === day)
+  return saved
+    ? {
+        day,
+        from: saved.earliest_start ?? '',
+        to: saved.latest_end ?? '',
+        bias: saved.bias ?? 'none',
+        hard: saved.hard,
+      }
+    : { ...EMPTY_WINDOW, day }
+}
 
 export type WindowError = 'empty' | 'time' | 'order'
 
@@ -40,11 +54,7 @@ export const windowInput = (w: DayWindowPref): DayWindowInput => ({
 })
 
 /** The whole list with the draft in it: a day appears once, so the draft replaces that day's window. */
-export function windowsWith(
-  stored: DayWindowPref[],
-  draft: WindowDraft,
-  hard: boolean,
-): DayWindowInput[] {
+export function windowsWith(stored: DayWindowPref[], draft: WindowDraft): DayWindowInput[] {
   const timed = !!(draft.from.trim() || draft.to.trim())
   return [
     ...stored.filter((w) => w.day !== draft.day).map(windowInput),
@@ -53,7 +63,7 @@ export function windowsWith(
       earliest_start: draft.from.trim() || null,
       latest_end: draft.to.trim() || null,
       // A window that only leans early or late has no time to be strict about.
-      hard: timed && hard,
+      hard: timed && draft.hard,
       bias: draft.bias === 'none' ? null : draft.bias,
     },
   ]

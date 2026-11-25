@@ -46,6 +46,8 @@ export interface Placed {
   lane: 0 | 1
   /** Only set on a preview overlay; the block is then drawn marked and cannot be picked. */
   mark?: PreviewMark
+  /** Outgoing and incoming preview blocks in the same slot share its width. */
+  previewLane?: 0 | 1
 }
 
 /** Makes the meetings of a grid clickable; `selected` is the section id the caller is showing. */
@@ -99,11 +101,12 @@ export function placeMeetings(meetings: Meeting[], conflicts: Conflict[]): Place
 
 /** Top and height from the period grid; `gap` is the break under each period. */
 export function boxStyle(p: Placed, row: number, gap: number): CSSProperties {
+  const lane = p.clash ? p.lane : p.previewLane
   return {
     top: `${p.first * row}px`,
     height: `${p.count * row - gap}px`,
-    left: p.clash ? `${p.lane * 50}%` : '0%',
-    width: p.clash ? '50%' : '100%',
+    left: lane === 1 ? '50%' : '0%',
+    width: lane === undefined ? '100%' : '50%',
   }
 }
 

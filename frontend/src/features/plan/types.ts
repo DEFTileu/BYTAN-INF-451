@@ -27,7 +27,7 @@ export interface PinPreview {
 }
 
 export interface PlanActions {
-  onOp: (op: PlanOp) => void
+  onOp: (op: PlanOp, expectedVersion?: number) => void
   onSelectTerm: (termId: string) => void
   onUndo: () => void
   onFinalize: (confirmed: boolean) => void

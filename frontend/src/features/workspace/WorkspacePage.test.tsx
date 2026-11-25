@@ -145,12 +145,14 @@ describe('WorkspacePage', () => {
   it('keeps keyboard focus on the sidebar toggle when collapsing and reopening', async () => {
     const user = userEvent.setup()
     renderAt('/')
-    const sidebar = within(screen.getByRole('complementary', { name: 'Chats' }))
+    const aside = screen.getByRole('complementary', { name: 'Chats' })
+    const sidebar = within(aside)
 
     const collapse = sidebar.getByRole('button', { name: 'Collapse sidebar' })
     collapse.focus()
     await user.keyboard('{Enter}')
     const [expand] = sidebar.getAllByRole('button', { name: 'Expand sidebar' })
+    if (!expand) throw new Error('Expected a sidebar expand button')
     expect(expand).toHaveFocus()
 
     await user.tab()
@@ -159,20 +161,34 @@ describe('WorkspacePage', () => {
     await user.tab({ shift: true })
     await user.keyboard('{Enter}')
     expect(collapse).toHaveFocus()
+    expect(aside).toHaveClass('overflow-clip')
+    expect(aside).toHaveStyle({ 'flex-basis': '256px', transition: 'none' })
+    expect(collapse.closest('[aria-hidden="false"]')).not.toHaveClass('transition-opacity')
+
+    await user.keyboard('{Enter}')
+    expect(expand).toHaveFocus()
+    expect(aside).toHaveStyle({ 'flex-basis': '72px', transition: 'none' })
+    expect(expand.closest('[aria-hidden="false"]')).not.toHaveClass('transition-opacity')
+
+    await user.click(expand)
+    expect(aside.style.transition).toContain('flex-basis')
   })
 
   it.each(['Search chats', 'Recent chats'])('moves keyboard focus into %s', async (label) => {
     const user = userEvent.setup()
     renderAt('/')
-    const sidebar = within(screen.getByRole('complementary', { name: 'Chats' }))
+    const aside = screen.getByRole('complementary', { name: 'Chats' })
+    const sidebar = within(aside)
     const chat = await sidebar.findByRole('button', { name: 'Spring plan Variant C' })
     const search = sidebar.getByRole('searchbox', { name: 'Search chats' })
 
     await user.click(sidebar.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(aside.style.transition).toContain('flex-basis')
     sidebar.getByRole('button', { name: label }).focus()
     await user.keyboard('{Enter}')
 
     expect(label === 'Search chats' ? search : chat).toHaveFocus()
+    expect(aside).toHaveStyle({ 'flex-basis': '256px', transition: 'none' })
   })
 
   it('empty-state suggestions create a chat and send the suggestion into it', async () => {

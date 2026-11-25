@@ -51,9 +51,10 @@ describe('placePreview', () => {
     expect(placed.find((p) => p.meeting.section_id === 'INF351-01N')?.mark).toBeUndefined()
   })
 
-  it('puts what leaves first, so the new block is drawn over the old one', () => {
+  it('keeps preview blocks in different slots at their normal width', () => {
     const placed = placePreview([OLD_PRACTICE], [NEW_PRACTICE], 'INF351-03P')
     expect(placed.map((p) => p.mark)).toEqual(['gone', 'ghost'])
+    expect(placed.every((p) => p.previewLane === undefined)).toBe(true)
   })
 
   it('marks nothing as a ghost when the section is already in the timetable', () => {

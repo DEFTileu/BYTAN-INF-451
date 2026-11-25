@@ -70,7 +70,9 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
         {options.map((s) => {
           const pinned = data.pins.includes(s.id)
           const previewed = preview?.sectionId === s.id
-          const blocked = previewed && !!reading && reading.problems.length > 0
+          const ready = previewed && reading !== null
+          const locked = trigger.locked === s.id
+          const blocked = (locked && !ready) || (ready && reading.problems.length > 0)
           const mouseOnly = (go: () => void) => (e: PointerEvent<HTMLLIElement>) =>
             e.pointerType === 'mouse' && go()
           return (
@@ -113,7 +115,7 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
                     size="sm"
                     className={TOUCH}
                     aria-label={t.pin.previewLabel(s.id)}
-                    aria-pressed={trigger.locked === s.id}
+                    aria-pressed={locked}
                     onClick={() => trigger.toggle(s.id)}
                   >
                     {t.pin.preview}
@@ -132,7 +134,11 @@ function Options({ data, kind }: { data: CourseSections; kind: Meeting['kind'] }
                       // aria-disabled, not disabled: a disabled button cannot be focused, so its reason would never be read.
                       if (blocked) return
                       trigger.reset()
-                      actions.onOp({ op: 'pin', section_id: s.id })
+                      const op = { op: 'pin', section_id: s.id } as const
+                      // A ready preview was fetched for this view's version. Keep that version
+                      // even if the cache moves on before the mutation reads it.
+                      if (ready) actions.onOp(op, view.version)
+                      else actions.onOp(op)
                     }}
                   >
                     {t.pin.pin}

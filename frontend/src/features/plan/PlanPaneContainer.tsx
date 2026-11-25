@@ -31,7 +31,7 @@ export function PlanPaneContainer({
 
   const run = (c: Parameters<typeof call.mutate>[0]) => call.mutate(c)
   const actions: PlanActions = {
-    onOp: (op) => run(planCall.ops([op])),
+    onOp: (op, expectedVersion) => run(planCall.ops([op], expectedVersion)),
     onSelectTerm: (id) => {
       select(id)
       call.reset()

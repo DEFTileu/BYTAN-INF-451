@@ -101,7 +101,7 @@ describe('the summary under the options', () => {
     await open({ preview: preview({ status: 'loading' }) })
     const live = panel().getByText('Считаю, как встанет секция…').closest('[aria-live]')
     expect(live).toHaveAttribute('aria-live', 'polite')
-    expect(panel().getByRole('button', PIN)).toBeEnabled()
+    expect(panel().getByRole('button', PIN)).not.toHaveAttribute('aria-disabled')
   })
 
   it('says it could not preview, and asks again on retry', async () => {
@@ -216,6 +216,30 @@ describe('the grid with a preview', () => {
   it('draws the phone grid the same way', async () => {
     await open({ compact: true, preview: preview({ status: 'ready', data: PIN_PREVIEW }) })
     expect(screen.getByRole('group', { name: ghost })).toHaveTextContent('превью')
+  })
+
+  it.each([false, true])('shows both sides of a same-slot replacement (compact: %s)', async (compact) => {
+    const { timetable } = PIN_PREVIEW.view
+    if (!timetable) throw new Error('Expected a timetable in the pin preview fixture')
+    const sameSlot = result({
+      view: {
+        ...PIN_PREVIEW.view,
+        timetable: {
+          ...timetable,
+          meetings: timetable.meetings.map((m) =>
+            m.section_id === 'INF351-03P'
+              ? { ...m, weekday: 'wed', start: '13:30', end: '15:20' }
+              : m,
+          ),
+        },
+      },
+    })
+    await open({ compact, preview: preview({ status: 'ready', data: sameSlot }) })
+    const gone = screen.getByRole('group', { name: /room B-204, уйдёт отсюда/ })
+    const incoming = screen.getByRole('group', { name: /room B-110, предпросмотр/ })
+    expect(gone).toHaveClass('line-through', 'opacity-40')
+    expect(gone).toHaveStyle({ left: '0%', width: '50%' })
+    expect(incoming).toHaveStyle({ left: '50%', width: '50%' })
   })
 
   it('leaves the grid as it is while the preview loads or fails', async () => {

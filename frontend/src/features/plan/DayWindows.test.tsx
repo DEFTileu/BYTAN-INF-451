@@ -137,16 +137,23 @@ describe('the day window form', () => {
     })
   })
 
-  it('replaces the window of a day that already has one, so a day appears once', async () => {
-    const { actions } = await openForm([MON, WED])
+  it('loads the default day and selected day, preserving the saved fields the student leaves alone', async () => {
+    const saved = { ...WED, latest_end: '17:00', bias: 'late' } satisfies DayWindowPref
+    const { actions } = await openForm([MON, saved])
+    expect(screen.getByLabelText('Не позже')).toHaveValue('14:00')
     await userEvent.selectOptions(screen.getByLabelText('День'), 'wed')
+    expect(screen.getByLabelText('Не раньше')).toHaveValue('10:00')
+    expect(screen.getByLabelText('Не позже')).toHaveValue('17:00')
+    expect(screen.getByLabelText('Какие пары')).toHaveValue('late')
+    expect(screen.getByRole('checkbox', { name: 'Жёстко (иначе — желательно)' })).not.toBeChecked()
+    await userEvent.clear(screen.getByLabelText('Не позже'))
     await userEvent.type(screen.getByLabelText('Не позже'), '16')
     await submit()
     expect(actions.onOp).toHaveBeenCalledWith({
       op: 'set_preferences',
       day_windows: [
         asInput(MON),
-        { day: 'wed', earliest_start: null, latest_end: '16', hard: true, bias: null },
+        { day: 'wed', earliest_start: '10:00', latest_end: '16', hard: false, bias: 'late' },
       ],
     })
   })
@@ -197,8 +204,8 @@ describe('windowError', () => {
   })
 
   it('keeps the bounds a window does not name as they were stored', () => {
-    const draft = { ...EMPTY_WINDOW, day: 'fri' as const, to: ' 13 ' }
-    expect(windowsWith([MON], draft, false)).toEqual([
+    const draft = { ...EMPTY_WINDOW, day: 'fri' as const, to: ' 13 ', hard: false }
+    expect(windowsWith([MON], draft)).toEqual([
       asInput(MON),
       { day: 'fri', earliest_start: null, latest_end: '13', hard: false, bias: null },
     ])

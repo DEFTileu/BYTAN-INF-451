@@ -48,6 +48,7 @@ export function Sidebar({
   words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
+  const [keyboardToggle, setKeyboardToggle] = useState(false)
   const sidebar = useRef<HTMLElement>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
   const q = query.trim().toLowerCase()
@@ -55,7 +56,10 @@ export function Sidebar({
 
   function toggleFromButton(event: MouseEvent<HTMLButtonElement>, target: FocusTarget = 'toggle') {
     // Keyboard and assistive-technology activation have no pointer click count.
-    pendingFocus.current = event.detail === 0 ? target : null
+    const keyboard = event.detail === 0
+    pendingFocus.current = keyboard ? target : null
+    // The focus destination must already be visible when the layout effect hands off focus.
+    setKeyboardToggle(keyboard)
     onToggle()
   }
 
@@ -80,7 +84,7 @@ export function Sidebar({
       className="relative flex min-h-0 min-w-0 shrink-0 flex-col overflow-clip border-r border-line bg-surface-2"
       style={{
         flexBasis: collapsed ? RAIL_WIDTH : width,
-        transition: resizing ? 'none' : 'flex-basis 250ms var(--ease-move)',
+        transition: resizing || keyboardToggle ? 'none' : 'flex-basis 250ms var(--ease-move)',
       }}
     >
       {/* The rail stays at its final position while the sidebar clips the two fading layouts. */}
@@ -88,7 +92,8 @@ export function Sidebar({
         inert={!collapsed}
         aria-hidden={!collapsed}
         className={cn(
-          'absolute inset-y-0 left-0 z-10 flex flex-col items-center gap-2 pt-4 pb-5 transition-opacity duration-150 ease-out',
+          'absolute inset-y-0 left-0 z-10 flex flex-col items-center gap-2 pt-4 pb-5',
+          !keyboardToggle && 'transition-opacity duration-150 ease-out',
           collapsed ? 'opacity-100' : 'opacity-0',
         )}
         style={{ width: RAIL_WIDTH - 1 }}
@@ -138,7 +143,8 @@ export function Sidebar({
         inert={collapsed}
         aria-hidden={collapsed}
         className={cn(
-          'flex min-h-0 flex-1 flex-col gap-5 px-4 py-5 transition-opacity duration-150 ease-out',
+          'flex min-h-0 flex-1 flex-col gap-5 px-4 py-5',
+          !keyboardToggle && 'transition-opacity duration-150 ease-out',
           collapsed ? 'opacity-0' : 'opacity-100',
         )}
         style={{ width: width - 1 }}
