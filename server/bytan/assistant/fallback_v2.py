@@ -20,16 +20,33 @@ DAYS = {"mon": r"понедельник|\bпн\b|monday|\bmon\b|дүйсенбі
         "wed": r"сред[ауы]|\bср\b|wednesday|\bwed\b|сәрсенбі", "thu": r"четверг|\bчт\b|thursday|\bthu\b|бейсенбі",
         "fri": r"пятниц|\bпт\b|friday|\bfri\b|жұма", "sat": r"суббот|\bсб\b|saturday|\bsat\b|(?<!\w)сенбі"}
 SOFT = re.compile(r"желательно|лучше|по возможности|if possible|prefer|мүмкін болса|жақсы болар", re.I)
-# A time wish about one day. The hour group is (h)(:mm)?; Kazakh puts the word after the time.
+# A time wish about one day. The router is a fallback: it acts only on explicit patterns and leaves the rest to the
+# older branches or asks. Kazakh puts the word after the time, with a case ending ("10-нан ерте емес", "14:00-ге дейін").
 _T = r"(\d{1,2})(?:[:.](\d{2}))?"
 LATEST = [re.compile(rf"(?<!\w)(?:не позже|до|by|(?<!not )before|until|not (?:later|after)(?: than)?)\s*{_T}"),
-          re.compile(rf"{_T}(?:-?\w{{1,2}})?\s*дейін")]
-EARLIEST = [re.compile(rf"(?<!\w)(?:не раньше|после|not (?:before|earlier than)|(?<!not )after)\s*{_T}"),
-            re.compile(rf"{_T}\s*(?:-?дан|-?ден)\s*ерте емес")]
-EARLY = re.compile(r"по\s?раньше|(?<!\w)раньше(?!\w)|(?<!\w)earl(?:y|ier)(?!\w)|(?<!\w)ерте(?!\w)")
-LATE = re.compile(r"по\s?позже|(?<!\w)позже(?!\w)|(?<!\w)lat(?:e|er)(?!\w)|(?<!\w)кеш(?!\w)")
+          re.compile(rf"{_T}(?:-?\w{{1,3}})?\s*дейін")]
+EARLIEST_STRICT = [re.compile(rf"(?<!\w)(?:не раньше|not (?:before|earlier than))\s*{_T}"),
+                   re.compile(rf"{_T}(?:-?\w{{1,3}})?\s*ерте емес")]
+EARLIEST = [*EARLIEST_STRICT, re.compile(rf"(?<!\w)(?:после|(?<!not )after)\s*{_T}")]
+EARLY = re.compile(r"по\s?раньше|(?<!\w)раньше(?!\w)|(?<!\w)earl(?:y|ier)(?!\w)|(?<!\w)ерте(?!\w)(?!\s+емес)")
+LATE = re.compile(r"по\s?позже|(?<!\w)позже(?!\w)|(?<!\w)lat(?:e|er)(?!\w)|(?<!\w)кеш(?!\w)(?!\s+емес)")
+# "не раньше", "not too early", "как раньше", "from earlier": a negated or backward-looking word is no wish for a bias.
+NOT_A_BIAS = re.compile(r"(?<!\w)(?:не|ни|not|no|never|без|как|from|than|чем)\s+(?:(?:too|слишком|так)\s+)?$")
+# A number is an hour only when nothing counts or measures with it: "до 3 пар", "до 2 окон", "в 2 часа" are not times.
+_UNIT = (r"(?:пар\w*|окон|окн\w*|занят\w*|час\w*|ч\b|лекц\w*|штук\w*|шт\b|урок\w*|раз\w*|дн\w*|недел\w*|числ\w*|"
+         r"кредит\w*|кр\b|мин\w*|lessons?|classes|class|gaps?|hours?|hrs?|h\b|times?|days?|windows?|breaks?|credits?|"
+         r"min\w*|сабақ\w*|сағат\w*|рет\w*)")
+UNIT_SOON = re.compile(rf"^[\s\-хx]*{_UNIT}")
+DAYPART = re.compile(r"^\s*(?:час\w*\s+)?(дня|вечера|утра|ночи)")
+MERIDIEM = re.compile(r"^\s*([ap])\.?m\b")
+PREF_VERB = re.compile(r"хочу|хотел|сделай|поставь|пусть|можно|лучше|желательно|нужно|надо|давай|пожалуйста|"
+                       r"\bwant|\bmake\b|\bset\b|\bprefer|would like|\bplease\b|қалаймын|керек")
+BACKWARD = re.compile(r"покаж|показать|верни|вернуть|как было|как раньше|назад|\bshow\b|\bdisplay\b|\brevert\b|\brestore\b|"
+                      r"\breset\b|\bundo\b|\bback\b|раньше (?:был|было|была|были)|(?:был|было|была|были) раньше|\bused to\b|"
+                      r"\bpreviously\b")
 WHY = re.compile(r"чтобы|что бы|на работу|для работы|потому|so (?:that )?i\b|to (?:go|get|make)|for work|because|\bwork\b|жұмысқа")
 CLASSES = re.compile(r"\bпар[аыуе]?\b|занят|\bclasses\b|\blessons?\b|\blectures?\b|лекци|расписан|timetable|сабақ")
+DELIM = re.compile(r"[;,]|(?<!\w)(?:а|но|и|and|but)(?!\w)")
 INTENTS = [
     ("register", r"зарегистрир|запиши меня|register me|enrol+ me|sign me up|тіркеп бер|тіркей сал"),
     ("undo", r"отмени\s+(?:последнее изменение|последнее действие|последний шаг)|"
@@ -227,8 +244,7 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
     if _windows(ts, call, low, bool(free)):
         return True
 
-    start = re.search(r"не раньше\s*(\d{1,2})(?:[:.](\d{2}))?|not (?:before|earlier than)\s*(\d{1,2})(?:[:.](\d{2}))?"
-                      r"|(\d{1,2})(?:[:.](\d{2}))?\s*(?:-?дан|-?ден)\s*ерте емес", low)
+    start = next(iter(_bounds(low, EARLIEST_STRICT)), None)
     add_day = bool(re.search(r"too|also|and\b|тоже|ещё|также|тағы|\badd\b|добав", low))
     if not (days and free) and not start:
         return False
@@ -239,58 +255,139 @@ def _prefs(ts: TurnState, call, low: str) -> bool:
         by_day.update({d: hard for d in days})
         args["free_days"] = [{"day": d, "hard": value} for d, value in by_day.items()]
     if start:
-        hour = next(g for g in start.groups()[::2] if g)
-        minutes = next((g for g in start.groups()[1::2] if g), "00")
-        args["earliest_start"] = {"time": f"{int(hour):02d}:{minutes}", "hard": hard}
+        args["earliest_start"] = {"time": start[2], "hard": hard}
     call("set_preferences", **args)  # with diagnostics, the tool itself offers the concessions
     return True
 
 
-def _bound(patterns: list[re.Pattern], low: str) -> tuple[str | None, str]:
-    """The first 'до 14:00' style time among the patterns as HH:MM, with the words it was read from."""
-    for pattern in patterns:
-        m = pattern.search(low)
-        if m and int(m.group(1)) <= 23:
-            return f"{int(m.group(1)):02d}:{m.group(2) or '00'}", m.group(0)
-    return None, ""
+def _clock(low: str, m: re.Match) -> str | None:
+    """The HH:MM a bound's number means, or None when it is not a time of day a student plans classes around: a bare
+    number counts only as an hour 7-21 with nothing counted after it ("2 часа дня" is 14:00, "3 пар" is no time),
+    and nothing before 07:00 or after 22:00 is ever stored."""
+    hour, minutes, tail = int(m.group(1)), m.group(2), low[m.end():]
+    if minutes is None:
+        part, meridiem = DAYPART.match(tail), MERIDIEM.match(tail)
+        if part:
+            if part.group(1) == "ночи":
+                return None
+            hour += 12 if part.group(1) in ("дня", "вечера") and hour < 12 else 0
+        elif meridiem:
+            hour += 12 if meridiem.group(1) == "p" and hour < 12 else 0
+        elif UNIT_SOON.match(tail):
+            return None
+    return f"{hour:02d}:{minutes or '00'}" if 7 * 60 <= hour * 60 + int(minutes or 0) <= 22 * 60 else None
+
+
+def _bounds(low: str, patterns: list[re.Pattern]) -> list[tuple[int, str, str]]:
+    """Every time bound the patterns read, as (position, key, HH:MM), left to right."""
+    found = []
+    for key, family in (("latest_end", LATEST), ("earliest_start", EARLIEST)):
+        for pattern in family:
+            if pattern in patterns:
+                found += [(m.start(), key, time) for m in pattern.finditer(low) if (time := _clock(low, m))]
+    return sorted(found)
+
+
+def _biases(low: str) -> list[tuple[int, str]]:
+    return sorted((m.start(), key) for key, pattern in (("early", EARLY), ("late", LATE)) for m in pattern.finditer(low)
+                  if not NOT_A_BIAS.search(low[:m.start()]))
+
+
+def _days_in(text: str) -> list[str]:
+    """The weekdays a text names, in the order they appear."""
+    return list(dict.fromkeys(d for _, d in sorted((m.start(), d) for d, p in DAYS.items() for m in re.finditer(p, text))))
+
+
+def _segments(low: str) -> list[tuple[int, int]]:
+    """The clauses of the message, as spans. A comma, "и", "а", "но", "and" or "but" starts a new clause only when
+    a day name follows before the next separator, so "пн и ср не позже 16 и не раньше 10" is two clauses."""
+    marks = list(DELIM.finditer(low))
+    cuts = [m for i, m in enumerate(marks)
+            if _days_in(low[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(low)])]
+    edges = [0, *[x for m in cuts for x in m.span()], len(low)]
+    return list(zip(edges[::2], edges[1::2]))
 
 
 def _windows(ts: TurnState, call, low: str, free: bool) -> bool:
-    """A time wish about ONE day is a day window, never a plan-wide time. When the day is missing, or "earlier" may
-    mean a deadline or "as early as possible", the router asks instead of guessing."""
-    end, end_words = _bound(LATEST, low)
-    start, start_words = _bound(EARLIEST, low)
-    rest = low
-    for words in (end_words, start_words):
-        rest = rest.replace(words, " ") if words else rest
-    early, late = bool(EARLY.search(rest)), bool(LATE.search(rest))
-    days = [d for d, p in DAYS.items() if re.search(p, low)]
-    if not (end or start or early or late) or (free and days):  # a free day with a time: the plan-wide path below
+    """A time wish about ONE day is a day window, never a plan-wide time. Each time belongs to the day of its own
+    clause. When a time cannot be bound to one day, or "earlier" may mean a deadline or "as early as possible", the
+    router asks instead of guessing; anything it does not read plainly goes back to the older branches."""
+    ends, starts, biases = _bounds(low, LATEST), _bounds(low, EARLIEST), _biases(low)
+    all_days = _days_in(low)
+    if not (ends or starts or biases) or (free and all_days) or BACKWARD.search(low):
         return False
-    lang, clarify = ts.lang, lambda title, labels: ts.ask(questions.build(ts, "clarify", None, title, labels))
-    if not days:
-        tt = (ts.view or ts.current_view()).timetable
-        known = tt.metrics.days if tt else []
-        if start or not CLASSES.search(low) or len(known) < 2:  # "не раньше 10" alone is the plan-wide start
-            return False
-        key, time = ("o_win_until", end) if end else ("o_win_early", None) if early else ("o_win_late", None)
-        clarify(t(lang, "q_win_day"), [t(lang, key, day=day_name(lang, d).capitalize(), time=time) for d in known[:4]])
-        return True
-    if (early and late) or (len(days) > 1 and not (end or start) and WHY.search(low)):
+    lang = ts.lang
+    if not all_days:
+        return _every_day(ts, call, low, ends, starts, biases)
+    pending: list[str] = []
+    plan: dict[str, dict[str, str]] = {}
+    for lo, hi in _segments(low):
+        days = _days_in(low[lo:hi])
+        seg = {"latest_end": [b[2] for b in ends if lo <= b[0] < hi], "earliest_start": [b[2] for b in starts if lo <= b[0] < hi],
+               "bias": [b[1] for b in biases if lo <= b[0] < hi]}
+        if not any(seg.values()):
+            pending += days  # a day named on its own shares the wish of the next clause: "в понедельник и среду до 16"
+            continue
+        if any(len(v) > 1 for v in seg.values()) or {"early", "late"} <= set(seg["bias"]):
+            ts.say(t(lang, "help"))
+            return True
+        targets = list(dict.fromkeys([*pending, *days]))
+        pending = []
+        if len(days) != 1:  # no day in the clause, or several with no way to tell which one the time is for
+            return _ask_day(ts, low, seg, targets or all_days)
+        if seg["bias"] and not (seg["latest_end"] or seg["earliest_start"]) and WHY.search(low[lo:hi]):
+            if len(targets) != 1:
+                ts.say(t(lang, "help"))
+                return True
+            day = day_name(lang, targets[0]).capitalize()
+            ts.ask(questions.build(ts, "clarify", None, t(lang, "q_win_until", day=day), [
+                t(lang, "o_win_until", day=day, time="12:00"), t(lang, "o_win_until", day=day, time="14:00"),
+                t(lang, "o_win_early" if seg["bias"] == ["early"] else "o_win_late", day=day)]))
+            return True
+        for day in targets:
+            have = plan.setdefault(day, {})
+            for key, values in (("latest_end", seg["latest_end"]), ("earliest_start", seg["earliest_start"]), ("bias", seg["bias"])):
+                if values and have.setdefault(key, values[0]) != values[0]:  # the same day told two different things
+                    ts.say(t(lang, "help"))
+                    return True
+    if not plan:
+        return False
+    hard = not SOFT.search(low)
+    call("set_preferences", day_windows=[
+        {"day": d, **{k: v for k, v in spec.items() if k != "bias"}, **({"hard": hard} if spec.keys() & {"latest_end", "earliest_start"} else {}),
+         **({"bias": spec["bias"]} if "bias" in spec else {})} for d, spec in plan.items()])
+    return True
+
+
+def _ask_day(ts: TurnState, low: str, seg: dict[str, list[str]], days: list[str]) -> bool:
+    """A time (or "earlier") that no single day owns: ask which of the days it is for, one option per day."""
+    lang = ts.lang
+    if len(days) < 2:
         ts.say(t(lang, "help"))
         return True
-    if (early or late) and not (end or start) and WHY.search(low):
-        day = day_name(lang, days[0]).capitalize()
-        clarify(t(lang, "q_win_until", day=day), [t(lang, "o_win_until", day=day, time="12:00"),
-                                                  t(lang, "o_win_until", day=day, time="14:00"),
-                                                  t(lang, "o_win_early" if early else "o_win_late", day=day)])
-        return True
-    bounds: dict[str, Any] = {k: v for k, v in (("earliest_start", start), ("latest_end", end)) if v}
-    if bounds:
-        bounds["hard"] = not SOFT.search(low)
-    call("set_preferences", day_windows=[{"day": d, **bounds, **({"bias": "early" if early else "late"} if early or late else {})}
-                                         for d in days])
+    if seg["latest_end"]:
+        key, time = "o_win_until", seg["latest_end"][0]
+    elif seg["earliest_start"]:
+        key, time = "o_win_from", seg["earliest_start"][0]
+    else:
+        key, time = ("o_win_early" if seg["bias"] == ["early"] else "o_win_late"), None
+    ts.ask(questions.build(ts, "clarify", None, t(lang, "q_win_day"),
+                           [t(lang, key, day=day_name(lang, d).capitalize(), time=time) for d in days[:4]]))
     return True
+
+
+def _every_day(ts: TurnState, call, low: str, ends: list, starts: list, biases: list) -> bool:
+    """No day named. "хочу чтобы пары заканчивались до 14:00" is for every day: the plan-wide end. A start time is the
+    older branch's; "пораньше" alone asks which day. All of it only with a verb of wanting and talk of classes."""
+    if starts or not PREF_VERB.search(low) or not CLASSES.search(low):
+        return False
+    if ends and not biases:
+        call("set_preferences", latest_end={"time": ends[0][2], "hard": not SOFT.search(low)})
+        return True
+    tt = (ts.view or ts.current_view()).timetable
+    if biases and not ends:
+        return _ask_day(ts, low, {"latest_end": [], "earliest_start": [], "bias": [biases[0][1]]}, list(tt.metrics.days) if tt else [])
+    return False
 
 
 def _negated_action(low: str) -> bool:
