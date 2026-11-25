@@ -12,11 +12,13 @@ import {
 import type { SendMessage } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { IconButton, Segmented } from '@/components/ui/primitives'
+import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { ChatView } from '@/features/chat/ChatView'
 import { ChatViewV2 } from '@/features/chat/v2/ChatViewV2'
 import { CHAT } from '@/features/chat/v2/strings'
 import { useChatStream } from '@/features/chat/useChatStream'
+import { usePaneWidth } from './usePaneWidth'
 import { termLabel } from '@/features/plan/format'
 import { STRINGS } from '@/features/plan/strings'
 import { PlanPaneContainer } from '@/features/plan/PlanPaneContainer'
@@ -59,6 +61,9 @@ export function WorkspacePage() {
   const createChat = useCreateChat()
   const savePlan = useSavePlan(chatId ?? '')
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
+  const left = usePaneWidth('bytan.sidebarWidth', 256, 200, 420)
+  const right = usePaneWidth('bytan.planWidth', 580, 340, 900)
+  const [dragging, setDragging] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
@@ -240,6 +245,20 @@ export function WorkspacePage() {
           onOpenChat={openChat}
           onOpenProfile={openProfile}
           words={words}
+          width={left.width}
+          resizing={dragging}
+          resizer={
+            <ResizeHandle
+              edge="right"
+              width={left.width}
+              min={left.min}
+              max={left.max}
+              label={words.resizeChats}
+              onChange={left.set}
+              onReset={left.reset}
+              onDragChange={setDragging}
+            />
+          }
         />
         <main className="flex min-w-0 flex-col bg-surface" style={{ flex: '999 1 520px' }}>
           <ConversationHeader
@@ -253,9 +272,19 @@ export function WorkspacePage() {
           {conversation}
         </main>
         <div
-          className="flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
-          style={{ flex: '0 1 580px' }}
+          className="relative flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
+          style={{ flex: `0 1 ${right.width}px` }}
         >
+          <ResizeHandle
+            edge="left"
+            width={right.width}
+            min={right.min}
+            max={right.max}
+            label={words.resizePlan}
+            onChange={right.set}
+            onReset={right.reset}
+            onDragChange={setDragging}
+          />
           <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
         </div>
         {profileDialog}
