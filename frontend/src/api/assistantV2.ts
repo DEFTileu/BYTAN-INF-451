@@ -1,7 +1,5 @@
 // Mirror of server/bytan/assistant/contract.py (the v2 agent, behind BYTAN_ASSISTANT_V2). Change both together.
-// The chat UI that reads it runs only with VITE_PLANNER_V2=true.
-
-import type { ApiErrorBody, CourseStatus, PlanView, ReasonCode } from '@/api/types'
+import type { ApiErrorBody, Chat, CourseStatus, PlanView, ReasonCode } from '@/api/types'
 
 /** Read per call, not at import, so a test can switch the flag. */
 export const plannerV2Enabled = () => import.meta.env.VITE_PLANNER_V2 === 'true'
@@ -218,9 +216,7 @@ export interface MessageV2 {
 }
 
 /** GET /api/chats/{id} while the v2 agent is on: the v1 shape with v2 messages. */
-export interface ChatV2 {
-  id: string
-  title: string
+export interface ChatV2 extends Pick<Chat, 'id' | 'title' | 'isolated_plan'> {
   messages: MessageV2[]
   variants: unknown[]
   saved: unknown | null

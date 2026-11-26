@@ -91,6 +91,7 @@ class ChatRow(Base):
     __tablename__ = "chats"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    isolated_plan: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     title: Mapped[str] = mapped_column(String(80), default=DEFAULT_CHAT_TITLE)
     meta: Mapped[str] = mapped_column(String(120), default="")
     variants: Mapped[list] = mapped_column(Json, default=list, doc="Latest Variant[] as dicts")
@@ -113,13 +114,8 @@ class MessageRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-class SemesterPlanRow(Base):
-    """One plan per account and semester, shared by every chat (spec §7.1). `state` is PlanState: only decisions."""
-
-    __tablename__ = "semester_plans"
-    __table_args__ = (UniqueConstraint("account_id", "term_id", name="uq_semester_plans_account_term"),)
+class PlanRecord:
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
     term_id: Mapped[str] = mapped_column(String(8), doc="'s' + curriculum semester, e.g. s5")
     state: Mapped[dict] = mapped_column(Json, default=dict)
     version: Mapped[int] = mapped_column(Integer, default=0)
@@ -127,18 +123,40 @@ class SemesterPlanRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-class SemesterPlanHistoryRow(Base):
-    """One step per agent turn or click, with the plan as it was before the step. The last 20 are kept."""
+class SemesterPlanRow(PlanRecord, Base):
+    """Legacy account-owned semester plan."""
 
-    __tablename__ = "semester_plan_history"
+    __tablename__ = "semester_plans"
+    __table_args__ = (UniqueConstraint("account_id", "term_id", name="uq_semester_plans_account_term"),)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+
+
+class ChatPlanRow(PlanRecord, Base):
+    """One independent plan per chat and semester."""
+
+    __tablename__ = "chat_plans"
+    __table_args__ = (UniqueConstraint("chat_id", "term_id", name="uq_chat_plans_chat_term"),)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
+
+
+class PlanHistoryRecord:
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plan_id: Mapped[str] = mapped_column(ForeignKey("semester_plans.id", ondelete="CASCADE"), index=True)
     turn_id: Mapped[str] = mapped_column(String(64))
     version: Mapped[int] = mapped_column(Integer, doc="The plan's version before the step")
     state: Mapped[dict] = mapped_column(Json, default=dict)
     actor: Mapped[str] = mapped_column(String(10))
     summary: Mapped[list] = mapped_column(Json, default=list, doc="What the step did, one text per change")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SemesterPlanHistoryRow(PlanHistoryRecord, Base):
+    __tablename__ = "semester_plan_history"
+    plan_id: Mapped[str] = mapped_column(ForeignKey("semester_plans.id", ondelete="CASCADE"), index=True)
+
+
+class ChatPlanHistoryRow(PlanHistoryRecord, Base):
+    __tablename__ = "chat_plan_history"
+    plan_id: Mapped[str] = mapped_column(ForeignKey("chat_plans.id", ondelete="CASCADE"), index=True)
 
 
 assert_local_db(settings().db_url, test=settings().env == "test")

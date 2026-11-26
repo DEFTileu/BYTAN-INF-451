@@ -116,7 +116,7 @@ export class ChatSocket {
   /** `onReconnect` fires when a socket that had been open before is opened again (v2 refetches the chat and the plan). */
   constructor(
     private readonly chatId: string,
-    private readonly onReconnect?: () => void,
+    private readonly options: { planner?: boolean; onReconnect?: () => void } = {},
   ) {}
 
   /**
@@ -161,10 +161,12 @@ export class ChatSocket {
     this.closed = false
     this.frames = []
     this.ready = (async () => {
-      const { ticket } = await api<{ ticket: string }>(`/api/chats/${this.chatId}/socket`, {
+      const chat = `/chats/${encodeURIComponent(this.chatId)}`
+      const { ticket } = await api<{ ticket: string }>(`/api${chat}/socket`, {
         method: 'POST',
       })
-      const url = new URL(`/api/chats/${this.chatId}/ws`, SOCKET_ORIGIN || window.location.href)
+      const path = this.options.planner ? `/api/planner${chat}/ws` : `/api${chat}/ws`
+      const url = new URL(path, SOCKET_ORIGIN || window.location.href)
       if (!SOCKET_ORIGIN) url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       const ws = new WebSocket(url)
       this.ws = ws
@@ -187,7 +189,7 @@ export class ChatSocket {
         this.close()
         throw new ApiError(401, first?.event === 'error' ? first.data : undefined)
       }
-      if (this.opened) this.onReconnect?.()
+      if (this.opened) this.options.onReconnect?.()
       this.opened = true
     })()
     this.ready.catch(() => this.close())

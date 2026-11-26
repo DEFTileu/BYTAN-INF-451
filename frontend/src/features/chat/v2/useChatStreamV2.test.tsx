@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChatV2, MessageV2, QuestionV2, ToolTraceV2 } from '@/api/assistantV2'
-import { planKeys, usePlanView } from '@/api/plan'
+import { planKeys, storePlanView, usePlanView } from '@/api/plan'
 import { keys } from '@/api/queries'
 import type { PlanView } from '@/api/types'
 import { fixtureView } from '@/features/plan/fixtures'
@@ -87,16 +87,16 @@ const requests = (path: string) => fetchMock.mock.calls.filter(([url]) => url ==
 beforeEach(() => {
   onTerm.mockClear()
   onUi.mockClear()
-  options = { term: 's5', lang: 'ru', onTerm, onUi }
+  options = { planChatId: 'c1', term: 's5', lang: 'ru', onTerm, onUi }
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   qc.setQueryData(keys.chat('c1'), emptyChat())
-  qc.setQueryData(planKeys.view('s5'), MIDWAY)
+  qc.setQueryData(planKeys.view('s5', 'c1'), MIDWAY)
   sockets = installFakeSockets()
   fetchMock = vi.fn(async (url: string) => {
     if (String(url).endsWith('/socket')) return json({ ticket: 't' })
     if (url === '/api/chats/c1') return json(emptyChat())
     if (url === '/api/chats') return json([])
-    if (url === '/api/plan?term=s5') return json(MIDWAY)
+    if (url === '/api/planner/chats/c1/plan?term=s5') return json(MIDWAY)
     throw new Error(`unexpected ${url}`)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -214,28 +214,82 @@ describe('useChatStreamV2', () => {
     await waitFor(() => expect(result.current.live?.text).toBe('One. Two. Three.'))
   })
 
-  it('a plan event goes into the plan cache without a request', async () => {
+  it('a plan event updates only its own chat cache without a request', async () => {
     const live = liveSocket()
     const turn = v2Turn(live)
+    const other = planKeys.view('s5', 'c2')
+    qc.setQueryData(other, MIDWAY)
     const { result } = mount()
 
     act(() => void result.current.send({ text: 'Add INF361' }))
     turn.emit('plan', { term_id: 's5', version: AFTER.version, view: AFTER })
-    await waitFor(() => expect(qc.getQueryData(planKeys.view('s5'))).toEqual(AFTER))
-    expect(requests('/api/plan?term=s5')).toHaveLength(0)
+    await waitFor(() => expect(qc.getQueryData(planKeys.view('s5', 'c1'))).toEqual(AFTER))
+    expect(qc.getQueryData(other)).toEqual(MIDWAY)
+    expect(qc.getQueryData(planKeys.view('s5'))).toBeUndefined()
+    expect(requests('/api/planner/chats/c1/plan?term=s5')).toHaveLength(0)
   })
 
   it('a plan event older than the cached plan does not roll it back', async () => {
     const live = liveSocket()
     const turn = v2Turn(live)
-    qc.setQueryData(planKeys.view('s5'), { ...AFTER, version: AFTER.version + 2 })
+    qc.setQueryData(planKeys.view('s5', 'c1'), { ...AFTER, version: AFTER.version + 2 })
     const { result } = mount()
 
     act(() => void result.current.send({ text: 'Add INF361' }))
     turn.emit('plan', { term_id: 's5', version: AFTER.version, view: AFTER })
     turn.emit('delta', { text: 'ok' })
     await waitFor(() => expect(result.current.live?.text).toBe('ok'))
-    expect(qc.getQueryData<PlanView>(planKeys.view('s5'))?.version).toBe(AFTER.version + 2)
+    expect(qc.getQueryData<PlanView>(planKeys.view('s5', 'c1'))?.version).toBe(AFTER.version + 2)
+  })
+
+  it('keeps the socket update when an older plan request finishes late', async () => {
+    const live = liveSocket()
+    const turn = v2Turn(live)
+    const key = planKeys.view('s5', 'c1')
+    qc.removeQueries({ queryKey: key })
+    const fallback = fetchMock.getMockImplementation()
+    let finishGet: (response: Response) => void = () => {}
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/planner/chats/c1/plan?term=s5')
+        return new Promise<Response>((resolve) => (finishGet = resolve))
+      return fallback?.(url)
+    })
+    const { result } = renderHook(
+      () => ({ stream: useChatStreamV2('c1', options), plan: usePlanView('s5', 'c1') }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.plan.isFetching).toBe(true))
+    act(() => void result.current.stream.send({ text: 'Add INF361' }))
+    turn.emit('plan', { term_id: 's5', version: AFTER.version, view: AFTER })
+    await waitFor(() => expect(result.current.plan.data).toEqual(AFTER))
+
+    await act(async () => finishGet(json(MIDWAY)))
+    await waitFor(() => expect(result.current.plan.isFetching).toBe(false))
+    expect(result.current.plan.data).toEqual(AFTER)
+    turn.emit('done', REPLY)
+    live.close()
+    await waitFor(() => expect(result.current.stream.live).toBeNull())
+  })
+
+  it('compares the plan version at the cache write, after a request has returned', async () => {
+    const latest = { ...AFTER, version: AFTER.version + 1 }
+    const { result } = renderHook(() => usePlanView('s5', 'c1'), { wrapper })
+    await waitFor(() => expect(result.current.isFetching).toBe(false))
+    fetchMock.mockResolvedValueOnce(json(AFTER))
+    const read = qc.getQueryData.bind(qc)
+    const queryRead = vi.spyOn(qc, 'getQueryData').mockImplementationOnce((key) => {
+      const data = read(key)
+      queueMicrotask(() => storePlanView(qc, latest, 'c1'))
+      return data
+    })
+
+    await act(async () => {
+      await result.current.refetch()
+    })
+    expect(queryRead).toHaveBeenCalledWith(planKeys.view('s5', 'c1'))
+    queryRead.mockRestore()
+    expect(qc.getQueryData(planKeys.view('s5', 'c1'))).toEqual(latest)
+    await waitFor(() => expect(result.current.data).toEqual(latest))
   })
 
   it('a plan event for another term moves the pane to it', async () => {
@@ -250,7 +304,7 @@ describe('useChatStreamV2', () => {
     )
     turn.emit('plan', { term_id: 's6', version: spring.version, view: spring })
     await waitFor(() => expect(onTerm).toHaveBeenCalledWith('s6'))
-    expect(qc.getQueryData(planKeys.view('s6'))).toEqual(spring)
+    expect(qc.getQueryData(planKeys.view('s6', 'c1'))).toEqual(spring)
   })
 
   it('a ui event asks for the timetable', async () => {
@@ -348,7 +402,7 @@ describe('useChatStreamV2', () => {
       () => ({
         stream: useChatStreamV2('c1', options),
         chat: useChatV2('c1', true),
-        plan: usePlanView('s5'),
+        plan: usePlanView('s5', 'c1'),
       }),
       { wrapper },
     )
@@ -365,11 +419,18 @@ describe('useChatStreamV2', () => {
     // The first turn's own refetch has landed: initial load plus the one after done.
     await waitFor(() => expect(requests('/api/chats/c1')).toHaveLength(2))
     const chatBefore = requests('/api/chats/c1').length
-    const planBefore = requests('/api/plan?term=s5').length
+    const planBefore = requests('/api/planner/chats/c1/plan?term=s5').length
     act(() => void result.current.stream.send({ text: 'Two' }))
     await waitFor(() => expect(sockets).toHaveLength(2))
+    expect(sockets.map(({ url }) => new URL(url).pathname)).toEqual([
+      '/api/planner/chats/c1/ws',
+      '/api/planner/chats/c1/ws',
+    ])
+    expect(requests('/api/chats/c1/socket')).toHaveLength(2)
     await waitFor(() => expect(requests('/api/chats/c1').length).toBeGreaterThan(chatBefore))
-    await waitFor(() => expect(requests('/api/plan?term=s5').length).toBeGreaterThan(planBefore))
+    await waitFor(() =>
+      expect(requests('/api/planner/chats/c1/plan?term=s5').length).toBeGreaterThan(planBefore),
+    )
 
     v2Turn(second).emit('done', REPLY)
     second.close()

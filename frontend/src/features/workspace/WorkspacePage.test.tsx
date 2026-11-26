@@ -314,6 +314,10 @@ describe('WorkspacePage', () => {
       fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         if (url === '/api/terms') return json(TERMS)
         if (url === '/api/plan?term=s5') return json(fixture('midway').view)
+        if (url === '/api/chats/c1') {
+          const reply = { ...ASSISTANT_REPLY, term_id: 's5', plan_version: null }
+          return json(chatFixture('c1', [reply]))
+        }
         return inner?.(url, init)
       })
     })
@@ -329,7 +333,7 @@ describe('WorkspacePage', () => {
 
     it('on, desktop: the plan pane replaces the timetable and holds the only credit meter', async () => {
       vi.stubEnv('VITE_PLANNER_V2', 'true')
-      renderAt('/')
+      renderAt('/c1')
       expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
       expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
       expect(screen.queryByText(/\d+ \/ \d+ credits/)).not.toBeInTheDocument()
@@ -346,11 +350,11 @@ describe('WorkspacePage', () => {
     it('on, phone: the header drops the credits and the timetable tab shows the plan pane', async () => {
       vi.stubEnv('VITE_PLANNER_V2', 'true')
       mobile()
-      renderAt('/')
+      renderAt('/c1')
       expect(screen.queryByText(/\d+ \/ \d+ credits/)).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Semester plan' })).not.toBeInTheDocument()
 
-      await userEvent.click(screen.getByRole('tab', { name: /Plan/ }))
+      await userEvent.click(await screen.findByRole('tab', { name: /Plan/ }))
       expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
       expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
     })

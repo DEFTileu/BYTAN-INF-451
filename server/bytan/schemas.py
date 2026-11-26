@@ -882,10 +882,12 @@ class Chat(BaseModel):
     messages: list[Message]
     variants: list[Variant] = Field(default_factory=list, description="Latest built variants, for the pane")
     saved: Optional[SavedPlan] = None
+    isolated_plan: bool | None = None
 
 
 class ChatCreate(BaseModel):
     title: Optional[str] = Field(default=None, max_length=80)
+    isolated_plan: bool = Field(default=False, description="Start with a fresh semester plan owned by this chat")
 
 
 class ChatRename(BaseModel):

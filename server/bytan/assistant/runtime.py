@@ -65,10 +65,12 @@ class Call:
 
 
 class TurnState:
-    def __init__(self, env: Env, term_id: str, lang: str, turn_id: str | None = None, chat_id: str | None = None):
+    def __init__(self, env: Env, term_id: str, lang: str, turn_id: str | None = None, chat_id: str | None = None,
+                 *, isolated_plan: bool = False):
         self.env, self.term_id, self.lang, self.chat_id = env, term_id, lang, chat_id
         self.turn_id = turn_id or uuid.uuid4().hex[:12]
-        self.service = PlanService(env.db, env.account, env.loader, env.clock)
+        self.service = PlanService(env.db, env.account, env.loader, env.clock,
+                                   chat_id=chat_id if isolated_plan else None)
         self.facts = Facts()
         self.view: PlanView | None = None
         self.version_start: int | None = None

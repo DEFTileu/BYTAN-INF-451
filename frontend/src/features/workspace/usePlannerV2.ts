@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { GREETING, type ActionV2, type UiAction } from '@/api/assistantV2'
+import { GREETING, type UiAction } from '@/api/assistantV2'
 import { usePlanView } from '@/api/plan'
 import { scrollPaneTo, type PaneTarget } from '@/features/plan/focus'
 import { usePlanTerm } from '@/features/plan/usePlanTerm'
@@ -9,16 +9,15 @@ import { chatLang } from '@/features/chat/v2/strings'
 import { useChatStreamV2 } from '@/features/chat/v2/useChatStreamV2'
 import { useChatV2 } from '@/features/chat/v2/useChatV2'
 
-/** What starts a chat made from the empty screen: the student's text, or a button they pressed. */
-export type FirstTurn = { text: string } | { action: ActionV2; said: string }
-
 interface Options {
-  /** VITE_PLANNER_V2: off, every hook here is inert and sends nothing. */
+  /** Whether the workspace is showing the v2 planner for this chat. */
   enabled: boolean
   chatId: string | undefined
+  /** Historical chats use the shared semester plan. */
+  planChatId: string | undefined
   language: Language | undefined
   /** Made from the empty screen, sent once after the greeting. */
-  first: FirstTurn | undefined
+  first: { text: string } | undefined
   /** `first` has been taken: the page may forget it. */
   onFirstTaken: () => void
   /** Bring the plan into view (on a phone, the plan tab). */
@@ -32,38 +31,42 @@ interface Options {
 export function usePlannerV2({
   enabled,
   chatId,
+  planChatId,
   language,
   first,
   onFirstTaken,
   onShowPlan,
 }: Options) {
   const lang = chatLang(language)
-  const planTerm = usePlanTerm(enabled)
+  const planTerm = usePlanTerm(enabled && !!chatId)
   const chat = useChatV2(chatId, enabled)
-  const view = usePlanView(enabled ? planTerm.term : undefined)
+  const view = usePlanView(enabled && chat.data ? planTerm.term : undefined, planChatId)
 
-  const [pending, setPending] = useState<PaneTarget | null>(null)
+  const [pending, setPending] = useState<{ chatId: string; target: PaneTarget } | null>(null)
+  const target = pending?.chatId === chatId ? pending?.target : undefined
   const jump = useCallback(
     (target: PaneTarget) => {
+      if (!chatId) return
       onShowPlan()
-      setPending(target)
+      setPending({ chatId, target })
     },
-    [onShowPlan],
+    [chatId, onShowPlan],
   )
   // The pane may not be on screen yet (a phone switching tabs): try again for a moment.
   useEffect(() => {
-    if (!pending) return
+    if (!target) return
     let tries = 0
     let timer: ReturnType<typeof setTimeout>
     const tick = () => {
-      if (scrollPaneTo(pending) || ++tries > 20) return setPending(null)
+      if (scrollPaneTo(target) || ++tries > 20) return setPending(null)
       timer = setTimeout(tick, 50)
     }
     timer = setTimeout(tick, 0)
     return () => clearTimeout(timer)
-  }, [pending])
+  }, [target])
 
-  const stream = useChatStreamV2(chatId, {
+  const stream = useChatStreamV2(enabled && chat.data ? chatId : undefined, {
+    planChatId,
     term: planTerm.term,
     lang,
     onTerm: planTerm.select,
@@ -87,11 +90,7 @@ export function usePlannerV2({
         const end = await send({ action: { question_id: GREETING, option_ids: [] } }, null)
         if (end === 'stopped') return
       }
-      if (first)
-        void send(
-          'text' in first ? { text: first.text } : { action: first.action },
-          'text' in first ? first.text : first.said,
-        )
+      if (first) void send({ text: first.text })
     })()
   }, [enabled, chatId, planTerm.term, chat.data, first, onFirstTaken, send])
 
@@ -101,7 +100,7 @@ export function usePlannerV2({
     messages: chat.data?.messages ?? [],
     view: view.data ?? null,
     jump,
-    jumping: pending,
+    jumping: target,
     ...stream,
   }
 }

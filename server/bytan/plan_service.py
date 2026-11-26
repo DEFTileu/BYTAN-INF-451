@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from bytan.catalog import Student
 from bytan.config import settings
-from bytan.db import Account, SemesterPlanHistoryRow, SemesterPlanRow
+from bytan.db import Account, ChatPlanHistoryRow, ChatPlanRow, ChatRow, SemesterPlanHistoryRow, SemesterPlanRow
 from bytan.domain import timetable as timetable_module
 from bytan.domain.checklist import check_seats, finalize, set_done
 from bytan.domain.plan import (
@@ -189,7 +189,7 @@ def describe_op(op: PlanOp, state: PlanState | None = None) -> StepItem:
 class _Open:
     """A plan read for one request: its row, the context it is read against, the state and the history."""
 
-    row: SemesterPlanRow
+    row: SemesterPlanRow | ChatPlanRow
     ctx: PlanContext
     state: PlanState
     history: list[HistoryStep]
@@ -197,8 +197,10 @@ class _Open:
 
 class PlanService:
     def __init__(self, db: Session, account: Account, load: CurriculumLoader,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), *, chat_id: str | None = None):
         self.db, self.account, self._load, self._clock = db, account, load, clock
+        self.chat_id = chat_id
+        self._history_table = ChatPlanHistoryRow if chat_id is not None else SemesterPlanHistoryRow
 
     # ---------- reading ----------
 
@@ -256,7 +258,7 @@ class PlanService:
                 applied = [describe_op(op, before) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
                 history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, applied)
             self._save(opened, out.state, history)
-            if any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
+            if self.chat_id is None and any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
                 self._remember_preferences(out.state)
         self.db.commit()
         view = build_view(out.state, opened.ctx, now, out.build, history)
@@ -358,8 +360,9 @@ class PlanService:
         now = self._clock()
         row = self._row(term_id)
         if row is None:
-            state = PlanState(term_id=term_id,
-                              preferences=from_v1(Preferences.model_validate(self.account.preferences or {})))
+            state = PlanState(term_id=term_id)
+            if self.chat_id is None:
+                state.preferences = from_v1(Preferences.model_validate(self.account.preferences or {}))
             rebuild(state, ctx, now)
             row = self._create(state)
         state = PlanState.model_validate(row.state)
@@ -377,14 +380,17 @@ class PlanService:
             opened.state = synced
         return opened
 
-    def _row(self, term_id: str) -> SemesterPlanRow | None:
+    def _row(self, term_id: str) -> SemesterPlanRow | ChatPlanRow | None:
+        if self.chat_id is not None:
+            return self.db.scalars(select(ChatPlanRow).where(
+                ChatPlanRow.chat_id == self.chat_id, ChatPlanRow.term_id == term_id).with_for_update()).first()
         return self.db.scalars(select(SemesterPlanRow).where(
-            SemesterPlanRow.account_id == self.account.id, SemesterPlanRow.term_id == term_id).with_for_update()
-        ).first()
+            SemesterPlanRow.account_id == self.account.id, SemesterPlanRow.term_id == term_id).with_for_update()).first()
 
-    def _create(self, state: PlanState) -> SemesterPlanRow:
-        row = SemesterPlanRow(account_id=self.account.id, term_id=state.term_id,
-                              state=state.model_dump(mode="json"), version=state.version)
+    def _create(self, state: PlanState) -> SemesterPlanRow | ChatPlanRow:
+        data = dict(term_id=state.term_id, state=state.model_dump(mode="json"), version=state.version)
+        row = (ChatPlanRow(chat_id=self.chat_id, **data) if self.chat_id is not None
+               else SemesterPlanRow(account_id=self.account.id, **data))
         self.db.add(row)
         try:
             self.db.flush()
@@ -392,13 +398,15 @@ class PlanService:
             self.db.rollback()
             existing = self._row(state.term_id)
             if existing is None:
+                if self.chat_id is not None and self.db.scalar(select(ChatRow.id).where(ChatRow.id == self.chat_id)) is None:
+                    raise PlanError(404, "not_found", "Chat not found.") from None
                 raise
             return existing
         return row
 
-    def _history(self, row: SemesterPlanRow) -> list[HistoryStep]:
-        rows = self.db.scalars(select(SemesterPlanHistoryRow).where(SemesterPlanHistoryRow.plan_id == row.id)
-                               .order_by(SemesterPlanHistoryRow.id)).all()
+    def _history(self, row: SemesterPlanRow | ChatPlanRow) -> list[HistoryStep]:
+        table = self._history_table
+        rows = self.db.scalars(select(table).where(table.plan_id == row.id).order_by(table.id)).all()
         return [HistoryStep(turn_id=r.turn_id, actor=r.actor, state=PlanState.model_validate(r.state),
                             summary=[StepItem.model_validate(x) if isinstance(x, dict)
                                      else StepItem(code="note", params={"text": str(x)}) for x in r.summary or []])
@@ -408,13 +416,14 @@ class PlanService:
         row = opened.row
         row.state, row.version, row.updated_at = state.model_dump(mode="json"), state.version, self._clock()
         if history != opened.history:
-            for old in self.db.scalars(select(SemesterPlanHistoryRow).where(SemesterPlanHistoryRow.plan_id == row.id)):
+            table = self._history_table
+            for old in self.db.scalars(select(table).where(table.plan_id == row.id)):
                 self.db.delete(old)
             self.db.flush()
             for step in history[-HISTORY_LIMIT:]:
-                self.db.add(SemesterPlanHistoryRow(plan_id=row.id, turn_id=step.turn_id, version=step.state.version,
-                                                   state=step.state.model_dump(mode="json"), actor=step.actor,
-                                                   summary=[i.model_dump(mode="json") for i in step.summary]))
+                self.db.add(table(plan_id=row.id, turn_id=step.turn_id, version=step.state.version,
+                                  state=step.state.model_dump(mode="json"), actor=step.actor,
+                                  summary=[i.model_dump(mode="json") for i in step.summary]))
         opened.state, opened.history = state, history
         self.db.flush()
 

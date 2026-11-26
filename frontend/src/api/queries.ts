@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/http'
 import type {
   Chat,
+  ChatCreate,
   ChatSummary,
   Course,
   Me,
@@ -94,7 +95,13 @@ export function useUpdatePreferences() {
 export function useCreateChat() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<Chat>('/api/chats', { method: 'POST', body: {} }),
+    mutationFn: async (body: ChatCreate | undefined) => {
+      const chat = await api<Chat>('/api/chats', { method: 'POST', body: body ?? {} })
+      if (body?.isolated_plan && chat.isolated_plan !== true) {
+        throw new Error('The server did not confirm an isolated plan')
+      }
+      return chat
+    },
     onSuccess: (chat) => {
       qc.setQueryData(keys.chat(chat.id), chat)
       void qc.invalidateQueries({ queryKey: keys.chats })

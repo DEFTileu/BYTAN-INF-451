@@ -20,8 +20,8 @@ export interface ChatViewV2Props {
   lang: Lang
   /** The plan the pane shows: the empty state's brief and the courses a card can link to. */
   view: PlanView | null
-  /** The term is known, so a message can go. */
-  ready: boolean
+  /** The reason a message cannot be sent yet. */
+  disabled?: string
   onSendText: (text: string) => void
   onAction: (action: ActionV2, said: string) => void
   onStep: (action: string, said: string) => void
@@ -41,7 +41,7 @@ export function ChatViewV2({
   changes,
   lang,
   view,
-  ready,
+  disabled,
   onSendText,
   onAction,
   onStep,
@@ -71,7 +71,12 @@ export function ChatViewV2({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-[800px] flex-col gap-7 px-4 py-8 sm:px-8">
           {empty && (
-            <EmptyStateV2 view={view} lang={lang} disabled={streaming || !ready} onStep={onStep} />
+            <EmptyStateV2
+              view={view}
+              lang={lang}
+              disabled={streaming || !!disabled}
+              onStep={onStep}
+            />
           )}
           {messages.map((m) => {
             if (m.role === 'user')
@@ -118,7 +123,7 @@ export function ChatViewV2({
       <Composer
         streaming={streaming}
         text={t.composer}
-        disabled={ready ? undefined : t.composer.waiting}
+        disabled={disabled}
         onSend={onSendText}
         onStop={onStop}
       />

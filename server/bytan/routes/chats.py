@@ -28,7 +28,9 @@ from bytan.config import settings
 from bytan.routes.plan import curriculum_loader
 from bytan.security import AuthContext, current_account, current_auth, make_socket_ticket, session_auth, ticket_auth
 
-router = APIRouter(prefix="/api/chats", tags=["chats"])
+router = APIRouter()
+chat_router = APIRouter(prefix="/api/chats", tags=["chats"])
+planner_router = APIRouter(prefix="/api/planner/chats", tags=["chats"])
 
 
 def _owned(db: Session, account: Account, chat_id: str) -> ChatRow:
@@ -48,34 +50,39 @@ def _chat(row: ChatRow) -> Chat:
         messages=[message_of(m) for m in row.messages],
         variants=[Variant.model_validate(v) for v in row.variants or []],
         saved=SavedPlan.model_validate(row.saved) if row.saved else None,
+        **({"isolated_plan": True} if row.isolated_plan else {}),
     )
 
 
-@router.get("", response_model=list[ChatSummary])
+@chat_router.get("", response_model=list[ChatSummary])
 def list_chats(account: Account = Depends(current_account), db: Session = Depends(get_db)) -> list[ChatSummary]:
     rows = db.scalars(select(ChatRow).where(ChatRow.account_id == account.id)
                       .order_by(ChatRow.updated_at.desc())).all()
     return [_summary(r) for r in rows]
 
 
-@router.post("", response_model=Chat, status_code=201)
+@chat_router.post("", response_model=Chat, response_model_exclude_unset=True, status_code=201)
 def create_chat(body: ChatCreate | None = None, account: Account = Depends(current_account),
                 db: Session = Depends(get_db)) -> Chat:
-    row = ChatRow(account_id=account.id, title=(body.title if body and body.title else DEFAULT_CHAT_TITLE))
+    row = ChatRow(account_id=account.id, title=(body.title if body and body.title else DEFAULT_CHAT_TITLE),
+                  isolated_plan=bool(body and body.isolated_plan))
     db.add(row)
     db.commit()
     return _chat(row)
 
 
-@router.get("/{chat_id}", response_model=Chat)
+@chat_router.get("/{chat_id}", response_model=Chat, response_model_exclude_unset=True)
 def get_chat(chat_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)) -> Chat:
     row = _owned(db, account, chat_id)
-    if settings().assistant_v2:  # the v2 agent's messages: same shape, plus term_id, plan_version and source cards
-        return JSONResponse(chat_v2(row).model_dump(mode="json"))
+    if row.isolated_plan or settings().assistant_v2:
+        data = chat_v2(row).model_dump(mode="json")
+        if row.isolated_plan:
+            data["isolated_plan"] = True
+        return JSONResponse(data)
     return _chat(row)
 
 
-@router.patch("/{chat_id}", response_model=ChatSummary)
+@chat_router.patch("/{chat_id}", response_model=ChatSummary)
 def rename_chat(chat_id: str, body: ChatRename, account: Account = Depends(current_account),
                 db: Session = Depends(get_db)) -> ChatSummary:
     row = _owned(db, account, chat_id)
@@ -84,14 +91,14 @@ def rename_chat(chat_id: str, body: ChatRename, account: Account = Depends(curre
     return _summary(row)
 
 
-@router.delete("/{chat_id}", status_code=204)
+@chat_router.delete("/{chat_id}", status_code=204)
 def delete_chat(chat_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)) -> Response:
     db.delete(_owned(db, account, chat_id))
     db.commit()
     return Response(status_code=204)
 
 
-@router.post("/{chat_id}/socket")
+@chat_router.post("/{chat_id}/socket")
 def socket_ticket(chat_id: str, auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> dict:
     """A one-minute ticket for this chat's WebSocket, for clients that connect to the API host directly."""
     _owned(db, auth.account, chat_id)
@@ -112,9 +119,11 @@ async def _emit(ws: WebSocket, name: str, data: dict) -> None:
     await ws.send_text(json.dumps({"event": name, "data": data}, ensure_ascii=False))
 
 
-def _authenticate(db: Session, ws: WebSocket, chat_id: str, ticket: str | None) -> tuple[str, str]:
+def _authenticate(db: Session, ws: WebSocket, chat_id: str, ticket: str | None, planner: bool) -> tuple[str, str]:
     auth = ticket_auth(db, ticket, chat_id) if ticket else current_auth(ws, db)
-    _owned(db, auth.account, chat_id)
+    chat = _owned(db, auth.account, chat_id)
+    if chat.isolated_plan and not planner:
+        raise HTTPException(409, {"error": "planner_socket_required", "message": "Open the planner for this chat."})
     return auth.account.id, auth.session.id
 
 
@@ -194,8 +203,17 @@ async def _turn_v2(ws: WebSocket, chat_id: str, who: tuple[str, str], body: Send
         return gone not in finished
 
 
-@router.websocket("/{chat_id}/ws")
+@chat_router.websocket("/{chat_id}/ws")
 async def chat_socket(ws: WebSocket, chat_id: str) -> None:
+    await _chat_socket(ws, chat_id, planner=False)
+
+
+@planner_router.websocket("/{chat_id}/ws")
+async def planner_chat_socket(ws: WebSocket, chat_id: str) -> None:
+    await _chat_socket(ws, chat_id, planner=True)
+
+
+async def _chat_socket(ws: WebSocket, chat_id: str, *, planner: bool) -> None:
     """One socket per open chat. The client's first frame is {"ticket"} (or {} with cookies); the server
     answers "ready", then each SendMessage frame runs one turn whose {"event", "data"} frames end with
     done or error, and the socket stays open for the next. Closing the socket cancels a running turn,
@@ -217,12 +235,13 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
         ticket = first.pop("ticket", None)
         with SessionLocal() as db:
             try:
-                who = await run_in_threadpool(_authenticate, db, ws, chat_id, ticket if isinstance(ticket, str) else None)
+                who = await run_in_threadpool(
+                    _authenticate, db, ws, chat_id, ticket if isinstance(ticket, str) else None, planner)
             except HTTPException as exc:
                 await _emit(ws, "error", exc.detail)
                 await ws.close()
                 return
-        v2 = settings().assistant_v2
+        v2 = planner or settings().assistant_v2
         pending = first if "text" in first or (v2 and "action" in first) else None
         if pending is None:
             await _emit(ws, "ready", {})
@@ -246,7 +265,7 @@ async def chat_socket(ws: WebSocket, chat_id: str) -> None:
                 return
 
 
-@router.put("/{chat_id}/plan", response_model=SavedPlan)
+@chat_router.put("/{chat_id}/plan", response_model=SavedPlan)
 def save_plan(chat_id: str, body: SavePlan, account: Account = Depends(current_account),
               db: Session = Depends(get_db)) -> SavedPlan:
     row = _owned(db, account, chat_id)
@@ -255,3 +274,7 @@ def save_plan(chat_id: str, body: SavePlan, account: Account = Depends(current_a
         raise HTTPException(404, {"error": "not_found", "message": "That variant is not in this chat."})
     db.commit()
     return saved
+
+
+router.include_router(chat_router)
+router.include_router(planner_router)
