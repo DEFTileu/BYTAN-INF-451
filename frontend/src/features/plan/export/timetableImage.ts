@@ -1,4 +1,4 @@
-import type { Meeting, PlanCourse, SectionKind, Weekday } from '@/api/types'
+import type { Meeting, PlanCourse, SectionKind, Unplaced, Weekday } from '@/api/types'
 import { FIRST_START, PERIOD_COUNT, PERIODS, periodSpan, toMinutes } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 
@@ -23,6 +23,7 @@ export interface ExportText {
   credits: (n: number) => string
   noTime: (section: string) => string
   outside: (code: string, day: string, range: string) => string
+  unplaced: (code: string, reason: Unplaced['reason']) => string
 }
 
 export interface TimetableImageInput {
@@ -30,6 +31,8 @@ export interface TimetableImageInput {
   meetings: Meeting[]
   sectionIds: string[]
   courses: PlanCourse[]
+  /** Plan courses the timetable does not hold; each gets a note, since the picture lacks them. */
+  unplaced: Unplaced[]
   /** Weekdays with no class, as the server reports them in the timetable metrics. */
   freeDays: Weekday[]
   text: ExportText
@@ -62,7 +65,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // shortcut: width is guessed at 0.55em per character, not measured; fine for a clipped line.
 function fit(text: string, width: number, size: number): string {
   const max = Math.max(4, Math.floor(width / (size * 0.55)))
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  const chars = Array.from(text)
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : text
 }
 
 /** "INF351-02N" -> "02N": the course code is printed beside it. */
@@ -83,7 +87,7 @@ export function buildTimetableSvg(input: TimetableImageInput): {
   width: number
   height: number
 } {
-  const { format, meetings, sectionIds, courses, freeDays, text } = input
+  const { format, meetings, sectionIds, courses, unplaced, freeDays, text } = input
   const wide = format === 'wide'
   const { width: W, height: H } = EXPORT_SIZE[format]
   const padX = 64
@@ -112,6 +116,7 @@ export function buildTimetableSvg(input: TimetableImageInput): {
   }
   const timed = new Set(meetings.map((m) => m.section_id))
   for (const id of sectionIds) if (!timed.has(id)) notes.push(text.noTime(id))
+  for (const u of unplaced) notes.push(text.unplaced(u.code, u.reason))
 
   const rows = Math.max(10, ...blocks.map((b) => b.first + b.count))
   const planCodes = courses.map((c) => c.code)

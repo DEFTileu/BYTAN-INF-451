@@ -168,7 +168,7 @@ export function WorkspacePage() {
   }
 
   const pane = plannerV2 ? (
-    <PlanPaneContainer compact={!desktop} planTerm={planner.planTerm} />
+    <PlanPaneContainer compact={!desktop} planTerm={planner.planTerm} jump={planner.jumping} />
   ) : (
     <TimetablePane
       compact={!desktop}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import type { CourseFacts, CourseSections, OpResult, PlanView, SeatChange } from '@/api/types'
 import { cn } from '@/lib/cn'
@@ -46,6 +46,7 @@ export function PlanPane({
   seatChanges = NO_CHANGES,
   compact = false,
   now,
+  jump,
   onRetry,
   ...callbacks
 }: PlanPaneProps) {
@@ -83,6 +84,7 @@ export function PlanPane({
           seatChanges={seatChanges}
           compact={compact}
           now={now}
+          jump={jump}
           {...callbacks}
         />
       )}
@@ -106,6 +108,7 @@ function ReadyPane({
   seatChanges = NO_CHANGES,
   compact = false,
   now,
+  jump,
   ...callbacks
 }: ReadyProps) {
   const t = STRINGS[language]
@@ -120,6 +123,13 @@ function ReadyPane({
     },
   }
   const checklist = view.final && !backToPlan ? view.final : null
+  // A jump from the chat shows the view that holds its target before the scroll looks for it.
+  useEffect(() => {
+    if (jump) setBackToPlan(jump.kind !== 'checklist')
+  }, [jump])
+  // Stable between renders so the export sheet is not rebuilt each time; a new plan refreshes it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const clock = useMemo(() => now ?? new Date(), [now, view])
 
   return (
     <PlanProvider
@@ -134,7 +144,7 @@ function ReadyPane({
         openFacts,
         preview,
         compact,
-        now: now ?? new Date(),
+        now: clock,
       }}
     >
       <p role="status" className="sr-only">

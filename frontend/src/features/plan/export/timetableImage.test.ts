@@ -34,6 +34,7 @@ const input = (over: Partial<TimetableImageInput> = {}): TimetableImageInput => 
   ],
   sectionIds: ['INF351-02N', 'INF351-02P'],
   courses: [course('INF351', 'Software Engineering', 5)],
+  unplaced: [],
   freeDays: ['fri'],
   text: {
     ...STRINGS.en.export.image,
@@ -92,6 +93,27 @@ describe('buildTimetableSvg', () => {
     expect(svg).toContain('INF351 02N · Mon · 07:00–07:50: outside the shown periods')
     expect(svg).toContain('INF351-02P: meeting time not announced')
     expect(svg).not.toContain('>Lec ·')
+  })
+
+  it('adds a note for each course the timetable could not place', () => {
+    const { svg } = buildTimetableSvg(
+      input({
+        unplaced: [{ code: 'INF361', reason: 'conflict', filters: [], conflicts_with: ['INF351'] }],
+        text: {
+          ...input().text,
+          unplaced: (code, reason) => `${code}: not placed (${reason})`,
+        },
+      }),
+    )
+    expect(svg).toContain('INF361: not placed (conflict)')
+  })
+
+  it.each(['', 'x'])('cuts a long title between characters, not inside an emoji (%j)', (lead) => {
+    const { svg } = buildTimetableSvg(
+      input({ courses: [course('INF351', `${lead}${'😀'.repeat(120)}`, 5)] }),
+    )
+    expect(svg).toContain('…')
+    expect(() => encodeURIComponent(svg)).not.toThrow()
   })
 
   it('carries nothing about the student and escapes text', () => {

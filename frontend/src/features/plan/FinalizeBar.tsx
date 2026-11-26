@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import type { PlanIssue } from '@/api/types'
 import { Button, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
+import { keepFocusInside } from '@/lib/keepFocusInside'
 
 import { splitIssues } from './format'
 import { usePlan } from './PlanContext'
@@ -16,6 +17,8 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
   const { t, view, actions, compact } = usePlan()
   const [confirming, setConfirming] = useState(false)
   const statusId = useId()
+  const opener = useRef<HTMLElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const { blocking: listed, warnings: all } = splitIssues(view.issues)
   const preview = view.term.mode === 'preview'
@@ -32,8 +35,13 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
   const blockers = blocking.filter((i) => i.code !== 'preview_term')
 
   const fresh = view.final !== null && !view.final.outdated
-  const built = fresh && warnings.length === 0 && blocking.length === 0
+  // Warnings the student has already confirmed stay listed; they do not make a built checklist unbuilt.
+  const built = fresh && blocking.length === 0
   const blocked = blocking.length > 0
+  const closeSheet = () => {
+    setConfirming(false)
+    opener.current?.focus()
+  }
   const label = built
     ? t.finalize.open
     : view.final?.outdated
@@ -78,13 +86,13 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
           className="shrink-0 max-sm:min-h-11"
           disabled={preview || blocked}
           aria-describedby={preview || blocked ? statusId : undefined}
-          onClick={() =>
-            built
-              ? onOpenChecklist()
-              : warnings.length > 0
-                ? setConfirming(true)
-                : actions.onFinalize(false)
-          }
+          onClick={(e) => {
+            if (built) onOpenChecklist()
+            else if (warnings.length > 0) {
+              opener.current = e.currentTarget
+              setConfirming(true)
+            } else actions.onFinalize(false)
+          }}
         >
           {label}
         </Button>
@@ -93,10 +101,14 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
       {confirming && warnings.length > 0 && (
         <div
           className="absolute inset-0 z-10 flex items-end bg-ink/30"
-          onClick={() => setConfirming(false)}
-          onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
+          onClick={closeSheet}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeSheet()
+            else if (e.key === 'Tab' && sheetRef.current) keepFocusInside(e, sheetRef.current)
+          }}
         >
           <div
+            ref={sheetRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
@@ -121,7 +133,7 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
               )}
             </ul>
             <div className="mt-1 flex flex-wrap justify-end gap-2">
-              <Button className="max-sm:min-h-11" onClick={() => setConfirming(false)}>
+              <Button className="max-sm:min-h-11" onClick={closeSheet}>
                 {t.finalize.back}
               </Button>
               <Button

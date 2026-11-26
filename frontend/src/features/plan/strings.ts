@@ -617,6 +617,7 @@ const ru = {
       noTime: (section: string) => `${section}: время занятий не объявлено`,
       outside: (code: string, day: string, range: string) =>
         `${code} · ${day} · ${range}: вне показанных пар`,
+      unplaced: (code: string, reason: string) => `${code}: нет в расписании, ${reason}`,
     },
   },
 }
@@ -1183,6 +1184,7 @@ const en: Strings = {
       credits: (n) => `${n} cr`,
       noTime: (section) => `${section}: meeting time not announced`,
       outside: (code, day, range) => `${code} · ${day} · ${range}: outside the shown periods`,
+      unplaced: (code, reason) => `${code}: not in the timetable, ${reason}`,
     },
   },
 }

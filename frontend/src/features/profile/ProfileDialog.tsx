@@ -12,6 +12,7 @@ import { useProfile, useSignOut } from '@/api/queries'
 import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
+import { keepFocusInside } from '@/lib/keepFocusInside'
 
 import { AccountPanel, ProfileOverview, StudiesForm, TranscriptPanel } from './ProfilePanels'
 
@@ -27,8 +28,6 @@ const TABS: { id: ProfileTab; label: string }[] = [
 const PHONE_TABS = TABS.filter((tab) => tab.id !== 'studies')
 
 const DESKTOP_QUERY = '(min-width: 768px)'
-const FOCUSABLE =
-  'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
 
 /**
  * Opens with `initialTab` each time it is shown. A 760px dialog from 768px up, a full-screen sheet
@@ -279,22 +278,6 @@ function TabRail({
       })}
     </div>
   )
-}
-
-/** Wraps Tab and Shift+Tab inside the dialog, so the page behind it is not reachable by keyboard. */
-function keepFocusInside(event: ReactKeyboardEvent<HTMLDivElement>, root: HTMLElement) {
-  const items = root.querySelectorAll<HTMLElement>(FOCUSABLE)
-  const first = items[0]
-  const last = items[items.length - 1]
-  if (!first || !last) return
-  const active = document.activeElement
-  if (event.shiftKey && active === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault()
-    first.focus()
-  }
 }
 
 function useIsDesktop(): boolean {

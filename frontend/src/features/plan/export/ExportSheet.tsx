@@ -4,6 +4,7 @@ import type { Timetable, Weekday } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton, Segmented } from '@/components/ui/primitives'
 import { gridText } from '@/features/timetable/gridText'
+import { keepFocusInside } from '@/lib/keepFocusInside'
 import { WEEKDAYS } from '@/lib/periods'
 
 import { usePlan } from '../PlanContext'
@@ -24,16 +25,18 @@ export function ExportSheet({ timetable, onClose }: { timetable: Timetable; onCl
 
   const image = useMemo(() => {
     const grid = gridText(lang)
-    const courseCount = new Set(timetable.meetings.map((m) => m.course_code)).size
     return buildTimetableSvg({
       format,
       meetings: timetable.meetings,
       sectionIds: timetable.section_ids,
       courses: view.courses,
+      unplaced: view.unplaced,
       freeDays: WEEKDAYS.filter((d) => !timetable.metrics.days.includes(d as Weekday)),
       text: {
         ...t.export.image,
-        summary: t.export.image.summary(view.credits, courseCount, timetable.metrics.gaps),
+        summary: t.export.image.summary(view.credits, view.courses.length, timetable.metrics.gaps),
+        unplaced: (code, reason) =>
+          t.export.image.unplaced(code, t.timetable.unplacedReason[reason]),
         term: termLabel(view.term, t),
         date: new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB', {
           day: 'numeric',
@@ -106,7 +109,10 @@ export function ExportSheet({ timetable, onClose }: { timetable: Timetable; onCl
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose()
+          else if (e.key === 'Tab' && dialogRef.current) keepFocusInside(e, dialogRef.current)
+        }}
         className="anim-sheet flex outline-none max-h-full w-full max-w-[520px] flex-col gap-3.5 overflow-y-auto rounded-t-2xl bg-surface p-5 shadow-[0_-8px_24px_rgba(23,20,31,0.12)]"
       >
         <div className="flex items-center">

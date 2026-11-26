@@ -101,6 +101,7 @@ export function usePlannerV2({
     messages: chat.data?.messages ?? [],
     view: view.data ?? null,
     jump,
+    jumping: pending,
     ...stream,
   }
 }

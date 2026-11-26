@@ -1,6 +1,7 @@
 import { planCall, usePinPreview, usePlanCall, usePlanChecklist, usePlanView } from '@/api/plan'
 import { useAuth } from '@/features/auth/useAuth'
 
+import type { PaneTarget } from './focus'
 import { PlanPane } from './PlanPane'
 import type { Lang, PlanActions } from './types'
 import { useCourseLookups } from './useCourseLookups'
@@ -14,9 +15,11 @@ import { usePlanTerm, type PlanTerm } from './usePlanTerm'
 export function PlanPaneContainer({
   compact = false,
   planTerm,
+  jump,
 }: {
   compact?: boolean
   planTerm?: PlanTerm
+  jump?: PaneTarget | null
 }) {
   const { account } = useAuth()
   const language: Lang = account?.language === 'en' ? 'en' : 'ru'
@@ -71,6 +74,7 @@ export function PlanPaneContainer({
       preview={pinPreview.preview}
       seatChanges={call.data?.changed}
       compact={compact}
+      jump={jump}
       onRetry={() => {
         void terms.refetch()
         if (term) void view.refetch()

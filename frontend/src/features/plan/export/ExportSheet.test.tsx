@@ -37,6 +37,30 @@ describe('save the timetable as an image', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('keeps Tab inside the sheet and returns focus to the button that opened it', async () => {
+    await open()
+    const dialog = screen.getByRole('dialog')
+    for (let i = 0; i < 8; i++) {
+      await userEvent.tab()
+      expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    }
+    await userEvent.tab({ shift: true })
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Save image' })).toHaveFocus()
+  })
+
+  it('counts the plan courses beside its credits and notes each course the timetable lacks', async () => {
+    renderPane('unplaced', { language: 'en' })
+    await userEvent.click(screen.getByRole('button', { name: 'Save image' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Download PNG' }))
+    await waitFor(() => expect(raster.svgToPng).toHaveBeenCalled())
+    const svg = String(vi.mocked(raster.svgToPng).mock.calls[0]?.[0])
+    expect(svg).toContain('24 credits · 4 courses')
+    expect(svg).toContain('INF361: not in the timetable, no section fits your conditions')
+    expect(svg).toContain('INF271: not in the timetable, no room without a clash')
+  })
+
   it('downloads a PNG', async () => {
     await open()
     await userEvent.click(screen.getByRole('button', { name: 'Download PNG' }))

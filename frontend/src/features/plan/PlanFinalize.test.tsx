@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fixture } from './fixtures'
+import { PlanPane } from './PlanPane'
 import { renderPane } from './renderPane'
 
 const FINAL = (() => {
@@ -80,6 +81,22 @@ describe('Готово', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(actions.onFinalize).not.toHaveBeenCalled()
+    expect(finalize()).toHaveFocus()
+  })
+
+  it('keeps Tab inside the warnings sheet and returns focus to the button on close', async () => {
+    renderPane('over-limit')
+    await userEvent.click(finalize())
+    const ask = screen.getByRole('dialog', { name: 'Вы видели предупреждения?' })
+    await userEvent.tab()
+    expect(ask).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.tab()
+    expect(ask).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.tab({ shift: true })
+    await userEvent.tab({ shift: true })
+    expect(ask).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.click(within(ask).getByRole('button', { name: 'Вернуться к плану' }))
+    expect(finalize()).toHaveFocus()
   })
 
   it('on a preview term, is disabled because there are no sections', () => {
@@ -128,6 +145,23 @@ describe('Готово', () => {
     expect(actions.onFinalize).not.toHaveBeenCalled()
   })
 
+  it('with warnings the student confirmed, back to the plan still offers to open the checklist, not to rebuild it', async () => {
+    const warning = {
+      code: 'over_credit_limit',
+      severity: 'warning',
+      ref: null,
+      message: '',
+    } as const
+    const { actions } = renderPane('finalized', {}, { issues: [warning] })
+    await userEvent.click(screen.getByRole('button', { name: 'Назад к плану' }))
+    expect(within(footer()).getByText('1 предупреждение')).toBeInTheDocument()
+    expect(finalize()).toHaveTextContent('Открыть чеклист')
+    await userEvent.click(finalize())
+    expect(screen.getByRole('region', { name: 'Чеклист регистрации' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(actions.onFinalize).not.toHaveBeenCalled()
+  })
+
   it('after the plan changes, says so on the checklist and rebuilds from the plan without asking about it', async () => {
     const { actions } = renderPane(
       'finalized',
@@ -153,6 +187,27 @@ describe('Готово', () => {
     renderPane('finalized', {}, { repair })
     expect(screen.getByRole('region', { name: 'Чеклист регистрации' })).toBeInTheDocument()
     expect(screen.getAllByText('Предложена замена секций')).toHaveLength(1)
+  })
+})
+
+describe('a jump from the chat', () => {
+  const checklist = () => screen.queryByRole('region', { name: 'Чеклист регистрации' })
+
+  it('leaves the checklist for the plan when its target is in the plan', () => {
+    const { rerender, props } = renderPane('finalized')
+    expect(checklist()).toBeInTheDocument()
+    rerender(<PlanPane {...props} jump={{ kind: 'timetable' }} />)
+    expect(checklist()).not.toBeInTheDocument()
+    expect(document.getElementById('plan-timetable')).not.toBeNull()
+  })
+
+  it('opens the checklist from the plan when its target is the checklist', async () => {
+    const { rerender, props } = renderPane('finalized')
+    await userEvent.click(screen.getByRole('button', { name: 'Назад к плану' }))
+    expect(document.getElementById('plan-checklist')).toBeNull()
+    rerender(<PlanPane {...props} jump={{ kind: 'checklist' }} />)
+    expect(checklist()).toBeInTheDocument()
+    expect(document.getElementById('plan-checklist')).not.toBeNull()
   })
 })
 
