@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime
 from typing import Any
 
@@ -17,6 +18,7 @@ HISTORY_DROP = 4
 STATUS_TEXT = {"available": "eligible", "provisional": "eligible (opens if its in-progress prerequisites pass)",
                "retake": "eligible (retake)", "no_sections": "no sections", "registered": "registered in the portal",
                "prereq_unknown": "prerequisites unconfirmed"}
+VR_ROOM = re.compile(r"^VR\s*\d+\b", re.I)
 
 
 def esc(text: str, limit: int = 2000) -> str:
@@ -113,7 +115,27 @@ def _timetable(view: PlanView) -> str:
            f"{conflicts} conflicts", f"{tt.metrics.gaps} gaps", "days " + " ".join(tt.metrics.days)]
     if view.pins:
         out.append("pinned " + ", ".join(view.pins))
+    registered = {sid for ids in view.registered.values() for sid in ids}
+    vr = [f"{m.weekday} {m.section_id} {m.start}–{m.end} room {esc(m.room, 40)}"
+          + (" (registered)" if m.section_id in registered else "")
+          for m in tt.meetings if VR_ROOM.match(m.room.strip())]
+    if vr:
+        out.append("VR room labels: " + ", ".join(vr))
+    occupied = occupied_hard_free_days(view)
+    if occupied:
+        out.append("hard free days still occupied: " + ", ".join(
+            f"{m['day']} {m['section']}" + (" (registered)" if m["registered"] else "") for m in occupied))
     return " · ".join(out)
+
+
+def occupied_hard_free_days(view: PlanView) -> list[dict[str, str | bool]]:
+    if view.timetable is None:
+        return []
+    hard_days = {f.day for f in view.preferences.free_days if f.hard}
+    registered = {sid for ids in view.registered.values() for sid in ids}
+    return [{"day": day, "section": sid, "registered": sid in registered}
+            for day, sid in dict.fromkeys((m.weekday, m.section_id)
+                                          for m in view.timetable.meetings if m.weekday in hard_days)]
 
 
 def _alternatives(view: PlanView) -> str:
