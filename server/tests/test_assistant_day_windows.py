@@ -122,7 +122,10 @@ def test_vr_rooms_and_an_occupied_hard_free_day_are_visible_to_the_model(monkeyp
             assert not check(sentence, turn.facts).ok, sentence
         assert check("Если пятница свободна, можно добавить курс.", turn.facts).ok
         assert check("Записал пожелание освободить пятницу, но MDE153-01N остаётся.", turn.facts).ok
-        assert not check("MDE153-01N satisfies all your saved preferences.", turn.facts).ok
+        for sentence in ("MDE153-01N satisfies all your saved preferences.",
+                         "**MDE153-01N** meets all saved preferences.",
+                         "MDE153-01N has no clashes and meets all saved preferences."):
+            assert not check(sentence, turn.facts).ok, sentence
 
 
 def test_room_labels_are_shown_without_guessing_the_delivery_format(ts):
