@@ -13,14 +13,13 @@ import type {
   SourceCard,
 } from '@/api/assistantV2'
 import type { Weekday } from '@/api/types'
-import { Icon, type IconName } from '@/components/icons/Icon'
-import { Tag } from '@/components/ui/primitives'
+import { Icon } from '@/components/icons/Icon'
 import { cn } from '@/lib/cn'
 import type { PaneTarget } from '@/features/plan/focus'
 import { labelText, reasonText, signalText } from '@/features/plan/format'
 import { STRINGS, type Strings } from '@/features/plan/strings'
+import { TONE_BOX, type PlanTone } from '@/features/plan/tone'
 import type { Lang } from '@/features/plan/types'
-import { cardSurface } from '../cards/shared'
 import { CHAT, type ChatStrings } from './strings'
 
 interface CardContext {
@@ -35,27 +34,48 @@ interface Words {
   t: ChatStrings
 }
 
+const KICKER = 'text-[11px] font-semibold tracking-wide text-fg-subtle uppercase'
+
+function Badge({ tone = 'muted', children }: { tone?: PlanTone; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-[5px] px-1.5 py-px text-[11px]',
+        TONE_BOX[tone],
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+/** A compact card: a title line (or a small caps heading when `kicker`), then the facts, then a link into the plan. */
 function Shell({
-  icon,
-  tone = 'text-accent',
   title,
+  kicker = false,
+  status,
   aside,
   children,
 }: {
-  icon: IconName
-  tone?: string
   title: ReactNode
+  kicker?: boolean
+  status?: ReactNode
   aside?: ReactNode
   children?: ReactNode
 }) {
   return (
-    <div className={cn(cardSurface, 'flex flex-col gap-3 p-4 text-[13px]')}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="m-0 flex min-w-0 items-center gap-2 text-[15px] font-semibold">
-          <Icon name={icon} size={16} className={tone} />
-          <span className="min-w-0">{title}</span>
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h4
+          className={cn(
+            'm-0 flex min-w-0 flex-wrap items-center gap-x-2',
+            kicker ? KICKER : 'text-sm font-semibold',
+          )}
+        >
+          {title}
         </h4>
-        {aside}
+        {status}
+        {aside && <span className="ml-auto text-xs text-fg-muted">{aside}</span>}
       </div>
       {children}
     </div>
@@ -67,7 +87,7 @@ function Open({ target, ctx, t }: { target: PaneTarget; ctx: CardContext; t: Cha
     <button
       type="button"
       onClick={() => ctx.onJump(target)}
-      className="press inline-flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg px-2 text-[13px] font-medium text-accent-ink hover:bg-muted"
+      className="press inline-flex min-h-6 cursor-pointer items-center gap-1 self-start text-xs font-medium text-accent-ink hover:underline max-sm:min-h-11"
     >
       {t.cards.open}
       <Icon name="arrow" size={14} />
@@ -159,31 +179,25 @@ function CourseCardView({
   const opens = list(data.opens) ? data.opens : []
   return (
     <Shell
-      icon={isLocked ? 'lock' : 'doc'}
-      tone={isLocked ? 'text-warning' : 'text-accent'}
       title={
         <>
-          {data.code} <span className="font-normal">{data.title}</span>
+          <code className="font-mono text-xs">{data.code}</code> <span>{data.title}</span>
         </>
       }
-      aside={<Tag>{t.cards.credits(data.credits)}</Tag>}
+      status={status && <Badge tone={isLocked ? 'danger' : 'muted'}>{status}</Badge>}
+      aside={t.cards.credits(data.credits)}
     >
-      {status && (
-        <p className={cn('m-0 font-medium', isLocked && 'text-warning')}>
-          {status}
-          {reason && <span className="font-normal text-fg-muted"> · {reason}</span>}
-        </p>
-      )}
+      {reason && <p className="m-0 text-fg-muted">{reason}</p>}
       {isLocked && chain.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <span className="text-fg-muted">{t.cards.needs}</span>
+          <span className={KICKER}>{t.cards.needs}</span>
           <Chain nodes={chain} ctx={ctx} t={t} />
         </div>
       ) : (
         isLocked &&
         missing.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-fg-muted">{t.cards.missing}</span>
+            <span className={KICKER}>{t.cards.missing}</span>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {missing.map((m) => (
                 <li key={m.code} className="flex flex-wrap items-center gap-x-2">
@@ -204,6 +218,9 @@ function CourseCardView({
           {t.cards.opens}: {opens.map((o) => o.code).join(', ')}
         </p>
       )}
+      {ctx.planCodes.has(data.code) && (
+        <Open target={{ kind: 'course', code: data.code }} ctx={ctx} t={t} />
+      )}
     </Shell>
   )
 }
@@ -216,13 +233,9 @@ function RecordCardView({ data, t }: { data: RecordCardData; t: ChatStrings }) {
   ] as const
   return (
     <Shell
-      icon="cap"
+      kicker
       title={r.title}
-      aside={
-        <Tag>
-          {[data.program, data.year ? r.year(data.year) : null].filter(Boolean).join(' · ')}
-        </Tag>
-      }
+      aside={[data.program, data.year ? r.year(data.year) : null].filter(Boolean).join(' · ')}
     >
       <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-fg-muted">
         <span>{r.closed(data.semesters_closed)}</span>
@@ -274,7 +287,7 @@ function OptionRow({ o, current, w }: { o: ElectiveOption; current: boolean; w: 
       <span className="flex flex-wrap items-center gap-x-2">
         <b className="font-semibold">{o.code}</b>
         <span>{o.title}</span>
-        {current && <Tag>{t.cards.electives.current}</Tag>}
+        {current && <Badge tone="accent">{t.cards.electives.current}</Badge>}
       </span>
       <span className="text-fg-muted">{facts.join(' · ')}</span>
     </li>
@@ -287,7 +300,7 @@ function ElectivesCardView({ data, ctx }: { data: ElectivesCardData; ctx: CardCo
   const ranked = list(data.ranked) ? data.ranked : []
   const unavailable = list(data.unavailable) ? data.unavailable : []
   return (
-    <Shell icon="cap" title={e.title(data.group ?? data.slot)}>
+    <Shell kicker title={e.title(data.group ?? data.slot)}>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {ranked.map((o) => (
           <OptionRow key={o.code} o={o} current={o.code === data.current} w={w} />
@@ -295,7 +308,7 @@ function ElectivesCardView({ data, ctx }: { data: ElectivesCardData; ctx: CardCo
       </ul>
       {unavailable.length > 0 && (
         <div className="flex flex-col gap-2">
-          <span className="font-medium text-fg-muted">{e.unavailable}</span>
+          <span className={KICKER}>{e.unavailable}</span>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {unavailable.slice(0, SHOWN).map((o) => (
               <OptionRow key={o.code} o={o} current={false} w={w} />
@@ -313,7 +326,7 @@ function SectionsCardView({ data, ctx }: { data: SectionsCardData; ctx: CardCont
   const c = t.cards.sections_
   const sections = list(data.sections) ? data.sections : []
   return (
-    <Shell icon="calendar" title={c.title(data.code)}>
+    <Shell kicker title={c.title(data.code)}>
       {sections.length === 0 ? (
         <p className="m-0 text-fg-muted">{c.none}</p>
       ) : (
@@ -326,8 +339,8 @@ function SectionsCardView({ data, ctx }: { data: SectionsCardData; ctx: CardCont
               <span className="flex flex-wrap items-center gap-x-2">
                 <b className="font-semibold">{s.id}</b>
                 <span className="text-fg-muted">{p.kind[s.kind] ?? s.kind}</span>
-                {s.in_timetable && <Tag>{c.inTimetable}</Tag>}
-                {s.pinned && <Tag>{c.pinned}</Tag>}
+                {s.in_timetable && <Badge tone="accent">{c.inTimetable}</Badge>}
+                {s.pinned && <Badge>{c.pinned}</Badge>}
               </span>
               <span className="text-fg-muted">
                 {[
@@ -354,7 +367,7 @@ function AlternativesCardView({ data, ctx }: { data: AlternativesCardData; ctx: 
   const { p, t } = { p: STRINGS[ctx.lang], t: CHAT[ctx.lang] }
   const alternatives = list(data.alternatives) ? data.alternatives : []
   return (
-    <Shell icon="calendar" title={t.cards.alternatives.title}>
+    <Shell kicker title={t.cards.alternatives.title}>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {alternatives.map((a) => (
           <li
@@ -364,7 +377,7 @@ function AlternativesCardView({ data, ctx }: { data: AlternativesCardData; ctx: 
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b className="font-semibold">{p.alternatives.variant(a.id)}</b>
               {a.labels.map((l) => (
-                <Tag key={l}>{labelText(l, p)}</Tag>
+                <Badge key={l}>{labelText(l, p)}</Badge>
               ))}
             </span>
             {a.metrics && (
@@ -403,7 +416,7 @@ function ChecklistCardView({ data, ctx }: { data: ChecklistCardData; ctx: CardCo
   const warnings = list(data.warnings) ? data.warnings : []
   const total = data.sections ?? rows.length
   return (
-    <Shell icon="check" tone="text-success" title={c.title} aside={<Tag>{c.sections(total)}</Tag>}>
+    <Shell kicker title={`${c.title} · ${c.sections(total)}`}>
       {data.outdated && (
         <p className="m-0 flex items-center gap-2 text-warning">
           <Icon name="alert" size={14} />
@@ -412,7 +425,7 @@ function ChecklistCardView({ data, ctx }: { data: ChecklistCardData; ctx: CardCo
       )}
       {rows.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          {data.riskiest && <span className="font-medium text-fg-muted">{c.risky}</span>}
+          {data.riskiest && <span className={KICKER}>{c.risky}</span>}
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {rows.slice(0, 6).map((r) => (
               <li key={r.section} className="flex flex-wrap items-baseline gap-x-2">
@@ -433,7 +446,7 @@ function ChecklistCardView({ data, ctx }: { data: ChecklistCardData; ctx: CardCo
       )}
       {warnings.length > 0 && (
         <div className="flex flex-col gap-1">
-          <span className="font-medium text-warning">{c.warnings}</span>
+          <span className={KICKER}>{c.warnings}</span>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {warnings.map((w, i) => (
               <li key={`${w.code}:${i}`} className="flex items-center gap-2">
@@ -450,33 +463,24 @@ function ChecklistCardView({ data, ctx }: { data: ChecklistCardData; ctx: CardCo
   )
 }
 
-const SEVERITY_ICON = {
-  blocking: 'text-danger',
-  warning: 'text-warning',
-  info: 'text-fg-muted',
-} as const
+const SEVERITY_TONE = { blocking: 'danger', warning: 'warning', info: 'muted' } as const
 
 function IssuesCardView({ data, ctx }: { data: IssuesCardData; ctx: CardContext }) {
   const { p, t } = { p: STRINGS[ctx.lang], t: CHAT[ctx.lang] }
   const issues = list(data.issues) ? data.issues : []
   return (
-    <Shell icon="alert" tone="text-warning" title={t.cards.issues.title}>
+    <Shell kicker title={t.cards.issues.title}>
       {issues.length === 0 ? (
         <p className="m-0 text-fg-muted">{t.cards.issues.none}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {issues.map((i, n) => (
             <li key={`${i.code}:${i.ref}:${n}`} className="flex flex-wrap items-center gap-x-2">
-              <Icon
-                name="alert"
-                size={14}
-                className={SEVERITY_ICON[i.severity] ?? 'text-fg-muted'}
-              />
+              <Badge tone={SEVERITY_TONE[i.severity] ?? 'muted'}>
+                {t.cards.issues[i.severity] ?? ''}
+              </Badge>
               <span>{p.issue[i.code as keyof Strings['issue']] ?? i.code}</span>
               {i.ref && <b className="font-semibold">{i.ref}</b>}
-              <span className={cn('text-xs', SEVERITY_ICON[i.severity] ?? 'text-fg-muted')}>
-                {t.cards.issues[i.severity] ?? ''}
-              </span>
             </li>
           ))}
         </ul>

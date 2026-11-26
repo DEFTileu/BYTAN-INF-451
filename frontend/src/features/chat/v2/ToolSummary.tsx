@@ -37,31 +37,37 @@ export function ToolSummary({ tools, t }: { tools: ToolTraceV2[]; t: ChatStrings
   if (tools.length === 0) return null
   const working = tools.some((x) => x.status === 'running')
   return (
-    <div className="flex flex-col gap-1 rounded-xl bg-bg px-3 py-1.5">
+    <div className="flex flex-col items-start gap-1.5">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panel}
         title={open ? t.tools.close : t.tools.open}
         onClick={() => setOpen((v) => !v)}
-        className="press flex min-h-8 cursor-pointer items-center gap-2 text-left text-[13px] text-fg-muted"
+        className="press inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-left text-xs text-fg-2 hover:border-accent-soft max-sm:h-9"
       >
         {working ? (
           <Icon name="spin" size={16} className="text-accent" />
         ) : (
           <Icon name="check" size={16} className="text-success" />
         )}
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0">
           {working ? t.tools.working(tools.length) : t.tools.summary(tools.length)}
         </span>
         <Icon
           name="chevron"
-          size={16}
-          className={cn('transition-transform duration-200', open && 'rotate-90')}
+          size={14}
+          className={cn(
+            'text-fg-faint transition-transform duration-200',
+            open ? '-rotate-90' : 'rotate-90',
+          )}
         />
       </button>
       {open && (
-        <ol id={panel} className="m-0 flex list-none flex-col gap-1 p-0 pb-1">
+        <ol
+          id={panel}
+          className="m-0 flex w-full list-none flex-col gap-1 rounded-xl bg-bg px-3 py-2"
+        >
           {tools.map((tool) => {
             const text = words(t, tool)
             return (

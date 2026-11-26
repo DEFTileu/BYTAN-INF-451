@@ -19,7 +19,7 @@ import { ChatViewV2 } from '@/features/chat/v2/ChatViewV2'
 import { CHAT } from '@/features/chat/v2/strings'
 import { useChatStream } from '@/features/chat/useChatStream'
 import { usePaneWidth } from './usePaneWidth'
-import { termLabel } from '@/features/plan/format'
+import { splitIssues, termLabel } from '@/features/plan/format'
 import { STRINGS } from '@/features/plan/strings'
 import { PlanPaneContainer } from '@/features/plan/PlanPaneContainer'
 import { ProfileDialog } from '@/features/profile/ProfileDialog'
@@ -293,6 +293,8 @@ export function WorkspacePage() {
   }
 
   const over = limit > 0 && shownCredits > limit
+  const issues = splitIssues(planner.view?.issues ?? [])
+  const openItems = issues.blocking.length + issues.warnings.length
   return (
     <div className="flex h-dvh flex-col bg-surface text-fg">
       <header className="flex items-center gap-2 px-2 pt-2 pb-1">
@@ -324,7 +326,17 @@ export function WorkspacePage() {
             {
               id: 'timetable',
               label: plannerV2 ? (
-                v2.tabs.plan
+                <span className="flex items-center gap-1.5">
+                  {v2.tabs.plan}
+                  {openItems > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-[11px] text-warning">
+                        ·{openItems}
+                      </span>
+                      <span className="sr-only">{v2.tabs.open(openItems)}</span>
+                    </>
+                  )}
+                </span>
               ) : (
                 <span className="flex items-center gap-1.5">
                   Timetable

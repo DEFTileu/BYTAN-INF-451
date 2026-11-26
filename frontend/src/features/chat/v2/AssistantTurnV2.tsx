@@ -5,10 +5,10 @@ import { Button } from '@/components/ui/primitives'
 import type { PaneTarget } from '@/features/plan/focus'
 import type { Lang } from '@/features/plan/types'
 import { Markdown } from '../Markdown'
-import { QuestionCard } from '../QuestionCard'
 import { ChangeChips } from './ChangeChips'
 import type { ChangeChip } from './chips'
 import { saidFor } from './nextSteps'
+import { QuestionCardV2 } from './QuestionCardV2'
 import { SourceCardView } from './SourceCards'
 import { CHAT } from './strings'
 import { ToolSummary } from './ToolSummary'
@@ -77,14 +77,9 @@ export function AssistantTurnV2({
         ))}
         {changes.length > 0 && !streaming && <ChangeChips chips={changes} t={t} onJump={onJump} />}
         {question && !streaming && (
-          <QuestionCard
+          <QuestionCardV2
             question={question}
-            purpose={question.purpose}
-            labels={{
-              question: t.question.label,
-              skip: t.question.skip,
-              confirm: t.question.confirm,
-            }}
+            t={t}
             onPick={(ids) =>
               onAnswer(
                 { question_id: question.id, option_ids: ids },

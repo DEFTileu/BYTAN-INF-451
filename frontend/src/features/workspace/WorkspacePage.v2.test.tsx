@@ -319,11 +319,10 @@ describe('WorkspacePage with the v2 chat', () => {
     const live = liveSocket()
     renderAt('/c1')
     const tabs = await screen.findByRole('tablist', { name: 'View' })
-    expect(
-      within(tabs)
-        .getAllByRole('tab')
-        .map((t) => t.textContent),
-    ).toEqual(['Chat', 'Plan'])
+    expect(within(tabs).getAllByRole('tab')).toHaveLength(2)
+    expect(within(tabs).getByRole('tab', { name: 'Chat' })).toBeInTheDocument()
+    // The plan has one warning (the unchosen elective): the tab says so.
+    expect(await within(tabs).findByRole('tab', { name: /Plan.*1 open/ })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Semester plan' })).not.toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Show the timetable' }))

@@ -111,7 +111,12 @@ const ru = {
     openChats: 'Открыть чаты',
     closeChats: 'Закрыть чаты',
   },
-  tabs: { label: 'Раздел', chat: 'Чат', plan: 'План' },
+  tabs: {
+    label: 'Раздел',
+    chat: 'Чат',
+    plan: 'План',
+    open: (n: number) => `открытых вопросов: ${n}`,
+  },
   empty: {
     title: 'С чего начнём?',
     loading: 'Загружаю сводку семестра',
@@ -277,7 +282,7 @@ const en: ChatStrings = {
     openChats: 'Open chats',
     closeChats: 'Close chats',
   },
-  tabs: { label: 'View', chat: 'Chat', plan: 'Plan' },
+  tabs: { label: 'View', chat: 'Chat', plan: 'Plan', open: (n) => `${n} open` },
   empty: {
     title: 'Where do we start?',
     loading: 'Loading the semester brief',
