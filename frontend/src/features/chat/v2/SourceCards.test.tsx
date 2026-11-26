@@ -274,7 +274,9 @@ describe('SourceCardView', () => {
         warnings: [],
       },
     })
-    expect(screen.getByText('7 секций')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Чеклист регистрации · 7 секций' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('Регистрируйте первыми')).toBeInTheDocument()
     expect(screen.getByText('INF361-01P')).toBeInTheDocument()
     done.unmount()
@@ -299,7 +301,9 @@ describe('SourceCardView', () => {
       },
       'en',
     )
-    expect(screen.getByText('1 section')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Registration checklist · 1 section' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('already registered · no backups')).toBeInTheDocument()
     expect(screen.getByText(/plan changed after/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Open in the plan/ }))

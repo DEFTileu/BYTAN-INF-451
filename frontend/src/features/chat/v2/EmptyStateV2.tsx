@@ -4,6 +4,7 @@ import { termLabel } from '@/features/plan/format'
 import { STRINGS } from '@/features/plan/strings'
 import type { Lang } from '@/features/plan/types'
 import { nextStepLabel } from './nextSteps'
+import { StepButtons } from './StepButtons'
 import { CHAT } from './strings'
 
 /**
@@ -60,22 +61,12 @@ export function EmptyStateV2({
       </div>
       {view && view.next_actions.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div role="group" aria-label={t.empty.hint} className="flex flex-wrap gap-2">
-            {view.next_actions.map((action) => {
-              const label = nextStepLabel(action, view, lang)
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onStep(action, label)}
-                  className="press inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-surface-2 px-4 py-2 text-left font-medium hover:border-accent-soft hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {label}
-                </button>
-              )
-            })}
-          </div>
+          <StepButtons
+            label={t.empty.hint}
+            disabled={disabled}
+            steps={view.next_actions.map((id) => ({ id, label: nextStepLabel(id, view, lang) }))}
+            onPick={onStep}
+          />
           <p className="m-0 text-xs text-fg-muted">{t.empty.hint}</p>
         </div>
       )}
