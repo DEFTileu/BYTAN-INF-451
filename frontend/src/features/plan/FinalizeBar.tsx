@@ -1,18 +1,25 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import type { PlanIssue } from '@/api/types'
-import { Button } from '@/components/ui/primitives'
+import { Button, Tag } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
+import { keepFocusInside } from '@/lib/keepFocusInside'
 
 import { splitIssues } from './format'
-import { Notice } from './Notice'
-import { PaneSection } from './PaneSection'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
+import { TONE_BOX } from './tone'
 
-export function FinalizeBar() {
-  const { t, view, actions } = usePlan()
+const FOOTER = 'flex shrink-0 items-center gap-3 border-t border-line-2 bg-surface py-3'
+
+/** The pinned footer of the pane: how many problems are open, and «Готово». Warnings are asked about in a sheet over the pane. */
+export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }) {
+  const { t, view, actions, compact } = usePlan()
   const [confirming, setConfirming] = useState(false)
-  const reasonId = useId()
+  const statusId = useId()
+  const opener = useRef<HTMLElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   const { blocking: listed, warnings: all } = splitIssues(view.issues)
   const preview = view.term.mode === 'preview'
   // The server lists preview_term only after a refused «Готово»; the term already says it is a preview.
@@ -25,88 +32,134 @@ export function FinalizeBar() {
   // preview_term's ref is the term id, which says nothing the line does not.
   const line = (i: PlanIssue) =>
     `${t.issue[i.code]}${i.ref && i.code !== 'preview_term' ? `: ${i.ref}` : ''}`
+  const blockers = blocking.filter((i) => i.code !== 'preview_term')
 
-  const reason = preview
-    ? t.finalize.previewReason
-    : blocking.length > 0
-      ? t.finalize.blockedReason(blocking.map(line).join('; '))
-      : view.final && !view.final.outdated && warnings.length === 0
-        ? t.finalize.doneReason
-        : null
-  const asking = confirming && reason === null
+  const fresh = view.final !== null && !view.final.outdated
+  // Warnings the student has already confirmed stay listed; they do not make a built checklist unbuilt.
+  const built = fresh && blocking.length === 0
+  const blocked = blocking.length > 0
+  const closeSheet = () => {
+    setConfirming(false)
+    opener.current?.focus()
+  }
+  const label = built
+    ? t.finalize.open
+    : view.final?.outdated
+      ? t.finalize.again
+      : compact
+        ? t.finalize.buttonShort
+        : t.finalize.button
 
   return (
-    <PaneSection title={t.finalize.title}>
-      {blocking.length > 0 && (
-        <Notice tone="danger" icon="lock">
-          <b className="font-semibold">{t.finalize.blockedTitle}</b>
-          <ul className="m-0 mt-1 list-none p-0">
-            {blocking.map((i) => (
-              <li key={`${i.code}-${i.ref}`}>{line(i)}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
-      {warnings.length > 0 && (
-        <Notice tone="warning">
-          <b className="font-semibold">{t.finalize.warningsTitle}</b>
-          <ul className="m-0 mt-1 list-none p-0">
-            {warnings.map((i) => (
-              <li key={`${i.code}-${i.ref}`}>{line(i)}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
-      {blocking.length === 0 && warnings.length === 0 && (
-        <StatusLine icon="check" tone="success">
-          {t.finalize.noIssues}
-        </StatusLine>
-      )}
-
-      {asking ? (
-        <div
-          role="group"
-          aria-label={t.finalize.confirmTitle}
-          className="flex flex-col gap-2 rounded-xl border border-warning bg-surface p-3"
+    <>
+      <footer className={cn(FOOTER, compact ? 'px-4 pb-6' : 'px-5')}>
+        <div id={statusId} className="flex min-w-0 flex-1 flex-col text-xs">
+          {preview ? (
+            <>
+              <span className="text-fg-muted">{t.finalize.previewReason}</span>
+              {blockers.length > 0 && (
+                <Detail>{t.finalize.blockedReason(blockers.map(line).join('; '))}</Detail>
+              )}
+            </>
+          ) : blocked ? (
+            <>
+              <StatusLine icon="close" tone="danger" className="font-medium">
+                {t.finalize.blocking(blocking.length)}
+              </StatusLine>
+              <Detail>{t.finalize.blockedReason(blocking.map(line).join('; '))}</Detail>
+            </>
+          ) : warnings.length > 0 ? (
+            <>
+              <StatusLine icon="alert" tone="warning" className="font-medium">
+                {t.finalize.warnings(warnings.length)}
+              </StatusLine>
+              <Detail>{warnings.map(line).join('; ')}</Detail>
+            </>
+          ) : (
+            <StatusLine icon="check" tone="success">
+              {built ? t.finalize.doneReason : t.finalize.noIssues}
+            </StatusLine>
+          )}
+        </div>
+        <Button
+          variant="primary"
+          className="shrink-0 max-sm:min-h-11"
+          disabled={preview || blocked}
+          aria-describedby={preview || blocked ? statusId : undefined}
+          onClick={(e) => {
+            if (built) onOpenChecklist()
+            else if (warnings.length > 0) {
+              opener.current = e.currentTarget
+              setConfirming(true)
+            } else actions.onFinalize(false)
+          }}
         >
-          <b className="font-semibold">{t.finalize.confirmTitle}</b>
-          <p className="m-0 text-[13px] text-fg-muted">{t.finalize.confirmBody(warnings.length)}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              className="max-sm:min-h-11"
-              // The question replaces the button that was just pressed; focus follows it.
-              autoFocus
-              onClick={() => {
-                setConfirming(false)
-                actions.onFinalize(true)
-              }}
-            >
-              {t.finalize.confirm}
-            </Button>
-            <Button className="max-sm:min-h-11" onClick={() => setConfirming(false)}>
-              {t.finalize.back}
-            </Button>
+          {label}
+        </Button>
+      </footer>
+
+      {confirming && warnings.length > 0 && (
+        <div
+          className="absolute inset-0 z-10 flex items-end bg-ink/30"
+          onClick={closeSheet}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeSheet()
+            else if (e.key === 'Tab' && sheetRef.current) keepFocusInside(e, sheetRef.current)
+          }}
+        >
+          <div
+            ref={sheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onClick={(e) => e.stopPropagation()}
+            className="anim-sheet flex w-full flex-col gap-3 rounded-t-2xl bg-surface p-5 shadow-[0_-8px_24px_rgba(23,20,31,0.12)]"
+          >
+            <b id={titleId} className="text-base font-semibold">
+              {t.finalize.confirmTitle}
+            </b>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {warnings.map((i) => (
+                <li key={`${i.code}-${i.ref}`} className="flex items-center gap-2">
+                  <Tag className={cn('shrink-0', TONE_BOX.warning)}>{t.finalize.tag.warning}</Tag>
+                  <span>{line(i)}</span>
+                </li>
+              ))}
+              {!view.search_complete && (
+                <li className="flex items-center gap-2">
+                  <Tag className="shrink-0">{t.finalize.tag.info}</Tag>
+                  <span>{t.timetable.incomplete}</span>
+                </li>
+              )}
+            </ul>
+            <div className="mt-1 flex flex-wrap justify-end gap-2">
+              <Button className="max-sm:min-h-11" onClick={closeSheet}>
+                {t.finalize.back}
+              </Button>
+              <Button
+                variant="primary"
+                className="max-sm:min-h-11"
+                // The sheet replaces the pane's controls; focus follows it.
+                autoFocus
+                onClick={() => {
+                  setConfirming(false)
+                  actions.onFinalize(true)
+                }}
+              >
+                {t.finalize.confirm}
+              </Button>
+            </div>
           </div>
         </div>
-      ) : (
-        <>
-          <Button
-            variant="primary"
-            size="lg"
-            disabled={reason !== null}
-            aria-describedby={reason ? reasonId : undefined}
-            onClick={() => (warnings.length > 0 ? setConfirming(true) : actions.onFinalize(false))}
-          >
-            {view.final?.outdated ? t.finalize.again : t.finalize.button}
-          </Button>
-          {reason && (
-            <p id={reasonId} className="m-0 text-[13px] text-fg-muted">
-              {reason}
-            </p>
-          )}
-        </>
       )}
-    </PaneSection>
+    </>
+  )
+}
+
+function Detail({ children }: { children: string }) {
+  return (
+    <span className="truncate text-fg-muted" title={children}>
+      {children}
+    </span>
   )
 }

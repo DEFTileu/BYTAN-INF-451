@@ -181,8 +181,8 @@ export function PlanPreviewPage() {
 
         <div
           className={cn(
-            'min-w-0 overflow-hidden rounded-2xl border border-line bg-bg',
-            width === 'phone' ? 'w-[375px] max-w-full' : 'w-full max-w-[640px]',
+            'h-[min(844px,calc(100dvh-3rem))] min-w-0 overflow-hidden rounded-2xl border border-line bg-bg',
+            width === 'phone' ? 'w-[390px] max-w-full' : 'w-full max-w-[440px]',
           )}
         >
           <PlanPane

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { Icon } from '@/components/icons/Icon'
+import { Button } from '@/components/ui/primitives'
 import { CompactWeek } from '@/features/timetable/CompactWeek'
 import { Legend } from '@/features/timetable/Legend'
 import type { Meeting } from '@/api/types'
@@ -9,12 +10,11 @@ import { placePreview } from '@/features/timetable/previewLayout'
 import { WeekGrid } from '@/features/timetable/WeekGrid'
 
 import { AlternativesList } from './AlternativesList'
-import { DiagnosticsCard } from './DiagnosticsCard'
+import { ExportSheet } from './export/ExportSheet'
 import { Notice } from './Notice'
 import { PaneSection } from './PaneSection'
 import { PinPanel } from './PinPanel'
 import { usePlan } from './PlanContext'
-import { RepairCard } from './RepairCard'
 import { UnplacedList } from './UnplacedList'
 
 export function TimetableSection() {
@@ -44,17 +44,49 @@ export function TimetableSection() {
       ),
     selected: picked?.section_id ?? null,
   }
+  const [exporting, setExporting] = useState(false)
+  const exportBlock = !timetable
+    ? t.export.disabledNotBuilt
+    : view.issues.some((i) => i.code === 'timetable_conflict')
+      ? t.export.disabledClash
+      : view.unplaced.some((u) => u.reason === 'not_built')
+        ? t.export.disabledNotBuilt
+        : null
   const incomplete = !view.search_complete || view.diagnostics?.search_complete === false
 
   return (
-    <PaneSection title={t.timetable.title} anchor="plan-timetable">
+    <PaneSection
+      title={t.timetable.title}
+      anchor="plan-timetable"
+      aside={
+        !preview && (
+          <Button
+            size="sm"
+            title={exportBlock ?? undefined}
+            aria-describedby={exportBlock ? 'plan-export-reason' : undefined}
+            disabled={exportBlock !== null}
+            onClick={() => setExporting(true)}
+          >
+            <Icon name="doc" size={14} />
+            {t.export.button}
+          </Button>
+        )
+      }
+    >
+      {exportBlock && (
+        <span id="plan-export-reason" className="sr-only">
+          {exportBlock}
+        </span>
+      )}
+      {exporting && timetable && (
+        <ExportSheet timetable={timetable} onClose={() => setExporting(false)} />
+      )}
       {preview ? (
         <Notice tone="muted" icon="calendar">
           {t.timetable.preview}
         </Notice>
       ) : (
         <>
-          <RepairCard />
           {timetable ? (
             <>
               <p className="m-0 text-[13px] text-fg-muted">
@@ -94,7 +126,6 @@ export function TimetableSection() {
           )}
           {incomplete && <Notice tone="warning">{t.timetable.incomplete}</Notice>}
           <UnplacedList />
-          <DiagnosticsCard />
           <AlternativesList />
         </>
       )}

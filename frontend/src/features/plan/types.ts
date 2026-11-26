@@ -10,6 +10,8 @@ import type {
   TermList,
 } from '@/api/types'
 
+import type { PaneTarget } from './focus'
+
 export type Lang = 'ru' | 'en'
 
 export type PlanPaneStatus = 'ready' | 'loading' | 'error'
@@ -70,5 +72,7 @@ export interface PlanPaneProps extends PlanActions {
   compact?: boolean
   /** The clock for "N мин назад"; a prop so the pane stays pure. */
   now?: Date
+  /** The place in the plan the chat is pointing at: the pane shows the view that holds it. */
+  jump?: PaneTarget | null
   onRetry?: () => void
 }

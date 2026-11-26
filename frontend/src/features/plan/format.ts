@@ -32,7 +32,8 @@ export function minutesAgo(iso: string, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60000))
 }
 
-export const creditsOver = (view: PlanView) => Math.max(0, view.credits - view.credit_limit)
+/** What the credits bar spans. Only the display uses it: the server's rule is the account's guide, not a cap. */
+export const CREDIT_BAR_MAX = 41
 
 export function splitIssues(issues: PlanIssue[]) {
   return {
@@ -51,6 +52,37 @@ export function checklistOrder(rows: ChecklistRow[]): ChecklistRow[] {
         rank(a.row) - rank(b.row) || (a.row.seats_left ?? 0) - (b.row.seats_left ?? 0) || a.i - b.i,
     )
     .map(({ row }) => row)
+}
+
+export interface ChecklistGroup {
+  code: string
+  rows: ChecklistRow[]
+  /** Fewest seats among the sections still to register; null when none has a known count. */
+  seats: number | null
+  gone: boolean
+  registered: boolean
+}
+
+/** A course's sections together, in the order its riskiest row has in `rows`. */
+export function checklistGroups(rows: ChecklistRow[]): ChecklistGroup[] {
+  const groups = new Map<string, ChecklistGroup>()
+  for (const row of rows) {
+    const g = groups.get(row.course_code) ?? {
+      code: row.course_code,
+      rows: [],
+      seats: null,
+      gone: false,
+      registered: true,
+    }
+    g.rows.push(row)
+    if (!row.registered) {
+      g.registered = false
+      if (row.gone) g.gone = true
+      else if (row.seats_left !== null) g.seats = Math.min(g.seats ?? Infinity, row.seats_left)
+    }
+    groups.set(row.course_code, g)
+  }
+  return [...groups.values()]
 }
 
 export interface RepairChange {
@@ -249,7 +281,7 @@ export function lastStepText(step: LastStep, t: Strings): string {
 }
 
 /** "пн 10:30–12:20, ср 13:30–15:20": when a section meets. */
-export function sectionTimes(section: Section, t: Strings): string {
+export function sectionTimes(section: Pick<Section, 'slots'>, t: Strings): string {
   return section.slots.map((s) => `${t.days.short[s.weekday]} ${s.start}–${s.end}`).join(', ')
 }
 

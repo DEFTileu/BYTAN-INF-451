@@ -1,16 +1,15 @@
 import type { PlanCourse } from '@/api/types'
-import { Button } from '@/components/ui/primitives'
+import { Icon } from '@/components/icons/Icon'
+import { IconButton } from '@/components/ui/primitives'
 
 import { CourseRow } from './CourseRow'
+import { CourseList } from './CourseList'
 import { ElectiveSlots } from './ElectiveSlots'
 import { groupCourses } from './format'
 import { PaneSection } from './PaneSection'
 import { usePlan } from './PlanContext'
 import { RegisteredRow } from './RegisteredRow'
-import { TOUCH } from './tone'
 import type { ElectiveOptionsState } from './types'
-
-const LIST = 'm-0 flex list-none flex-col gap-2 p-0'
 
 /** Required, already-registered, added and elective courses. Candidates and removed ones are in CandidateGroups. */
 export function CourseGroups({
@@ -18,38 +17,37 @@ export function CourseGroups({
 }: {
   electiveOptions: Record<string, ElectiveOptionsState>
 }) {
-  const { t, view, actions } = usePlan()
+  const { t, view, actions, compact } = usePlan()
   const groups = groupCourses(view.courses)
 
   const removeButton = (c: PlanCourse) => (
-    <Button
-      size="sm"
-      className={TOUCH}
-      aria-label={t.course.removeLabel(c.code)}
+    <IconButton
+      label={t.course.removeLabel(c.code)}
+      size={compact ? 44 : 36}
       onClick={() => actions.onOp({ op: 'remove', code: c.code })}
     >
-      {t.course.remove}
-    </Button>
+      <Icon name="close" size={16} />
+    </IconButton>
   )
 
   return (
     <>
       {groups.required.length > 0 && (
         <PaneSection title={t.groups.required}>
-          <ul className={LIST}>
+          <CourseList>
             {groups.required.map((c) => (
               <CourseRow key={c.code} course={c} actions={removeButton(c)} />
             ))}
-          </ul>
+          </CourseList>
         </PaneSection>
       )}
       {groups.registered.length > 0 && (
         <PaneSection title={t.groups.registered}>
-          <ul className={LIST}>
+          <CourseList>
             {groups.registered.map((c) => (
               <RegisteredRow key={c.code} course={c} />
             ))}
-          </ul>
+          </CourseList>
         </PaneSection>
       )}
       {view.slots.length > 0 && (
@@ -59,11 +57,11 @@ export function CourseGroups({
       )}
       {groups.added.length > 0 && (
         <PaneSection title={t.groups.added}>
-          <ul className={LIST}>
+          <CourseList>
             {groups.added.map((c) => (
               <CourseRow key={c.code} course={c} actions={removeButton(c)} />
             ))}
-          </ul>
+          </CourseList>
         </PaneSection>
       )}
     </>

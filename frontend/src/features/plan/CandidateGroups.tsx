@@ -1,8 +1,10 @@
 import type { CandidateKind, PlanCandidate } from '@/api/types'
 import { Button } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
 
+import { CourseList, ROW } from './CourseList'
 import { Disclosure } from './Disclosure'
-import { ElectiveOptions } from './ElectiveOptions'
+import { OptionsPanel } from './ElectiveSlots'
 import { reasonText } from './format'
 import { PaneSection } from './PaneSection'
 import { usePlan } from './PlanContext'
@@ -12,7 +14,6 @@ import type { ElectiveOptionsState } from './types'
 import { useOptionsPanel } from './useOptionsPanel'
 
 const KINDS: CandidateKind[] = ['retake', 'debt', 'earlier', 'ahead', 'elective']
-const LIST = 'm-0 flex list-none flex-col gap-2 p-0'
 
 /** What the student can still add, and what they removed from the default plan. */
 export function CandidateGroups({
@@ -21,51 +22,40 @@ export function CandidateGroups({
   electiveOptions: Record<string, ElectiveOptionsState>
 }) {
   const { t, view, actions } = usePlan()
-  const kinds = KINDS.filter((k) => view.candidates.some((c) => c.kind === k))
+  const candidates = KINDS.flatMap((kind) => view.candidates.filter((c) => c.kind === kind))
 
   return (
     <>
-      {kinds.length > 0 && (
+      {candidates.length > 0 && (
         <PaneSection title={t.groups.candidates}>
-          {kinds.map((kind) => (
-            <div key={kind} className="flex flex-col gap-2">
-              <h4 className="m-0 text-[13px] font-semibold text-fg-2">{t.candidateKind[kind]}</h4>
-              <ul className={LIST}>
-                {view.candidates
-                  .filter((c) => c.kind === kind)
-                  .map((c) => (
-                    <CandidateRow
-                      key={c.slot_key ?? c.code}
-                      candidate={c}
-                      options={c.slot_key ? electiveOptions[c.slot_key] : undefined}
-                    />
-                  ))}
-              </ul>
-            </div>
-          ))}
+          <CourseList>
+            {candidates.map((c) => (
+              <CandidateRow
+                key={c.slot_key ?? c.code}
+                candidate={c}
+                options={c.slot_key ? electiveOptions[c.slot_key] : undefined}
+              />
+            ))}
+          </CourseList>
         </PaneSection>
       )}
       {view.excluded.length > 0 && (
         <Disclosure title={t.groups.removed} count={t.groups.removedCount(view.excluded.length)}>
-          <ul className={LIST}>
+          <CourseList>
             {view.excluded.map((c) => (
-              <li
-                key={c.code}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 p-3"
-              >
-                <span className="flex flex-col gap-1">
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    <code className="font-mono text-[13px] font-semibold">{c.code}</code>
-                    <span className="font-medium">{c.title}</span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-3 text-[13px] text-fg-muted">
-                    {t.course.credits(c.credits)}
-                    {c.source === 'mandatory' && (
-                      <StatusLine icon="alert" tone="muted">
-                        {t.course.mandatoryRemoved}
-                      </StatusLine>
-                    )}
-                  </span>
+              <li key={c.code} className={cn(ROW, 'bg-surface-2')}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate" title={c.title}>
+                    <code className="font-mono text-xs font-semibold">{c.code}</code> {c.title}
+                  </div>
+                  {c.source === 'mandatory' && (
+                    <StatusLine icon="alert" tone="muted" className="text-xs">
+                      {t.course.mandatoryRemoved}
+                    </StatusLine>
+                  )}
+                </div>
+                <span className="shrink-0 text-xs text-fg-muted">
+                  {t.course.credits(c.credits)}
                 </span>
                 <Button
                   size="sm"
@@ -77,7 +67,7 @@ export function CandidateGroups({
                 </Button>
               </li>
             ))}
-          </ul>
+          </CourseList>
         </Disclosure>
       )}
     </>
@@ -101,23 +91,23 @@ function CandidateRow({
     <li
       id={`plan-course-${c.code}`}
       tabIndex={-1}
-      className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
+      className={cn('flex flex-col outline-none focus-visible:bg-accent/5', open && 'bg-accent/5')}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <code className="font-mono text-[13px] font-semibold">{c.code}</code>
-            <span className="font-medium">{c.title}</span>
-          </span>
-          <span className="flex flex-wrap items-center gap-x-3 text-[13px] text-fg-muted">
-            {t.course.credits(c.credits)} · {reasonText(c, t)}
+      <div className={ROW}>
+        <div className="min-w-0 flex-1">
+          <div className="truncate" title={c.title}>
+            <code className="font-mono text-xs font-semibold">{c.code}</code> {c.title}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
+            {t.candidateKind[c.kind]} · {reasonText(c, t)}
             {c.check_in_portal && (
-              <StatusLine icon="alert" tone="warning">
+              <StatusLine icon="alert" tone="warning" className="text-xs">
                 {t.course.checkInPortal}
               </StatusLine>
             )}
-          </span>
+          </div>
         </div>
+        <span className="shrink-0 text-xs text-fg-muted">{t.course.credits(c.credits)}</span>
         {c.slot_key ? (
           <Button
             size="sm"
@@ -141,9 +131,7 @@ function CandidateRow({
         )}
       </div>
       {open && c.slot_key && (
-        <div id={panel} className="flex flex-col gap-2 border-t border-line-2 pt-3">
-          <ElectiveOptions slot={c.slot_key} state={options} />
-        </div>
+        <OptionsPanel id={panel} slot={c.slot_key} state={options} indented={false} />
       )}
     </li>
   )

@@ -51,30 +51,30 @@ describe('header', () => {
     expect(screen.queryByText(/места не обновлялись/)).not.toBeInTheDocument()
   })
 
-  it('shows one credits meter and no warning within the guide', () => {
+  it('shows one credits meter that spans 41 and marks the guide', () => {
     renderPane()
-    expect(screen.getByText('12 кр · ориентир 21')).toBeInTheDocument()
-    expect(screen.queryByText(/больше ориентира/)).not.toBeInTheDocument()
+    const meter = screen.getByRole('meter')
+    expect(meter).toHaveAttribute('aria-valuemax', '41')
+    expect(meter).toHaveAttribute('aria-valuetext', '12 / 41 · ориентир 21')
     expect(screen.getAllByRole('meter')).toHaveLength(1)
   })
 
-  it('over the guide: names it in words, and still blocks nothing', () => {
+  it('over the guide: the footer warns, and nothing is blocked', () => {
     renderPane('over-limit')
-    expect(screen.getByText('24 кр · ориентир 21')).toBeInTheDocument()
-    expect(screen.getByText('на 3 кр больше ориентира')).toBeInTheDocument()
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', '24 / 41 · ориентир 21')
+    expect(screen.getByText(/кредитов больше ориентира/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Готово: собрать чеклист' })).toBeEnabled()
   })
 
-  it('writes the over-limit text in English too', () => {
+  it('writes the credits in English too', () => {
     renderPane('over-limit', { language: 'en' })
-    expect(screen.getByText('24 cr · guide 21')).toBeInTheDocument()
-    expect(screen.getByText('3 cr over the guide')).toBeInTheDocument()
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', '24 / 41 · guide 21')
   })
 
   it('undoes with the label of the last step', async () => {
     const { actions } = renderPane('midway')
     expect(screen.getByText('ассистент: добавлен INF271')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Отменить/ }))
     expect(actions.onUndo).toHaveBeenCalled()
   })
 
@@ -109,15 +109,13 @@ describe('header', () => {
 
   it('can_undo decides: a last step with nothing to undo leaves the button off', () => {
     renderPane('midway', {}, { can_undo: false })
-    expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled()
-    expect(screen.getByText('Нечего отменять')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Нечего отменять' })).toBeDisabled()
     expect(screen.queryByText('ассистент: добавлен INF271')).not.toBeInTheDocument()
   })
 
   it('disables undo and says why when there is nothing to undo', () => {
     renderPane('preview')
-    expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled()
-    expect(screen.getByText('Нечего отменять')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Нечего отменять' })).toBeDisabled()
   })
 })
 
@@ -170,6 +168,8 @@ describe('accessibility basics', () => {
     renderPane()
     await userEvent.tab()
     expect(screen.getByRole('combobox', { name: 'Семестр' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: /^Отменить/ })).toHaveFocus()
     await userEvent.tab()
     expect(screen.getByRole('button', { name: 'Обновить места' })).toHaveFocus()
   })
@@ -350,10 +350,11 @@ describe('course groups', () => {
     )
   })
 
-  it('lists candidates by kind and adds one', async () => {
+  it('lists candidates in one list, each with its kind, and adds one', async () => {
     const { actions } = renderPane()
-    expect(screen.getByRole('heading', { name: 'Пересдачи' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Вперёд' })).toBeInTheDocument()
+    const row = (code: string) => document.getElementById(`plan-course-${code}`)
+    expect(row('INF271')).toHaveTextContent('Пересдачи ·')
+    expect(row('INF481')).toHaveTextContent('Вперёд ·')
     await userEvent.click(screen.getByRole('button', { name: 'Добавить INF271 в план' }))
     expect(actions.onOp).toHaveBeenCalledWith({ op: 'add', code: 'INF271' })
     expect(screen.getAllByText('проверь в портале').length).toBeGreaterThan(0)
@@ -448,13 +449,15 @@ describe('elective slots', () => {
     )
     const ranked = within(screen.getByRole('list', { name: 'Варианты' }))
     const first = within(ranked.getAllByRole('listitem')[0] as HTMLElement)
-    expect(first.getByText('интерес · ИИ и ML +2')).toBeInTheDocument()
-    expect(first.getByText('открывает курс · INF462 +1')).toBeInTheDocument()
-    expect(first.getByText('встаёт без правок')).toBeInTheDocument()
-    expect(first.getByText('9 мест')).toBeInTheDocument()
-    expect(first.getByText('язык: English')).toBeInTheDocument()
+    expect(
+      first.getByText('интерес · ИИ и ML · открывает курс · INF462 · 9 мест · язык: English'),
+    ).toBeInTheDocument()
+    expect(first.getByText('встаёт как есть')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Почему в этом порядке' }))
+    expect(first.getByText(/интерес · ИИ и ML \+2 · встаёт без правок/)).toBeInTheDocument()
+    expect(first.getByText(/открывает курс · INF462 \+1/)).toBeInTheDocument()
 
-    expect(screen.getByText('не встаёт в расписание')).toBeInTheDocument()
+    expect(screen.getByText('не встаёт')).toBeInTheDocument()
     expect(screen.getByText('Недоступны')).toBeInTheDocument()
     expect(screen.getByText('нужен MAT281, он ещё не сдан')).toBeInTheDocument()
     expect(screen.queryByText(/which you haven't passed/)).not.toBeInTheDocument()
@@ -641,17 +644,28 @@ describe('prerequisite links', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'О курсе INF271' }))
 
     const panel = within(screen.getByRole('region', { name: 'О курсе INF271' }))
-    expect(row).toContainElement(screen.getByRole('region', { name: 'О курсе INF271' }))
     expect(panel.getByText('Operating Systems')).toBeInTheDocument()
+    expect(panel.getByText('6 кр')).toBeInTheDocument()
     expect(
-      panel.getByText('6 кр · 6 ECTS · 4-й семестр · обязательный · Computer Science'),
+      panel.getByText('6 ECTS · 4-й семестр · обязательный · Computer Science'),
     ).toBeInTheDocument()
     expect(panel.getByText('не сдан ранее, можно пересдать')).toBeInTheDocument()
-    expect(panel.getByText('Открывает:')).toBeInTheDocument()
+    expect(panel.getByText('Открывает')).toBeInTheDocument()
     expect(
       panel.getByText('INF372 Operating Systems Security, INF356 Computer Networks'),
     ).toBeInTheDocument()
     expect(actions.onRequestFacts).not.toHaveBeenCalled()
+  })
+
+  it('opens the facts on top of the pane, above the course rows, and moves focus to them', async () => {
+    renderPane('preview', {
+      facts: { INF271: { status: 'ready', data: COURSE_FACTS.INF271 } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'О курсе INF271' }))
+    const panel = screen.getByRole('region', { name: 'О курсе INF271' })
+    const row = document.getElementById('plan-course-INF372') as HTMLElement
+    expect(panel.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(panel).toHaveFocus()
   })
 
   it('waits for the facts, and closes again from the same button or Закрыть', async () => {
@@ -685,7 +699,9 @@ describe('prerequisite links', () => {
     await userEvent.click(screen.getByRole('button', { name: 'О курсе INF355' }))
     const panel = within(screen.getByRole('region', { name: 'О курсе INF355' }))
     expect(panel.getByText('нужен INF251, он ещё не сдан')).toBeInTheDocument()
-    expect(panel.getByText('INF251 Digital Logic')).toBeInTheDocument()
+    const needed = within(panel.getByText('INF251').closest('li') as HTMLElement)
+    expect(needed.getByText('Digital Logic')).toBeInTheDocument()
+    expect(needed.getByText('не сдан')).toBeInTheDocument()
   })
 
   it('has a link on a prerequisite the plan holds too, next to its jump', async () => {
@@ -701,9 +717,9 @@ describe('prerequisite links', () => {
       facts: { INF271: { status: 'ready', data: COURSE_FACTS.INF271 } },
     })
     await userEvent.click(screen.getByRole('button', { name: 'About INF271' }))
-    expect(screen.getByText('Opens up:')).toBeInTheDocument()
+    expect(screen.getByText('Opens up')).toBeInTheDocument()
     expect(
-      screen.getByText('6 cr · 6 ECTS · semester 4 · required · Computer Science'),
+      screen.getByText('6 ECTS · semester 4 · required · Computer Science'),
     ).toBeInTheDocument()
   })
 })
@@ -712,8 +728,7 @@ describe('seat refresh notice', () => {
   it('says which sections moved, from how many seats to how many', () => {
     renderPane('midway', { seatChanges: SEAT_CHANGES })
     const notice = screen.getByText('Места изменились').parentElement as HTMLElement
-    expect(within(notice).getByText('INF361-01P: 2 → 0 мест')).toBeInTheDocument()
-    expect(within(notice).getByText('INF351-03P: 6 → 4 места')).toBeInTheDocument()
+    expect(notice).toHaveTextContent('INF361-01P: 2 → 0 мест · INF351-03P: 6 → 4 места')
   })
 
   it('writes it in English, and says how many more there are', () => {
@@ -723,8 +738,8 @@ describe('seat refresh notice', () => {
       seats_after: 1,
     }))
     renderPane('midway', { language: 'en', seatChanges: many })
-    expect(screen.getByText('INF361-00P: 3 → 1 seat')).toBeInTheDocument()
-    expect(screen.getByText('and 3 more')).toBeInTheDocument()
+    expect(screen.getByText(/^INF361-00P: 3 → 1 seat · /)).toBeInTheDocument()
+    expect(screen.getByText(/ · and 3 more$/)).toBeInTheDocument()
   })
 
   it('shows nothing when no seat moved', () => {

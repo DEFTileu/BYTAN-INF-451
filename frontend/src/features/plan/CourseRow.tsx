@@ -1,11 +1,12 @@
-import { useId, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import type { CourseSource, PlanCourse, PrereqRef } from '@/api/types'
 import type { IconName } from '@/components/icons/Icon'
 import { Icon } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
 
-import { CourseFactsPanel } from './CourseFactsPanel'
+import { FACTS_PANEL } from './CourseFactsPanel'
+import { CourseDot, ROW } from './CourseList'
 import { jumpToCourse, reasonText, registeredSections } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
@@ -26,20 +27,24 @@ const STATUS_STYLE: Record<PlanCourse['status'], { icon: IconName; tone: PlanTon
 
 export function CourseRow({
   course,
+  note,
   actions,
   children,
 }: {
   course: PlanCourse
+  /** Said before the status, e.g. the elective slot the course fills. */
+  note?: string
   actions?: ReactNode
-  /** Under the actions: an expandable panel that belongs to this row. */
+  /** Under the row: an expandable panel that belongs to it. */
   children?: ReactNode
 }) {
   const { t, view, actions: cb } = usePlan()
-  const [factsOf, setFactsOf] = useState<string | null>(null)
-  const factsPanel = useId()
   const style = STATUS_STYLE[course.status]
   const registered = course.status === 'registered'
   const sections = registered ? registeredSections(view, course.code, t) : []
+  // A course that is simply available has nothing to add to its title.
+  const says = course.status !== 'available' || note !== undefined
+  const tagged = TAGGED_SOURCES.includes(course.source)
   const pinned = view.pins.filter(
     (id) =>
       view.timetable?.meetings.some((m) => m.section_id === id && m.course_code === course.code) ||
@@ -50,44 +55,43 @@ export function CourseRow({
     <li
       id={`plan-course-${course.code}`}
       tabIndex={-1}
-      className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
+      className="flex flex-col outline-none focus-visible:bg-accent/5"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <code className="font-mono text-[13px] font-semibold">{course.code}</code>
-            <span className="font-medium">{course.title}</span>
+      <div className={ROW}>
+        <CourseDot code={course.code} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate" title={course.title}>
+            <code className="font-mono text-xs font-semibold">{course.code}</code> {course.title}
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StatusLine icon={style.icon} tone={style.tone}>
-              <StatusText
-                course={course}
-                sections={sections}
-                factsOf={factsOf}
-                onFacts={(code) => setFactsOf((open) => (open === code ? null : code))}
-                panel={factsPanel}
-              />
-            </StatusLine>
-            {TAGGED_SOURCES.includes(course.source) && <Tag>{t.source[course.source]}</Tag>}
-          </div>
+          {(says || tagged) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {says && (
+                <StatusLine icon={style.icon} tone={style.tone} className="text-xs">
+                  {note !== undefined && `${note} · `}
+                  <StatusText course={course} sections={sections} />
+                </StatusLine>
+              )}
+              {tagged && <Tag>{t.source[course.source]}</Tag>}
+            </div>
+          )}
         </div>
-        <span className="shrink-0 text-[13px] text-fg-muted">
-          {t.course.credits(course.credits)}
-        </span>
+        <span className="shrink-0 text-xs text-fg-muted">{t.course.credits(course.credits)}</span>
+        {actions}
       </div>
 
-      {factsOf && (
-        <CourseFactsPanel id={factsPanel} code={factsOf} onClose={() => setFactsOf(null)} />
-      )}
-
       {registered && sections.length === 0 && (
-        <StatusLine icon="alert" tone="warning">
-          {t.course.registeredUnknown}
-        </StatusLine>
+        <div className="px-3 pb-2 pl-[30px]">
+          <StatusLine icon="alert" tone="warning" className="text-xs">
+            {t.course.registeredUnknown}
+          </StatusLine>
+        </div>
       )}
 
       {pinned.map((id) => (
-        <div key={id} className="flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+        <div
+          key={id}
+          className="flex flex-wrap items-center gap-2 px-3 pb-1.5 pl-[30px] text-xs text-fg-2"
+        >
           <code className="font-mono">{t.course.pinned(id)}</code>
           <Button
             variant="ghost"
@@ -101,23 +105,12 @@ export function CourseRow({
         </div>
       ))}
 
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       {children}
     </li>
   )
 }
 
-interface FactsLink {
-  factsOf: string | null
-  onFacts: (code: string) => void
-  panel: string
-}
-
-function StatusText({
-  course,
-  sections,
-  ...link
-}: { course: PlanCourse; sections: string[] } & FactsLink) {
+function StatusText({ course, sections }: { course: PlanCourse; sections: string[] }) {
   const { t } = usePlan()
   switch (course.status) {
     case 'available':
@@ -138,7 +131,7 @@ function StatusText({
           {t.status.locked}
           {' · '}
           {course.missing.length > 0 ? (
-            <Refs prefix={t.status.lockedMissing} refs={course.missing} {...link} />
+            <Refs prefix={t.status.lockedMissing} refs={course.missing} />
           ) : (
             reasonText(course, t)
           )}
@@ -146,22 +139,16 @@ function StatusText({
       )
     case 'provisional':
       return course.provisional_for.length > 0 ? (
-        <Refs prefix={t.status.provisional} refs={course.provisional_for} {...link} />
+        <Refs prefix={t.status.provisional} refs={course.provisional_for} />
       ) : (
         reasonText(course, t)
       )
   }
 }
 
-/** "не хватает INF271 Operating Systems ⓘ, MAT101 ⓘ": a jump to the course's own row when the plan has one, and its facts under the row. */
-function Refs({
-  prefix,
-  refs,
-  factsOf,
-  onFacts,
-  panel,
-}: { prefix: string; refs: PrereqRef[] } & FactsLink) {
-  const { t, view } = usePlan()
+/** "не хватает INF271 Operating Systems ⓘ, MAT101 ⓘ": a jump to the course's own row when the plan has one, and its facts on top of the pane. */
+function Refs({ prefix, refs }: { prefix: string; refs: PrereqRef[] }) {
+  const { t, view, factsOf, openFacts } = usePlan()
   const known = (code: string) =>
     view.courses.some((c) => c.code === code) || view.candidates.some((c) => c.code === code)
   return (
@@ -190,8 +177,8 @@ function Refs({
               aria-label={t.facts.open(ref.code)}
               title={t.facts.open(ref.code)}
               aria-expanded={open}
-              aria-controls={open ? panel : undefined}
-              onClick={() => onFacts(ref.code)}
+              aria-controls={open ? FACTS_PANEL : undefined}
+              onClick={() => openFacts(open ? null : ref.code)}
               // The ::after widens the touch target without making the status line taller.
               className="relative ml-1 inline-flex cursor-pointer items-center rounded align-middle text-fg-muted hover:text-fg after:absolute after:-inset-2.5 after:content-['']"
             >

@@ -164,7 +164,7 @@ describe('timetable', () => {
 
   it('offers dropping a course, or choosing another elective for its slot', async () => {
     const { actions } = renderPane('unplaced')
-    await userEvent.click(screen.getByRole('button', { name: 'Убрать INF271' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать INF271 из этого семестра' }))
     expect(actions.onOp).toHaveBeenLastCalledWith({ op: 'remove', code: 'INF271' })
     await userEvent.click(
       screen.getByRole('button', { name: 'Выбрать другой вариант для слота INF3XX' }),
@@ -250,13 +250,13 @@ describe('alternatives', () => {
     expect(actions.onSelectAlternative).toHaveBeenCalledWith('A')
   })
 
-  it('puts a thumbnail and the numbers on the current timetable and on each variant', () => {
+  it('puts the numbers on the current timetable and on each variant', () => {
     renderPane('over-limit')
     const items = within(
       screen.getByText('Другие варианты').parentElement?.parentElement as HTMLElement,
     )
       .getAllByRole('listitem')
-      .filter((li) => li.className.includes('rounded-xl'))
+      .filter((li) => li.className.includes('py-2.5'))
     expect(items).toHaveLength(3)
     expect(
       within(items[0] as HTMLElement).getByText(/окон: 1 · 10:30–15:20 · дни: пн, вт, ср, чт/),
