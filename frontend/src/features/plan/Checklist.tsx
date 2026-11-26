@@ -1,23 +1,36 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import type { ChecklistRow, FinalSnapshot } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
-import { Button } from '@/components/ui/primitives'
+import { Button, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
-import { checklistOrder, minutesAgo } from './format'
+import {
+  checklistGroups,
+  checklistOrder,
+  courseTitle,
+  minutesAgo,
+  sectionTimes,
+  type ChecklistGroup,
+} from './format'
 import { Notice } from './Notice'
-import { PaneSection } from './PaneSection'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
-import { TOUCH } from './tone'
+import { TONE_BOX, TOUCH } from './tone'
 
-const LOW_SEATS = 2
+/** At or under this many seats a course goes under "register these first": a display threshold, the order itself is the server's. */
+const LOW_SEATS = 10
+
+const HEADING = 'm-0 text-xs font-semibold tracking-[0.04em] text-fg-muted uppercase'
 
 export function Checklist({ final }: { final: FinalSnapshot }) {
-  const { t, actions, now } = usePlan()
+  const { t, now } = usePlan()
   const [copy, setCopy] = useState<'copied' | 'failed' | null>(null)
+  const titleId = useId()
   const rows = checklistOrder(final.rows)
+  const groups = checklistGroups(rows)
+  const urgent = groups.filter((g) => g.gone || (g.seats !== null && g.seats <= LOW_SEATS))
+  const rest = groups.filter((g) => !urgent.includes(g))
   const done = rows.filter((r) => r.registered || final.done.includes(r.section_id)).length
 
   const copyCodes = async () => {
@@ -31,118 +44,176 @@ export function Checklist({ final }: { final: FinalSnapshot }) {
   }
 
   return (
-    <PaneSection
-      title={t.checklist.title}
-      anchor="plan-checklist"
-      aside={
-        <span className="text-[13px] text-fg-muted">{t.checklist.progress(done, rows.length)}</span>
-      }
+    <section
+      id="plan-checklist"
+      aria-labelledby={titleId}
+      className="flex min-w-0 flex-col gap-2.5"
     >
-      <p className="m-0 text-[13px] text-fg-muted">{t.checklist.intro}</p>
-      {final.outdated && <Notice tone="warning">{t.checklist.outdated}</Notice>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" className={TOUCH} onClick={() => void copyCodes()}>
+      <div className="flex items-center gap-2">
+        <h3 id={titleId} className="m-0 text-[15px] font-semibold">
+          {t.checklist.title}
+        </h3>
+        <Button size="sm" className={cn('ml-auto', TOUCH)} onClick={() => void copyCodes()}>
           {t.checklist.copy}
         </Button>
-        <Button size="sm" className={TOUCH} onClick={actions.onRefreshSeats}>
-          <Icon name="retry" size={14} />
-          {t.checklist.refresh}
-        </Button>
-        <span className="text-[13px] text-fg-muted">
-          {t.checklist.seatsAt(minutesAgo(final.seats_at, now))}
-        </span>
       </div>
-      <p role="status" className="m-0 text-[13px] text-fg-muted">
-        {copy === 'copied' && t.checklist.copied}
-        {copy === 'failed' && t.checklist.copyFailed}
+      <p className="m-0 text-xs text-fg-muted">{t.checklist.intro}</p>
+      <p className="m-0 text-xs text-fg-muted">
+        {t.checklist.progress(done, rows.length)} ·{' '}
+        {t.checklist.seatsAt(minutesAgo(final.seats_at, now))}
+        {copy && ' · '}
+        <span role="status">
+          {copy === 'copied' && t.checklist.copied}
+          {copy === 'failed' && t.checklist.copyFailed}
+        </span>
       </p>
-      <p className="m-0 text-[13px] text-fg-muted">{t.checklist.riskOrder}</p>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
-        {rows.map((row) => (
-          <ChecklistItem
-            key={row.section_id}
-            row={row}
-            ticked={final.done.includes(row.section_id)}
-          />
-        ))}
-      </ol>
-    </PaneSection>
+      {final.outdated && <Notice tone="warning">{t.checklist.outdated}</Notice>}
+      {urgent.length > 0 && <GroupList title={t.checklist.first} groups={urgent} />}
+      {rest.length > 0 && (
+        <GroupList title={urgent.length > 0 ? t.checklist.then : undefined} groups={rest} />
+      )}
+    </section>
   )
 }
 
-function ChecklistItem({ row, ticked }: { row: ChecklistRow; ticked: boolean }) {
-  const { t, actions } = usePlan()
-  const checked = row.registered || ticked
-  const when = row.slots.map((s) => `${t.days.short[s.weekday]} ${s.start}–${s.end}`).join(', ')
-  const rooms = [...new Set(row.slots.map((s) => s.room))].join(', ')
-  const low = row.seats_left !== null && row.seats_left <= LOW_SEATS
-  const gone = row.gone && !row.registered
+/** Back to the plan and a seat refresh: the pane's footer while the checklist is open. */
+export function ChecklistFooter({ onBack }: { onBack: () => void }) {
+  const { t, actions, compact } = usePlan()
+  return (
+    <footer
+      className={cn(
+        'flex shrink-0 items-center gap-2 border-t border-line-2 bg-surface py-3',
+        compact ? 'px-4 pb-6' : 'px-5',
+      )}
+    >
+      <Button variant="ghost" className="max-sm:min-h-11" onClick={onBack}>
+        {t.checklist.back}
+      </Button>
+      <Button className="ml-auto max-sm:min-h-11" onClick={actions.onRefreshSeats}>
+        <Icon name="retry" size={14} />
+        {t.checklist.refresh}
+      </Button>
+    </footer>
+  )
+}
+
+function GroupList({ title, groups }: { title?: string; groups: ChecklistGroup[] }) {
+  return (
+    <>
+      {title && <h4 className={cn(HEADING, 'mt-1.5')}>{title}</h4>}
+      <ol className="m-0 flex list-none flex-col divide-y divide-line-2 overflow-hidden rounded-xl border border-line bg-surface p-0">
+        {groups.map((g) => (
+          <GroupItem key={g.code} group={g} />
+        ))}
+      </ol>
+    </>
+  )
+}
+
+function GroupItem({ group: g }: { group: ChecklistGroup }) {
+  const { t, view } = usePlan()
+  const title = courseTitle(view, g.code)
+  const pending = g.rows.filter((r) => !r.registered)
+  const backups = pending.flatMap((r) => r.backups)
 
   return (
-    <li
+    <li className={cn('flex flex-col gap-1 px-3 py-2.5', g.gone && 'bg-danger-bg/40')}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <code className="font-mono text-xs font-semibold">{g.code}</code>
+          {title && ` ${title}`}
+        </span>
+        <SeatsTag group={g} />
+      </div>
+      <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+        {g.rows.map((row) => (
+          <li key={row.section_id}>
+            <SectionChip row={row} />
+          </li>
+        ))}
+      </ul>
+      {g.gone && (
+        <StatusLine icon="alert" tone="danger" className="text-xs">
+          <b className="font-semibold">{t.checklist.gone}</b> · {t.checklist.goneHint}
+        </StatusLine>
+      )}
+      {!g.registered &&
+        (backups.length === 0 ? (
+          <span className="text-xs text-fg-muted">{t.checklist.noBackup}</span>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-fg-muted">
+            {backups.map((b) => {
+              const also = b.replaces.filter((id) => id !== b.for_section)
+              return (
+                <li key={`${b.for_section}-${b.section_ids.join('+')}`}>
+                  {t.checklist.backup(b.for_section, b.section_ids.join(' + '), b.seats_left)}
+                  {also.length > 0 && ` · ${t.checklist.alsoChanges(also.join(', '))}`}
+                </li>
+              )
+            })}
+          </ul>
+        ))}
+    </li>
+  )
+}
+
+function SeatsTag({ group: g }: { group: ChecklistGroup }) {
+  const { t } = usePlan()
+  if (g.registered) {
+    return <Tag className={cn('shrink-0', TONE_BOX.success)}>{t.checklist.alreadyRegistered}</Tag>
+  }
+  if (g.gone) return <Tag className={cn('shrink-0', TONE_BOX.danger)}>{t.checklist.gone}</Tag>
+  if (g.seats === null) return <Tag className="shrink-0">{t.checklist.seatsUnknown}</Tag>
+  const low = g.seats <= LOW_SEATS
+  return (
+    <Tag className={cn('shrink-0 gap-1', low && TONE_BOX.danger)}>
+      {low && <Icon name="alert" size={12} />}
+      {t.slot.seats(g.seats)}
+    </Tag>
+  )
+}
+
+/** One section's code, ticked once it is registered in the portal. The tick is the native checkbox inside the chip. */
+function SectionChip({ row }: { row: ChecklistRow }) {
+  const { t, view, actions } = usePlan()
+  const ticked = view.final?.done.includes(row.section_id) ?? false
+  const checked = row.registered || ticked
+  const gone = row.gone && !row.registered
+  const prefix = `${row.course_code}-`
+  const short = row.section_id.startsWith(prefix)
+    ? row.section_id.slice(prefix.length)
+    : row.section_id
+  const rooms = [...new Set(row.slots.map((s) => s.room))].join(', ')
+  const when = [
+    t.kind[row.kind],
+    sectionTimes(row, t),
+    rooms && t.checklist.room(rooms),
+    row.instructor,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <label
+      title={when}
       className={cn(
-        'flex gap-3 rounded-xl border bg-surface p-3',
-        gone ? 'border-danger-line' : 'border-line',
+        'inline-flex cursor-pointer items-center gap-1 rounded-md bg-muted px-1.5 py-px font-mono text-[11px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-soft',
+        TOUCH,
+        checked && TONE_BOX.success,
+        gone && 'line-through',
+        row.registered && 'cursor-default',
       )}
     >
       <input
-        id={`check-${row.section_id}`}
         type="checkbox"
         checked={checked}
         disabled={row.registered}
         aria-label={t.checklist.tickLabel(row.section_id, row.course_code)}
         onChange={() => actions.onToggleChecklistRow(row.section_id, !ticked)}
-        className="mt-1 size-4 shrink-0 accent-accent max-sm:size-5"
+        className="sr-only"
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <label htmlFor={`check-${row.section_id}`}>
-            <code className="font-mono text-[13px] font-semibold">{row.section_id}</code>
-          </label>
-          <span className="text-[13px] text-fg-muted">
-            {row.course_code} · {t.kind[row.kind]}
-          </span>
-        </div>
-        <span className="text-[13px] text-fg-2">
-          {[when, rooms && t.checklist.room(rooms), row.instructor].filter(Boolean).join(' · ')}
-        </span>
-        {row.registered ? (
-          <StatusLine icon="check" tone="success">
-            {t.checklist.alreadyRegistered}
-          </StatusLine>
-        ) : (
-          <>
-            {gone ? (
-              <StatusLine icon="alert" tone="danger">
-                <b className="font-semibold">{t.checklist.gone}</b> · {t.checklist.goneHint}
-              </StatusLine>
-            ) : row.seats_left === null ? (
-              <StatusLine icon="alert" tone="muted">
-                {t.checklist.seatsUnknown}
-              </StatusLine>
-            ) : (
-              <StatusLine icon={low ? 'alert' : 'check'} tone={low ? 'warning' : 'muted'}>
-                {t.slot.seats(row.seats_left)}
-              </StatusLine>
-            )}
-            {row.backups.length === 0 ? (
-              <span className="text-[13px] text-fg-muted">{t.checklist.noBackup}</span>
-            ) : (
-              <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px] text-fg-muted">
-                {row.backups.map((b) => {
-                  const also = b.replaces.filter((id) => id !== b.for_section)
-                  return (
-                    <li key={b.section_ids.join('+')}>
-                      {t.checklist.backup(b.for_section, b.section_ids.join(' + '), b.seats_left)}
-                      {also.length > 0 && ` · ${t.checklist.alsoChanges(also.join(', '))}`}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </>
-        )}
-      </div>
-    </li>
+      {checked && <Icon name="check" size={11} />}
+      {short}
+    </label>
   )
 }

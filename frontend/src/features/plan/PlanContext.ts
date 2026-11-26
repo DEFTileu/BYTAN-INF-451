@@ -12,6 +12,9 @@ export interface PlanContextValue {
   actions: PlanActions
   sections: Record<string, Lookup<CourseSections>>
   facts: Record<string, Lookup<CourseFacts>>
+  /** The course whose facts the pane shows on top; null: none. */
+  factsOf: string | null
+  openFacts: (code: string | null) => void
   preview: PinPreview | null
   compact: boolean
   now: Date

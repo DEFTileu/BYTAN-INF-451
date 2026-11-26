@@ -1,11 +1,11 @@
 import { useId } from 'react'
 
 import { Icon } from '@/components/icons/Icon'
-import { Button } from '@/components/ui/primitives'
+import { Button, Tag } from '@/components/ui/primitives'
 
 import { repairChanges } from './format'
 import { usePlan } from './PlanContext'
-import { TOUCH } from './tone'
+import { TONE_BOX, TOUCH } from './tone'
 
 /** A replacement BYTAN proposes after a seat refresh. Nothing changes until the student says so. */
 export function RepairCard() {
@@ -18,31 +18,34 @@ export function RepairCard() {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-3 rounded-2xl border-[1.5px] border-warning bg-warning-bg p-4 text-warning"
+      className="flex flex-col gap-2.5 rounded-xl border border-warning/30 bg-warning-bg/50 p-3.5"
     >
-      <h4 id={titleId} className="m-0 flex items-center gap-2 text-[15px] font-semibold">
+      <h4 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold text-warning">
         <Icon name="alert" size={16} />
         {t.repair.title}
       </h4>
+      <span className="text-[11px] font-semibold tracking-[0.04em] text-fg-faint uppercase">
+        {t.repair.changes}
+      </span>
       <ul
         aria-label={t.repair.changes}
-        className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] text-fg"
+        className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]"
       >
         {changes.map((c) => (
-          <li key={c.from} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <code className="font-mono font-semibold">{c.from}</code>
+          <li key={c.from} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <code className="font-mono text-xs font-semibold">{c.from}</code>
             {c.kind && <span className="text-fg-muted">({t.kind[c.kind]})</span>}
-            <span className="text-fg-muted">
+            <Tag className={c.reason === null ? undefined : TONE_BOX.danger}>
               {c.reason === 'full'
                 ? t.repair.full
                 : c.reason === 'gone'
                   ? t.repair.gone
                   : t.repair.alongside}
-            </span>
+            </Tag>
             {c.to.length > 0 ? (
               <>
                 <Icon name="arrow" size={14} />
-                <code className="font-mono font-semibold">{c.to.join(' + ')}</code>
+                <code className="font-mono text-xs font-semibold">{c.to.join(' + ')}</code>
               </>
             ) : (
               <span className="text-fg-muted">· {t.repair.removedOnly}</span>
@@ -51,11 +54,11 @@ export function RepairCard() {
         ))}
       </ul>
       {repair.unresolved.length > 0 && (
-        <p className="m-0 text-[13px] font-medium">
+        <p className="m-0 text-[13px] font-medium text-warning">
           {t.repair.unresolved(repair.unresolved.join(', '))}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           size="sm"
@@ -71,11 +74,15 @@ export function RepairCard() {
         >
           {t.repair.dismiss}
         </Button>
-        <Button variant="ghost" size="sm" className={TOUCH} onClick={actions.onShowAlternatives}>
+        <button
+          type="button"
+          onClick={actions.onShowAlternatives}
+          className="ml-auto cursor-pointer text-xs font-medium text-accent-ink hover:underline max-sm:min-h-11"
+        >
           {t.repair.others}
-        </Button>
+        </button>
       </div>
-      <p className="m-0 text-[12px] text-fg-muted">{t.repair.dismissNote}</p>
+      <p className="m-0 text-xs text-fg-muted">{t.repair.dismissNote}</p>
     </section>
   )
 }

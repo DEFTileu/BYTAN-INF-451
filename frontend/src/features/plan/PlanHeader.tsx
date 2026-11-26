@@ -2,16 +2,16 @@ import { useId } from 'react'
 
 import type { TermList } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
-import { Button, Select, Tag } from '@/components/ui/primitives'
+import { Button, IconButton, Select, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
-import { creditsOver, lastStepText, minutesAgo, termLabel } from './format'
+import { CREDIT_BAR_MAX, lastStepText, minutesAgo, termLabel } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
-import { TOUCH } from './tone'
+import { TONE_BOX, TOUCH } from './tone'
 
 export function PlanHeader({ terms }: { terms: TermList | null }) {
-  const { t, view, actions, now } = usePlan()
+  const { t, view, actions, now, compact } = usePlan()
   const selectId = useId()
   const preview = view.term.mode === 'preview'
   const list = terms?.terms.some((x) => x.term_id === view.term.term_id)
@@ -19,13 +19,19 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
     : [view.term, ...(terms?.terms ?? [])]
 
   return (
-    <header className="flex flex-col gap-3">
+    <header
+      className={cn(
+        'flex shrink-0 flex-col gap-2.5 border-b border-line-2 bg-surface py-3.5',
+        compact ? 'px-4' : 'px-5',
+      )}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <label htmlFor={selectId} className="sr-only">
           {t.term.select}
         </label>
         <Select
           id={selectId}
+          className="[&_select]:h-8 [&_select]:rounded-lg [&_select]:text-[13px] max-sm:[&_select]:h-11"
           value={view.term.term_id}
           onChange={(e) => actions.onSelectTerm(e.target.value)}
         >
@@ -37,7 +43,7 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
         </Select>
         {preview ? (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <StatusLine icon="wait" tone="muted">
+            <StatusLine icon="wait" tone="warning" className="text-xs">
               {t.term.preview}
             </StatusLine>
             <Button
@@ -49,49 +55,52 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
             </Button>
           </span>
         ) : (
-          <StatusLine icon="check" tone="success">
-            {t.term.live}
+          <StatusLine icon="check" tone="success" className="text-xs">
+            {view.final && !view.final.outdated ? t.term.checklist : t.term.live}
           </StatusLine>
         )}
-        {view.term.source === 'demo' && <Tag>{t.term.demo}</Tag>}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <CreditsMeter />
-        {!preview && (
-          <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[13px] text-fg-muted">
-            {view.seats_checked_at
-              ? t.seats.fresh(minutesAgo(view.seats_checked_at, now))
-              : t.seats.stale}
-            <span aria-hidden="true">·</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t.seats.refreshLabel}
-              className={TOUCH}
-              onClick={actions.onRefreshSeats}
-            >
-              <Icon name="retry" size={14} />
-              {t.seats.refresh}
-            </Button>
-          </span>
+        {view.term.source === 'demo' && (
+          <Tag className={cn('ml-auto', TONE_BOX.warning)}>{t.term.demo}</Tag>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-muted">
+      <CreditsMeter />
+
+      <div className="flex items-center gap-2 text-xs text-fg-muted">
         <Button
-          variant="ghost"
           size="sm"
           disabled={!view.can_undo}
-          className={TOUCH}
+          className={cn('min-w-0 max-w-[62%] shrink', TOUCH)}
           onClick={actions.onUndo}
         >
           <Icon name="back" size={14} />
-          {t.undo.button}
+          <span className="truncate">
+            {view.can_undo ? t.undo.button : t.undo.none}
+            {view.can_undo && view.last_step && (
+              <>
+                {' · '}
+                <span className="font-normal">{lastStepText(view.last_step, t)}</span>
+              </>
+            )}
+          </span>
         </Button>
-        <span>
-          {!view.can_undo ? t.undo.none : view.last_step ? lastStepText(view.last_step, t) : null}
-        </span>
+        {!preview && (
+          <>
+            <span className="ml-auto whitespace-nowrap">
+              {view.seats_checked_at
+                ? t.seats.fresh(minutesAgo(view.seats_checked_at, now))
+                : t.seats.stale}
+            </span>
+            <IconButton
+              label={t.seats.refreshLabel}
+              size={compact ? 44 : 36}
+              className="-my-1.5 -mr-2"
+              onClick={actions.onRefreshSeats}
+            >
+              <Icon name="retry" size={16} />
+            </IconButton>
+          </>
+        )}
       </div>
     </header>
   )
@@ -99,32 +108,35 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
 
 function CreditsMeter() {
   const { t, view } = usePlan()
-  const over = creditsOver(view)
-  const max = Math.max(view.credit_limit, view.credits, 1)
+  const guide = t.credits.guide(view.credit_limit)
   return (
-    <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[15px] font-semibold">
-          {t.credits.value(view.credits, view.credit_limit)}
+    <div className="flex flex-col gap-1">
+      <div className="flex justify-between text-xs text-fg-muted">
+        <span>{t.credits.label}</span>
+        <span>
+          <b className="font-semibold text-fg">{view.credits}</b> / {CREDIT_BAR_MAX} · {guide}
         </span>
-        {over > 0 && (
-          <StatusLine icon="alert" tone="warning" className="font-medium">
-            {t.credits.over(over)}
-          </StatusLine>
-        )}
       </div>
       <div
         role="meter"
         aria-label={t.credits.label}
         aria-valuemin={0}
-        aria-valuemax={max}
-        aria-valuenow={view.credits}
-        aria-valuetext={t.credits.value(view.credits, view.credit_limit)}
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        aria-valuemax={CREDIT_BAR_MAX}
+        aria-valuenow={Math.min(view.credits, CREDIT_BAR_MAX)}
+        aria-valuetext={`${view.credits} / ${CREDIT_BAR_MAX} · ${guide}`}
+        className="relative h-1.5 rounded-full bg-line-2"
       >
         <div
-          className={cn('h-full rounded-full', over > 0 ? 'bg-warning' : 'bg-accent')}
-          style={{ width: `${Math.min(100, (view.credits / max) * 100)}%` }}
+          className={cn(
+            'h-full rounded-full',
+            view.credits > CREDIT_BAR_MAX ? 'bg-warning' : 'bg-accent',
+          )}
+          style={{ width: `${Math.min(100, (view.credits / CREDIT_BAR_MAX) * 100)}%` }}
+        />
+        <span
+          aria-hidden="true"
+          className="absolute -top-[3px] h-3 w-0.5 rounded-sm bg-accent-soft"
+          style={{ left: `${Math.min(100, (view.credit_limit / CREDIT_BAR_MAX) * 100)}%` }}
         />
       </div>
     </div>

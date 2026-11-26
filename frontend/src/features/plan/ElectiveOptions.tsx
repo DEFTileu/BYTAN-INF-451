@@ -1,17 +1,21 @@
+import { useState } from 'react'
+
 import type { ElectiveFacts } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button, Tag } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
 
+import { Disclosure } from './Disclosure'
 import { signalText, reasonText } from './format'
 import { Notice } from './Notice'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
-import { TOUCH } from './tone'
+import { TONE_BOX, TOUCH } from './tone'
 import type { ElectiveOptionsState } from './types'
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`)
 
-/** A slot's ranked options with the signals behind each rank, then the ones it cannot offer. */
+/** A slot's ranked options, in place under its row, then the ones it cannot offer. */
 export function ElectiveOptions({
   slot,
   state,
@@ -20,10 +24,11 @@ export function ElectiveOptions({
   state: ElectiveOptionsState | undefined
 }) {
   const { t, actions } = usePlan()
+  const [why, setWhy] = useState(false)
 
   if (!state || state.status === 'loading') {
     return (
-      <p role="status" className="m-0 flex items-center gap-2 text-[13px] text-fg-muted">
+      <p role="status" className="m-0 flex items-center gap-2 py-1 text-[13px] text-fg-muted">
         <Icon name="spin" size={14} />
         {t.slot.loading}
       </p>
@@ -48,103 +53,113 @@ export function ElectiveOptions({
 
   const { ranked, unavailable } = state.view
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-[0.04em] text-fg-faint uppercase">
+          {t.slot.ranked}
+        </span>
+        {ranked.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={why}
+            onClick={() => setWhy((w) => !w)}
+            className="cursor-pointer text-xs font-medium text-accent-ink hover:underline max-sm:min-h-11"
+          >
+            {t.slot.reasonsLabel}
+          </button>
+        )}
+      </div>
       {ranked.length === 0 ? (
-        <p className="m-0 text-[13px] text-fg-muted">{t.slot.noRanked}</p>
+        <p className="m-0 border-t border-line-2 py-2 text-[13px] text-fg-muted">
+          {t.slot.noRanked}
+        </p>
       ) : (
-        <ul aria-label={t.slot.ranked} className="m-0 flex list-none flex-col gap-2 p-0">
+        <ul aria-label={t.slot.ranked} className="m-0 flex list-none flex-col p-0">
           {ranked.map((o) => (
-            <RankedOption key={o.code} option={o} slot={slot} />
+            <RankedOption key={o.code} option={o} slot={slot} why={why} />
           ))}
         </ul>
       )}
       {unavailable.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h4 className="m-0 text-[13px] font-semibold text-fg-2">{t.slot.unavailable}</h4>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {unavailable.map((o) => (
-              <li key={o.code} className="flex flex-col gap-1 rounded-lg bg-muted p-3">
-                <span className="flex flex-wrap items-baseline gap-x-2">
-                  <code className="font-mono text-[13px] font-semibold">{o.code}</code>
-                  <span>{o.title}</span>
-                </span>
-                <StatusLine icon="lock" tone="danger">
-                  {reasonText(o, t)}
-                </StatusLine>
-              </li>
-            ))}
-          </ul>
+        <div className="border-t border-line-2 pt-1">
+          <Disclosure title={t.slot.unavailable} count={`· ${unavailable.length}`}>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {unavailable.map((o) => (
+                <li key={o.code} className="flex flex-col gap-0.5 rounded-lg bg-muted px-3 py-2">
+                  <span className="truncate">
+                    <code className="font-mono text-xs font-semibold">{o.code}</code> {o.title}
+                  </span>
+                  <StatusLine icon="lock" tone="danger" className="text-xs">
+                    {reasonText(o, t)}
+                  </StatusLine>
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
         </div>
       )}
     </div>
   )
 }
 
-function RankedOption({ option: o, slot }: { option: ElectiveFacts; slot: string }) {
+function FitTag({ option: o }: { option: ElectiveFacts }) {
+  const { t } = usePlan()
+  const [text, tone] = !o.has_sections
+    ? ([t.slot.noSections, TONE_BOX.warning] as const)
+    : o.fits
+      ? o.fits_unchanged
+        ? ([t.slot.fitsUnchanged, TONE_BOX.success] as const)
+        : ([t.slot.fits, 'bg-accent/10 text-accent-ink'] as const)
+      : ([t.slot.notFit, TONE_BOX.warning] as const)
+  return <Tag className={cn('shrink-0 whitespace-nowrap', tone)}>{text}</Tag>
+}
+
+function RankedOption({
+  option: o,
+  slot,
+  why,
+}: {
+  option: ElectiveFacts
+  slot: string
+  why: boolean
+}) {
   const { t, actions } = usePlan()
+  // The fit tag and the seat count already say what the other signals do; they show with their weights on request.
+  const signals = why
+    ? o.signals
+    : o.signals.filter((s) => s.name === 'interest' || s.name === 'unlocks')
+  const facts = [
+    ...signals.map((s) => `${signalText(s, t)}${why ? ` ${signed(s.weight)}` : ''}`),
+    t.slot.seats(o.seats_left),
+    o.language && t.slot.language(o.language),
+  ].filter(Boolean)
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2 p-3">
-      <div className="flex items-start justify-between gap-3">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <code className="font-mono text-[13px] font-semibold">{o.code}</code>
-          <span className="font-medium">{o.title}</span>
+    <li className="flex items-center gap-2.5 border-t border-line-2 py-2">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span>
+          <code className="font-mono text-xs font-semibold">{o.code}</code> {o.title}
         </span>
-        <span className="shrink-0 text-[13px] text-fg-muted">{t.course.credits(o.credits)}</span>
-      </div>
-
-      {o.signals.length > 0 && (
-        <ul aria-label={t.slot.reasonsLabel} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-          {o.signals.map((s) => (
-            <li key={`${s.name}-${s.params.tag ?? s.params.course ?? ''}`}>
-              <Tag>
-                {signalText(s, t)} {signed(s.weight)}
-              </Tag>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {!o.has_sections ? (
-          <StatusLine icon="alert" tone="warning">
-            {t.slot.noSections}
-          </StatusLine>
-        ) : o.fits ? (
-          <StatusLine icon="check" tone="success">
-            {o.fits_unchanged ? t.slot.fitsUnchanged : t.slot.fits}
-          </StatusLine>
-        ) : (
-          <StatusLine icon="alert" tone="warning">
-            {t.slot.notFit}
-          </StatusLine>
-        )}
+        <span className="text-xs text-fg-muted">{facts.join(' · ')}</span>
         {o.eligible === null && (
-          <StatusLine icon="alert" tone="warning">
+          <StatusLine icon="alert" tone="warning" className="text-xs">
             {t.slot.prereqUnknown}
           </StatusLine>
         )}
         {o.provisional_for.length > 0 && (
-          <StatusLine icon="wait" tone="warning">
+          <StatusLine icon="wait" tone="warning" className="text-xs">
             {t.status.provisional} {o.provisional_for.join(', ')}
           </StatusLine>
         )}
-        <span className="text-[13px] text-fg-muted">{t.slot.seats(o.seats_left)}</span>
-        {o.language && (
-          <span className="text-[13px] text-fg-muted">{t.slot.language(o.language)}</span>
-        )}
       </div>
-
-      <div>
-        <Button
-          variant="primary"
-          size="sm"
-          className={TOUCH}
-          aria-label={t.slot.pickLabel(o.code, slot)}
-          onClick={() => actions.onOp({ op: 'choose_elective', slot, code: o.code })}
-        >
-          {t.slot.pick}
-        </Button>
-      </div>
+      <FitTag option={o} />
+      <Button
+        size="sm"
+        className={TOUCH}
+        aria-label={t.slot.pickLabel(o.code, slot)}
+        onClick={() => actions.onOp({ op: 'choose_elective', slot, code: o.code })}
+      >
+        {t.slot.pick}
+      </Button>
     </li>
   )
 }

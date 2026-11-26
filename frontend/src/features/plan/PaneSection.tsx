@@ -15,9 +15,9 @@ export function PaneSection({
 }) {
   const id = useId()
   return (
-    <section id={anchor} aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="font-display text-[17px] font-medium">
+    <section id={anchor} aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id={id} className="m-0 text-xs font-semibold tracking-[0.04em] text-fg-muted uppercase">
           {title}
         </h3>
         {aside}

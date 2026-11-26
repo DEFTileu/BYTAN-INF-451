@@ -32,14 +32,16 @@ export function SeatChanges({ changes }: { changes: SeatChange[] }) {
   return (
     <Notice tone="accent" icon="retry">
       <b className="font-semibold">{t.seats.changed}</b>
-      <ul className="m-0 mt-1 list-none p-0">
-        {changes.slice(0, SEAT_CHANGES_SHOWN).map((c) => (
-          <li key={c.section_id}>{t.seats.change(c.section_id, c.seats_before, c.seats_after)}</li>
-        ))}
-        {changes.length > SEAT_CHANGES_SHOWN && (
-          <li>{t.seats.changedMore(changes.length - SEAT_CHANGES_SHOWN)}</li>
-        )}
-      </ul>
+      <p className="m-0 text-xs text-fg-muted">
+        {[
+          ...changes
+            .slice(0, SEAT_CHANGES_SHOWN)
+            .map((c) => t.seats.change(c.section_id, c.seats_before, c.seats_after)),
+          ...(changes.length > SEAT_CHANGES_SHOWN
+            ? [t.seats.changedMore(changes.length - SEAT_CHANGES_SHOWN)]
+            : []),
+        ].join(' · ')}
+      </p>
     </Notice>
   )
 }

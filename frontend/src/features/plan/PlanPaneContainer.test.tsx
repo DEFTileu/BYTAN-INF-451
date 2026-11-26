@@ -23,6 +23,9 @@ const MIDWAY = fixture('midway').view as PlanView
 const FINALIZED = fixture('finalized').view as PlanView
 const at = (view: PlanView, version: number): PlanView => ({ ...view, version })
 
+const creditsShow = (text: string) =>
+  waitFor(() => expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', text))
+
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -125,7 +128,7 @@ describe('PlanPaneContainer', () => {
       ops: [{ op: 'remove', code: expect.any(String) }],
       expected_version: 1,
     })
-    expect(await screen.findByText('3 кр · ориентир 21')).toBeInTheDocument()
+    await creditsShow('3 / 41 · ориентир 21')
 
     await userEvent.click((await removeButton())[0] as HTMLElement)
     await waitFor(() => expect(calls('/api/plan/ops')).toHaveLength(2))
@@ -187,7 +190,7 @@ describe('PlanPaneContainer', () => {
     await userEvent.click((await removeButton())[0] as HTMLElement)
 
     expect(await screen.findByText('План изменился, показываю актуальный.')).toBeInTheDocument()
-    expect(screen.getByText('9 кр · ориентир 21')).toBeInTheDocument()
+    await creditsShow('9 / 41 · ориентир 21')
 
     routes['/api/plan/ops?term=s5'] = () => reply({ view: at(MIDWAY, 6), results: [], diff: {} })
     await userEvent.click((await removeButton())[0] as HTMLElement)
@@ -281,9 +284,10 @@ describe('plan calls', () => {
     await waitFor(() => expect(calls('/api/plan/refresh')).toHaveLength(1))
     expect(calls('/api/plan/refresh')[0]?.[1]?.method).toBe('POST')
     expect(calls('/api/plan/refresh')[0]?.[1]?.body).toBeUndefined()
-    expect(await screen.findByText('9 кр · ориентир 21')).toBeInTheDocument()
-    expect(screen.getByText('INF361-01P: 2 → 0 мест')).toBeInTheDocument()
-    expect(screen.getByText('INF351-03P: 6 → 4 места')).toBeInTheDocument()
+    await creditsShow('9 / 41 · ориентир 21')
+    expect(
+      screen.getByText('INF361-01P: 2 → 0 мест · INF351-03P: 6 → 4 места'),
+    ).toBeInTheDocument()
   })
 
   it('shows no seat notice for a refresh that moved nothing, and drops one on the next call', async () => {
@@ -378,7 +382,7 @@ describe('course lookups', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'О курсе INF355' }))
     const panel = await screen.findByRole('region', { name: 'О курсе INF355' })
     expect(await within(panel).findByText('Computer Architecture')).toBeInTheDocument()
-    expect(within(panel).getByText('INF251 Digital Logic')).toBeInTheDocument()
+    expect(within(panel).getByText('Digital Logic')).toBeInTheDocument()
     expect(calls('/api/plan/courses')).toHaveLength(1)
   })
 

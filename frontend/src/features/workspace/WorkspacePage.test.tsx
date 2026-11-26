@@ -332,7 +332,7 @@ describe('WorkspacePage', () => {
       renderAt('/')
       expect(await screen.findByRole('region', { name: 'Semester plan' })).toBeInTheDocument()
       expect(await screen.findByRole('combobox', { name: 'Semester' })).toBeInTheDocument()
-      expect(screen.queryByText('Credits')).not.toBeInTheDocument()
+      expect(screen.queryByText(/\d+ \/ \d+ credits/)).not.toBeInTheDocument()
       expect(screen.getAllByRole('meter')).toHaveLength(1)
     })
 

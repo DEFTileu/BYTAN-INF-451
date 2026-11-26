@@ -19,6 +19,7 @@ export function RegisteredRow({ course }: { course: PlanCourse }) {
       course={course}
       actions={
         <Button
+          variant="ghost"
           size="sm"
           className={TOUCH}
           aria-label={t.course.fixLabel(course.code)}
@@ -30,7 +31,11 @@ export function RegisteredRow({ course }: { course: PlanCourse }) {
         </Button>
       }
     >
-      {open && <SectionPicker id={panel} code={course.code} onClose={() => setOpen(false)} />}
+      {open && (
+        <div className="px-3 pb-3">
+          <SectionPicker id={panel} code={course.code} onClose={() => setOpen(false)} />
+        </div>
+      )}
     </CourseRow>
   )
 }
