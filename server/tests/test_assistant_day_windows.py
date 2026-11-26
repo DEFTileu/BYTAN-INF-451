@@ -126,6 +126,8 @@ def test_vr_rooms_and_an_occupied_hard_free_day_are_visible_to_the_model(monkeyp
                          "**MDE153-01N** meets all saved preferences.",
                          "MDE153-01N has no clashes and meets all saved preferences."):
             assert not check(sentence, turn.facts).ok, sentence
+        assert check("MDE153-01N remains on Friday, so your timetable no longer meets all saved preferences.",
+                     turn.facts).ok
 
 
 def test_room_labels_are_shown_without_guessing_the_delivery_format(ts):

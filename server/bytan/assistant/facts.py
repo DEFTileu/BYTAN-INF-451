@@ -304,8 +304,9 @@ FREE_DAY_HYPOTHETICAL = re.compile(
     re.I)
 FREE_DAY_CONDITIONAL_TAIL = re.compile(r"^\s*(?:if|если|егер)\b", re.I)
 SECTION_ALL_PREFS = re.compile(
-    r"\b(?:satisfies|meets|respects)\s+all\s+(?:(?:your|the|saved)\s+)*preferences\b"
-    r"|\bсоответствует\s+всем\s+(?:(?:вашим|твоим|сохранённым)\s+)*пожеланиям\b", re.I)
+    r"^\s*[*_`]*\s*(?:(?:has\s+no\s+(?:clashes|conflicts)|does\s+not\s+overlap)\s+and\s+)?"
+    r"(?:(?:satisfies|meets|respects)\s+all\s+(?:(?:your|the|saved)\s+)*preferences\b"
+    r"|соответствует\s+всем\s+(?:(?:вашим|твоим|сохранённым)\s+)*пожеланиям\b)", re.I)
 
 HEDGE_BEFORE = re.compile(r"(?<!\w)(?:почти|almost|nearly|not|не|жартылай)\W*$", re.I)
 
@@ -490,7 +491,7 @@ def check(sentence: str, facts: Facts) -> Checked:
             bad.append(Violation("code", m.code))
         else:
             lean(m.code)
-            if m.section and SECTION_ALL_PREFS.search(sentence, m.end):
+            if m.section and SECTION_ALL_PREFS.match(sentence[m.end:]):
                 bad.append(Violation("preference_fit", m.code))
         if facts.course_of(m.code) in facts.courses and facts.courses[facts.course_of(m.code)].verdict == "locked" \
                 and facts.course_of(m.code) not in result.locked:
