@@ -2,6 +2,8 @@ import type { Meeting, PlanCourse, SectionKind, Weekday } from '@/api/types'
 import { FIRST_START, PERIOD_COUNT, PERIODS, periodSpan, toMinutes } from '@/lib/periods'
 import { toneOf } from '@/lib/tone'
 
+import mark from '../../../../public/brand/bytan-mark.svg?raw'
+
 export type ExportFormat = 'phone' | 'wide'
 
 export const EXPORT_SIZE: Record<ExportFormat, { width: number; height: number }> = {
@@ -142,8 +144,11 @@ export function buildTimetableSvg(input: TimetableImageInput): {
     out.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${LINE}"/>`)
 
   out.push(`<rect width="${W}" height="${H}" fill="#FBFAFD"/>`)
-  out.push(`<rect x="${padX}" y="${padY}" width="36" height="36" rx="10" fill="#773AE2"/>`)
-  put(padX + 48, padY + 28, 28, 'BYTAN', { family: SERIF, weight: 500 })
+  // The mark is inlined because an SVG rendered through <img> may not load external files.
+  out.push(
+    mark.replace(/ width="\d+" height="\d+"/, ` x="${padX}" y="${padY}" width="84" height="36"`),
+  )
+  put(padX + 96, padY + 28, 28, 'BYTAN', { family: SERIF, weight: 500 })
   put(W - padX, padY + 26, 20, esc(text.term), { fill: MUTED, anchor: 'end' })
 
   const sideX = tableX + tableW + 48
