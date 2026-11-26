@@ -20,10 +20,10 @@ export function RepairCard() {
       aria-labelledby={titleId}
       className="flex flex-col gap-2.5 rounded-xl border border-warning/30 bg-warning-bg/50 p-3.5"
     >
-      <h4 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold text-warning">
+      <h3 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold text-warning">
         <Icon name="alert" size={16} />
         {t.repair.title}
-      </h4>
+      </h3>
       <span className="text-[11px] font-semibold tracking-[0.04em] text-fg-faint uppercase">
         {t.repair.changes}
       </span>

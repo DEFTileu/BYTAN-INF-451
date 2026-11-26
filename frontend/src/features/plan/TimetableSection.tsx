@@ -10,13 +10,11 @@ import { placePreview } from '@/features/timetable/previewLayout'
 import { WeekGrid } from '@/features/timetable/WeekGrid'
 
 import { AlternativesList } from './AlternativesList'
-import { DiagnosticsCard } from './DiagnosticsCard'
 import { ExportSheet } from './export/ExportSheet'
 import { Notice } from './Notice'
 import { PaneSection } from './PaneSection'
 import { PinPanel } from './PinPanel'
 import { usePlan } from './PlanContext'
-import { RepairCard } from './RepairCard'
 import { UnplacedList } from './UnplacedList'
 
 export function TimetableSection() {
@@ -89,7 +87,6 @@ export function TimetableSection() {
         </Notice>
       ) : (
         <>
-          <RepairCard />
           {timetable ? (
             <>
               <p className="m-0 text-[13px] text-fg-muted">
@@ -129,7 +126,6 @@ export function TimetableSection() {
           )}
           {incomplete && <Notice tone="warning">{t.timetable.incomplete}</Notice>}
           <UnplacedList />
-          <DiagnosticsCard />
           <AlternativesList />
         </>
       )}

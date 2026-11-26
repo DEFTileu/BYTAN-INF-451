@@ -57,13 +57,13 @@ export function DiagnosticsCard() {
       aria-labelledby={titleId}
       className="flex flex-col gap-2.5 rounded-xl border border-danger-line bg-danger-bg/40 p-3.5"
     >
-      <h4
+      <h3
         id={titleId}
         className="m-0 flex items-center gap-2 text-sm font-semibold text-danger-ink"
       >
         <Icon name="alert" size={16} />
         {t.diagnostics.title}
-      </h4>
+      </h3>
 
       {d.incompatible_pairs.length > 0 && (
         <div className="flex flex-col gap-1.5">
@@ -82,7 +82,7 @@ export function DiagnosticsCard() {
 
       {d.relaxations.length > 0 && (
         <div className="flex flex-col">
-          <h5 className={LABEL}>{t.diagnostics.relaxTitle}</h5>
+          <h4 className={LABEL}>{t.diagnostics.relaxTitle}</h4>
           <ul className="m-0 flex list-none flex-col p-0">
             {d.relaxations.map((r) => {
               const { label, cost } = relaxText(r, t)
@@ -102,7 +102,7 @@ export function DiagnosticsCard() {
 
       {d.drops.length > 0 && (
         <div className="flex flex-col">
-          <h5 className={LABEL}>{t.diagnostics.dropTitle}</h5>
+          <h4 className={LABEL}>{t.diagnostics.dropTitle}</h4>
           <ul className="m-0 flex list-none flex-col p-0">
             {d.drops.map(({ code, slot }) =>
               slot ? (

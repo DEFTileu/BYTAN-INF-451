@@ -7,6 +7,7 @@ import { CandidateGroups } from './CandidateGroups'
 import { Checklist, ChecklistFooter } from './Checklist'
 import { CourseFactsPanel } from './CourseFactsPanel'
 import { CourseGroups } from './CourseGroups'
+import { DiagnosticsCard } from './DiagnosticsCard'
 import { FinalizeBar } from './FinalizeBar'
 import { Notice } from './Notice'
 import { PlanEmpty, PlanError, PlanSkeleton } from './PaneStates'
@@ -163,6 +164,12 @@ function ReadyPane({
             </>
           ) : (
             <>
+              {view.term.mode !== 'preview' && (
+                <>
+                  <RepairCard />
+                  <DiagnosticsCard />
+                </>
+              )}
               {view.courses.length + view.slots.length + view.candidates.length === 0 ? (
                 <PlanEmpty t={t} />
               ) : (
