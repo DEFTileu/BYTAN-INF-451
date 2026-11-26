@@ -295,13 +295,17 @@ WEEKDAY_LIST = re.compile(rf"{WEEKDAY_ITEM}(?:,{WEEKDAY_ITEM})*", re.I)
 DAY_FREE_BEFORE = re.compile(r"(?<!\w)(?:без|не|кроме|no|not|free|except|бос|жоқ)\W+(?:\w+\W+){0,1}$", re.I)
 DAY_FREE_AFTER = re.compile(r"^\W*(?:свободн|free|бос|нет\s+пар|no\s+classes|без\s+пар)", re.I)
 DAY_ASSERTED_FREE = re.compile(
-    r"^\s*(?:[:—]\s*)?(?:(?:is\s+(?:now\s+)?|теперь\s+|енді\s+))?"
-    r"(?:свобод(?:на|ен|но)\b|free\b|бос\b|нет\s+(?:пар|занятий)\b|сабақ\s+жоқ\b)"
+    r"^\s*(?:[:—]\s*)?(?:is\s+(?:now\s+)?|(?:теперь|больше|уже|енді)\s+)?"
+    r"(?:свобод(?:на|ен|но)\b|free\b|бос\b|нет\s+(?:пар|занятий)\b|has\s+no\s+classes?\b|сабақ\s+жоқ\b)"
     r"(?!\s+(?:не|not|емес))", re.I)
 NO_CLASSES_BEFORE_DAY = re.compile(r"\b(?:no\s+classes?\s+on|нет\s+(?:пар|занятий)\s+в)\s*$", re.I)
 FREE_DAY_HYPOTHETICAL = re.compile(
     r"\b(?:if|wish|prefer|want|requested|could|should|если|пожелани\w*|хоч\w*|можно|желательно|егер|қалау\w*)\b",
     re.I)
+FREE_DAY_CONDITIONAL_TAIL = re.compile(r"^\s*(?:if|если|егер)\b", re.I)
+SECTION_ALL_PREFS = re.compile(
+    r"^\s+(?:satisfies|meets|respects)\s+all\s+(?:(?:your|the|saved)\s+)*preferences\b"
+    r"|^\s+соответствует\s+всем\s+(?:(?:вашим|твоим|сохранённым)\s+)*пожеланиям\b", re.I)
 
 HEDGE_BEFORE = re.compile(r"(?<!\w)(?:почти|almost|nearly|not|не|жартылай)\W*$", re.I)
 
@@ -486,6 +490,8 @@ def check(sentence: str, facts: Facts) -> Checked:
             bad.append(Violation("code", m.code))
         else:
             lean(m.code)
+            if m.section and SECTION_ALL_PREFS.match(sentence[m.end:]):
+                bad.append(Violation("preference_fit", m.code))
         if facts.course_of(m.code) in facts.courses and facts.courses[facts.course_of(m.code)].verdict == "locked" \
                 and facts.course_of(m.code) not in result.locked:
             result.locked.append(facts.course_of(m.code))
@@ -510,8 +516,10 @@ def check(sentence: str, facts: Facts) -> Checked:
             if day in facts.timetable_bounds:
                 before = re.split(r"[,;.!?]", sentence[:d.start()])[-1]
                 after = re.split(r"[,;.!?]", sentence[d.end():], maxsplit=1)[0]
-                assertion = DAY_ASSERTED_FREE.match(after) or NO_CLASSES_BEFORE_DAY.search(before)
-                if assertion and "?" not in sentence and not FREE_DAY_HYPOTHETICAL.search(before + " " + after):
+                direct = DAY_ASSERTED_FREE.match(after)
+                conditional = direct and FREE_DAY_CONDITIONAL_TAIL.match(after[direct.end():])
+                if (direct or NO_CLASSES_BEFORE_DAY.search(before)) and "?" not in sentence \
+                        and not conditional and not FREE_DAY_HYPOTHETICAL.search(before):
                     bad.append(Violation("free_day", day))
                     continue
             if DAY_FREE_BEFORE.search(sentence[:d.start()]) or DAY_FREE_AFTER.search(sentence[d.end():]):

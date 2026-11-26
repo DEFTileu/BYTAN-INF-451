@@ -116,10 +116,13 @@ def test_vr_rooms_and_an_occupied_hard_free_day_are_visible_to_the_model(monkeyp
         state = context.render_state(turn, turn.view, [])
         assert "fri MDE153-01N 14:30–15:20 room VR 88 (registered)" in state
         assert "hard free days still occupied: fri MDE153-01N (registered)" in state
-        for sentence in ("Пятница свободна (жёстко).", "В пятницу нет пар.", "No classes on Friday."):
+        for sentence in ("Пятница свободна (жёстко).", "В пятницу нет пар.", "No classes on Friday.",
+                         "Friday has no classes.", "В пятницу больше нет пар.",
+                         "Friday is free and you can add another course if you want."):
             assert not check(sentence, turn.facts).ok, sentence
         assert check("Если пятница свободна, можно добавить курс.", turn.facts).ok
         assert check("Записал пожелание освободить пятницу, но MDE153-01N остаётся.", turn.facts).ok
+        assert not check("MDE153-01N satisfies all your saved preferences.", turn.facts).ok
 
 
 def test_room_labels_are_shown_without_guessing_the_delivery_format(ts):
