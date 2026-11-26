@@ -13,7 +13,7 @@ from bytan.config import Settings
 from bytan.db import MessageRow, SessionLocal
 from bytan.domain.plan import slot_keys
 from bytan.plan_service import PlanService
-from bytan.schemas import ChooseElectiveOp
+from bytan.schemas import ChooseElectiveOp, Meeting, SetRegisteredOp
 from tests.assistant_v2 import events, make_chat, make_env, make_ts, run_turn
 from tests.test_owner_demo import OWNER, PICK
 
@@ -100,6 +100,41 @@ def test_the_state_block_shows_the_windows_so_the_model_neither_asks_nor_overwri
     run_tool(ts, "set_preferences", {"day_windows": [{"day": "mon", "latest_end": "14:00", "hard": False, "bias": "early"}]})
     state = context.render_state(ts, ts.view, [])
     assert "mon only: end <= 14:00 (soft), as early as possible" in state
+
+
+def test_vr_rooms_and_an_occupied_hard_free_day_are_visible_to_the_model(monkeypatch):
+    monkeypatch.setattr(demo_v2, "DATA", OWNER)
+    with SessionLocal() as db:
+        turn = make_ts(db)
+        turn.set_view(turn.service.apply(
+            "s5", [SetRegisteredOp(code="MDE153", section_ids=["MDE153-01N"])], "student", turn.version,
+        ).view)
+        result = run_tool(turn, "set_preferences", {"free_days": [{"day": "fri", "hard": True}]})
+        assert result.data["timetable"]["occupied_hard_free_days"] == [
+            {"day": "fri", "section": "MDE153-01N", "registered": True},
+        ]
+        state = context.render_state(turn, turn.view, [])
+        assert "fri MDE153-01N 14:30–15:20 room VR 88 (registered)" in state
+        assert "hard free days still occupied: fri MDE153-01N (registered)" in state
+        for sentence in ("Пятница свободна (жёстко).", "В пятницу нет пар.", "No classes on Friday."):
+            assert not check(sentence, turn.facts).ok, sentence
+        assert check("Если пятница свободна, можно добавить курс.", turn.facts).ok
+        assert check("Записал пожелание освободить пятницу, но MDE153-01N остаётся.", turn.facts).ok
+
+
+def test_room_labels_are_shown_without_guessing_the_delivery_format(ts):
+    tt = ts.view.timetable
+    assert tt is not None
+    meetings = [
+        Meeting(section_id="INF351-02P", course_code="INF351", kind="practice", weekday="mon",
+                start="10:30", end="11:20", room="VR 22"),
+        Meeting(section_id="INF351-01N", course_code="INF351", kind="lecture", weekday="mon",
+                start="11:30", end="12:20", room="F305"),
+    ]
+    view = ts.view.model_copy(update={"timetable": tt.model_copy(update={"meetings": meetings})})
+    state = context.render_state(ts, view, [])
+    assert "mon INF351-02P 10:30–11:20 room VR 22" in state
+    assert "F305" not in state
 
 
 def test_a_sentence_about_a_stored_window_passes_the_fact_check_and_another_time_does_not(ts):

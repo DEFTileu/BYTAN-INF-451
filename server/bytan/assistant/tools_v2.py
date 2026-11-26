@@ -16,7 +16,7 @@ from typing import Annotated, Any, Callable, Literal, Optional
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from bytan.assistant import cards, questions, templates
-from bytan.assistant.context import window_text
+from bytan.assistant.context import occupied_hard_free_days, window_text
 from bytan.assistant.contract import Purpose, SourceCard
 from bytan.assistant.facts import COURSE_RE, DAY_STEMS, SECTION_RE, STATUS_VERDICT, TIME_END_SUFFIX, TIME_RE, check
 from bytan.assistant.runtime import Call, Candidate, ToolOut, TurnState
@@ -306,6 +306,8 @@ def timetable_summary(view: PlanView, changed: int | None = None) -> dict[str, A
                            "gaps": tt.metrics.gaps, "days": tt.metrics.days,
                            "earliest_start": tt.metrics.earliest_start, "latest_end": tt.metrics.latest_end,
                            "pinned": view.pins}
+    if occupied := occupied_hard_free_days(view):
+        out["occupied_hard_free_days"] = occupied
     if view.unplaced:
         out["unplaced"] = [{"code": u.code, "reason": u.reason, "filters": u.filters,
                             "conflicts_with": u.conflicts_with} for u in view.unplaced]
@@ -775,6 +777,11 @@ def set_preferences(ts: TurnState, args: SetPreferencesIn) -> ToolOut:
             moved = {"added": result.diff.sections_added, "removed": result.diff.sections_removed}
             data["moved"] = moved
             ts.say(templates.timetable_moved(ts.lang, moved["added"], moved["removed"]))
+        if op.free_days is not None:
+            for meeting in occupied_hard_free_days(view):
+                if meeting["registered"]:
+                    ts.say(t(ts.lang, "tt_registered_on_free_day", sid=meeting["section"],
+                             day=templates.day_name(ts.lang, meeting["day"])))
     if view.diagnostics and view.unplaced:
         data["diagnostics"] = _diagnostics(view)
     return ToolOut(data=data, view=view)
