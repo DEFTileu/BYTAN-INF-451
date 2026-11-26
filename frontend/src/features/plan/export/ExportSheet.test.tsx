@@ -50,6 +50,14 @@ describe('save the timetable as an image', () => {
     expect(screen.getByRole('button', { name: 'Save image' })).toHaveFocus()
   })
 
+  it('keeps Shift+Tab inside the sheet right after it opens', async () => {
+    await open()
+    const dialog = screen.getByRole('dialog')
+    await userEvent.tab({ shift: true })
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(document.activeElement).not.toBe(dialog)
+  })
+
   it('counts the plan courses beside its credits and notes each course the timetable lacks', async () => {
     renderPane('unplaced', { language: 'en' })
     await userEvent.click(screen.getByRole('button', { name: 'Save image' }))

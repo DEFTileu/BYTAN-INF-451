@@ -10,7 +10,7 @@ export function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>, root: HT
   const last = items[items.length - 1]
   if (!first || !last) return
   const active = document.activeElement
-  if (event.shiftKey && active === first) {
+  if (event.shiftKey && (active === first || active === root)) {
     event.preventDefault()
     last.focus()
   } else if (!event.shiftKey && active === last) {
