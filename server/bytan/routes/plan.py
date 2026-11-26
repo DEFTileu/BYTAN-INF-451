@@ -2,14 +2,14 @@ import importlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from bytan import sdu_live
 from bytan.catalog import Catalog, Student
 from bytan.data_source import get_catalog, get_student
-from bytan.db import Account, get_db
+from bytan.db import Account, ChatRow, get_db
 from bytan.domain.eligibility import check_selection
 from bytan.domain.recommend import recommend
 from bytan.domain.timetable import build_variants
@@ -40,6 +40,7 @@ from bytan.schemas import (
 from bytan.security import AuthContext, current_account, current_auth
 
 router = APIRouter(prefix="/api")
+semester_router = APIRouter()
 
 
 @router.post("/plan/check", response_model=PlanCheck)
@@ -92,9 +93,17 @@ def curriculum_loader(auth: AuthContext = Depends(current_auth), db: Session = D
     return unavailable
 
 
-def plan_service(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db),
+def scope_plan_to_chat(chat_id: str, request: Request, auth: AuthContext = Depends(current_auth),
+                       db: Session = Depends(get_db)) -> None:
+    chat = db.get(ChatRow, chat_id)
+    if chat is None or chat.account_id != auth.account.id:
+        raise HTTPException(404, {"error": "not_found", "message": "Chat not found."})
+    request.state.plan_chat_id = chat.id if chat.isolated_plan else None
+
+
+def plan_service(request: Request, auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db),
                  load: CurriculumLoader = Depends(curriculum_loader)) -> PlanService:
-    return PlanService(db, auth.account, load)
+    return PlanService(db, auth.account, load, chat_id=getattr(request.state, "plan_chat_id", None))
 
 
 @contextmanager
@@ -122,88 +131,92 @@ def terms(service: PlanService = Depends(plan_service)) -> TermList:
         return service.terms()
 
 
-@router.get("/plan", response_model=PlanView)
+@semester_router.get("/plan", response_model=PlanView)
 def plan_view(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> PlanView:
     with refusals():
         return service.view(_term(service, term))
 
 
-@router.post("/plan/ops", response_model=PlanOpsResult, responses=CONFLICT)
+@semester_router.post("/plan/ops", response_model=PlanOpsResult, responses=CONFLICT)
 def plan_ops(body: PlanOpsRequest, term: str | None = Query(default=None),
              service: PlanService = Depends(plan_service)) -> PlanOpsResult:
     with refusals():
         return service.apply(_term(service, term), body.ops, "student", body.expected_version)
 
 
-@router.post("/plan/preview", response_model=PlanOpsResult)
+@semester_router.post("/plan/preview", response_model=PlanOpsResult)
 def plan_preview(body: PlanOpsRequest, term: str | None = Query(default=None),
                  service: PlanService = Depends(plan_service)) -> PlanOpsResult:
     with refusals():
         return service.preview(_term(service, term), body.ops, "student")
 
 
-@router.post("/plan/alternatives", response_model=PlanView)
+@semester_router.post("/plan/alternatives", response_model=PlanView)
 def plan_alternatives(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> PlanView:
     with refusals():
         return service.alternatives(_term(service, term))
 
 
-@router.post("/plan/select", response_model=PlanOpsResult, responses=CONFLICT)
+@semester_router.post("/plan/select", response_model=PlanOpsResult, responses=CONFLICT)
 def plan_select(body: SelectAlternativeRequest, term: str | None = Query(default=None),
                 service: PlanService = Depends(plan_service)) -> PlanOpsResult:
     with refusals():
         return service.select(_term(service, term), body.alternative_id, body.expected_version)
 
 
-@router.post("/plan/refresh", response_model=SeatRefresh)
+@semester_router.post("/plan/refresh", response_model=SeatRefresh)
 def plan_refresh(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> SeatRefresh:
     with refusals():
         return service.refresh_seats(_term(service, term))
 
 
-@router.post("/plan/repair", response_model=PlanOpsResult, responses=CONFLICT)
+@semester_router.post("/plan/repair", response_model=PlanOpsResult, responses=CONFLICT)
 def plan_repair(body: RepairRequest, term: str | None = Query(default=None),
                 service: PlanService = Depends(plan_service)) -> PlanOpsResult:
     with refusals():
         return service.apply_repair(_term(service, term), body.proposal_id, body.expected_version)
 
 
-@router.post("/plan/finalize", response_model=FinalizeResponse, responses=CONFLICT)
+@semester_router.post("/plan/finalize", response_model=FinalizeResponse, responses=CONFLICT)
 def plan_finalize(body: FinalizeRequest, term: str | None = Query(default=None),
                   service: PlanService = Depends(plan_service)) -> FinalizeResponse:
     with refusals():
         return service.finalize(_term(service, term), body.confirmed, body.expected_version)
 
 
-@router.post("/plan/undo", response_model=PlanOpsResult, responses={409: {"model": ApiError, "description": "Nothing to undo"}})
+@semester_router.post("/plan/undo", response_model=PlanOpsResult, responses={409: {"model": ApiError, "description": "Nothing to undo"}})
 def plan_undo(term: str | None = Query(default=None), service: PlanService = Depends(plan_service)) -> PlanOpsResult:
     with refusals():
         return service.undo(_term(service, term))
 
 
-@router.get("/plan/electives/{slot}", response_model=ElectiveOptionsView)
+@semester_router.get("/plan/electives/{slot}", response_model=ElectiveOptionsView)
 def plan_electives(slot: str, term: str | None = Query(default=None),
                    service: PlanService = Depends(plan_service)) -> ElectiveOptionsView:
     with refusals():
         return service.electives(_term(service, term), slot)
 
 
-@router.get("/plan/sections/{code}", response_model=CourseSections)
+@semester_router.get("/plan/sections/{code}", response_model=CourseSections)
 def plan_sections(code: str, term: str | None = Query(default=None),
                   service: PlanService = Depends(plan_service)) -> CourseSections:
     with refusals():
         return service.sections(_term(service, term), code)
 
 
-@router.get("/plan/courses/{code}", response_model=CourseFacts)
+@semester_router.get("/plan/courses/{code}", response_model=CourseFacts)
 def plan_course(code: str, term: str | None = Query(default=None),
                 service: PlanService = Depends(plan_service)) -> CourseFacts:
     with refusals():
         return service.course(_term(service, term), code)
 
 
-@router.put("/plan/checklist", response_model=PlanView)
+@semester_router.put("/plan/checklist", response_model=PlanView)
 def plan_checklist(body: ChecklistRequest, term: str | None = Query(default=None),
                    service: PlanService = Depends(plan_service)) -> PlanView:
     with refusals():
         return service.set_checklist(_term(service, term), body.done)
+
+
+router.include_router(semester_router)
+router.include_router(semester_router, prefix="/planner/chats/{chat_id}", dependencies=[Depends(scope_plan_to_chat)])

@@ -75,6 +75,13 @@ const ru = {
     stop: 'Остановить ответ',
     note: 'BYTAN сам ничего не регистрирует. Правила решают, ассистент объясняет',
   },
+  creation: {
+    pending: 'Создаю чат…',
+    failed: 'Не удалось создать чат.',
+    retry: 'Повторить',
+    loading: 'Загружаю чат…',
+    loadError: 'Не удалось загрузить чат.',
+  },
   question: {
     label: 'Вопрос',
     skip: 'Пропустить',
@@ -125,7 +132,7 @@ const ru = {
     slots: (groups: string) => `Осталось выбрать электив: ${groups}.`,
     blocked: 'Есть проблемы, из-за которых план нельзя завершить.',
     hint: 'Нажмите шаг или напишите, что нужно',
-    unavailable: 'Спросите про курсы и расписание. План откроется справа',
+    unavailable: 'Спросите про курсы и расписание.',
     next: {
       choose_elective: (group: string) => `Выбрать электив: ${group}`,
       decide_retake: (code: string) => `Добавить пересдачу ${code}`,
@@ -245,6 +252,13 @@ const en: ChatStrings = {
     stop: 'Stop answer',
     note: 'BYTAN never registers for you. Rules decide eligibility, the assistant explains',
   },
+  creation: {
+    pending: 'Creating chat…',
+    failed: 'Could not create the chat.',
+    retry: 'Retry',
+    loading: 'Loading chat…',
+    loadError: 'Could not load the chat.',
+  },
   question: {
     label: 'Question',
     skip: 'Skip',
@@ -291,7 +305,7 @@ const en: ChatStrings = {
     slots: (groups) => `Still to choose: ${groups}.`,
     blocked: 'Some problems stop the plan from being finished.',
     hint: 'Pick a step or write what you need',
-    unavailable: 'Ask about your courses and timetable. The plan opens on the right',
+    unavailable: 'Ask about your courses and timetable.',
     next: {
       choose_elective: (group) => `Choose an elective: ${group}`,
       decide_retake: (code) => `Add the retake ${code}`,

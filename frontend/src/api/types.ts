@@ -967,6 +967,10 @@ export interface ChatSummary {
   updated_at: string
 }
 
+export interface ChatCreate {
+  isolated_plan?: boolean
+}
+
 export interface SavedPlan {
   variant: Variant
   saved_at: string
@@ -975,6 +979,7 @@ export interface SavedPlan {
 export interface Chat {
   id: string
   title: string
+  isolated_plan?: true
   messages: Message[]
   variants: Variant[]
   saved: SavedPlan | null

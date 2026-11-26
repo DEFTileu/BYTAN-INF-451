@@ -60,7 +60,6 @@ const view = (props: Partial<ChatViewV2Props> = {}) =>
       changes={null}
       lang="ru"
       view={VIEW}
-      ready
       {...handlers}
       {...props}
     />,
@@ -220,7 +219,7 @@ describe('ChatViewV2', () => {
   })
 
   it('typing sends text; until the term is known the box says why it waits', async () => {
-    const { unmount } = view({ ready: false })
+    const { unmount } = view({ disabled: 'Загружаю семестр…' })
     expect(screen.getByPlaceholderText('Загружаю семестр…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled()
     unmount()

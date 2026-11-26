@@ -14,6 +14,7 @@ export interface ChatViewProps {
   limit: number
   courses: number
   credits: number
+  disabled?: string
   onSuggest: (text: string) => void
   onSend: (payload: SendMessage) => void
   onStop: () => void
@@ -29,6 +30,7 @@ export function ChatView({
   limit,
   courses,
   credits,
+  disabled,
   onSuggest,
   onSend,
   onStop,
@@ -55,7 +57,7 @@ export function ChatView({
               courses={courses}
               credits={credits}
               onSuggest={onSuggest}
-              disabled={streaming}
+              disabled={streaming || !!disabled}
             />
           )}
           {messages.map((m) =>
@@ -101,7 +103,12 @@ export function ChatView({
           <div ref={bottom} />
         </div>
       </div>
-      <Composer streaming={streaming} onSend={(text) => onSend({ text })} onStop={onStop} />
+      <Composer
+        streaming={streaming}
+        disabled={disabled}
+        onSend={(text) => onSend({ text })}
+        onStop={onStop}
+      />
     </div>
   )
 }

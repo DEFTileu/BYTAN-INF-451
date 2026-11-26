@@ -13,10 +13,12 @@ import { usePlanTerm, type PlanTerm } from './usePlanTerm'
  * The workspace passes `planTerm` when the chat needs the same term; alone, the pane keeps its own.
  */
 export function PlanPaneContainer({
+  chatId,
   compact = false,
   planTerm,
   jump,
 }: {
+  chatId?: string
   compact?: boolean
   planTerm?: PlanTerm
   jump?: PaneTarget | null
@@ -25,12 +27,12 @@ export function PlanPaneContainer({
   const language: Lang = account?.language === 'en' ? 'en' : 'ru'
   const own = usePlanTerm(!planTerm)
   const { terms, term, select } = planTerm ?? own
-  const view = usePlanView(term)
-  const call = usePlanCall(term)
-  const checklist = usePlanChecklist(term)
-  const electives = useElectiveOptions(term)
-  const lookups = useCourseLookups(term)
-  const pinPreview = usePinPreview(term, view.data?.version)
+  const view = usePlanView(term, chatId)
+  const call = usePlanCall(term, chatId)
+  const checklist = usePlanChecklist(term, chatId)
+  const electives = useElectiveOptions(term, chatId)
+  const lookups = useCourseLookups(term, chatId)
+  const pinPreview = usePinPreview(term, view.data?.version, chatId)
 
   const run = (c: Parameters<typeof call.mutate>[0]) => call.mutate(c)
   const actions: PlanActions = {

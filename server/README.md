@@ -95,6 +95,17 @@ server/
 | PUT | /api/chats/{id}/plan | SavePlan | SavedPlan |
 | POST | /api/plan/preview?term= | PlanOpsRequest (`expected_version` ignored) | PlanOpsResult: what `/api/plan/ops` would answer, nothing stored (no version, no history step) |
 
+For a fresh planner chat, create it with `POST /api/chats` and `{"isolated_plan": true}`.
+The create and read responses identify these chats with `isolated_plan: true`. Use
+`/api/planner/chats/{id}/plan` and its subroutes for semester-plan requests and
+`/api/planner/chats/{id}/ws` for the v2 socket. The socket ticket is still issued by
+`POST /api/chats/{id}/socket`. Each isolated chat starts a separate plan per term from
+the current curriculum and portal registrations, with fresh preferences and undo history.
+An unknown or foreign chat ID returns 404. Chats created without the flag keep the original
+account plan, as do standalone `/api/plan` requests. Isolated plans and history use separate
+tables from account plans. The dedicated routes prevent newer clients from writing account
+plans through a server version that predates chat isolation.
+
 Errors: `{"error": "<code>", "message": "<plain sentence>"}` with the right status. Auth codes:
 `unauthenticated`, `token_expired` (refresh, then retry once), `refresh_invalid`,
 `sdu_session_expired` (sign in with SDU again), `sdu_unavailable`.

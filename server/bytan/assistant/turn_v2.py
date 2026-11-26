@@ -156,7 +156,7 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
     last_v2 = ((last_reply.payload or {}).get("v2") or {}) if last_reply else {}
     text = body.text
     lang = detect_language(text or "", last_v2.get("lang"), env.account.language or "en")
-    ts = TurnState(env, body.term_id, lang, turn_id, chat.id)
+    ts = TurnState(env, body.term_id, lang, turn_id, chat.id, isolated_plan=chat.isolated_plan)
     path, usage, rounds = "text", Counter(), 0
     answer: str | None = None
     clarify_click = offline_window_answer = offline_window_question = False

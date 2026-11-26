@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   replaceEqualDeep,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -23,69 +24,84 @@ import type {
   TermList,
 } from '@/api/types'
 
-/** Everything about a plan hangs off its term, so switching terms never mixes two plans. */
+/** Isolated plans add a chat ID to the term key; all historical chats share the legacy key. */
 export const planKeys = {
   terms: ['plan-terms'] as const,
-  view: (term: string) => ['plan', term] as const,
-  electivesOf: (term: string) => ['plan-electives', term] as const,
-  electives: (term: string, slot: string) => ['plan-electives', term, slot] as const,
-  sectionsOf: (term: string) => ['plan-sections', term] as const,
-  sections: (term: string, code: string) => ['plan-sections', term, code] as const,
-  factsOf: (term: string) => ['plan-course', term] as const,
-  facts: (term: string, code: string) => ['plan-course', term, code] as const,
-  checklist: ['plan-checklist'] as const,
-  pinPreviewsOf: (term: string, version: number) => ['plan-preview', term, version] as const,
-  pinPreview: (term: string, version: number, section: string) =>
-    [...planKeys.pinPreviewsOf(term, version), section] as const,
+  views: (chatId?: string) => ['plan', chatId ?? null] as const,
+  view: (term: string, chatId?: string) => [...planKeys.views(chatId), term] as const,
+  electivesOf: (term: string, chatId?: string) => ['plan-electives', chatId ?? null, term] as const,
+  electives: (term: string, slot: string, chatId?: string) =>
+    [...planKeys.electivesOf(term, chatId), slot] as const,
+  sectionsOf: (term: string, chatId?: string) => ['plan-sections', chatId ?? null, term] as const,
+  sections: (term: string, code: string, chatId?: string) =>
+    [...planKeys.sectionsOf(term, chatId), code] as const,
+  factsOf: (term: string, chatId?: string) => ['plan-course', chatId ?? null, term] as const,
+  facts: (term: string, code: string, chatId?: string) =>
+    [...planKeys.factsOf(term, chatId), code] as const,
+  ops: (term: string, chatId?: string) => ['plan-ops', chatId ?? null, term] as const,
+  checklist: (term: string, chatId?: string) => ['plan-checklist', chatId ?? null, term] as const,
+  pinPreviewsOf: (term: string, version: number, chatId?: string) =>
+    ['plan-preview', chatId ?? null, term, version] as const,
+  pinPreview: (term: string, version: number, section: string, chatId?: string) =>
+    [...planKeys.pinPreviewsOf(term, version, chatId), section] as const,
 }
 
-const at = (path: string, term: string) => `${path}?term=${encodeURIComponent(term)}`
+const at = (suffix: string, term: string, chatId?: string) => {
+  const path = chatId ? `/api/planner/chats/${encodeURIComponent(chatId)}/plan` : '/api/plan'
+  return `${path}${suffix}?${new URLSearchParams({ term })}`
+}
 
 export const useTerms = (enabled = true) =>
   useQuery({ queryKey: planKeys.terms, queryFn: () => api<TermList>('/api/terms'), enabled })
 
-export function usePlanView(term: string | undefined) {
+export function usePlanView(term: string | undefined, chatId?: string) {
   const qc = useQueryClient()
-  const key = planKeys.view(term ?? '')
+  const key = planKeys.view(term ?? '', chatId)
   return useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
-      const next = await api<PlanView>(at('/api/plan', term ?? ''), { signal })
+      const next = await api<PlanView>(at('', term ?? '', chatId), { signal })
       const current = qc.getQueryData<PlanView>(key)
       if (current?.version === next.version && replaceEqualDeep(current, next) !== current) {
-        resetPinPreviews(qc, next)
+        resetPinPreviews(qc, next, chatId)
       }
       return next
+    },
+    structuralSharing: (previous, incoming) => {
+      // Compare at the cache write: a socket frame may arrive after queryFn returns.
+      const current = previous as PlanView | undefined
+      const next = incoming as PlanView
+      return current && current.version > next.version ? current : replaceEqualDeep(current, next)
     },
     enabled: !!term,
   })
 }
 
-export const electiveOptionsQuery = (term: string, slot: string) => ({
-  queryKey: planKeys.electives(term, slot),
+export const electiveOptionsQuery = (term: string, slot: string, chatId?: string) => ({
+  queryKey: planKeys.electives(term, slot, chatId),
   queryFn: () =>
-    api<ElectiveOptionsView>(at(`/api/plan/electives/${encodeURIComponent(slot)}`, term)),
+    api<ElectiveOptionsView>(at(`/electives/${encodeURIComponent(slot)}`, term, chatId)),
 })
 
-const courseAt = (route: 'sections' | 'courses', term: string, code: string) =>
-  at(`/api/plan/${route}/${encodeURIComponent(code)}`, term)
+const courseAt = (route: 'sections' | 'courses', term: string, code: string, chatId?: string) =>
+  at(`/${route}/${encodeURIComponent(code)}`, term, chatId)
 
 /** Every bundle of a course's sections, for the picker and for pinning from the grid. */
-export const courseSectionsQuery = (term: string, code: string) => ({
-  queryKey: planKeys.sections(term, code),
-  queryFn: () => api<CourseSections>(courseAt('sections', term, code)),
+export const courseSectionsQuery = (term: string, code: string, chatId?: string) => ({
+  queryKey: planKeys.sections(term, code, chatId),
+  queryFn: () => api<CourseSections>(courseAt('sections', term, code, chatId)),
 })
 
 /** A course's facts, prerequisites and verdict, for any course in the data. */
-export const courseFactsQuery = (term: string, code: string) => ({
-  queryKey: planKeys.facts(term, code),
-  queryFn: () => api<CourseFacts>(courseAt('courses', term, code)),
+export const courseFactsQuery = (term: string, code: string, chatId?: string) => ({
+  queryKey: planKeys.facts(term, code, chatId),
+  queryFn: () => api<CourseFacts>(courseAt('courses', term, code, chatId)),
 })
 
-function resetPinPreviews(qc: QueryClient, view: PlanView) {
+function resetPinPreviews(qc: QueryClient, view: PlanView, chatId?: string) {
   // A seat or catalog update can change a dry run at the same version. Drop cached answers
   // and restart any open preview, including one whose first request is still in flight.
-  const queryKey = planKeys.pinPreviewsOf(view.term.term_id, view.version)
+  const queryKey = planKeys.pinPreviewsOf(view.term.term_id, view.version, chatId)
   qc.removeQueries({ queryKey, type: 'inactive' })
   void qc.resetQueries({ queryKey, type: 'active' })
 }
@@ -94,12 +110,15 @@ function resetPinPreviews(qc: QueryClient, view: PlanView) {
  * A plan view the server just sent goes into the cache, so the pane shows it without asking again;
  * the options, section bundles and verdicts that depend on the plan are marked stale.
  */
-export function storePlanView(qc: QueryClient, view: PlanView) {
+export function storePlanView(qc: QueryClient, view: PlanView, chatId?: string) {
   const term = view.term.term_id
-  qc.setQueryData(planKeys.view(term), view)
-  resetPinPreviews(qc, view)
+  const key = planKeys.view(term, chatId)
+  const current = qc.getQueryData<PlanView>(key)
+  if (current && current.version > view.version) return
+  qc.setQueryData(key, view)
+  resetPinPreviews(qc, view, chatId)
   for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {
-    void qc.invalidateQueries({ queryKey: key(term) })
+    void qc.invalidateQueries({ queryKey: key(term, chatId) })
   }
 }
 
@@ -154,12 +173,15 @@ type PlanReply = PlanView | PlanOpsResult | FinalizeResponse | SeatRefresh
  * One plan operation at a time. Its result goes into the cache, so the pane always shows what the
  * server holds; on a 409 the fresh view the server sent along replaces the cached one.
  */
-export function usePlanCall(term: string | undefined) {
+export function usePlanCall(term: string | undefined, chatId?: string) {
   const qc = useQueryClient()
-  return useMutation({
+  const mutationKey = planKeys.ops(term ?? '', chatId)
+  const pending = useIsMutating({ mutationKey, exact: true }) > 0
+  const mutation = useMutation({
+    mutationKey,
     mutationFn: async (call: PlanCall): Promise<PlanOutcome> => {
-      const path = at(`/api/plan/${call.route}`, term ?? '')
-      const version = qc.getQueryData<PlanView>(planKeys.view(term ?? ''))?.version
+      const path = at(`/${call.route}`, term ?? '', chatId)
+      const version = qc.getQueryData<PlanView>(planKeys.view(term ?? '', chatId))?.version
       const body = call.versioned
         ? { ...call.body, expected_version: call.expectedVersion ?? version }
         : call.body
@@ -178,26 +200,31 @@ export function usePlanCall(term: string | undefined) {
         throw error
       }
     },
-    onSuccess: ({ view }) => storePlanView(qc, view),
+    onSuccess: ({ view }) => storePlanView(qc, view, chatId),
   })
+  return { ...mutation, isPending: pending }
 }
 
 /**
  * Ticking a row shows at once and is sent as the whole set. It is not part of `usePlanCall`: the
  * pane disables itself while that runs, which would drop the focus from the box just ticked.
  */
-export function usePlanChecklist(term: string | undefined) {
+export function usePlanChecklist(term: string | undefined, chatId?: string) {
   const qc = useQueryClient()
-  const key = planKeys.view(term ?? '')
+  const key = planKeys.view(term ?? '', chatId)
+  const mutationKey = planKeys.checklist(term ?? '', chatId)
   const mutation = useMutation({
-    mutationKey: planKeys.checklist,
+    mutationKey,
     mutationFn: (done: string[]) =>
-      api<PlanView>(at('/api/plan/checklist', term ?? ''), { method: 'PUT', body: { done } }),
+      api<PlanView>(at('/checklist', term ?? '', chatId), { method: 'PUT', body: { done } }),
     onSettled: (view) => {
       // A later tick is still on its way: its answer is the one that counts.
-      if (qc.isMutating({ mutationKey: planKeys.checklist }) > 1) return
-      if (view) qc.setQueryData(key, view)
-      else void qc.invalidateQueries({ queryKey: key })
+      if (qc.isMutating({ mutationKey, exact: true }) > 1) return
+      if (view) {
+        qc.setQueryData<PlanView>(key, (current) =>
+          current && current.version > view.version ? current : view,
+        )
+      } else void qc.invalidateQueries({ queryKey: key })
     },
   })
   const toggle = (section: string, done: boolean) => {
@@ -216,11 +243,12 @@ export const pinPreviewQuery = (
   term: string,
   version: number,
   section: string,
+  chatId: string | undefined,
   onStale?: () => void,
 ) => ({
-  queryKey: planKeys.pinPreview(term, version, section),
+  queryKey: planKeys.pinPreview(term, version, section, chatId),
   queryFn: async ({ signal }: { signal: AbortSignal }) => {
-    const result = await api<PlanOpsResult>(at('/api/plan/preview', term), {
+    const result = await api<PlanOpsResult>(at('/preview', term, chatId), {
       method: 'POST',
       body: { ops: [{ op: 'pin', section_id: section }], expected_version: version },
       signal,
@@ -243,7 +271,11 @@ export const pinPreviewQuery = (
  * cached by plan version and section; leaving a section aborts a request still on its way, and
  * only the answer for the section now asked about is ever returned.
  */
-export function usePinPreview(term: string | undefined, version: number | undefined) {
+export function usePinPreview(
+  term: string | undefined,
+  version: number | undefined,
+  chatId?: string,
+) {
   const qc = useQueryClient()
   const [section, show] = useState<string | null>(null)
   const query = useQuery({
@@ -251,7 +283,8 @@ export function usePinPreview(term: string | undefined, version: number | undefi
       term ?? '',
       version ?? 0,
       section ?? '',
-      () => void qc.invalidateQueries({ queryKey: planKeys.view(term ?? '') }),
+      chatId,
+      () => void qc.invalidateQueries({ queryKey: planKeys.view(term ?? '', chatId) }),
     ),
     enabled: !!term && version !== undefined && section !== null,
     retry: false,
@@ -262,11 +295,12 @@ export function usePinPreview(term: string | undefined, version: number | undefi
       ? null
       : {
           sectionId: section,
-          state: settled && query.isSuccess
-            ? ({ status: 'ready', data: query.data } as const)
-            : settled && query.isError
-              ? ({ status: 'error' } as const)
-              : ({ status: 'loading' } as const),
+          state:
+            settled && query.isSuccess
+              ? ({ status: 'ready', data: query.data } as const)
+              : settled && query.isError
+                ? ({ status: 'error' } as const)
+                : ({ status: 'loading' } as const),
         }
   return { preview, show, retry: () => void query.refetch() }
 }

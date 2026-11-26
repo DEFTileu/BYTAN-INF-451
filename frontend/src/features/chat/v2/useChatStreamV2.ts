@@ -38,6 +38,8 @@ export interface LiveTurnV2 {
 export type TurnEnd = 'done' | 'error' | 'stopped' | 'skipped'
 
 export interface StreamOptions {
+  /** Undefined for historical chats that still use the shared semester plan. */
+  planChatId: string | undefined
   /** The term the plan pane shows: every frame carries it. Nothing is sent before it is known. */
   term: string | undefined
   lang: Lang
@@ -66,7 +68,7 @@ function upsertTool(tools: ToolTraceV2[], tool: ToolTraceV2): ToolTraceV2[] {
 }
 
 /**
- * Streams one v2 assistant turn for `chatId`: the same socket, ticket and Stop as v1, but every frame
+ * Streams one v2 assistant turn for `chatId`: the planner socket uses the shared chat ticket. Each frame
  * is `{event, turn_id, seq, data}` and a click is an action, not text. A repeated `turn_id` + `seq` is
  * dropped. `plan` events go straight into the plan's cache, so the pane follows the turn live.
  */
@@ -78,18 +80,20 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
   const last = useRef<{ chatId: string; payload: SendMessageV2; said: string | null } | null>(null)
   const sock = useRef<ChatSocket | null>(null)
   const sockChat = useRef<string | null>(null)
-  const latest = useRef(options)
-  latest.current = options
+  const latest = useRef({ ...options, chatId })
+  latest.current = { ...options, chatId }
 
   const socketFor = useCallback(
-    (id: string) => {
+    (id: string, planChatId: string | undefined) => {
       if (sockChat.current !== id || !sock.current) {
         sock.current?.close()
         // A socket that dropped and came back may have missed frames: read the chat and the plan again.
-        sock.current = new ChatSocket(id, () => {
-          void qc.invalidateQueries({ queryKey: keys.chat(id) })
-          const term = latest.current.term
-          if (term) void qc.invalidateQueries({ queryKey: planKeys.view(term) })
+        sock.current = new ChatSocket(id, {
+          planner: true,
+          onReconnect: () => {
+            void qc.invalidateQueries({ queryKey: keys.chat(id) })
+            void qc.invalidateQueries({ queryKey: planKeys.views(planChatId) })
+          },
         })
         sockChat.current = id
       }
@@ -100,10 +104,12 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
 
   const run = useCallback(
     async (id: string, payload: SendMessageV2, said: string | null): Promise<TurnEnd> => {
+      const { planChatId } = latest.current
       const controller = new AbortController()
       active.current = { chatId: id, controller }
       last.current = { chatId: id, payload, said }
       const isCurrent = () => active.current?.controller === controller
+      const isShown = () => mounted.current && latest.current.chatId === id
       const patch = (fn: (t: LiveTurnV2) => LiveTurnV2) => {
         if (isCurrent()) setTurn((t) => (t && t.chatId === id ? fn(t) : t))
       }
@@ -124,7 +130,7 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
       const before = new Map<string, PlanView | null>()
       const planAt = (term: string) => {
         if (!before.has(term))
-          before.set(term, qc.getQueryData<PlanView>(planKeys.view(term)) ?? null)
+          before.set(term, qc.getQueryData<PlanView>(planKeys.view(term, planChatId)) ?? null)
         return before.get(term) ?? null
       }
       planAt(payload.term_id)
@@ -135,7 +141,10 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
       let chips: ChangeChip[] = []
       let planTerm: string | null = null
       try {
-        loop: for await (const ev of socketFor(id).turn<FrameV2>(payload, controller.signal)) {
+        loop: for await (const ev of socketFor(id, planChatId).turn<FrameV2>(
+          payload,
+          controller.signal,
+        )) {
           if (!isCurrent()) break
           if (ev.turn_id !== undefined && ev.seq !== undefined) {
             const key = `${ev.turn_id}:${ev.seq}`
@@ -158,17 +167,15 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
             case 'plan': {
               const { term_id, view } = ev.data
               const base = planAt(term_id)
-              // The student may have clicked in the pane meanwhile: never roll that back.
-              const cached = qc.getQueryData<PlanView>(planKeys.view(term_id))
-              if (!cached || view.version >= cached.version) storePlanView(qc, view)
-              if (term_id !== latest.current.term) latest.current.onTerm(term_id)
+              storePlanView(qc, view, planChatId)
+              if (isShown() && term_id !== latest.current.term) latest.current.onTerm(term_id)
               planTerm = term_id
               chips = changeChips(base, view, latest.current.lang)
               patch((t) => ({ ...t, changes: chips }))
               break
             }
             case 'ui':
-              latest.current.onUi(ev.data.action)
+              if (isShown()) latest.current.onUi(ev.data.action)
               break
             case 'done':
               done = ev.data
@@ -226,7 +233,9 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
       } else {
         setTurn((t) => (t && t.chatId === id ? { ...t, status: 'error', error: failure } : t))
         // The server may have applied changes before the connection went: show what it holds.
-        void qc.invalidateQueries({ queryKey: planKeys.view(planTerm ?? payload.term_id) })
+        void qc.invalidateQueries({
+          queryKey: planKeys.view(planTerm ?? payload.term_id, planChatId),
+        })
         end = 'error'
       }
       void qc.invalidateQueries({ queryKey: keys.chat(id) })
@@ -266,7 +275,14 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
       said?: string | null,
     ): Promise<TurnEnd> | null => {
       const term = latest.current.term
-      if (!chatId || !term || active.current) return null
+      if (
+        !chatId ||
+        chatId !== latest.current.chatId ||
+        !mounted.current ||
+        !term ||
+        active.current
+      )
+        return null
       const payload = { term_id: term, ...body } as SendMessageV2
       return run(chatId, payload, said === undefined ? (payload.text ?? null) : said)
     },
@@ -275,7 +291,8 @@ export function useChatStreamV2(chatId: string | undefined, options: StreamOptio
 
   const retry = useCallback(() => {
     const again = last.current
-    if (again && !active.current) void run(again.chatId, again.payload, again.said)
+    if (again && again.chatId === latest.current.chatId && !active.current)
+      void run(again.chatId, again.payload, again.said)
   }, [run])
 
   // Finalise here instead of waiting for the reader: an aborted body is not guaranteed to error.

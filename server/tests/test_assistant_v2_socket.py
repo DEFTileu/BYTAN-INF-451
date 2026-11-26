@@ -4,11 +4,16 @@ import asyncio
 import time
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
 from bytan.assistant import llm, turn_v2
 from bytan.config import Settings
+from bytan.db import ChatPlanHistoryRow, ChatPlanRow, SessionLocal
+from bytan.plan_service import PlanError, PlanService
 from bytan.routes import chats
+from tests.assistant_v2 import make_account
 from tests.conftest import ws_turn
 from tests.evals.harness import DemoLoader
 
@@ -17,10 +22,11 @@ def new_chat(client) -> str:
     return client.post("/api/chats", json={}).json()["id"]
 
 
-def raw_turn(client, chat_id: str, body: dict) -> list[dict]:
+def raw_turn(client, chat_id: str, body: dict, *, planner: bool = False) -> list[dict]:
     """The frames of one turn, whole: {event, turn_id, seq, data}."""
     frames = []
-    with client.websocket_connect(f"/api/chats/{chat_id}/ws") as ws:
+    base = "/api/planner/chats" if planner else "/api/chats"
+    with client.websocket_connect(f"{base}/{chat_id}/ws") as ws:
         ws.send_json(body)
         while True:
             frame = ws.receive_json()
@@ -59,6 +65,92 @@ def test_every_frame_carries_the_turn_id_and_a_rising_seq(signed_in, client, v2)
     assert "plan" in names and names[-1] == "done"
     plan = next(f for f in frames if f["event"] == "plan")["data"]
     assert plan["term_id"] == "s5" and plan["version"] == 1 and "INF271" in [c["code"] for c in plan["view"]["courses"]]
+
+
+def test_new_chat_keeps_plan_changes_and_preferences_out_of_other_chats(signed_in, client, v2):
+    legacy_id = new_chat(client)
+    legacy = client.get("/api/plan").json()
+    response = client.post("/api/plan/ops", json={
+        "expected_version": legacy["version"],
+        "ops": [{"op": "set_preferences", "free_days": [{"day": "mon", "hard": True}]}],
+    })
+    assert response.status_code == 200
+    legacy = response.json()["view"]
+
+    first_id = client.post("/api/chats", json={"isolated_plan": True}).json()["id"]
+    first_path = f"/api/planner/chats/{first_id}/plan?term=s5"
+    first = client.get(first_path).json()
+    assert first["preferences"]["free_days"] == []
+
+    frames = raw_turn(client, first_id, {"term_id": "s5", "text": "добавь INF271"}, planner=True)
+    assert frames[-1]["event"] == "done"
+    after_chat = client.get(first_path).json()
+    assert "INF271" in {course["code"] for course in after_chat["courses"]}
+    response = client.post(first_path.replace("/plan?", "/plan/ops?"), json={
+        "expected_version": after_chat["version"],
+        "ops": [{"op": "set_preferences", "free_days": [{"day": "fri", "hard": True}]}],
+    })
+    assert response.status_code == 200
+    updated = response.json()["view"]
+
+    second_id = client.post("/api/chats", json={"isolated_plan": True}).json()["id"]
+    second_path = f"/api/planner/chats/{second_id}/plan?term=s5"
+    second = client.get(second_path).json()
+    assert second["preferences"]["free_days"] == []
+    assert "INF271" not in {course["code"] for course in second["courses"]}
+    assert second["can_undo"] is False
+    another_term = client.get(f"/api/planner/chats/{first_id}/plan?term=s6").json()
+    assert another_term["preferences"]["free_days"] == [] and not another_term["can_undo"]
+    assert client.get("/api/plan?term=s6").json()["preferences"]["free_days"] == [
+        {"day": "mon", "hard": False},
+    ]
+    assert client.get(first_path).json() == updated
+    assert client.get(f"/api/planner/chats/{legacy_id}/plan").json() == legacy
+    with SessionLocal() as db:
+        row = db.scalars(select(ChatPlanRow).filter_by(chat_id=first_id, term_id="s5")).one()
+        plan_id = row.id
+        assert db.scalars(select(ChatPlanHistoryRow).filter_by(plan_id=plan_id)).first() is not None
+
+    assert client.delete(f"/api/chats/{first_id}").status_code == 204
+    with SessionLocal() as db:
+        assert db.scalars(select(ChatPlanRow).filter_by(chat_id=first_id)).first() is None
+        assert db.scalars(select(ChatPlanHistoryRow).filter_by(plan_id=plan_id)).first() is None
+    assert client.get(f"/api/planner/chats/{legacy_id}/plan").json() == legacy
+    assert client.get(second_path).json() == second
+
+
+def test_isolated_chat_always_uses_its_v2_plan_with_the_global_flag_off(signed_in, client, monkeypatch):
+    monkeypatch.setattr(turn_v2, "settings", lambda: Settings(openrouter_key=""))
+    chat_id = client.post("/api/chats", json={"isolated_plan": True}).json()["id"]
+    legacy_frames = raw_turn(client, chat_id, {"text": "пятница свободна"})
+    assert legacy_frames[-1]["data"]["error"] == "planner_socket_required"
+    assert client.get(f"/api/chats/{chat_id}").json()["isolated_plan"] is True
+    frames = raw_turn(client, chat_id, {"term_id": "s5", "text": "пятница свободна"}, planner=True)
+    assert frames[-1]["event"] == "done"
+    assert "turn_id" in frames[-1]
+    scoped = client.get(f"/api/planner/chats/{chat_id}/plan").json()
+    assert scoped["preferences"]["free_days"] == [{"day": "fri", "hard": True}]
+    assert client.get("/api/plan").json()["preferences"]["free_days"] == []
+
+
+def test_chat_plan_returns_not_found_for_another_account(signed_in, client):
+    chat_id = client.post("/api/chats", json={"isolated_plan": True}).json()["id"]
+    assert client.get(f"/api/planner/chats/{chat_id}/plan").status_code == 200
+
+    with TestClient(client.app) as other:
+        assert other.post("/api/auth/register", json={
+            "email": "other@example.com", "password": "password123",
+        }).status_code == 200
+        assert other.get(f"/api/planner/chats/{chat_id}/plan").status_code == 404
+
+
+def test_creating_a_plan_for_a_just_deleted_chat_reports_not_found():
+    with SessionLocal() as db:
+        account = make_account(db)
+        service = PlanService(db, account, DemoLoader(), chat_id="just-deleted-chat")
+        with pytest.raises(PlanError) as error:
+            service.view("s5")
+        assert error.value.status == 404
 
 
 def test_a_click_is_one_action_frame_and_never_calls_the_model(signed_in, client, v2, monkeypatch):

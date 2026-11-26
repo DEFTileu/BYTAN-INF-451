@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
-import {
-  useChat,
-  useChats,
-  useCourses,
-  useCreateChat,
-  useProfile,
-  useSavePlan,
-} from '@/api/queries'
+import { plannerV2Enabled } from '@/api/assistantV2'
+import { useChat, useChats, useCourses, useProfile, useSavePlan } from '@/api/queries'
 import type { SendMessage } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
-import { IconButton, Segmented } from '@/components/ui/primitives'
+import { Button, IconButton, Segmented } from '@/components/ui/primitives'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useAuth } from '@/features/auth/useAuth'
 import { ChatView } from '@/features/chat/ChatView'
@@ -32,8 +26,9 @@ import { ConversationHeader } from './ConversationHeader'
 import { creditsOf, latestCards, paneStatus, variantCodes } from './paneState'
 import { Sidebar } from './Sidebar'
 import { useMediaQuery } from './useMediaQuery'
-import { usePlannerV2, type FirstTurn } from './usePlannerV2'
+import { usePlannerV2 } from './usePlannerV2'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
+import { useStartChat } from './useStartChat'
 
 type MobileTab = 'chat' | 'timetable'
 
@@ -46,8 +41,7 @@ const STATUS_DOT: Record<TimetableStatus, string> = {
 }
 
 export function WorkspacePage() {
-  // Read per render, not at import, so a test can switch the flag.
-  const plannerV2 = import.meta.env.VITE_PLANNER_V2 === 'true'
+  const plannerV2ForNewChats = plannerV2Enabled()
   const { chatId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -57,8 +51,12 @@ export function WorkspacePage() {
   const catalog = useCourses()
   const chats = useChats()
   const chat = useChat(chatId)
-  const { live, streaming, send, retry, stop } = useChatStream(chatId)
-  const createChat = useCreateChat()
+  const planChatId = chat.data?.isolated_plan === true ? chatId : undefined
+  const plannerV2 = plannerV2ForNewChats || !!planChatId
+  const awaitingChat = !!chatId && !chat.data
+  const { live, streaming, send, retry, stop } = useChatStream(
+    !plannerV2 && chat.data ? chatId : undefined,
+  )
   const savePlan = useSavePlan(chatId ?? '')
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
   const left = usePaneWidth('bytan.sidebarWidth', 256, 200, 420)
@@ -67,15 +65,18 @@ export function WorkspacePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
+  const creation = useStartChat(() => setMobileTab('chat'))
   // A pick belongs to one chat: variant ids are not unique across chats.
   const [picked, setPicked] = useState<{ chatId: string | undefined; id: string } | null>(null)
 
-  // v2: what the empty screen started (text or a button) waits in router state until the new chat has
-  // been greeted. Every hook below is inert while the flag is off.
-  const first = plannerV2 ? (location.state as { first?: FirstTurn } | null)?.first : undefined
+  // v2: the first message waits in router state until the new chat has been greeted.
+  const first = plannerV2
+    ? (location.state as { first?: { text: string } } | null)?.first
+    : undefined
   const planner = usePlannerV2({
     enabled: plannerV2,
     chatId,
+    planChatId,
     language: (account ?? profile.data?.me)?.language,
     first,
     onFirstTaken: useCallback(
@@ -89,14 +90,14 @@ export function WorkspacePage() {
 
   // The empty state creates a chat, then lands on it with the first message in router state.
   // Sent once: StrictMode runs this effect twice.
-  const sentFirst = useRef(false)
+  const sentFirst = useRef<string | null>(null)
   useEffect(() => {
     const first = (location.state as { firstMessage?: string } | null)?.firstMessage
-    if (!first || !chatId || sentFirst.current) return
-    sentFirst.current = true
+    if (plannerV2 || !first || !chatId || !chat.data || sentFirst.current === location.key) return
+    sentFirst.current = location.key
     send({ text: first })
     navigate(location.pathname, { replace: true, state: null })
-  }, [chatId, location.state, location.pathname, navigate, send])
+  }, [plannerV2, chatId, chat.data, location, navigate, send])
 
   const me = account ?? profile.data?.me
   const plan = profile.data?.study_plan ?? []
@@ -123,6 +124,8 @@ export function WorkspacePage() {
 
   const v2 = CHAT[planner.lang]
   const words = plannerV2 ? v2.sidebar : CHAT.en.sidebar
+  const createWords = (plannerV2 ? v2 : CHAT.en).creation
+  const loadingChat = chat.isError ? createWords.loadError : createWords.loading
   // The server names a v2 chat after its first turn; until then it is still "New chat" in the data.
   const v2Title =
     chat.data?.title && chat.data.title !== 'New chat' ? chat.data.title : v2.header.newChat
@@ -138,7 +141,9 @@ export function WorkspacePage() {
       ? v2.header.answering
       : planner.view
         ? termLabel(planner.view.term, STRINGS[planner.lang])
-        : v2.header.noTerm
+        : chatId
+          ? v2.header.noTerm
+          : ''
     : !chatId
       ? [me?.program, me?.year ? `year ${me.year}` : ''].filter(Boolean).join(' · ')
       : streaming
@@ -149,26 +154,29 @@ export function WorkspacePage() {
             ? `${variants.length} variants`
             : 'Ask about your plan'
 
-  const startChat = (text: string) =>
-    createChat.mutate(undefined, {
-      onSuccess: (c) => navigate(chatPath(c.id), { state: { firstMessage: text } }),
-    })
   const sendOrStart = (payload: SendMessage) => {
     if (chatId) send(payload)
-    else startChat(payload.text)
+    else void creation.start({ isolated: false, text: payload.text })
   }
-  const startChatV2 = (turn: FirstTurn) =>
-    createChat.mutate(undefined, {
-      onSuccess: (c) => navigate(chatPath(c.id), { state: { first: turn } }),
-    })
-  const goNew = () => navigate('/')
+  const goNew = () => {
+    if (plannerV2ForNewChats) void creation.start({ isolated: true })
+    else navigate('/')
+  }
   const openChat = (id: string) => {
     setDrawerOpen(false)
     navigate(chatPath(id))
   }
 
-  const pane = plannerV2 ? (
-    <PlanPaneContainer compact={!desktop} planTerm={planner.planTerm} jump={planner.jumping} />
+  const pane = awaitingChat ? null : plannerV2 ? (
+    chatId ? (
+      <PlanPaneContainer
+        key={chatId}
+        chatId={planChatId}
+        compact={!desktop}
+        planTerm={planner.planTerm}
+        jump={planner.jumping}
+      />
+    ) : null
   ) : (
     <TimetablePane
       compact={!desktop}
@@ -185,23 +193,51 @@ export function WorkspacePage() {
       plan={plan}
     />
   )
-  const conversation = plannerV2 ? (
+  const failedCreation = creation.failed
+  const createError = failedCreation && (
+    <div
+      role="alert"
+      className="border-b border-line bg-danger-bg px-4 py-3 text-sm text-danger-ink"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p>{createWords.failed}</p>
+        <Button size="sm" onClick={() => void creation.start(failedCreation)}>
+          {createWords.retry}
+        </Button>
+      </div>
+      {failedCreation.text && (
+        <p className="mt-1 whitespace-pre-wrap break-words">{failedCreation.text}</p>
+      )}
+    </div>
+  )
+  const sendDisabled = !chatId && creation.pending ? createWords.pending : undefined
+  const conversation = awaitingChat ? (
+    <div className="flex items-center gap-3 px-4 py-6 text-sm text-fg-muted">
+      <p role="status">{loadingChat}</p>
+      {chat.isError && (
+        <Button size="sm" onClick={() => void chat.refetch()}>
+          {createWords.retry}
+        </Button>
+      )}
+    </div>
+  ) : plannerV2 ? (
     <ChatViewV2
+      key={chatId ?? 'new'}
       messages={planner.messages}
       live={planner.live}
       streaming={!!planner.streaming}
       changes={planner.changes}
       lang={planner.lang}
       view={planner.view}
-      ready={!!planner.planTerm.term}
-      onSendText={(text) => (chatId ? planner.send({ text }) : startChatV2({ text }))}
-      onAction={(action, said) =>
-        chatId ? planner.send({ action }, said) : startChatV2({ action, said })
+      disabled={
+        sendDisabled ?? (chatId && !planner.planTerm.term ? v2.composer.waiting : undefined)
       }
+      onSendText={(text) =>
+        chatId ? planner.send({ text }) : void creation.start({ isolated: true, text })
+      }
+      onAction={(action, said) => planner.send({ action }, said)}
       onStep={(step, said) =>
-        chatId
-          ? planner.send({ action: { question_id: 'next_step', option_ids: [step] } }, said)
-          : startChatV2({ action: { question_id: 'next_step', option_ids: [step] }, said })
+        planner.send({ action: { question_id: 'next_step', option_ids: [step] } }, said)
       }
       onStop={planner.stop}
       onRetry={planner.retry}
@@ -209,6 +245,7 @@ export function WorkspacePage() {
     />
   ) : (
     <ChatView
+      key={chatId ?? 'new'}
       messages={messages}
       live={live}
       streaming={streaming}
@@ -216,6 +253,7 @@ export function WorkspacePage() {
       limit={limit}
       courses={plan.length}
       credits={planCredits}
+      disabled={sendDisabled}
       onSuggest={(text) => sendOrStart({ text })}
       onSend={sendOrStart}
       onStop={stop}
@@ -266,27 +304,30 @@ export function WorkspacePage() {
             subtitle={subtitle}
             credits={shownCredits}
             limit={limit}
-            showCredits={!plannerV2}
+            showCredits={!plannerV2 && !awaitingChat}
           />
           {demoNotice}
+          {createError}
           {conversation}
         </main>
-        <div
-          className="relative flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
-          style={{ flex: `0 1 ${right.width}px` }}
-        >
-          <ResizeHandle
-            edge="left"
-            width={right.width}
-            min={right.min}
-            max={right.max}
-            label={words.resizePlan}
-            onChange={right.set}
-            onReset={right.reset}
-            onDragChange={setDragging}
-          />
-          <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
-        </div>
+        {pane && (
+          <div
+            className="relative flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
+            style={{ flex: `0 1 ${right.width}px` }}
+          >
+            <ResizeHandle
+              edge="left"
+              width={right.width}
+              min={right.min}
+              max={right.max}
+              label={words.resizePlan}
+              onChange={right.set}
+              onReset={right.reset}
+              onDragChange={setDragging}
+            />
+            <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
+          </div>
+        )}
         {profileDialog}
       </div>
     )
@@ -303,7 +344,7 @@ export function WorkspacePage() {
         </IconButton>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate font-display text-[17px] leading-snug font-medium">{title}</h1>
-          {!plannerV2 && (
+          {!plannerV2 && !awaitingChat && (
             <span className={cn('text-xs', over ? 'text-danger' : 'text-fg-muted')}>
               {shownCredits} / {limit} credits
             </span>
@@ -314,43 +355,46 @@ export function WorkspacePage() {
         </IconButton>
       </header>
       {demoNotice}
-      <div className="px-4 pt-1 pb-2">
-        <Segmented<MobileTab>
-          role="tablist"
-          label={plannerV2 ? v2.tabs.label : 'View'}
-          height={36}
-          value={mobileTab}
-          onChange={setMobileTab}
-          items={[
-            { id: 'chat', label: plannerV2 ? v2.tabs.chat : 'Chat' },
-            {
-              id: 'timetable',
-              label: plannerV2 ? (
-                <span className="flex items-center gap-1.5">
-                  {v2.tabs.plan}
-                  {openItems > 0 && (
-                    <>
-                      <span aria-hidden="true" className="text-[11px] text-warning">
-                        ·{openItems}
-                      </span>
-                      <span className="sr-only">{v2.tabs.open(openItems)}</span>
-                    </>
-                  )}
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  Timetable
-                  <span
-                    aria-hidden="true"
-                    className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[status])}
-                  />
-                </span>
-              ),
-            },
-          ]}
-        />
-      </div>
-      {mobileTab === 'chat' ? (
+      {createError}
+      {pane && (
+        <div className="px-4 pt-1 pb-2">
+          <Segmented<MobileTab>
+            role="tablist"
+            label={plannerV2 ? v2.tabs.label : 'View'}
+            height={36}
+            value={mobileTab}
+            onChange={setMobileTab}
+            items={[
+              { id: 'chat', label: plannerV2 ? v2.tabs.chat : 'Chat' },
+              {
+                id: 'timetable',
+                label: plannerV2 ? (
+                  <span className="flex items-center gap-1.5">
+                    {v2.tabs.plan}
+                    {openItems > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-[11px] text-warning">
+                          ·{openItems}
+                        </span>
+                        <span className="sr-only">{v2.tabs.open(openItems)}</span>
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    Timetable
+                    <span
+                      aria-hidden="true"
+                      className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[status])}
+                    />
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+      {!pane || mobileTab === 'chat' ? (
         conversation
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
