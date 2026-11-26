@@ -53,11 +53,13 @@ export function PlanPane({
   const t = STRINGS[language]
   const pad = compact ? 'px-4' : 'px-5'
 
+  // overflow-clip: a sheet sliding in from below must not make the phone wrapper scrollable, or
+  // focusing it scrolls the whole pane up. Clip (unlike hidden) is not a scroll container itself.
   return (
     <section
       aria-label={t.title}
       aria-busy={status === 'loading' || busy}
-      className="relative flex h-full min-h-0 min-w-0 flex-col bg-surface-2 text-sm"
+      className="relative flex h-full min-h-0 min-w-0 flex-col overflow-clip bg-surface-2 text-sm"
     >
       <h2 className="sr-only">{t.title}</h2>
       {status === 'loading' ? (
