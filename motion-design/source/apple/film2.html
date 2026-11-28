@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="kk">
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/manrope/index.css">
+<style>
+:root{--ink:#111114;--gray:#8A8A93;--blue:#2F7BF6;--red:#FF3B30;--green:#28C251;--amber:#FFD60A}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;font-family:'Manrope Variable',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
+.scene{position:absolute;inset:0;display:none;overflow:hidden;perspective:1700px}
+.cam{position:absolute;inset:0;transform-style:preserve-3d}
+.light{background:radial-gradient(110% 95% at 50% 42%,#F7F7F9 0%,#E1E1E6 100%)}
+.dark{background:radial-gradient(110% 95% at 50% 42%,#1D1E23 0%,#08080A 100%);color:#fff}
+.navy{background:radial-gradient(110% 95% at 50% 30%,#1A2745 0%,#060B16 100%);color:#fff}
+.c{position:absolute;left:50%;top:50%;will-change:transform,filter,opacity}
+.big{font-weight:800;font-size:120px;letter-spacing:-.045em;line-height:1.05;white-space:nowrap}
+.w{display:inline-block;margin-right:.22em}.w:last-child{margin-right:0}
+.ch{display:inline-block}
+.red{color:var(--red)}.blue{color:var(--blue)}.green{color:var(--green)}.mute{color:#A1A1AA}
+.ru{font-weight:500;font-size:32px;color:var(--gray);white-space:nowrap;letter-spacing:-.01em}
+.kk{font-weight:760;font-size:54px;letter-spacing:-.03em;white-space:nowrap}
+.card{color:var(--ink);background:#F8F8FA;border-radius:40px;box-shadow:inset 0 1px 0 #fff,0 40px 100px rgba(0,0,0,.2),0 10px 24px rgba(0,0,0,.08)}
+.shadow{box-shadow:0 44px 120px rgba(0,0,0,.3),0 12px 28px rgba(0,0,0,.14)}
+.photo{background:#fff;padding:12px;border-radius:24px}
+.photo img{display:block;border-radius:14px}
+.lbl{font-size:22px;font-weight:600;color:var(--gray)}
+.logo{background:var(--ink);-webkit-mask:url(logo-new-black.svg) center/contain no-repeat;mask:url(logo-new-black.svg) center/contain no-repeat}
+.gridbg{position:absolute;left:-1200px;top:-900px;width:4320px;height:2880px;background-color:#EDEDF0;background-image:linear-gradient(#D7D7DD 2px,transparent 2px),linear-gradient(90deg,#D7D7DD 2px,transparent 2px);background-size:60px 60px}
+.col{position:absolute;top:0;width:330px;display:flex;flex-direction:column;gap:30px}
+.col img{width:330px;height:587px;border-radius:26px;display:block;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+/* iPhone-like device, built in CSS (no Apple artwork) */
+.phone{width:440px;height:904px;transform-style:preserve-3d}
+.phone .edge{position:absolute;inset:0;border-radius:74px;background:linear-gradient(160deg,#8a8d93,#3a3c41 45%,#6b6e74)}
+.phone .body{position:absolute;inset:0;border-radius:74px;background:linear-gradient(150deg,#a3a6ac,#4a4c52 30%,#2c2d31 62%,#83868c);box-shadow:0 70px 150px rgba(0,0,0,.42),0 20px 40px rgba(0,0,0,.22);padding:12px}
+.phone .bezel{width:100%;height:100%;border-radius:63px;background:#050506;padding:10px}
+.phone .screen{position:relative;width:100%;height:100%;border-radius:54px;overflow:hidden}
+.phone .screen::after{content:'';position:absolute;inset:0;background:linear-gradient(118deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.04) 34%,transparent 35%);pointer-events:none;z-index:9}
+.phone .island{position:absolute;top:20px;left:50%;width:118px;height:35px;margin-left:-59px;border-radius:20px;background:#000;z-index:10}
+.phone .btn{position:absolute;width:7px;border-radius:3px;background:linear-gradient(90deg,#4e5055,#9a9da3)}
+.sb{position:absolute;top:24px;left:40px;right:36px;display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:700;z-index:8}
+.box{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:12px 14px;margin-top:12px}
+.box .l{font-size:14px;font-weight:600;color:#7E8BA8}
+</style>
+
+<!-- 1 hook -->
+<section class="scene light" id="s1"><div class="cam">
+  <div class="c big" id="s1h">Балл неге *red:төмен?</div>
+</div></section>
+
+<!-- 2 widget → pill -->
+<section class="scene dark" id="s2"><div class="cam">
+  <div class="c card" id="s2card" style="overflow:hidden">
+    <div id="s2a" style="position:absolute;left:42px;top:50%;display:flex;align-items:center;gap:36px;transform:translateY(-50%)">
+      <svg width="140" height="140" viewBox="0 0 132 132">
+        <circle cx="66" cy="66" r="54" fill="none" stroke="#E2E2E8" stroke-width="13"/>
+        <circle id="s2ring" cx="66" cy="66" r="54" fill="none" stroke="#3AA0FF" stroke-width="13" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="339.3" stroke-dashoffset="339.3"/>
+        <text id="s2num" x="66" y="78" text-anchor="middle" font-size="34" font-weight="800" fill="#111114" font-family="Manrope Variable" letter-spacing="-1">0/2</text>
+      </svg>
+      <div><div style="font-size:48px;font-weight:800;letter-spacing:-.03em">7-сұрақ</div><div class="lbl" style="font-size:27px;margin-top:4px" id="s2st">ЖИ тексеріп жатыр…</div></div>
+    </div>
+    <div id="s2b" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:18px">
+      <span style="width:28px;height:28px;border-radius:50%;background:var(--red)"></span>
+      <span style="font-size:56px;font-weight:800;letter-spacing:-.03em;color:#C4111B">Қате</span>
+    </div>
+  </div>
+  <div class="c kk" id="s2k" style="color:#fff">ЖИ әр есепті тексереді</div>
+</div></section>
+
+<!-- 3 real UI -->
+<section class="scene light" id="s3"><div class="cam">
+  <div class="c big" id="s3h" style="font-size:108px">ЖИ не *blue:оқығанын көресің</div>
+  <div class="c" id="s3ui">
+    <img src="ui-review-crop.png" width="900" style="display:block;border-radius:30px" class="shadow">
+    <div id="s3hl" style="position:absolute;left:20px;top:72px;width:860px;height:136px;border-radius:22px;border:4px solid var(--amber);box-shadow:0 0 44px rgba(255,214,10,.6)"></div>
+  </div>
+  <div class="c photo shadow" id="s3ph"><img src="juz40-demo-notebook.png" width="270"></div>
+  <div class="c shadow" id="s3tag" style="background:#FFE1DE;color:#C4111B;font-weight:800;font-size:30px;padding:16px 28px;border-radius:999px;white-space:nowrap;letter-spacing:-.02em">2-тармақ оқылмады</div>
+</div></section>
+
+<!-- 4 wall of real screens -->
+<section class="scene dark" id="s4"><div class="cam">
+  <div class="c" id="s4wall" style="width:2300px;height:1600px"></div>
+</div>
+  <div id="s4dim" style="position:absolute;inset:0;background:radial-gradient(60% 60% at 50% 50%,rgba(8,8,10,.82),rgba(8,8,10,.55))"></div>
+  <div class="c big" id="s4k" style="color:#fff">Келіспейсің бе?</div>
+</section>
+
+<!-- 5 drop -->
+<section class="scene dark" id="s5"><div class="cam">
+  <div class="c" id="s5b">
+    <div id="s5box" style="position:absolute;inset:-16px -34px;background:var(--amber);border-radius:12px"></div>
+    <i id="s5d1" style="position:absolute;left:-44px;top:-26px;width:20px;height:20px;border-radius:50%;background:var(--amber);border:3px solid #09090B"></i>
+    <i id="s5d2" style="position:absolute;right:-44px;bottom:-26px;width:20px;height:20px;border-radius:50%;background:var(--amber);border:3px solid #09090B"></i>
+    <div class="big" id="s5t" style="position:relative;color:#111114;font-size:136px">Апелляция бер.</div>
+  </div>
+</div></section>
+
+<!-- 6 form -->
+<section class="scene" id="s6" style="background:#EDEDF0"><div class="cam">
+  <div class="gridbg" id="s6g"></div>
+  <div class="c card" id="s6t" style="width:800px;height:340px;padding:38px 46px">
+    <div class="lbl">Түсіндірме *</div>
+    <div id="s6type" style="font-size:37px;font-weight:650;letter-spacing:-.02em;line-height:1.32;margin-top:16px;height:150px"></div>
+    <div class="lbl" id="s6cnt" style="position:absolute;right:42px;bottom:28px;font-size:20px">0/1000</div>
+  </div>
+  <div class="c photo shadow" id="s6ph"><img src="juz40-demo-notebook.png" width="260">
+    <div id="s6ok" style="position:absolute;right:-24px;top:-24px;width:68px;height:68px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(40,194,81,.4)">
+      <svg width="36" height="36" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  </div>
+  <div class="c" id="s6btn" style="width:330px;height:96px;border-radius:999px;background:var(--blue);color:#fff;font-size:38px;font-weight:800;display:flex;align-items:center;justify-content:center;letter-spacing:-.02em;box-shadow:0 18px 40px rgba(47,123,246,.4)">Жіберу</div>
+  <div class="c" id="s6rip" style="width:330px;height:96px;border-radius:999px;border:3px solid var(--blue)"></div>
+  <div class="c card" id="s6pill" style="height:116px;padding:0 56px;border-radius:999px;display:flex;align-items:center;gap:22px">
+    <span id="s6dot" style="width:26px;height:26px;border-radius:50%;background:var(--blue)"></span>
+    <span style="font-size:56px;font-weight:800;letter-spacing:-.03em;color:var(--blue)">Қаралуда</span>
+  </div>
+  <div class="c kk" id="s6k1">Түсіндірме жаз, фото тірке</div>
+  <div class="c kk" id="s6k2">Апелляция кураторға жіберілді</div>
+</div></section>
+
+<!-- 7 curator on iPhone -->
+<section class="scene navy" id="s7"><div class="cam">
+  <div class="c big" id="s7k1" style="color:#fff;font-size:74px">Куратор фото мен</div>
+  <div class="c big" id="s7k2" style="color:#fff;font-size:74px">талдауды қарайды</div>
+  <div class="c kk" id="s7k3" style="font-size:46px">*green:Соңғы сөз — куратордікі</div>
+  <div class="c phone" id="s7ph"><div class="screen" style="background:#0E1626;color:#fff">
+    <div style="position:absolute;inset:0;padding:74px 22px 0">
+      <div class="s7i" style="font-size:16px;font-weight:600;color:#7E8BA8">‹ Нәтижелер</div>
+      <div class="s7i" style="font-size:29px;font-weight:800;letter-spacing:-.02em;margin-top:4px">7-сұрақ · Апелляция</div>
+      <div class="s7i" style="font-size:15px;font-weight:600;color:#7E8BA8;margin-top:2px">Айбар Демо · Тригонометрия</div>
+      <img class="s7i" src="juz40-demo-notebook.png" style="display:block;width:100%;height:220px;object-fit:cover;object-position:50% 35%;border-radius:18px;margin-top:14px">
+      <div class="s7i box"><div class="l">ЖИ фотодан оқығаны</div><div style="font-size:19px;font-weight:650;margin-top:4px">cos(x − y) = 1, cos(x + y) = ½</div></div>
+      <div class="s7i box"><div class="l">Студент жазды</div><div style="font-size:18px;font-weight:600;margin-top:4px;line-height:1.3">Екінші тармақ дәптердің соңғы жолында жазылған.</div></div>
+      <div class="s7i" style="display:flex;align-items:center;justify-content:space-between;margin-top:16px">
+        <div style="font-size:20px;font-weight:700">Балл</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="height:56px;width:54px;border-radius:14px;background:rgba(255,255,255,.1);overflow:hidden;position:relative">
+            <div id="s7roll" style="position:absolute;left:0;right:0;top:0;text-align:center;font-size:32px;font-weight:800;line-height:56px">0<br>1<br>2</div>
+          </div>
+          <div style="font-size:26px;font-weight:700;color:#7E8BA8">/ 2</div>
+        </div>
+      </div>
+      <div class="s7i" style="display:flex;gap:10px;margin-top:16px">
+        <div style="flex:1;height:58px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#C9D1E3">Қабылдамау</div>
+        <div id="s7ok" style="flex:1;height:58px;border-radius:999px;background:var(--green);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;position:relative">Қабылдау
+          <div id="s7glow" style="position:absolute;inset:-5px;border-radius:999px;border:3px solid var(--green);box-shadow:0 0 30px rgba(40,194,81,.7)"></div></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="c card" id="s7chip" style="padding:20px 30px;border-radius:30px;display:flex;align-items:center;gap:16px;white-space:nowrap">
+    <div style="width:46px;height:46px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div><div class="lbl" style="font-size:18px">Балл</div><div style="font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1">2 / 2</div></div>
+  </div>
+</div></section>
+
+<!-- 8 accepted: notification on iPhone -->
+<section class="scene light" id="s8"><div class="cam">
+  <div class="c phone" id="s8ph"><div class="screen" style="background:radial-gradient(120% 80% at 20% 8%,#8DB2FF 0%,#3D5FE0 34%,#1C2266 68%,#0A0C22 100%);color:#fff">
+    <div style="position:absolute;top:96px;left:0;right:0;text-align:center">
+      <div style="font-size:21px;font-weight:600;opacity:.9">Сенбі, 28 қараша</div>
+      <div style="font-size:114px;font-weight:700;letter-spacing:-.035em;line-height:1.02">9:41</div>
+    </div>
+    <div id="s8note" style="position:absolute;left:12px;right:12px;top:318px;border-radius:30px;background:rgba(246,246,250,.86);color:#111;padding:15px 16px;display:flex;gap:13px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25)">
+      <div style="width:50px;height:50px;border-radius:13px;background:linear-gradient(160deg,#4C8DFF,#1F62E0);flex:none;display:flex;align-items:center;justify-content:center"><div class="logo" style="width:37px;height:17px;background:#fff"></div></div>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:#6E6E78"><span style="font-weight:800">JUZ40</span><span>қазір</span></div>
+        <div style="font-size:18px;font-weight:800;letter-spacing:-.01em">Апелляция қабылданды</div>
+        <div style="font-size:15px;font-weight:550;color:#4A4A52">7-сұрақ · балл жаңартылды: 2/2</div>
+      </div>
+    </div>
+    <div style="position:absolute;bottom:58px;left:40px;width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.3)"></div>
+    <div style="position:absolute;bottom:58px;right:40px;width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.3)"></div>
+    <div style="position:absolute;bottom:14px;left:50%;width:140px;height:5px;margin-left:-70px;border-radius:3px;background:rgba(255,255,255,.85)"></div>
+  </div></div>
+  <div class="c" id="s8glow" style="width:200px;height:200px;border-radius:50%;background:rgba(40,194,81,.5);filter:blur(30px)"></div>
+  <div class="c" id="s8chk" style="width:180px;height:180px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#62E383,#1FA544);display:flex;align-items:center;justify-content:center;box-shadow:0 28px 64px rgba(31,165,68,.42)">
+    <svg width="100" height="100" viewBox="0 0 24 24"><path id="s8path" d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="22" stroke-dashoffset="22"/></svg></div>
+  <div class="c big" id="s8w" style="font-size:96px;color:var(--green)">Қабылданды</div>
+</div></section>
+
+<!-- 9 message + logo -->
+<section class="scene light" id="s9"><div class="cam">
+  <div class="c big" id="s9a" style="color:#A1A1AA">ЖИ тексереді.</div>
+  <div class="c big" id="s9b">*blue:Адам шешеді.</div>
+  <div class="c logo" id="s9logo" style="width:480px;height:215px"></div>
+  <div class="c kk" id="s9t" style="font-size:42px;color:#55555E">Ашық тексеру. Әділ балл.</div>
+</div></section>
+
+<script>
+const FPS=60, BPM=130, BAR=240/BPM, b=BAR/4;
+// scene starts in bars (music: Ramp It Up, drop on bar 8, outro spliced at bar 20)
+const BARS=[0,2,4,6,8,9,12,15,17,23];
+const T=BARS.map(x=>x*BAR), DURATION=T.at(-1);
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,c=1)=>Math.min(c,Math.max(a,x));
+const p=(t,a,d)=>clamp((t-a)/d);
+const eo=x=>x>=1?1:1-Math.pow(2,-10*x);
+const ei=x=>x*x*x;
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const spring=x=>x<=0?0:x>=1.6?1:1-Math.exp(-6.5*x)*Math.cos(10.5*x);
+const mix=(a,c,k)=>a+(c-a)*k;
+
+// split text into words → chars. "*cls:" marks the following words with a class
+for(const el of document.querySelectorAll('.big,.kk,.ru')){
+  let cls='';
+  el.innerHTML=el.textContent.trim().split(/\s+/).map(w=>{
+    const m=w.match(/^\*(\w+):(.*)$/);if(m){cls=m[1];w=m[2];}
+    return `<span class="w ${cls}">${[...w].map(c=>`<span class="ch">${c}</span>`).join('')}</span>`;
+  }).join('');
+}
+// wall: columns of real captured screens
+{const wall=$('s4wall'),imgs=[0,2,3,5,6,7,8,9];
+ for(let c=0;c<7;c++){const col=document.createElement('div');col.className='col';col.style.left=c*360+'px';
+  for(let r=0;r<6;r++){const im=document.createElement('img');im.src=`wall/${imgs[(c*3+r)%imgs.length]}.jpg`;col.appendChild(im);}
+  wall.appendChild(col);}}
+
+for(const ph of document.querySelectorAll('.phone')){
+  const screen=ph.innerHTML;
+  ph.innerHTML=[5,4,3,2,1].map(k=>`<div class="edge" style="transform:translateZ(${-k*3.2}px)"></div>`).join('')+
+    `<div class="body"><div class="bezel">${screen}</div></div>`+
+    [['left',150,52],['left',236,86],['left',336,86],['right',268,130]].map(([side,top,h])=>`<i class="btn" style="${side}:-5px;top:${top}px;height:${h}px;transform:translateZ(-8px)"></i>`).join('');
+  ph.querySelector('.screen').insertAdjacentHTML('afterbegin',`<div class="island"></div><div class="sb"><span>9:41</span><svg width="70" height="16" viewBox="0 0 70 16" fill="currentColor"><rect x="0" y="10" width="4" height="6" rx="1"/><rect x="6" y="7" width="4" height="9" rx="1"/><rect x="12" y="4" width="4" height="12" rx="1"/><rect x="18" y="1" width="4" height="15" rx="1"/><rect x="38" y="2" width="26" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><rect x="40.5" y="4.5" width="19" height="7" rx="1.5"/><rect x="65" y="6" width="2" height="4" rx="1" opacity=".5"/></svg></div>`);
+}
+function S(el,{x=0,y=0,z=0,s=1,o=1,bl=0,r=0,rx=0,ry=0}={}){
+  el.style.transform=`translate(-50%,-50%) translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${r}deg) scale(${s})`;
+  el.style.opacity=o;el.style.filter=bl>.05?`blur(${bl}px)`:'none';
+}
+function cam(sec,{x=0,y=0,z=0,rx=0,ry=0,rz=0}){sec.querySelector('.cam').style.transform=`translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;}
+// per-character blur reveal; ws = optional start time per word
+function txt(el,t,t0,out=99,{x=0,y=0,z=0,s=1,st=.022,ws=null,ry=0}={}){
+  S(el,{x,y,z,s,ry});
+  let i=0;
+  el.querySelectorAll('.w').forEach((w,wi)=>{
+    const base=ws?ws[wi]??t0:t0;let j=0;
+    for(const ch of w.querySelectorAll('.ch')){
+      const a=eo(p(t,(ws?base+j*st:t0+i*st),.6)),zz=eio(p(t,out+i*.01,.3));
+      ch.style.opacity=a*(1-zz);
+      const bl=(1-a)*14+zz*14;ch.style.filter=bl>.05?`blur(${bl}px)`:'none';
+      ch.style.transform=`translateY(${(1-a)*.42-zz*.2}em) scale(${.9+.1*a})`;
+      i++;j++;
+    }
+  });
+}
+// camera fly-through out of a scene / in from behind
+const flyOut=(t,dur)=>ei(p(t,dur-.36,.36));
+const flyIn=t=>1-eo(p(t,0,.7));
+// extra speed blur on the whole frame while the camera flies (smooths sub-frame steps)
+const fx=(sec,k)=>sec.style.filter=k>.01?`blur(${(k*18).toFixed(2)}px)`:'none';
+
+const scenes=[
+ (t,d,sec)=>{ // 1 hook
+  const f=flyOut(t,d);
+  cam(sec,{ry:mix(-9,6,eio(p(t,0,d))),rx:3,z:mix(0,160,p(t,0,d))+1500*f});
+  txt($('s1h'),t,.12,99,{y:-24,ws:[.12,.35,2*b]});
+fx(sec,f);
+  sec.style.opacity=1-p(t,d-.12,.12);
+ },
+ (t,d,sec)=>{ // 2 widget → pill
+  const fi=flyIn(t),f=flyOut(t,d);
+  fx(sec,Math.max(fi*fi,f));cam(sec,{z:-1100*fi+1700*f,ry:mix(12,-6,eio(p(t,0,d))),rx:mix(8,2,p(t,0,d))});
+  const a=spring(p(t,.08,1.1)),m=eio(p(t,5*b,.45)),tilt=spring(p(t,6*b,1));
+  const card=$('s2card');
+  card.style.width=mix(600,340,m)+'px';card.style.height=mix(220,116,m)+'px';card.style.borderRadius=mix(46,58,m)+'px';
+  const red=p(t,5*b+.25,.3);card.style.background=m>.5?`rgb(255,${Math.round(mix(248,226,red))},${Math.round(mix(250,223,red))})`:'#F8F8FA';
+  S(card,{y:mix(70,-30,a),s:mix(.6,1,a),o:clamp(a*2),bl:(1-clamp(a*1.4))*20,r:-5*tilt,z:60*tilt});
+  // ring fills in four beat steps
+  let fill=0;for(let k=1;k<=4;k++)fill+=.25*eio(p(t,k*b-.08,.24));
+  $('s2ring').setAttribute('stroke-dashoffset',339.3*(1-fill));
+  const done=t>4*b+.1;$('s2ring').setAttribute('stroke',done?'#FF3B30':'#3AA0FF');
+  $('s2num').style.opacity=done?1:.25;$('s2st').textContent=done?'Тексерілді':'ЖИ тексеріп жатыр…';
+  const ao=p(t,5*b-.05,.2);$('s2a').style.opacity=1-ao;$('s2a').style.filter=ao>0?`blur(${8*ao}px)`:'none';
+  const bi=eo(p(t,5*b+.2,.35));$('s2b').style.opacity=bi;$('s2b').style.filter=bi<1?`blur(${(1-bi)*10}px)`:'none';
+  txt($('s2k'),t,.3,d-.5,{y:260,z:-80});
+ },
+ (t,d,sec)=>{ // 3 real UI, parallax orbit
+  const fi=flyIn(t);
+  fx(sec,fi*fi);cam(sec,{z:-900*fi,ry:mix(-11,9,eio(p(t,0,d))),rx:mix(6,2,p(t,0,d))});
+  const mv=eio(p(t,2*b,.6));
+  txt($('s3h'),t,.05,99,{y:mix(0,-400,mv),z:mix(0,-120,mv),s:mix(1,.56,mv)});
+  const u=spring(p(t,2*b,1.2)),tl=eio(p(t,2*b,1.1));
+  S($('s3ui'),{x:150,y:mix(520,30,u),ry:mix(-38,0,tl),rx:mix(20,0,tl),o:clamp(u*3)});
+  const ph=spring(p(t,3*b,1.1));
+  S($('s3ph'),{x:mix(-1150,-560,ph),y:40,z:170,r:mix(-16,-6,ph),o:clamp(ph*3)});
+  const h=eo(p(t,5*b,.4));$('s3hl').style.opacity=h*(.78+.22*Math.cos((t-5*b)*2*Math.PI/b));$('s3hl').style.transform=`scale(${mix(1.08,1,h)})`;
+  const tg=spring(p(t,6*b,1));
+  S($('s3tag'),{x:-560,y:-215,z:260,s:mix(.4,1,tg),o:clamp(tg*2),bl:(1-clamp(tg*2))*12,r:-4});
+ },
+ (t,d,sec)=>{ // 4 wall of screens → question; builds into the drop
+  const acc=ei(p(t,d-b,b));
+  cam(sec,{z:mix(-200,250,eio(p(t,0,d)))+900*acc});
+  const scroll=t*120+acc*900;
+  S($('s4wall'),{rx:30,rz:0,r:-14,y:-80});
+  $('s4wall').querySelectorAll('.col').forEach((c,i)=>c.style.transform=`translateY(${(i%2?-1:1)*scroll-(i%2?0:500)}px)`);
+  const dim=eo(p(t,4*b-.15,.5));$('s4dim').style.opacity=.15+.85*dim;
+  txt($('s4k'),t,4*b,99,{y:-10,s:1+.05*p(t,4*b,d-4*b),st:.03});
+  sec.style.filter=acc>.02?`blur(${acc*10}px) brightness(${1+acc*.6})`:'none';
+ },
+ (t,d,sec)=>{ // 5 DROP
+  const hit=spring(p(t,0,.9));
+  cam(sec,{z:mix(260,0,hit),ry:mix(4,-3,p(t,0,d)),rx:2});
+  S($('s5b'),{y:-20,s:1});
+  const w=eo(p(t,0,.3));$('s5box').style.clipPath=`inset(0 ${100-100*w}% 0 0 round 12px)`;
+  const dd=spring(p(t,.2,.9));for(const id of['s5d1','s5d2'])$(id).style.transform=`scale(${dd})`;
+  txt($('s5t'),t,.02,99,{st:.012});$('s5t').style.transform='none';
+ },
+ (t,d,sec)=>{ // 6 form widgets
+  const f=flyOut(t,d);
+  fx(sec,f);cam(sec,{ry:mix(-13,9,eio(p(t,0,d))),rx:mix(10,4,p(t,0,d)),z:-200+1700*f});
+  $('s6g').style.transform=`translateZ(-300px)`;
+  const col=eio(p(t,8*b+.1,.4)),cs=1-.8*col,co=1-col,cb=col*20;
+  const a=spring(p(t,0,1.2));
+  S($('s6t'),{x:mix(-270,0,col),y:mix(mix(380,-70,a),0,col),ry:mix(24,0,a),s:cs,o:clamp(a*3)*co,bl:cb});
+  const text='Екінші тармақ дәптердің соңғы жолында жазылған. Фотоны қайта қарап беріңізші.';
+  const n=Math.round(text.length*p(t,1.5*b,2.6));
+  $('s6type').textContent=text.slice(0,n)+(t<8*b&&Math.floor(t/b*2)%2===0?'|':'');
+  $('s6cnt').textContent=n+'/1000';
+  const ph=spring(p(t,b,1.2));
+  S($('s6ph'),{x:mix(mix(1100,480,ph),0,col),y:mix(-80,0,col),z:mix(180,0,col),r:mix(18,7,ph),s:cs,o:clamp(ph*3)*co,bl:cb});
+  $('s6ok').style.transform=`scale(${spring(p(t,2*b,.9))})`;
+  const bt=spring(p(t,2*b,1.1)),press=t>8*b-.06?1-.09*Math.sin(Math.PI*p(t,8*b-.06,.2)):1;
+  S($('s6btn'),{x:mix(-270,0,col),y:mix(mix(420,190,bt),0,col),z:mix(90,0,col),s:cs*press,o:clamp(bt*3)*co,bl:cb});
+  const rp=eo(p(t,8*b,.7));S($('s6rip'),{x:-270,y:190,z:90,s:1+.5*rp,o:t>8*b?(1-rp)*.8:0});
+  const pl=spring(p(t,9*b,1.2));
+  S($('s6pill'),{y:-40,z:80,s:mix(.3,1,pl),o:clamp(pl*2),bl:(1-clamp(pl*2))*16});
+  $('s6dot').style.transform=`scale(${1+.3*Math.max(0,Math.cos((t-9*b)*2*Math.PI/b))})`;
+  txt($('s6k1'),t,.25,8*b-.2,{y:395,z:40});
+  txt($('s6k2'),t,9.5*b,99,{y:120,z:40});
+ },
+ (t,d,sec)=>{ // 7 curator grades on iPhone
+  const fi=flyIn(t);
+  fx(sec,fi*fi);cam(sec,{z:-1000*fi,ry:mix(-7,6,eio(p(t,0,d))),rx:mix(6,2,p(t,0,d))});
+  txt($('s7k1'),t,.1,99,{x:-440,y:-70,z:-40});txt($('s7k2'),t,.4,99,{x:-440,y:18,z:-40});
+  txt($('s7k3'),t,8*b+.2,99,{x:-440,y:130,z:-40});
+  const a=spring(p(t,.5*b,1.3)),tl=eio(p(t,.5*b,1.7));
+  S($('s7ph'),{s:.9,x:400,y:mix(980,0,a),rx:mix(24,5,tl),ry:mix(-36,-15,tl)+11*p(t,2,3.4),r:mix(9,0,tl),o:clamp(a*3)});
+  document.querySelectorAll('.s7i').forEach((el,i)=>{const k=eo(p(t,1.6*b+i*b/3,.55));el.style.opacity=k;el.style.transform=`translateY(${(1-k)*20}px)`;el.style.filter=k<1?`blur(${(1-k)*8}px)`:'none';});
+  $('s7roll').style.transform=`translateY(${-112*eio(p(t,6*b,.45))}px)`;
+  const pr=t>8*b-.06?1-.08*Math.sin(Math.PI*p(t,8*b-.06,.2)):1;$('s7ok').style.transform=`scale(${pr})`;
+  const g=eo(p(t,8*b,.4));$('s7glow').style.opacity=g*(.75+.25*Math.cos((t-8*b)*2*Math.PI/b));
+  const ch=spring(p(t,8.5*b,1.1));
+  S($('s7chip'),{x:150,y:230,z:260,r:-5,s:mix(.4,1,ch),o:clamp(ch*3),bl:(1-clamp(ch*2))*12});
+ },
+ (t,d,sec)=>{ // 8 notification lands on the student's iPhone → accepted
+  cam(sec,{ry:mix(7,-4,eio(p(t,0,d))),rx:3,z:mix(0,110,p(t,0,d))});
+  const a=spring(p(t,0,1.3)),tl=eio(p(t,0,1.5));
+  const buzz=t>2*b&&t<2*b+.4?Math.sin((t-2*b)*95)*7*(1-p(t,2*b,.4)):0;
+  S($('s8ph'),{s:.9,x:-330+buzz,y:mix(980,20,a),rx:mix(20,6,tl),ry:mix(-36,-16,tl)+7*p(t,1,d),r:mix(-8,0,tl),o:clamp(a*3)});
+  const n=spring(p(t,2*b,1));
+  $('s8note').style.transform=`translateY(${mix(-280,0,n)}px) scale(${mix(.88,1,n)})`;$('s8note').style.opacity=clamp(n*3);
+  const c=spring(p(t,4*b-.1,1.1));
+  const beat=1+.06*Math.max(0,Math.sin(Math.PI*p((t-4*b)%b,0,.2)))*(t>5*b?1:0);
+  S($('s8chk'),{x:360,y:-120,z:60,s:c*beat,o:clamp(c*3)});
+  $('s8path').setAttribute('stroke-dashoffset',22*(1-eo(p(t,4*b+.1,.45))));
+  const gl=p(t,4*b,1);S($('s8glow'),{x:360,y:-120,z:40,s:.8+1.4*gl,o:t>4*b?(1-gl)*.9:0});
+  txt($('s8w'),t,4.6*b,99,{x:360,y:60,z:30});
+  sec.style.opacity=1-p(t,d-.25,.25);
+ },
+ (t,d,sec)=>{ // 9 message + logo
+  const zt=ei(p(t,11*b,b));fx(sec,t<12*b?zt:0);
+  txt($('s9a'),t,.05,99,{y:-80});txt($('s9b'),t,4*b,99,{y:52});
+  const L=t-12*b;
+  sec.querySelectorAll('#s9a,#s9b').forEach(el=>el.style.visibility=L<0?'visible':'hidden');
+  const l=eo(p(L,0,1.1));S($('s9logo'),{y:-50,z:mix(-400,0,l),s:1+.02*p(L,1,4),o:l,bl:(1-l)*16});
+  txt($('s9t'),L,2*b,99,{y:120});
+  if(L<0)cam(sec,{ry:mix(-6,4,eio(p(t,0,12*b))),rx:2,z:mix(0,140,p(t,0,12*b))+1600*zt});
+  else cam(sec,{ry:mix(3,-2,eio(p(L,0,d-12*b))),z:mix(0,60,p(L,0,d-12*b))});
+  sec.style.opacity=1-p(t,d-.5,.5);
+ },
+];
+
+const sections=[...document.querySelectorAll('.scene')];
+window.seek=time=>{
+  const i=Math.min(scenes.length-1,T.findLastIndex(s=>time>=s));
+  sections.forEach((el,j)=>el.style.display=j===i?'block':'none');
+  scenes[i](time-T[i],T[i+1]-T[i],sections[i]);
+};
+// sound cues (absolute seconds), mixed under the music by render.mjs
+const at=(bar,beats=0)=>bar*BAR+beats*b;
+window.film={FPS,DURATION,BAR,sfx:[
+ [at(0,.1),'air'],[at(2)-.3,'whoosh'],
+ ...[1,2,3,4].map(k=>[at(2,k),'tick']),[at(2,5),'swish'],[at(2,5.3),'pop'],[at(4)-.35,'whoosh'],
+ [at(4,2),'swish'],[at(4,3),'swish'],[at(4,5),'tick'],[at(4,6),'pop'],
+ [at(6),'whoosh'],[at(7),'riser'],[at(8),'impact'],
+ [at(9),'pop'],[at(9,1),'pop'],[at(9,2),'pop'],...Array.from({length:30},(_,i)=>[at(9,1.5)+i*.085,'type']),
+ [at(9,8),'click'],[at(9,8.1),'whoosh'],[at(9,9),'pop'],[at(12)-.35,'whoosh'],
+ [at(12,.5),'swish'],[at(12,6),'tick'],[at(12,8),'click'],[at(12,8.05),'chime'],[at(12,8.5),'pop'],
+ [at(15),'swish'],[at(15,2),'buzz'],[at(15,2),'ding'],[at(15,4),'chime'],
+ [at(17),'air'],[at(17,4),'air'],[at(17,11),'whoosh'],[at(20),'shimmer'],
+]};
+window.ready=Promise.all([document.fonts.ready,...[...document.images].map(i=>i.complete?0:new Promise(r=>i.onload=r))]);
+seek(0);
+</script>
+</html>

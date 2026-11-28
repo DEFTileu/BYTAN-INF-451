@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="kk">
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/manrope/index.css">
+<style>
+:root{--ink:#111114;--gray:#8A8A93;--blue:#2F7BF6;--red:#FF3B30;--green:#28C251;--amber:#FFD60A}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;font-family:'Manrope Variable',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.light{background:radial-gradient(120% 100% at 50% 40%,#F5F5F7 0%,#E2E2E6 100%)}
+.dark{background:radial-gradient(120% 100% at 50% 40%,#1B1C20 0%,#09090B 100%);color:#fff}
+.navy{background:radial-gradient(120% 100% at 50% 30%,#18243F 0%,#070C17 100%);color:#fff}
+.gridbg{position:absolute;inset:-200px;background-color:#ECECEF;background-image:linear-gradient(#D9D9DF 1.5px,transparent 1.5px),linear-gradient(90deg,#D9D9DF 1.5px,transparent 1.5px);background-size:56px 56px}
+.c{position:absolute;left:50%;top:50%;will-change:transform,filter,opacity}
+.big{font-weight:800;font-size:112px;letter-spacing:-.045em;line-height:1.05;white-space:nowrap}
+.w{display:inline-block;margin-right:.22em;will-change:transform,filter,opacity}
+.w:last-child{margin-right:0}
+.red{color:var(--red)}.blue{color:var(--blue)}.green{color:var(--green)}
+.ru{font-weight:500;font-size:32px;color:var(--gray);white-space:nowrap;letter-spacing:-.01em}
+.kk{font-weight:760;font-size:50px;letter-spacing:-.03em;white-space:nowrap}
+.card{color:var(--ink);background:#F8F8FA;border-radius:40px;box-shadow:inset 0 1px 0 #fff,0 34px 90px rgba(0,0,0,.18),0 8px 22px rgba(0,0,0,.08)}
+.shadow{box-shadow:0 40px 110px rgba(0,0,0,.28),0 10px 26px rgba(0,0,0,.12)}
+.photo{background:#fff;padding:12px;border-radius:24px}
+.photo img{display:block;border-radius:14px}
+.lbl{font-size:22px;font-weight:600;color:var(--gray);letter-spacing:-.005em}
+.logo{background:var(--ink);-webkit-mask:url(logo-new-black.svg) center/contain no-repeat;mask:url(logo-new-black.svg) center/contain no-repeat}
+</style>
+
+<!-- 1 · hook -->
+<section class="scene light" id="s1">
+  <div class="c big" id="s1h">Балл неге *red:төмен?</div>
+  <div class="c ru" id="s1r">Почему балл ниже, чем ожидал?</div>
+</section>
+
+<!-- 2 · widget → pill -->
+<section class="scene dark" id="s2">
+  <div class="c card" id="s2card" style="overflow:hidden">
+    <div id="s2a" style="position:absolute;left:40px;top:50%;display:flex;align-items:center;gap:34px;transform:translateY(-50%)">
+      <svg width="132" height="132" viewBox="0 0 132 132">
+        <circle cx="66" cy="66" r="54" fill="none" stroke="#E2E2E8" stroke-width="13"/>
+        <circle id="s2ring" cx="66" cy="66" r="54" fill="none" stroke="#3AA0FF" stroke-width="13" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="339.3" stroke-dashoffset="339.3"/>
+        <text id="s2num" x="66" y="78" text-anchor="middle" font-size="34" font-weight="800" fill="#111114" font-family="Manrope Variable" letter-spacing="-1">0/2</text>
+      </svg>
+      <div><div style="font-size:44px;font-weight:800;letter-spacing:-.03em">7-сұрақ</div><div class="lbl" style="font-size:26px;margin-top:4px">ЖИ тексеріп жатыр…</div></div>
+    </div>
+    <div id="s2b" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:18px">
+      <span style="width:26px;height:26px;border-radius:50%;background:var(--red)"></span>
+      <span style="font-size:50px;font-weight:800;letter-spacing:-.03em;color:#C4111B">Қате</span>
+    </div>
+  </div>
+  <div class="c kk" id="s2k">ЖИ әр есепті тексереді</div>
+  <div class="c ru" id="s2r">ИИ проверяет каждую задачу по фото</div>
+</section>
+
+<!-- 3 · real UI: what the AI read -->
+<section class="scene light" id="s3">
+  <div class="c big" id="s3h" style="font-size:104px">ЖИ не *blue:оқығанын көресің</div>
+  <div class="c" id="s3ui" style="border-radius:30px;overflow:visible">
+    <img src="ui-review-crop.png" width="900" style="display:block;border-radius:30px" class="shadow">
+    <div id="s3hl" style="position:absolute;left:20px;top:72px;width:860px;height:136px;border-radius:22px;border:4px solid var(--amber);box-shadow:0 0 40px rgba(255,214,10,.55)"></div>
+  </div>
+  <div class="c photo shadow" id="s3ph"><img src="juz40-demo-notebook.png" width="270"></div>
+  <div class="c shadow" id="s3tag" style="background:#FFE1DE;color:#C4111B;font-weight:800;font-size:30px;padding:16px 28px;border-radius:999px;white-space:nowrap;letter-spacing:-.02em">2-тармақ оқылмады</div>
+  <div class="c ru" id="s3r">Видно, что ИИ прочитал с фото и почему поставил статус</div>
+</section>
+
+<!-- 4 · appeal headline -->
+<section class="scene dark" id="s4">
+  <div class="c big" id="s4a">Келіспейсің бе?</div>
+  <div class="c" id="s4b">
+    <div id="s4box" style="position:absolute;inset:-14px -30px;background:var(--amber);border-radius:10px"></div>
+    <i id="s4d1" style="position:absolute;left:-38px;top:-22px;width:18px;height:18px;border-radius:50%;background:var(--amber);border:3px solid #09090B"></i>
+    <i id="s4d2" style="position:absolute;right:-38px;bottom:-22px;width:18px;height:18px;border-radius:50%;background:var(--amber);border:3px solid #09090B"></i>
+    <div class="big" id="s4bt" style="position:relative;color:#111114">Апелляция бер.</div>
+  </div>
+  <div class="c ru" id="s4r">Не согласен с проверкой — подай апелляцию по этой задаче</div>
+</section>
+
+<!-- 5 · appeal form widgets -->
+<section class="scene" id="s5">
+  <div class="gridbg" id="s5g"></div>
+  <div class="c card" id="s5t" style="width:780px;height:330px;padding:36px 44px">
+    <div class="lbl">Түсіндірме *</div>
+    <div id="s5type" style="font-size:36px;font-weight:650;letter-spacing:-.02em;line-height:1.32;margin-top:16px;height:150px"></div>
+    <div class="lbl" id="s5cnt" style="position:absolute;right:40px;bottom:28px;font-size:20px">0/1000</div>
+  </div>
+  <div class="c photo shadow" id="s5ph"><img src="juz40-demo-notebook.png" width="250">
+    <div id="s5ok" style="position:absolute;right:-22px;top:-22px;width:64px;height:64px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(40,194,81,.4)">
+      <svg width="34" height="34" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  </div>
+  <div class="c" id="s5btn" style="width:320px;height:92px;border-radius:999px;background:var(--blue);color:#fff;font-size:36px;font-weight:800;display:flex;align-items:center;justify-content:center;letter-spacing:-.02em;box-shadow:0 18px 40px rgba(47,123,246,.38)">Жіберу</div>
+  <div class="c" id="s5rip" style="width:320px;height:92px;border-radius:999px;border:3px solid var(--blue)"></div>
+  <div class="c card" id="s5pill" style="height:110px;padding:0 52px;border-radius:999px;display:flex;align-items:center;gap:22px">
+    <span id="s5dot" style="width:24px;height:24px;border-radius:50%;background:var(--blue)"></span>
+    <span style="font-size:52px;font-weight:800;letter-spacing:-.03em;color:var(--blue)">Қаралуда</span>
+  </div>
+  <div class="c kk" id="s5k1">Түсіндірме жаз, фото тірке</div>
+  <div class="c ru" id="s5r1">Объясни, где ошибка, и приложи фото</div>
+  <div class="c kk" id="s5k2">Апелляция кураторға жіберілді</div>
+  <div class="c ru" id="s5r2">Заявка ушла куратору группы</div>
+</section>
+
+<!-- 6 · curator decides -->
+<section class="scene navy" id="s6">
+  <div class="c kk" id="s6k" style="color:#fff">Куратор фото мен талдауды қарайды</div>
+  <div class="c ru" id="s6r" style="color:#8D9AB5">Куратор сверяет фото, довод и разбор ИИ</div>
+  <div class="c" id="s6card" style="width:1260px;height:560px;border-radius:40px;background:linear-gradient(160deg,rgba(40,54,86,.92),rgba(20,29,50,.92));border:1.5px solid rgba(255,255,255,.1);box-shadow:0 50px 120px rgba(0,0,0,.55)">
+    <div class="s6i photo" style="position:absolute;left:46px;top:46px;padding:10px"><img src="juz40-demo-notebook.png" width="330"></div>
+    <div style="position:absolute;left:470px;top:56px;right:50px">
+      <div class="s6i"><div class="lbl" style="color:#8D9AB5">ЖИ фотодан оқығаны</div><div style="font-size:36px;font-weight:650;margin-top:8px">cos(x − y) = 1, cos(x + y) = ½</div></div>
+      <div class="s6i" style="margin-top:34px"><div class="lbl" style="color:#8D9AB5">Студент жазды</div><div style="font-size:32px;font-weight:600;margin-top:8px;line-height:1.3">Екінші тармақ дәптердің соңғы жолында жазылған.</div></div>
+      <div class="s6i" style="margin-top:34px;display:flex;align-items:center;gap:22px">
+        <div class="lbl" style="color:#8D9AB5">Балл</div>
+        <div style="height:76px;width:70px;border-radius:18px;background:rgba(255,255,255,.08);overflow:hidden;position:relative">
+          <div id="s6roll" style="position:absolute;left:0;right:0;top:0;text-align:center;font-size:48px;font-weight:800;line-height:76px">0<br>1<br>2</div>
+        </div>
+        <div style="font-size:40px;font-weight:700;color:#8D9AB5">/ 2</div>
+      </div>
+      <div class="s6i" style="margin-top:40px;display:flex;gap:20px">
+        <div style="height:84px;padding:0 40px;border-radius:999px;border:2px solid rgba(255,255,255,.22);display:flex;align-items:center;font-size:30px;font-weight:700;color:#C9D1E3">Қабылдамау</div>
+        <div id="s6ok" style="height:84px;padding:0 46px;border-radius:999px;background:var(--green);display:flex;align-items:center;font-size:30px;font-weight:800;box-shadow:0 14px 34px rgba(40,194,81,.4)">Қабылдау</div>
+      </div>
+    </div>
+    <div id="s6glow" style="position:absolute;inset:-2px;border-radius:40px;border:3px solid var(--green);box-shadow:0 0 60px rgba(40,194,81,.5),inset 0 0 40px rgba(40,194,81,.18)"></div>
+  </div>
+</section>
+
+<!-- 7 · notification → check -->
+<section class="scene light" id="s7">
+  <div class="c" id="s7n" style="width:820px;height:156px;border-radius:40px;background:rgba(255,255,255,.88);box-shadow:0 30px 80px rgba(0,0,0,.16),0 6px 16px rgba(0,0,0,.06);display:flex;align-items:center;gap:26px;padding:0 32px">
+    <div style="width:98px;height:98px;border-radius:24px;background:linear-gradient(160deg,#4C8DFF,#1F62E0);flex:none;display:flex;align-items:center;justify-content:center"><div class="logo" style="width:72px;height:34px;background:#fff"></div></div>
+    <div style="flex:1">
+      <div style="display:flex;justify-content:space-between" class="lbl"><span style="font-weight:800">JUZ40</span><span>қазір</span></div>
+      <div style="font-size:34px;font-weight:800;letter-spacing:-.025em;margin-top:2px">Апелляция қабылданды</div>
+      <div style="font-size:26px;font-weight:550;color:#6E6E78;margin-top:2px">7-сұрақ · балл жаңартылды: 2/2</div>
+    </div>
+  </div>
+  <div class="c" id="s7glow" style="width:220px;height:220px;border-radius:50%;background:rgba(40,194,81,.45);filter:blur(30px)"></div>
+  <div class="c" id="s7chk" style="width:200px;height:200px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#5EE07F,#1FA544);display:flex;align-items:center;justify-content:center;box-shadow:0 26px 60px rgba(31,165,68,.4)">
+    <svg width="110" height="110" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div class="c big" id="s7w" style="font-size:88px;color:var(--green)">Қабылданды</div>
+  <div class="c ru" id="s7r">Апелляция принята — балл обновлён</div>
+</section>
+
+<!-- 8 · message + logo -->
+<section class="scene light" id="s8">
+  <div class="c big" id="s8a" style="color:#A1A1AA">ЖИ тексереді.</div>
+  <div class="c big" id="s8b">*blue:Адам шешеді.</div>
+  <div class="c ru" id="s8r">ИИ проверяет. Решает человек.</div>
+  <div class="c logo" id="s8logo" style="width:460px;height:206px"></div>
+  <div class="c kk" id="s8t" style="font-size:40px;color:#55555E">Ашық тексеру. Әділ балл.</div>
+  <div class="c ru" id="s8t2" style="font-size:26px">Прозрачная проверка. Честный балл.</div>
+</section>
+
+<script>
+const FPS=60, DURATION=38;
+// scene starts (s)
+const T=[0,3.6,8.0,14.0,17.4,23.8,29.4,33.4,DURATION];
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const p=(t,a,d)=>clamp((t-a)/d);
+const eo=x=>x>=1?1:1-Math.pow(2,-10*x);
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const spring=x=>x<=0?0:x>=1.6?1:1-Math.exp(-6.5*x)*Math.cos(10.5*x);
+const mix=(a,b,k)=>a+(b-a)*k;
+
+// "*red:word rest" → colored span on words after the marker
+for(const el of document.querySelectorAll('.big,.kk,.ru')){
+  let cls='';
+  el.innerHTML=el.textContent.trim().split(/\s+/).map(w=>{
+    const m=w.match(/^\*(\w+):(.*)$/);if(m){cls=m[1];w=m[2];}
+    return `<span class="w ${cls}">${w}</span>`;
+  }).join('');
+}
+
+function S(el,{x=0,y=0,s=1,o=1,b=0,r=0,rx=0,ry=0}={}){
+  el.style.transform=`translate(-50%,-50%) translate(${x}px,${y}px) perspective(1600px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${r}deg) scale(${s})`;
+  el.style.opacity=o;el.style.filter=b>.05?`blur(${b}px)`:'none';
+}
+// word-by-word blur reveal; out = time words leave
+function words(el,t,t0,out=99,{x=0,y=0,s=1,st=.075}={}){
+  S(el,{x,y,s,o:1});
+  el.querySelectorAll('.w').forEach((w,i)=>{
+    const a=eo(p(t,t0+i*st,.7)),z=eio(p(t,out+i*.03,.38));
+    w.style.opacity=a*(1-z);
+    w.style.filter=(1-a)*16+z*16>.05?`blur(${(1-a)*16+z*16}px)`:'none';
+    w.style.transform=`translateY(${(1-a)*26-z*12}px) scale(${.94+.06*a})`;
+  });
+}
+const fadeOut=(t,a)=>eio(p(t,a,.4));
+
+const scenes=[
+ t=>{ // 1
+  const s=1+.035*p(t,0,3.6);
+  words($('s1h'),t,.25,3.1,{y:-30,s});
+  words($('s1r'),t,1.05,3.1,{y:80*s+10,s});
+ },
+ t=>{ // 2
+  const a=spring(p(t,.15,1.1)),m=eio(p(t,2.6,.6)),z=fadeOut(t,4.05),tilt=spring(p(t,3.15,1.1));
+  const card=$('s2card');
+  card.style.width=mix(560,320,m)+'px';card.style.height=mix(210,110,m)+'px';card.style.borderRadius=mix(44,55,m)+'px';
+  card.style.background=m>.5?`rgb(255,${Math.round(mix(248,226,p(t,3,.4)))},${Math.round(mix(250,223,p(t,3,.4)))})`:'#F8F8FA';
+  S(card,{y:mix(60,-30,a),s:mix(.55,1,a)*(1-.15*z),o:clamp(a*2)*(1-z),b:(1-clamp(a*1.4))*22+z*20,r:-4*tilt});
+  const fill=eio(p(t,.8,1.5));
+  $('s2ring').setAttribute('stroke-dashoffset',339.3*(1-fill));
+  $('s2ring').setAttribute('stroke',t>2.3?'#FF3B30':'#3AA0FF');
+  $('s2num').style.opacity=t>2.3?1:.25;
+  $('s2a').style.opacity=1-p(t,2.5,.25);$('s2a').style.filter=`blur(${8*p(t,2.5,.25)}px)`;
+  const bIn=eo(p(t,2.95,.4));$('s2b').style.opacity=bIn;$('s2b').style.filter=bIn<1?`blur(${(1-bIn)*10}px)`:'none';
+  words($('s2k'),t,.7,4.0,{y:250});words($('s2r'),t,1.1,4.0,{y:318});
+ },
+ t=>{ // 3
+  const cam=1+.03*p(t,0,6),z=fadeOut(t,5.55);
+  const mv=eio(p(t,1.25,.8));
+  words($('s3h'),t,.1,5.5,{y:mix(0,-400,mv),s:mix(1,.56,mv)*cam});
+  const u=spring(p(t,1.45,1.2)),tl=eio(p(t,1.45,1.3));
+  S($('s3ui'),{x:150*cam,y:mix(560,30,u)*cam,rx:mix(38,0,tl),s:cam*(1-.05*z),o:clamp(u*3)*(1-z),b:z*20});
+  const ph=spring(p(t,2.25,1.1));
+  S($('s3ph'),{x:mix(-1100,-560,ph)*cam,y:40*cam,r:mix(-16,-6,ph),s:cam,o:clamp(ph*3)*(1-z),b:z*20});
+  const h=eo(p(t,3.2,.45));
+  $('s3hl').style.opacity=h*(.75+.25*Math.cos((t-3.2)*5));$('s3hl').style.transform=`scale(${mix(1.08,1,h)})`;
+  const tg=spring(p(t,3.85,1));
+  S($('s3tag'),{x:-560*cam,y:-215*cam,s:mix(.4,1,tg)*cam,o:clamp(tg*2)*(1-z),b:(1-clamp(tg*2))*12+z*20,r:-4});
+  words($('s3r'),t,2.0,5.5,{y:440});
+ },
+ t=>{ // 4
+  words($('s4a'),t,.15,1.2,{y:-20,s:1+.03*p(t,0,1.6)});
+  const w=eio(p(t,1.45,.5)),z=fadeOut(t,3.0);
+  S($('s4b'),{y:-20,s:1+.025*p(t,1.4,2),o:1-z,b:z*18});
+  $('s4box').style.clipPath=`inset(0 ${100-100*w}% 0 0 round 10px)`;
+  const d=spring(p(t,1.95,.9));
+  for(const id of['s4d1','s4d2'])$(id).style.transform=`scale(${d})`;
+  words($('s4bt'),t,1.55,99,{});$('s4bt').style.transform='none';
+  words($('s4r'),t,2.0,3.0,{y:170});
+ },
+ t=>{ // 5
+  $('s5g').style.transform=`scale(${1+.04*p(t,0,6.4)})`;
+  const col=eio(p(t,3.9,.5)),cs=1-.8*col,co=1-col,cb=col*22;
+  const a=spring(p(t,.2,1.2));
+  S($('s5t'),{x:mix(-260,0,col),y:mix(mix(380,-70,a),0,col),r:mix(5,0,a),s:cs,o:clamp(a*3)*co,b:cb});
+  const txt='Екінші тармақ дәптердің соңғы жолында жазылған. Фотоны қайта қарап беріңізші.';
+  const n=Math.round(txt.length*p(t,.8,2.4));
+  $('s5type').textContent=txt.slice(0,n)+(t<3.4&&Math.floor(t*2.2)%2===0?'|':'');
+  $('s5cnt').textContent=n+'/1000';
+  const ph=spring(p(t,.6,1.2));
+  S($('s5ph'),{x:mix(mix(1100,470,ph),0,col),y:mix(-80,0,col),r:mix(18,7,ph),s:cs,o:clamp(ph*3)*co,b:cb});
+  const ok=spring(p(t,1.4,.9));$('s5ok').style.transform=`scale(${ok})`;
+  const bt=spring(p(t,1.0,1.1)),press=t>3.45?1-.08*Math.sin(Math.PI*p(t,3.45,.22)):1;
+  S($('s5btn'),{x:mix(-260,0,col),y:mix(mix(420,180,bt),0,col),s:cs*press,o:clamp(bt*3)*co,b:cb});
+  const rp=eo(p(t,3.5,.7));S($('s5rip'),{x:-260,y:180,s:1+.5*rp,o:t>3.5?(1-rp)*.8:0});
+  const pl=spring(p(t,4.3,1.2)),z=fadeOut(t,6.0);
+  S($('s5pill'),{y:-40,s:mix(.3,1,pl)*(1-.1*z),o:clamp(pl*2)*(1-z),b:(1-clamp(pl*2))*16+z*18});
+  $('s5dot').style.transform=`scale(${1+.25*Math.max(0,Math.sin((t-4.3)*6))})`;
+  words($('s5k1'),t,.5,3.75,{y:390});words($('s5r1'),t,.8,3.75,{y:452});
+  words($('s5k2'),t,4.6,6.0,{y:130});words($('s5r2'),t,4.85,6.0,{y:192});
+ },
+ t=>{ // 6
+  const z=fadeOut(t,5.15);
+  words($('s6k'),t,.15,5.1,{y:-420});words($('s6r'),t,.45,5.1,{y:-358});
+  const a=spring(p(t,.3,1.3)),tl=eio(p(t,.3,1.8));
+  S($('s6card'),{y:mix(500,60,a),rx:mix(26,5,tl)-2*p(t,2,3),ry:mix(-24,-7,tl)+9*p(t,2,3.4),s:mix(.85,1,a)*(1-.04*z),o:clamp(a*3)*(1-z),b:z*22});
+  document.querySelectorAll('.s6i').forEach((el,i)=>{const k=eo(p(t,.9+i*.14,.7));el.style.opacity=k;el.style.transform=`translateY(${(1-k)*22}px)`;el.style.filter=k<1?`blur(${(1-k)*10}px)`:'none';});
+  const roll=eio(p(t,2.55,.55));$('s6roll').style.transform=`translateY(${-152*roll}px)`;
+  const pr=t>3.65?1-.07*Math.sin(Math.PI*p(t,3.65,.22)):1;$('s6ok').style.transform=`scale(${pr})`;
+  const g=eo(p(t,3.8,.5));$('s6glow').style.opacity=g*(.8+.2*Math.cos((t-3.8)*4));
+ },
+ t=>{ // 7
+  const n=spring(p(t,.15,1.2)),gone=eio(p(t,1.5,.45));
+  S($('s7n'),{y:mix(mix(-760,-10,n),0,gone),s:1-.75*gone,o:(1-gone),b:gone*20});
+  const c=spring(p(t,1.75,1.1)),z=fadeOut(t,3.6),beat=1+.07*Math.sin(Math.PI*p(t,2.5,.25));
+  S($('s7chk'),{y:-60,s:c*beat*(1-.1*z),o:clamp(c*3)*(1-z),b:z*18});
+  const gl=p(t,1.95,.9);S($('s7glow'),{y:-60,s:.8+1.2*gl,o:t>1.95?(1-gl)*.9:0});
+  words($('s7w'),t,2.05,3.6,{y:130});words($('s7r'),t,2.4,3.6,{y:210});
+ },
+ t=>{ // 8
+  const s=1+.02*p(t,0,2.8);
+  words($('s8a'),t,.1,2.55,{y:-90,s});words($('s8b'),t,.75,2.55,{y:40,s});words($('s8r'),t,1.35,2.55,{y:160,s});
+  const l=eo(p(t,2.9,1.1));S($('s8logo'),{y:-50,s:mix(1.1,1,l)+.015*p(t,3.5,1.1),o:l,b:(1-l)*18});
+  words($('s8t'),t,3.35,99,{y:120});words($('s8t2'),t,3.6,99,{y:176});
+ },
+];
+
+window.seek=time=>{
+  const i=Math.min(scenes.length-1,T.findLastIndex(s=>time>=s));
+  document.querySelectorAll('.scene').forEach((el,j)=>el.style.display=j===i?'block':'none');
+  scenes[i](time-T[i]);
+};
+// sound cues (absolute seconds); synthesised by render.mjs
+const typeStart=T[4]+.8, typing=Array.from({length:30},(_,i)=>[typeStart+i*.08+(i%3)*.012,'type']);
+window.film={FPS,DURATION,sfx:[
+ [.25,'air'],
+ [T[1]+.15,'pop'],[T[1]+2.3,'tick'],[T[1]+2.55,'swish'],[T[1]+3.0,'pop'],
+ [T[2]+.1,'air'],[T[2]+1.45,'whoosh'],[T[2]+2.25,'swish'],[T[2]+3.2,'tick'],[T[2]+3.85,'pop'],
+ [T[3]+.15,'air'],[T[3]+1.45,'swish'],[T[3]+1.95,'tick'],
+ [T[4]+.2,'whoosh'],[T[4]+.6,'swish'],[T[4]+1.0,'pop'],[T[4]+1.4,'tick'],...typing,[T[4]+3.45,'click'],[T[4]+3.9,'whoosh'],[T[4]+4.3,'pop'],
+ [T[5]+.3,'whoosh'],[T[5]+2.55,'tick'],[T[5]+3.65,'click'],[T[5]+3.8,'chime'],
+ [T[6]+.15,'whoosh'],[T[6]+.4,'ding'],[T[6]+1.5,'swish'],[T[6]+1.75,'chime'],
+ [T[7]+.1,'air'],[T[7]+.75,'air'],[T[7]+2.9,'swell'],
+]};
+window.ready=Promise.all([document.fonts.ready,...[...document.images].map(i=>i.complete?0:new Promise(r=>i.onload=r))]);
+seek(0);
+</script>
+</html>

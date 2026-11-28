@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Fictional handwritten homework page. ?v=<variant>&mode=flat|photo. Caveat font: SIL OFL 1.1 (package/LICENSE). -->
+<style>
+@font-face{font-family:Hand;font-weight:400;src:url(package/files/caveat-cyrillic-ext-400-normal.woff2),url(package/files/caveat-cyrillic-400-normal.woff2),url(package/files/caveat-latin-400-normal.woff2),url(package/files/caveat-latin-ext-400-normal.woff2)}
+@font-face{font-family:Hand;font-weight:400;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;src:url(package/files/caveat-cyrillic-400-normal.woff2)}
+@font-face{font-family:Hand;font-weight:400;unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;src:url(package/files/caveat-cyrillic-ext-400-normal.woff2)}
+@font-face{font-family:Hand;font-weight:400;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;src:url(package/files/caveat-latin-400-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+html,body{background:#2b2724}
+.scene{position:relative;width:900px;height:1200px;overflow:hidden;
+  background:radial-gradient(120% 90% at 30% 20%,#8a7a68,#5b4d40 60%,#3a312a)}
+.page{position:relative;width:600px;height:800px;background-color:#fbfaf6;overflow:hidden;
+  background-image:linear-gradient(#b9c6dc66 1px,transparent 1px),linear-gradient(90deg,#b9c6dc66 1px,transparent 1px);
+  background-size:20px 20px;background-position:-1px 9px}
+.page::after{content:'';position:absolute;top:0;bottom:0;right:40px;width:1.5px;background:#e58a8a99}
+.scene .page{position:absolute;left:150px;top:200px;transform:perspective(1800px) rotateX(9deg) rotateZ(-2.4deg) scale(1.22);
+  transform-origin:50% 40%;box-shadow:0 30px 60px #0007,0 6px 14px #0005}
+.light{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(90% 70% at 25% 15%,#fff3 0,#fff0 55%),linear-gradient(160deg,#0000 40%,#0004);mix-blend-mode:multiply}
+.glare{position:absolute;inset:0;pointer-events:none;background:radial-gradient(30% 22% at 62% 38%,#fffd,#fff0)}
+.noise{position:absolute;inset:0;opacity:.13;mix-blend-mode:multiply}
+.ink{position:absolute;inset:0;font-family:Hand;color:#1d3a8f;font-size:27px;line-height:40px}
+.ln{position:absolute;white-space:nowrap}
+.ch{display:inline-block}
+.fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.72em;line-height:1;margin:0 2px}
+.fr i{font-style:normal;border-top:1.6px solid currentColor;padding-top:1px}
+.br{display:inline-block;font-size:2.6em;line-height:0;vertical-align:-.28em;transform:scaleX(.6);margin-right:-4px}
+.box{position:absolute;border:2px solid #1d3a8f;border-radius:6px 10px 5px 9px}
+.st{text-decoration:line-through;text-decoration-thickness:2px}
+.mk{position:absolute;color:#c22;font-family:Hand;font-size:30px}
+</style>
+<body>
+<div id="root"></div>
+<script>
+const q=new URLSearchParams(location.search),V=q.get('v')||'correct',PHOTO=q.get('mode')==='photo';
+let seed=[...V].reduce((a,c)=>a*31+c.charCodeAt(0),7)>>>0;
+const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+// line = [col, row, text]; text: [a|b] fraction, { brace, ~word~ strike. Grid cell = 20px.
+const TASK=[[2,1,'№7. Теңдеулер жүйесін шешіңіз:'],[3,3,'{ cos x · cos y = [3|4]'],[4,4.6,'sin x · sin y = [1|4]']];
+const STEP1=[[2,7,'1) Қосамыз:  cos(x − y) = [3|4] + [1|4] = 1'],[4,8.8,'x − y = 2πk,  k ∈ Z']];
+const L={
+ correct:[...TASK,...STEP1,
+  [2,11,'2) Азайтамыз:  cos(x + y) = [3|4] − [1|4] = [1|2]'],[4,12.8,'x + y = ±[π|3] + 2πn,  n ∈ Z'],
+  [2,15,'3) Қосып, 2-ге бөлеміз:'],[4,16.8,'x = ±[π|6] + πk + πn'],[4,18.6,'y = ±[π|6] − πk + πn'],
+  [2,21.5,'Жауабы:  x = ±[π|6] + π(k + n),'],[7,23.3,'y = ±[π|6] + π(n − k)']],
+ wrong:[...TASK,...STEP1,
+  [2,11,'2) Азайтамыз:  cos(x + y) = [3|4] − [1|4] = −[1|2]'],[4,12.8,'x + y = ±[2π|3] + 2πn,  n ∈ Z'],
+  [2,15,'3) Қосып, 2-ге бөлеміз:'],[4,16.8,'x = ±[π|3] + πk + πn'],[4,18.6,'y = ±[π|3] − πk + πn'],
+  [2,21.5,'Жауабы:  x = ±[π|3] + π(k + n),'],[7,23.3,'y = ±[π|3] + π(n − k)']],
+ appeal:[...TASK,...STEP1,
+  [2,11,'2) Азайтамыз:  cos(x + y) = [3|4] − [1|4] = [1|2]'],[4,12.8,'x + y = [π|3] + 2πn'],
+  [2,15,'3) x = [π|6] + πk + πn'],[3.3,16.8,'y = [π|6] − πk + πn'],
+  [2,19,'Жауабы: x = [π|6] + π(k+n), y = [π|6] + π(n−k)'],
+  [1.4,36.4,'(−) тармағы: x+y = −[π|3]+2πn ⇒ x = −[π|6]+πk+πn, y = −[π|6]−πk+πn']],
+ blank:[[2,1,'№4.'],[2,3,'~cos 2x = ~']],
+ other:[[2,1,'№3. Тізбектің жалпы кедергісі мен ток күші'],[3,3,'R₁ = 4 Ом,  R₂ = 6 Ом,  U = 12 В'],
+  [3,5.5,'R = R₁ + R₂ = 4 + 6 = 10 Ом'],[3,7.5,'I = [U|R] = [12|10] = 1,2 А'],[2,10.5,'Жауабы: R = 10 Ом,  I = 1,2 А']],
+};
+L.blurry=L.correct;
+const BOX={correct:[36,420,330,90],wrong:[36,420,330,90],other:[36,206,330,40]};
+const lines=L[V]||L.correct;
+const fit=V==='appeal'?{36.4:20}:{};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const jit=s=>[...s].map(c=>c===' '?' ':`<span class="ch" style="transform:translateY(${(rnd()-.5)*2.2}px) rotate(${(rnd()-.5)*5}deg)">${esc(c)}</span>`).join('');
+function render(t){
+  return t.replace(/~([^~]*)~/g,(m,a)=>`\u0001${a}\u0002`).split(/(\[[^\]]+\]|\{|\u0001|\u0002)/).map(p=>{
+    if(p==='{')return '<span class="br">{</span>';
+    if(p==='\u0001')return '<span class="st">';
+    if(p==='\u0002')return '</span>';
+    const f=p.match(/^\[([^|]+)\|([^\]]+)\]$/);
+    return f?`<span class="fr"><span>${jit(f[1])}</span><i>${jit(f[2])}</i></span>`:jit(p);
+  }).join('');
+}
+let ink=lines.map(([c,r,t])=>`<div class="ln" style="left:${c*20+(rnd()-.5)*4}px;top:${r*20+(rnd()-.5)*3}px;transform:rotate(${(rnd()-.5)*1.2}deg)${fit[r]?`;font-size:${fit[r]}px`:''}">${render(t)}</div>`).join('');
+const b=BOX[V];if(b)ink+=`<div class="box" style="left:${b[0]}px;top:${b[1]}px;width:${b[2]}px;height:${b[3]}px;transform:rotate(-.6deg)"></div>`;
+const noise=`<svg class="noise" width="100%" height="100%"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .4  0 0 0 .9 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`;
+const page=`<div class="page"><div class="ink">${ink}</div>${PHOTO?noise+'<div class="light"></div>':''}</div>`;
+document.getElementById('root').innerHTML=PHOTO?`<div class="scene">${page}${noise}${V==='blurry'?'<div class="glare"></div>':''}</div>`:page;
+if(V==='blurry')document.querySelector('.scene,.page').style.filter='blur(3.2px) brightness(.8) contrast(.85)';
+document.fonts.ready.then(()=>document.body.dataset.ready='1');
+</script>

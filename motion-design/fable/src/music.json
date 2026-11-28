@@ -1,0 +1,7 @@
+{
+  "file": "assets/music.mp3",
+  "bpm": 130,
+  "firstBeatSec": 0.232,
+  "segments": [[0, 4], [0, 4], [4, 8], [8, 20], [48, 52]],
+  "filmBars": 25.5
+}
