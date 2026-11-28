@@ -12,6 +12,7 @@
 | `fable/` | Remotion-проект ролика, который делал Fable 5.2 (47 с, 60 fps, 1080p): сцены, UI, саунд-пайплайн, рендер с motion blur |
 | `remotion/` | Мой ролик: Remotion + Three.js, настоящий 3D iPhone (42.5 с) |
 | `source/` | Ранние генераторы (canvas/HTML), захват живого Angular-демо через puppeteer, рисунки задач, тетрадь |
+| `sounds/` | Все звуки: кандидаты Mixkit, набор из ролика Fable, звуки из референсов (см. `sounds/README.md`) |
 | `skills/` | Скиллы ECC (MIT), которые давали Fable: motion-foundations, motion-patterns, motion-advanced, remotion-video-creation |
 
 ## Главные уроки
@@ -66,6 +67,6 @@ node scripts/audio-ref.mjs src/music-in-your-eyes.json public/mix-iye.wav   # DR
 
 ## Чего здесь нет
 
-- `public/` и `assets/` (скриншоты ИИ-отчётов, плитки стены, тетрадь, звуки), готовые видео `out/*.mp4`, музыка — медиа и/или без права распространения.
-  Звуки Mixkit перекачиваются по ID из `notes/SFX-CANDIDATES.md`.
+- `public/` (скриншоты ИИ-отчётов, плитки стены, тетрадь), готовые видео `out/*.mp4`, музыка.
+  Звуки лежат в `sounds/` (см. `sounds/README.md`).
 - Копии кода платформы JUZ40 (`work/live-*`) — это код другого проекта. Демо-фикстуры (`source/live/*.ts`) лежат здесь, они вымышленные.
