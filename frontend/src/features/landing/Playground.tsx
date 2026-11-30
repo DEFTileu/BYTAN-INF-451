@@ -60,19 +60,19 @@ export function Playground() {
               Nothing before 10:30
             </Wish>
           </div>
-          <dl aria-hidden="true" className="m-0 grid grid-cols-3 gap-4 border-t border-line pt-6">
+          <div aria-hidden="true" className="grid grid-cols-3 gap-4 border-t border-line pt-6">
             {numbers.map((n) => (
               <div key={n.label} className="flex flex-col gap-1">
-                <dd
+                <b
                   key={n.value}
-                  className="anim-swap m-0 origin-left font-display text-[30px] leading-none font-medium sm:text-[40px]"
+                  className="anim-swap origin-left font-display text-[30px] leading-none font-medium sm:text-[40px]"
                 >
                   {n.value}
-                </dd>
-                <dt className="text-[13px] text-fg-muted sm:text-sm">{n.label}</dt>
+                </b>
+                <span className="text-[13px] text-fg-muted sm:text-sm">{n.label}</span>
               </div>
             ))}
-          </dl>
+          </div>
           <p aria-live="polite" className="sr-only">
             {numbers.map((n) => `${n.value} ${n.label}`).join(', ')}
           </p>

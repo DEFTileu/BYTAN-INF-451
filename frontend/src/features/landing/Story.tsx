@@ -76,8 +76,8 @@ const STATUS: Status[] = [
 
 /**
  * The `[data-step]` box under a horizontal line across the viewport, `line` being its distance
- * from the top as a share of the viewport height. The boxes sit edge to edge, so one is always
- * under the line while the story is on screen.
+ * from the top as a share of the viewport height. While the line is between two boxes the step
+ * keeps its last value.
  */
 function useActiveStep(container: RefObject<HTMLElement | null>, line: number) {
   const [step, setStep] = useState(0)
@@ -217,7 +217,8 @@ export function Story() {
           </div>
         </div>
 
-        <div className="sticky top-14 z-10 -mx-4 border-b border-line-2 bg-surface px-4 py-3 sm:-mx-6 sm:px-6 lg:static lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+        {/* Pinned on a phone only when the screen is tall enough to leave room for the text. */}
+        <div className="top-14 z-10 -mx-4 border-b border-line-2 bg-surface px-4 py-3 sm:-mx-6 sm:px-6 max-lg:[@media(min-height:640px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
           <div className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100svh-3.5rem)] lg:items-center">
             <PlanCard step={step} />
           </div>
@@ -235,15 +236,18 @@ export function Story() {
                 data-step={n}
                 data-reached={step >= n}
                 className={cn(
-                  'group flex flex-col gap-5 transition-opacity duration-500',
-                  step === n ? 'opacity-100' : 'opacity-35',
+                  'group flex flex-col gap-5',
                   n === STEPS.length ? 'pb-[30svh]' : 'pb-[42svh] lg:pb-[58svh]',
                 )}
               >
                 <h2 className="font-display text-[26px] leading-[1.12] font-medium sm:text-[38px]">
                   {item.title}
                 </h2>
-                {item.body && <p className="max-w-[32rem] text-fg-2 sm:text-[17px]">{item.body}</p>}
+                {item.body && (
+                  <p className={cn(REVEAL, 'max-w-[32rem] text-fg-2 sm:text-[17px]')}>
+                    {item.body}
+                  </p>
+                )}
                 {item.chat && (
                   <div className="flex max-w-[32rem] flex-col gap-3.5">
                     {item.chat.map((line, i) => (
