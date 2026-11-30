@@ -133,8 +133,9 @@
   font-weight: 400;
   line-height: 1;
   letter-spacing: 0.14em;
-  /* Fraunces redraws its letters per optical size. Pinned to the size of the lockup this lands on
-     (`.brand-wordmark`, 18px), so the scaled-down copy and the real one are the same drawing. */
+  /* Fraunces redraws its letters per optical size. Pinned to the optical size of the lockup this
+     lands on (`BrandWord` in components/ui/BrandMark.tsx), so the scaled-down copy and the real one
+     are the same drawing. */
   font-variation-settings: 'opsz' 18;
   color: var(--color-intro-fg);
   transform-origin: 0 0;

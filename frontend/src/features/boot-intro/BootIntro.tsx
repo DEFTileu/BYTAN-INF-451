@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { BootIntroPlayer } from '@/features/boot-intro/BootIntroPlayer'
 
@@ -19,6 +19,10 @@ function opensOnDemo() {
 export function BootIntro() {
   const [done, setDone] = useState(opensOnDemo)
   const finish = useCallback(() => setDone(true), [])
+  // Entrances that would play unseen under the overlay wait for this (index.css, `.boot-wait`).
+  useEffect(() => {
+    if (done) document.documentElement.dataset.boot = 'done'
+  }, [done])
 
   if (done) return null
   return <BootIntroPlayer onDone={finish} />

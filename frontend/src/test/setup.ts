@@ -87,5 +87,17 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = function scrollIntoView() {}
 }
 
+/** No layout means no `IntersectionObserver` either. Here nothing ever intersects. */
+if (typeof window.IntersectionObserver === 'undefined') {
+  window.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  } as unknown as typeof IntersectionObserver
+}
+
 /** The assistant page defaults to the browser language; the page tests were written for Russian. */
 Object.defineProperty(navigator, 'languages', { configurable: true, value: ['ru-RU'] })
