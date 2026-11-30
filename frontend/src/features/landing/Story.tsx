@@ -1,129 +1,23 @@
 import type { CSSProperties } from 'react'
 
-import { Icon, type IconName } from '@/components/icons/Icon'
-import { BrandMark } from '@/components/ui/BrandMark'
+import { Icon } from '@/components/icons/Icon'
 import { useMediaQuery } from '@/features/workspace/useMediaQuery'
 import { cn } from '@/lib/cn'
 
 import { FOCUS, StartLink } from './StartLink'
+import { StepPanel } from './StepPanel'
 import { Week } from './Week'
 import { storyLayout } from './sampleWeek'
+import { BY_HAND, STEPS, frame, stepAt, stepEnd } from './storySteps'
 import { useCrossing } from './useCrossing'
+import { usePlayback } from './usePlayback'
 
-type Line =
-  | { from: 'you'; text: string }
-  | {
-      from: 'bytan'
-      text: string
-      rows?: { code: string; title: string; state: string; ok: boolean }[]
-    }
+/** The last tick of each step, the hero first: it has nothing to play. */
+const ENDS = [0, ...STEPS.map(stepEnd)]
 
-const STEPS: { title: string; body?: string; chat?: Line[] }[] = [
-  {
-    title: 'Registration week, done by hand',
-    body: 'You pick sections one by one. Two of them land on the same Tuesday slot, and one course is a grey row with no reason given.',
-  },
-  {
-    title: 'Ask why a course is locked',
-    chat: [
-      { from: 'you', text: 'Why can’t I take Machine Learning?' },
-      {
-        from: 'bytan',
-        text: 'INF 395 needs MAT 271 Probability, and it is not in your transcript yet.',
-        rows: [
-          { code: 'MAT 271', title: 'Probability', state: 'Missing', ok: false },
-          { code: 'INF 251', title: 'Data Structures', state: 'Passed, B', ok: true },
-        ],
-      },
-      { from: 'you', text: 'Swap it for Probability then.' },
-    ],
-  },
-  {
-    title: 'Let it find the clashes',
-    chat: [
-      { from: 'you', text: 'Build me a timetable without clashes.' },
-      {
-        from: 'bytan',
-        text: 'Databases and Computer Networks both sat on Tuesday at 10:30. I moved the Networks lecture to Thursday. Nothing overlaps now.',
-      },
-    ],
-  },
-  {
-    title: 'Say what kind of week you want',
-    chat: [
-      { from: 'you', text: 'Keep Friday free. Nothing before 10:30.' },
-      { from: 'bytan', text: 'Done. Friday is empty and every day starts at 10:30 or later.' },
-    ],
-  },
-  {
-    title: 'Save it, then register yourself',
-    body: 'Compare the variants, save the one you like and export it as an image. Then enroll in the SDU portal on your own. BYTAN never does that step for you.',
-  },
-]
-
-type Status = { icon: IconName; look: string; text: string }
-const PROBLEM = 'bg-danger-bg text-danger-ink'
-const SOLVED = 'bg-success-bg text-success'
-const BY_HAND: Status = { icon: 'alert', look: PROBLEM, text: 'One clash, one locked course' }
-/** What the plan card says under the week at each step, hero first. */
-const STATUS: Status[] = [
-  BY_HAND,
-  BY_HAND,
-  { icon: 'alert', look: PROBLEM, text: 'One clash left on Tuesday' },
-  { icon: 'check', look: SOLVED, text: 'No clashes' },
-  { icon: 'check', look: SOLVED, text: 'No clashes, Friday free, first class 10:30' },
-  { icon: 'check', look: 'bg-c1-bg text-c1-ink', text: 'Saved. You enroll in SDU yourself.' },
-]
-
-const REVEAL =
-  'translate-y-3 opacity-0 transition-[opacity,translate] duration-500 ease-out group-data-[reached=true]:translate-y-0 group-data-[reached=true]:opacity-100'
-
-function ChatLine({ line, index }: { line: Line; index: number }) {
-  const style = { transitionDelay: `${150 + index * 350}ms` }
-  if (line.from === 'you') {
-    return (
-      <p
-        style={style}
-        className={cn(
-          REVEAL,
-          'max-w-[85%] self-end rounded-[14px_14px_4px_14px] bg-muted px-3.5 py-2.5',
-        )}
-      >
-        {line.text}
-      </p>
-    )
-  }
-  return (
-    <div style={style} className={cn(REVEAL, 'flex gap-3')}>
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand">
-        <BrandMark className="h-auto w-[19px]" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5">
-        <p>{line.text}</p>
-        {line.rows && (
-          <ul className="m-0 flex list-none flex-col rounded-[10px] border border-line p-0 text-sm">
-            {line.rows.map((row) => (
-              <li
-                key={row.code}
-                className="flex justify-between gap-3 border-b border-line-2 px-3 py-2 last:border-b-0"
-              >
-                <span>
-                  <b className="font-semibold">{row.code}</b> {row.title}
-                </span>
-                <span className={cn('font-medium', row.ok ? 'text-success' : 'text-danger')}>
-                  {row.state}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function PlanCard({ step }: { step: number }) {
-  const status = STATUS[step] ?? BY_HAND
+/** The sample week after `played` steps of the story. */
+function PlanCard({ played }: { played: number }) {
+  const status = STEPS[played - 1]?.status ?? BY_HAND
   return (
     <div
       aria-hidden="true"
@@ -133,7 +27,7 @@ function PlanCard({ step }: { step: number }) {
         <b className="text-[13px] font-semibold sm:text-[15px]">Fall semester</b>
         <span className="text-[11px] text-fg-muted sm:text-xs">Sample data</span>
       </div>
-      <Week layout={storyLayout(step)} />
+      <Week layout={storyLayout(played)} />
       <div
         className={cn(
           'mt-2.5 flex min-h-9 items-center rounded-lg px-3 text-xs font-medium transition-colors duration-500 sm:mt-4 sm:text-[13px]',
@@ -244,7 +138,12 @@ function Backdrop({ className }: { className: string }) {
 export function Story() {
   // Below the desktop layout the plan card sits above the text, so the text is read lower down.
   const line = useMediaQuery('(min-width: 1024px)') ? 55 : 72
-  const step = Number(useCrossing('[data-step]', line)?.dataset.step ?? 0)
+  const target = Number(useCrossing('[data-step]', line)?.dataset.step ?? 0)
+  const at = usePlayback(target, ENDS, useMediaQuery('(prefers-reduced-motion: reduce)'))
+  // The hero shows the first step's title waiting; nothing of it has played yet.
+  const playing = stepAt(at.step)
+  const tick = at.step === 0 ? 0 : at.tick
+  const finished = frame(playing, tick).done
 
   return (
     <section id="top" className="boot-wait relative bg-surface">
@@ -302,59 +201,54 @@ export function Story() {
             <div
               className={cn(
                 'absolute -inset-6 -z-10 hidden rounded-[48px] bg-intro-glow/35 blur-3xl transition-opacity duration-700 lg:block',
-                step > 0 && 'opacity-0',
+                target > 0 && 'opacity-0',
               )}
             />
             <div
               className={cn(
                 'transition-transform duration-700 ease-out',
-                step === 0 && 'lg:[transform:perspective(1400px)_rotateY(-10deg)_rotateX(4deg)]',
+                target === 0 && 'lg:[transform:perspective(1400px)_rotateY(-10deg)_rotateX(4deg)]',
               )}
             >
-              <PlanCard step={step} />
+              {/* The week changes only once the reply has finished. */}
+              <PlanCard played={finished ? at.step : Math.max(at.step - 1, 0)} />
             </div>
           </div>
         </div>
 
+        {/* Each empty box is one step's worth of scrolling, and a scroll comes to rest on it. The
+            panel stays pinned over them and plays the step the visitor has reached. */}
         <div
           id="how"
-          className="flex scroll-mt-[28rem] flex-col pt-10 lg:col-start-1 lg:row-start-2 lg:scroll-mt-24 lg:pt-24"
+          className="grid scroll-mt-[50svh] pt-8 lg:col-start-1 lg:row-start-2 lg:scroll-mt-[30svh] lg:pt-16"
         >
-          {STEPS.map((item, index) => {
-            const n = index + 1
-            return (
-              <article
+          <div className="[grid-area:1/1]">
+            {STEPS.map((item, index) => (
+              <div
                 key={item.title}
-                data-step={n}
-                data-reached={step >= n}
-                className={cn(
-                  'group flex flex-col gap-5',
-                  n === STEPS.length ? 'pb-[30svh]' : 'pb-[42svh] lg:pb-[58svh]',
-                )}
-              >
-                <h2 className="font-landing text-[22px] leading-[1.18] font-medium tracking-[-0.03em] sm:text-[30px]">
-                  {item.title}
-                </h2>
-                {item.body && (
-                  <p className={cn(REVEAL, 'max-w-[32rem] text-fg-2 sm:text-[17px]')}>
-                    {item.body}
-                  </p>
-                )}
-                {item.chat && (
-                  <div className="flex max-w-[32rem] flex-col gap-3.5">
-                    {item.chat.map((line, i) => (
-                      <ChatLine key={line.text} line={line} index={i} />
-                    ))}
-                  </div>
-                )}
-                {n === STEPS.length && (
-                  <div>
-                    <StartLink />
-                  </div>
-                )}
-              </article>
-            )
-          })}
+                data-step={index + 1}
+                className="h-[70svh] snap-start snap-always scroll-mt-[50svh] last:h-svh lg:scroll-mt-[30svh]"
+              />
+            ))}
+          </div>
+          <div className="sticky top-20 flex flex-col gap-5 self-start pb-6 [grid-area:1/1] max-sm:[@media(min-height:640px)]:top-[27.5rem] sm:max-lg:[@media(min-height:760px)]:top-[31rem] lg:top-[max(5.5rem,calc(50svh-15rem))]">
+            <StepPanel step={playing} tick={tick} />
+            {at.step === STEPS.length && finished && (
+              <div className="anim-rise">
+                <StartLink />
+              </div>
+            )}
+          </div>
+          <ol className="sr-only">
+            {STEPS.map((item) => (
+              <li key={item.title}>
+                <h2>{item.title}</h2>
+                {item.body && <p>{item.body}</p>}
+                {item.you && <p>Student: {item.you}</p>}
+                {item.bytan && <p>BYTAN: {item.bytan}</p>}
+              </li>
+            ))}
+          </ol>
         </div>
       </div>
     </section>

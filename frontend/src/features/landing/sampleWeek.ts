@@ -70,7 +70,15 @@ const LATE_START: Layout = {
 }
 const BOTH_WISHES: Layout = { ...LATE_START, netP: [0, 4], dbP: [1, 4] }
 
-const STORY_LAYOUTS: Layout[] = [BY_HAND, BY_HAND, SWAPPED, NO_CLASH, BOTH_WISHES, BOTH_WISHES]
+const STORY_LAYOUTS: Layout[] = [
+  BY_HAND,
+  BY_HAND,
+  BY_HAND,
+  SWAPPED,
+  NO_CLASH,
+  BOTH_WISHES,
+  BOTH_WISHES,
+]
 
 /** The week at each step of the scroll story, hero first. */
 export const storyLayout = (step: number): Layout => STORY_LAYOUTS[step] ?? BY_HAND

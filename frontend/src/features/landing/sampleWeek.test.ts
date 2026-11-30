@@ -14,13 +14,13 @@ import {
 describe('landing sample week', () => {
   it('starts with the one clash the story talks about and ends without any', () => {
     expect(clashes(storyLayout(0))).toEqual([['dbN', 'netN']])
-    expect(clashes(storyLayout(2))).toEqual([['dbN', 'netN']])
-    for (let step = 3; step < STORY_STEPS; step++) expect(clashes(storyLayout(step))).toEqual([])
+    expect(clashes(storyLayout(3))).toEqual([['dbN', 'netN']])
+    for (let step = 4; step < STORY_STEPS; step++) expect(clashes(storyLayout(step))).toEqual([])
   })
 
-  it('swaps the locked course out after the second step', () => {
-    expect(storyLayout(1).mlN).toBeDefined()
-    for (let step = 2; step < STORY_STEPS; step++) {
+  it('swaps the locked course out at the third step', () => {
+    expect(storyLayout(2).mlN).toBeDefined()
+    for (let step = 3; step < STORY_STEPS; step++) {
       expect(storyLayout(step).mlN).toBeUndefined()
       expect(storyLayout(step).prN).toBeDefined()
     }

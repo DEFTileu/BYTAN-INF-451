@@ -326,6 +326,12 @@ body {
   mask-image: radial-gradient(ellipse 85% 75% at 60% 35%, black, transparent 78%);
 }
 
+/* Landing story: a scroll comes to rest on a step (`snap-start` in Story.tsx) rather than flying
+   past it. Proximity, so the rest of the page scrolls freely. */
+html:has([data-step]) {
+  scroll-snap-type: y proximity;
+}
+
 /* Landing page: motion scrubbed by the scroll position. A browser without scroll timelines, or a
    visitor who asked for less motion, gets the same page standing still. */
 @media (prefers-reduced-motion: no-preference) {
