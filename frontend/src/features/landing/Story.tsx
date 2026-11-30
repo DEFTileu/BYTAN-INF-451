@@ -173,7 +173,7 @@ function PlanCard({ step }: { step: number }) {
 /** The hero and the scroll story: a conversation on the left, the week it changes pinned beside it. */
 export function Story() {
   const root = useRef<HTMLDivElement>(null)
-  // On a phone the plan card is pinned to the top, so the text is read in the lower half.
+  // Below the desktop layout the plan card sits above the text, so the text is read lower down.
   const step = useActiveStep(root, useMediaQuery('(min-width: 1024px)') ? 55 : 72)
 
   return (
@@ -217,8 +217,8 @@ export function Story() {
           </div>
         </div>
 
-        {/* Pinned on a phone only when the screen is tall enough to leave room for the text. */}
-        <div className="top-14 z-10 -mx-4 border-b border-line-2 bg-surface px-4 py-3 sm:-mx-6 sm:px-6 max-lg:[@media(min-height:640px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+        {/* Pinned below the desktop layout only when the screen is tall enough to leave room for the text. */}
+        <div className="top-14 z-10 -mx-4 border-b border-line-2 bg-surface px-4 py-3 sm:-mx-6 sm:px-6 max-sm:[@media(min-height:640px)]:sticky sm:max-lg:[@media(min-height:760px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
           <div className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100svh-3.5rem)] lg:items-center">
             <PlanCard step={step} />
           </div>
