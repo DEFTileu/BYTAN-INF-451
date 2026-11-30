@@ -21,7 +21,7 @@ export function Week({ layout }: { layout: Layout }) {
   const { freeDays } = weekFacts(layout)
 
   return (
-    <div className="grid grid-cols-[auto_1fr] gap-x-1.5 text-[10px] [--rh:28px] sm:gap-x-2 sm:text-[11px] sm:[--rh:36px] lg:[--rh:clamp(34px,5.4svh,46px)]">
+    <div className="grid grid-cols-[auto_1fr] gap-x-1.5 text-[10px] [--rh:26px] sm:gap-x-2 sm:text-[11px] sm:[--rh:36px] lg:[--rh:clamp(34px,5.4svh,46px)]">
       <div />
       <div className="grid grid-cols-5 pb-1.5 text-center font-medium text-fg-muted">
         {DAYS.map((day) => (

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 
 import { Icon } from '@/components/icons/Icon'
 import { useMediaQuery } from '@/features/workspace/useMediaQuery'
@@ -15,15 +15,17 @@ import { usePlayback } from './usePlayback'
 /** The last tick of each step, the hero first: it has nothing to play. */
 const ENDS = [0, ...STEPS.map(stepEnd)]
 
+// Both are memoised: the playback re-renders the story on every tick, and neither changes with it.
+
 /** The sample week after `played` steps of the story. */
-function PlanCard({ played }: { played: number }) {
+const PlanCard = memo(function PlanCard({ played }: { played: number }) {
   const status = STEPS[played - 1]?.status ?? BY_HAND
   return (
     <div
       aria-hidden="true"
       className="w-full rounded-2xl border border-line bg-surface p-3 sm:p-5 lg:shadow-[0_24px_64px_rgba(23,20,31,0.18)]"
     >
-      <div className="mb-2.5 flex items-baseline justify-between gap-3 sm:mb-4">
+      <div className="mb-4 hidden items-baseline justify-between gap-3 sm:flex">
         <b className="text-[13px] font-semibold sm:text-[15px]">Fall semester</b>
         <span className="text-[11px] text-fg-muted sm:text-xs">Sample data</span>
       </div>
@@ -41,7 +43,7 @@ function PlanCard({ played }: { played: number }) {
       </div>
     </div>
   )
-}
+})
 
 // A coil whose loops shrink until the line runs straight: x = a·θ − b·sin θ, y = −b·cos θ, with
 // b fading to nothing. It loops while b·dθ outruns a.
@@ -68,7 +70,7 @@ const TANGLE = [
 
 const after = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
 
-function Headline() {
+const Headline = memo(function Headline() {
   return (
     <h1
       aria-label="Registration week, untangled."
@@ -123,7 +125,7 @@ function Headline() {
       </span>
     </h1>
   )
-}
+})
 
 function Backdrop({ className }: { className: string }) {
   return (
@@ -231,7 +233,7 @@ export function Story() {
               />
             ))}
           </div>
-          <div className="sticky top-20 flex flex-col gap-5 self-start pb-6 [grid-area:1/1] max-sm:[@media(min-height:640px)]:top-[27.5rem] sm:max-lg:[@media(min-height:760px)]:top-[31rem] lg:top-[max(5.5rem,calc(50svh-15rem))]">
+          <div className="sticky top-20 flex flex-col gap-5 self-start pb-2 [grid-area:1/1] max-sm:[@media(min-height:640px)]:top-[24.5rem] sm:pb-6 sm:max-lg:[@media(min-height:760px)]:top-[31rem] lg:top-[max(5.5rem,calc(50svh-15rem))]">
             <StepPanel step={playing} tick={tick} />
             {at.step === STEPS.length && finished && (
               <div className="anim-rise">

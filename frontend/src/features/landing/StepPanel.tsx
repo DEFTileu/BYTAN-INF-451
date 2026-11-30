@@ -55,7 +55,7 @@ export function StepPanel({ step, tick }: { step: Step; tick: number }) {
                 )}
                 {step.rows && at.answered && (
                   // Left out on a short phone, where the pinned week leaves too little room.
-                  <ul className="anim-rise m-0 flex list-none flex-col rounded-[10px] border border-line p-0 text-sm max-sm:[@media(max-height:739px)]:hidden">
+                  <ul className="anim-rise m-0 flex list-none flex-col rounded-[10px] border border-line p-0 text-sm max-sm:[@media(max-height:699px)]:hidden">
                     {step.rows.map((row) => (
                       <li
                         key={row.code}

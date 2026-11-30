@@ -63,8 +63,7 @@ export const STEPS: Step[] = [
   {
     title: 'Save it, then register yourself',
     you: 'Save this one.',
-    bytan:
-      'Saved. Take the section list to the SDU portal and enroll there yourself. I never do that step for you.',
+    bytan: 'Saved. You enroll in the SDU portal yourself; I never do it for you.',
     status: {
       icon: 'check',
       look: 'bg-c1-bg text-c1-ink',
