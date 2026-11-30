@@ -252,14 +252,14 @@ export function Story() {
             <Headline />
             <div className="mt-8 flex flex-col gap-6 lg:mt-10 lg:max-w-[30rem]">
               <p
-                style={after(900)}
+                style={after(450)}
                 className="hero-rise text-[17px] text-intro-line sm:text-[19px]"
               >
                 BYTAN reads your SDU record, explains why a course is locked and builds a timetable
                 with no clashes. You register in the SDU portal yourself.
               </p>
               <div
-                style={after(1050)}
+                style={after(550)}
                 className="hero-rise flex flex-wrap items-center gap-x-6 gap-y-4"
               >
                 <StartLink onDark />
@@ -276,7 +276,7 @@ export function Story() {
                   </span>
                 </a>
               </div>
-              <p style={after(1150)} className="hero-rise text-sm text-intro-line">
+              <p style={after(650)} className="hero-rise text-sm text-intro-line">
                 Sign in with your SDU Platform account
               </p>
             </div>
@@ -288,7 +288,7 @@ export function Story() {
             headline that runs across both columns. */}
         <div className="top-0 z-10 -mx-4 border-b border-line-2 bg-surface px-4 pt-[4.5rem] pb-3 sm:-mx-6 sm:px-6 max-sm:[@media(min-height:640px)]:sticky sm:max-lg:[@media(min-height:760px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pt-[calc(10.5rem+2*var(--hero-fs))] lg:pb-0">
           <div
-            style={after(1000)}
+            style={after(600)}
             className="hero-rise relative lg:sticky lg:top-[max(5.5rem,calc(50svh-15rem))]"
           >
             <div
