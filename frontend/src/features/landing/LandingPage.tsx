@@ -1,17 +1,11 @@
 import { Icon } from '@/components/icons/Icon'
-import { BrandMark } from '@/components/ui/BrandMark'
 import { CHECK_PATH, LOOP_PATH, MARK_VIEW_BOX, WAVE_PATH } from '@/features/boot-intro/markPaths'
 import { cn } from '@/lib/cn'
 
+import { Nav } from './Nav'
 import { Playground } from './Playground'
 import { FOCUS, StartLink } from './StartLink'
 import { Story } from './Story'
-
-const NAV = [
-  { href: '#how', label: 'How it works' },
-  { href: '#try', label: 'Try it' },
-  { href: '#faq', label: 'FAQ' },
-]
 
 const PROMISES = [
   'No automatic registration',
@@ -35,46 +29,13 @@ const FAQ = [
   { q: 'Which languages does it speak?', a: 'English, Russian and Kazakh.' },
 ]
 
-const HEADING = 'font-display text-[26px] leading-[1.12] font-medium sm:text-[38px]'
+const HEADING =
+  'font-landing text-[22px] leading-[1.18] font-medium tracking-[-0.03em] sm:text-[30px]'
 
 export function LandingPage() {
   return (
     <div className="leading-[1.6] bg-surface text-fg">
-      <header className="sticky top-0 z-20 bg-brand text-intro-fg">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
-          <a
-            href="#top"
-            className={cn(
-              'flex items-center gap-2.5 rounded-md no-underline focus-visible:outline-intro-check',
-              FOCUS,
-            )}
-          >
-            <BrandMark data-bi="tMark" className="h-[22px]" />
-            <span data-bi="tWord" className="font-display text-xl font-medium">
-              BYTAN
-            </span>
-          </a>
-          <nav aria-label="Main" className="hidden items-center gap-x-7 text-[15px] sm:flex">
-            {NAV.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'rounded-md text-intro-line hover:text-intro-fg focus-visible:outline-intro-check',
-                  FOCUS,
-                )}
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-          <StartLink compact onDark />
-        </div>
-        <div
-          aria-hidden="true"
-          className="scroll-progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-intro-check"
-        />
-      </header>
+      <Nav />
 
       <main>
         <Story />
@@ -101,7 +62,7 @@ export function LandingPage() {
 
         <section
           id="faq"
-          className="mx-auto flex max-w-[800px] scroll-mt-14 flex-col gap-6 px-4 pb-16 sm:px-6 sm:pb-24"
+          className="mx-auto flex max-w-[800px] scroll-mt-24 flex-col gap-6 px-4 pb-16 sm:px-6 sm:pb-24"
         >
           <h2 className={HEADING}>Questions</h2>
           <div className="flex flex-col border-t border-line">
@@ -143,7 +104,7 @@ export function LandingPage() {
               </g>
               <path className="scroll-pop fill-intro-check" d={CHECK_PATH} />
             </svg>
-            <h2 className="font-display text-[34px] leading-[1.05] font-medium tracking-[-0.01em] sm:text-[56px]">
+            <h2 className="font-landing text-[28px] leading-[1.08] font-semibold tracking-[-0.04em] sm:text-[48px]">
               Ready for registration week?
             </h2>
             <StartLink onDark />

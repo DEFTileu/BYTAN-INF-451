@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { CSSProperties } from 'react'
 
 import { Icon, type IconName } from '@/components/icons/Icon'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn'
 import { FOCUS, StartLink } from './StartLink'
 import { Week } from './Week'
 import { storyLayout } from './sampleWeek'
+import { useCrossing } from './useCrossing'
 
 type Line =
   | { from: 'you'; text: string }
@@ -73,28 +74,6 @@ const STATUS: Status[] = [
   { icon: 'check', look: SOLVED, text: 'No clashes, Friday free, first class 10:30' },
   { icon: 'check', look: 'bg-c1-bg text-c1-ink', text: 'Saved. You enroll in SDU yourself.' },
 ]
-
-/**
- * The `[data-step]` box under a horizontal line across the viewport, `line` being its distance
- * from the top as a share of the viewport height. While the line is between two boxes the step
- * keeps its last value.
- */
-function useActiveStep(container: RefObject<HTMLElement | null>, line: number) {
-  const [step, setStep] = useState(0)
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setStep(Number((entry.target as HTMLElement).dataset.step))
-        }
-      },
-      { rootMargin: `-${line}% 0px -${100 - line}% 0px` },
-    )
-    container.current?.querySelectorAll('[data-step]').forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [container, line])
-  return step
-}
 
 const REVEAL =
   'translate-y-3 opacity-0 transition-[opacity,translate] duration-500 ease-out group-data-[reached=true]:translate-y-0 group-data-[reached=true]:opacity-100'
@@ -170,63 +149,168 @@ function PlanCard({ step }: { step: number }) {
   )
 }
 
+// A coil whose loops shrink until the line runs straight: x = a·θ − b·sin θ, y = −b·cos θ, with
+// b fading to nothing. It loops while b·dθ outruns a.
+const COIL = Array.from({ length: 321 }, (_, i) => {
+  const t = i / 320
+  const theta = t * Math.PI * 18
+  const b = 38 * Math.max(0, 1 - t / 0.8) ** 1.4
+  return `${(40 + t * 500 - b * Math.sin(theta)).toFixed(1)},${(50 - b * Math.cos(theta)).toFixed(1)}`
+}).join(' ')
+
+/** Where each letter of "untangled." starts before it settles: x, y in px and a turn in degrees. */
+const TANGLE = [
+  [-14, 18, -24],
+  [10, -22, 16],
+  [-8, 14, 30],
+  [16, 10, -18],
+  [-12, -16, 22],
+  [8, 20, -28],
+  [-16, -8, 14],
+  [12, -18, -20],
+  [-6, 16, 26],
+  [10, -10, -14],
+]
+
+const after = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
+
+function Headline() {
+  return (
+    <h1
+      aria-label="Registration week, untangled."
+      className="font-landing text-(length:--hero-fs) leading-none font-semibold tracking-[-0.04em] [word-spacing:0.14em] lg:w-[calc(205%+3.5rem)]"
+    >
+      <span aria-hidden="true" className="hero-rise block lg:whitespace-nowrap">
+        Registration week,
+      </span>
+      <span aria-hidden="true" className="flex flex-wrap items-center gap-x-[0.25em]">
+        <span className="whitespace-nowrap">
+          {[...'untangled.'].map((letter, i) => {
+            const [x, y, turn] = TANGLE[i] ?? [0, 0, 0]
+            return (
+              <span
+                key={i}
+                className="hero-letter"
+                style={
+                  {
+                    '--tx': `${x}px`,
+                    '--ty': `${y}px`,
+                    '--tr': `${turn}deg`,
+                    ...after(350 + i * 45),
+                  } as CSSProperties
+                }
+              >
+                {letter}
+              </span>
+            )
+          })}
+        </span>
+        <svg
+          viewBox="0 0 600 100"
+          preserveAspectRatio="xMinYMid meet"
+          fill="none"
+          strokeWidth={8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-[0.9em] min-w-[220px] flex-1 [filter:drop-shadow(0_0_10px_var(--color-intro-glow))]"
+        >
+          <polyline
+            points={COIL}
+            pathLength={1}
+            style={after(700)}
+            className="hero-coil stroke-intro-tip-mid"
+          />
+          <polyline
+            points="552,52 568,68 596,30"
+            style={after(2300)}
+            className="hero-pop stroke-intro-check"
+          />
+        </svg>
+      </span>
+    </h1>
+  )
+}
+
 /** The hero and the scroll story: a conversation on the left, the week it changes pinned beside it. */
 export function Story() {
-  const root = useRef<HTMLDivElement>(null)
   // Below the desktop layout the plan card sits above the text, so the text is read lower down.
-  const step = useActiveStep(root, useMediaQuery('(min-width: 1024px)') ? 55 : 72)
+  const line = useMediaQuery('(min-width: 1024px)') ? 55 : 72
+  const step = Number(useCrossing('[data-step]', line)?.dataset.step ?? 0)
 
   return (
-    <section id="top" className="relative bg-surface">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 hidden h-[calc(100svh-3.5rem)] bg-brand lg:block"
-      />
-      <div
-        ref={root}
-        className="relative mx-auto grid max-w-[1200px] px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-x-14"
-      >
+    <section id="top" className="boot-wait relative bg-surface">
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-svh overflow-hidden bg-brand">
+        <div className="hero-glow absolute -inset-[10%]" />
+        <div className="hero-grid absolute inset-0" />
+      </div>
+      <div className="relative mx-auto grid max-w-[1200px] px-4 [--hero-fs:clamp(2.125rem,10.2vw,4rem)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-x-14 lg:[--hero-fs:clamp(3.5rem,7.1vw,5.5rem)]">
         <div
           data-step={0}
-          className="-mx-4 flex flex-col justify-center bg-brand px-4 py-14 text-intro-fg sm:-mx-6 sm:px-6 lg:col-start-1 lg:row-start-1 lg:mx-0 lg:h-[calc(100svh-3.5rem)] lg:bg-transparent lg:px-0 lg:py-0"
+          className="flex h-svh flex-col justify-center pt-16 text-intro-fg lg:col-start-1 lg:row-start-1 lg:justify-start lg:pt-32"
         >
-          <div className="scroll-exit flex flex-col gap-6">
-            <h1 className="font-display text-[44px] leading-[0.98] font-medium tracking-[-0.02em] sm:text-[64px] xl:text-[80px]">
-              Registration week, untangled.
-            </h1>
-            <p className="max-w-[30rem] text-[17px] text-intro-line sm:text-[19px]">
-              BYTAN reads your SDU record, explains why a course is locked and builds a timetable
-              with no clashes. You register in the SDU portal yourself.
-            </p>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-              <StartLink onDark />
-              <a
-                href="#how"
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md font-medium text-intro-fg focus-visible:outline-intro-check',
-                  FOCUS,
-                )}
+          <div className="scroll-exit flex flex-col">
+            <Headline />
+            <div className="mt-8 flex flex-col gap-6 lg:mt-10 lg:max-w-[30rem]">
+              <p
+                style={after(900)}
+                className="hero-rise text-[17px] text-intro-line sm:text-[19px]"
               >
-                See how it works
-                <span className="anim-bob inline-flex">
-                  <Icon name="chevron" size={18} className="rotate-90" />
-                </span>
-              </a>
+                BYTAN reads your SDU record, explains why a course is locked and builds a timetable
+                with no clashes. You register in the SDU portal yourself.
+              </p>
+              <div
+                style={after(1050)}
+                className="hero-rise flex flex-wrap items-center gap-x-6 gap-y-4"
+              >
+                <StartLink onDark />
+                <a
+                  href="#how"
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md font-medium text-intro-fg focus-visible:outline-intro-check',
+                    FOCUS,
+                  )}
+                >
+                  See how it works
+                  <span className="anim-bob inline-flex">
+                    <Icon name="chevron" size={18} className="rotate-90" />
+                  </span>
+                </a>
+              </div>
+              <p style={after(1150)} className="hero-rise text-sm text-intro-line">
+                Sign in with your SDU Platform account
+              </p>
             </div>
-            <p className="text-sm text-intro-line">Sign in with your SDU Platform account</p>
           </div>
         </div>
 
-        {/* Pinned below the desktop layout only when the screen is tall enough to leave room for the text. */}
-        <div className="top-14 z-10 -mx-4 border-b border-line-2 bg-surface px-4 py-3 sm:-mx-6 sm:px-6 max-sm:[@media(min-height:640px)]:sticky sm:max-lg:[@media(min-height:760px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
-          <div className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100svh-3.5rem)] lg:items-center">
-            <PlanCard step={step} />
+        {/* Pinned below the desktop layout only when the screen is tall enough to leave room for the
+            text. The top padding keeps the card clear of the floating nav, and on desktop of the
+            headline that runs across both columns. */}
+        <div className="top-0 z-10 -mx-4 border-b border-line-2 bg-surface px-4 pt-[4.5rem] pb-3 sm:-mx-6 sm:px-6 max-sm:[@media(min-height:640px)]:sticky sm:max-lg:[@media(min-height:760px)]:sticky lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pt-[calc(10.5rem+2*var(--hero-fs))] lg:pb-0">
+          <div
+            style={after(1000)}
+            className="hero-rise relative lg:sticky lg:top-[max(5.5rem,calc(50svh-15rem))]"
+          >
+            <div
+              className={cn(
+                'absolute -inset-6 -z-10 hidden rounded-[48px] bg-intro-glow/35 blur-3xl transition-opacity duration-700 lg:block',
+                step > 0 && 'opacity-0',
+              )}
+            />
+            <div
+              className={cn(
+                'transition-transform duration-700 ease-out',
+                step === 0 && 'lg:[transform:perspective(1400px)_rotateY(-10deg)_rotateX(4deg)]',
+              )}
+            >
+              <PlanCard step={step} />
+            </div>
           </div>
         </div>
 
         <div
           id="how"
-          className="flex scroll-mt-[26rem] flex-col pt-10 lg:col-start-1 lg:row-start-2 lg:scroll-mt-14 lg:pt-24"
+          className="flex scroll-mt-[28rem] flex-col pt-10 lg:col-start-1 lg:row-start-2 lg:scroll-mt-24 lg:pt-24"
         >
           {STEPS.map((item, index) => {
             const n = index + 1
@@ -240,7 +324,7 @@ export function Story() {
                   n === STEPS.length ? 'pb-[30svh]' : 'pb-[42svh] lg:pb-[58svh]',
                 )}
               >
-                <h2 className="font-display text-[26px] leading-[1.12] font-medium sm:text-[38px]">
+                <h2 className="font-landing text-[22px] leading-[1.18] font-medium tracking-[-0.03em] sm:text-[30px]">
                   {item.title}
                 </h2>
                 {item.body && (

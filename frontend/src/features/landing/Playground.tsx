@@ -42,10 +42,10 @@ export function Playground() {
   ]
 
   return (
-    <section id="try" className="scroll-mt-14 border-y border-line-2 bg-bg">
+    <section id="try" className="scroll-mt-20 border-y border-line-2 bg-bg">
       <div className="mx-auto grid max-w-[1200px] items-center gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-x-14">
         <div className="flex flex-col gap-6">
-          <h2 className="font-display text-[26px] leading-[1.12] font-medium sm:text-[38px]">
+          <h2 className="font-landing text-[22px] leading-[1.18] font-medium tracking-[-0.03em] sm:text-[30px]">
             Now you try
           </h2>
           <p className="max-w-[32rem] text-fg-2 sm:text-[17px]">
@@ -65,7 +65,7 @@ export function Playground() {
               <div key={n.label} className="flex flex-col gap-1">
                 <b
                   key={n.value}
-                  className="anim-swap origin-left font-display text-[30px] leading-none font-medium sm:text-[40px]"
+                  className="anim-swap origin-left font-landing text-[26px] leading-none font-medium tracking-[-0.03em] sm:text-[34px]"
                 >
                   {n.value}
                 </b>

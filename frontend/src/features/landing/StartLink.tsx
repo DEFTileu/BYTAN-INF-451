@@ -13,11 +13,11 @@ export function StartLink({ compact, onDark }: { compact?: boolean; onDark?: boo
       to={LOGIN_PATH}
       className={cn(
         'press inline-flex items-center gap-2 font-medium text-white',
-        compact ? 'h-10 rounded-[10px] px-4 text-[15px]' : 'h-[52px] rounded-xl px-6',
+        compact ? 'h-10 rounded-full px-4 text-[15px]' : 'h-[52px] rounded-full px-7',
         FOCUS,
         // The brand background is the same in both themes, so the button on it is too.
         onDark
-          ? 'bg-intro-mark hover:bg-intro-glow focus-visible:outline-intro-check'
+          ? 'bg-intro-mark shadow-[0_0_40px_-8px_var(--color-intro-glow)] hover:bg-intro-glow focus-visible:outline-intro-check'
           : 'bg-accent hover:bg-accent-hover focus-visible:outline-accent',
       )}
     >
