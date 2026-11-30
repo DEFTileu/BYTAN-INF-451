@@ -7,6 +7,9 @@ import { Icon } from '@/components/icons/Icon'
 import { BrandMark, BrandWord } from '@/components/ui/BrandMark'
 import { Button, Segmented } from '@/components/ui/primitives'
 import { clearNotice, readNotice } from '@/features/auth/notice'
+import { Backdrop } from '@/features/landing/Backdrop'
+import { PlanCard } from '@/features/landing/PlanCard'
+import { useMediaQuery } from '@/features/workspace/useMediaQuery'
 import { cn } from '@/lib/cn'
 import { LOGIN_PATH, REGISTER_PATH } from '@/routes/paths'
 
@@ -26,6 +29,28 @@ const TABS: { id: Mode; label: string }[] = [
   { id: 'login', label: 'Sign in' },
 ]
 
+const SDU_FACTS = [
+  'You enter your password on SDU Platform. BYTAN never sees it.',
+  'Access is read-only: your study plan and transcript.',
+  'Nothing is ever submitted to the registration portal for you.',
+]
+
+/** The story steps the sample week on the brand panel walks through, and how long each stays. */
+const DEMO = [0, 3, 4, 5, 6]
+const DEMO_MS = 2800
+
+/** Cycles the sample week through `DEMO`; stands on the finished week for reduced motion. */
+function useDemoStep() {
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    if (still) return
+    const id = window.setInterval(() => setIndex((i) => (i + 1) % DEMO.length), DEMO_MS)
+    return () => window.clearInterval(id)
+  }, [still])
+  return (still ? DEMO.at(-1) : DEMO[index]) ?? 0
+}
+
 function validate(email: string, password: string, register: boolean): string | null {
   if (!EMAIL.test(email.trim())) return 'Enter a valid email address.'
   if (!password) return 'Enter your password.'
@@ -44,46 +69,39 @@ export function AuthPage({ mode }: { mode: Mode }) {
   // Email accounts use demo data; SDU sign-in connects the real student account.
   const email = methods.data?.email === true
   const register = mode === 'register'
+  const demo = useDemoStep()
   if (register && methods.data && !email) return <Navigate to={LOGIN_PATH} replace />
   return (
     <div className="flex min-h-dvh flex-col bg-surface font-sans text-[15px] leading-normal text-fg lg:flex-row">
-      <aside className="flex flex-col justify-between gap-12 bg-brand px-6 py-6 text-intro-fg lg:flex-1 lg:px-14 lg:py-10">
+      <aside className="boot-wait relative isolate flex flex-col gap-8 overflow-hidden px-6 py-6 text-intro-fg lg:flex-[1.1] lg:justify-between lg:px-14 lg:py-8">
+        <Backdrop className="inset-0 -z-10" />
         <Link
           to="/"
           className={cn(
-            'flex items-center gap-2.5 self-start rounded-md no-underline text-intro-fg',
-            FOCUS,
+            'flex items-center gap-2.5 self-start rounded-md no-underline text-intro-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-intro-check',
           )}
         >
           <BrandMark data-bi="tMark" className="h-6" />
           <BrandWord className="text-[21px]" />
         </Link>
-        <div className="hidden max-w-[460px] flex-col gap-7 lg:flex">
-          <h2 className="font-display text-[44px] leading-[1.1] font-medium">
+        <div className="flex max-w-[540px] flex-col gap-6">
+          <h2 className="font-landing text-[24px] leading-[1.1] font-semibold tracking-[-0.04em] sm:text-[32px] lg:text-[40px]">
             Your semester, without the clashes.
           </h2>
-          <ul className="m-0 flex list-none flex-col gap-2.5 rounded-2xl border border-white/15 bg-white/[0.06] p-[18px] text-sm">
-            {[
-              'INF351 · prerequisites met',
-              '4 courses · 21 of 21 credits',
-              'Timetable · no conflicts',
-            ].map((line) => (
-              <li key={line} className="flex items-center gap-2.5">
-                <Icon name="check" size={16} className="text-intro-check" />
-                {line}
-              </li>
-            ))}
-          </ul>
+          <div className="relative hidden lg:block">
+            <div className="absolute -inset-6 -z-10 rounded-[48px] bg-intro-glow/30 blur-3xl" />
+            <PlanCard played={demo} />
+          </div>
         </div>
         <p className="hidden text-[13px] text-intro-line lg:block">
-          BYTAN never registers for you. You enroll in the SDU portal yourself.
+          The week above is sample data. Yours comes from your SDU record.
         </p>
       </aside>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="anim-rise flex w-full max-w-[400px] flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <h1 className="font-display text-[26px] leading-[1.2] font-medium sm:text-[32px]">
+            <h1 className="font-landing text-[24px] leading-[1.15] font-semibold tracking-[-0.03em] sm:text-[30px]">
               {register ? 'Create your account' : email ? 'Welcome back' : 'Sign in to BYTAN'}
             </h1>
             <p className="text-fg-muted">
@@ -91,7 +109,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 ? 'Create a demo account to plan with sample courses and student data.'
                 : email
                   ? 'Pick up your plan where you left it.'
-                  : 'Use your SDU Platform account. BYTAN reads your study plan and grades.'}
+                  : 'Use your SDU Platform account. BYTAN builds your plan from your own record.'}
             </p>
           </div>
           {email && (
@@ -158,7 +176,7 @@ function AuthForm({ mode, email: withEmail }: { mode: Mode; email: boolean }) {
             <a
               href="/api/auth/sdu/start"
               className={cn(
-                'press flex h-[52px] items-center justify-center gap-2 rounded-xl bg-brand font-medium text-white hover:opacity-90',
+                'press flex h-[52px] items-center justify-center gap-2 rounded-xl bg-intro-mark font-medium text-white shadow-[0_0_40px_-8px_var(--color-intro-glow)] hover:bg-intro-glow',
                 FOCUS,
               )}
             >
@@ -179,6 +197,17 @@ function AuthForm({ mode, email: withEmail }: { mode: Mode; email: boolean }) {
             </div>
           )}
         </>
+      )}
+
+      {methods.data?.sdu && !withEmail && (
+        <ul className="m-0 flex list-none flex-col gap-3 border-t border-line p-0 pt-6 text-sm text-fg-2">
+          {SDU_FACTS.map((fact) => (
+            <li key={fact} className="flex gap-2.5">
+              <Icon name="check" size={16} className="mt-0.5 text-success" />
+              {fact}
+            </li>
+          ))}
+        </ul>
       )}
 
       {withEmail && (

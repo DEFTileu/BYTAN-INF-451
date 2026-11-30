@@ -4,47 +4,18 @@ import { Icon } from '@/components/icons/Icon'
 import { useMediaQuery } from '@/features/workspace/useMediaQuery'
 import { cn } from '@/lib/cn'
 
+import { Backdrop } from './Backdrop'
+import { PlanCard } from './PlanCard'
 import { FOCUS, StartLink } from './StartLink'
 import { StepPanel } from './StepPanel'
-import { Week } from './Week'
-import { storyLayout } from './sampleWeek'
-import { BY_HAND, STEPS, frame, stepAt, stepEnd } from './storySteps'
+import { STEPS, frame, stepAt, stepEnd } from './storySteps'
 import { useCrossing } from './useCrossing'
 import { usePlayback } from './usePlayback'
 
 /** The last tick of each step, the hero first: it has nothing to play. */
 const ENDS = [0, ...STEPS.map(stepEnd)]
 
-// Both are memoised: the playback re-renders the story on every tick, and neither changes with it.
-
-/** The sample week after `played` steps of the story. */
-const PlanCard = memo(function PlanCard({ played }: { played: number }) {
-  const status = STEPS[played - 1]?.status ?? BY_HAND
-  return (
-    <div
-      aria-hidden="true"
-      className="w-full rounded-2xl border border-line bg-surface p-3 sm:p-5 lg:shadow-[0_24px_64px_rgba(23,20,31,0.18)]"
-    >
-      <div className="mb-4 hidden items-baseline justify-between gap-3 sm:flex">
-        <b className="text-[13px] font-semibold sm:text-[15px]">Fall semester</b>
-        <span className="text-[11px] text-fg-muted sm:text-xs">Sample data</span>
-      </div>
-      <Week layout={storyLayout(played)} />
-      <div
-        className={cn(
-          'mt-2.5 flex min-h-9 items-center rounded-lg px-3 text-xs font-medium transition-colors duration-500 sm:mt-4 sm:text-[13px]',
-          status.look,
-        )}
-      >
-        <span key={status.text} className="anim-swap flex items-center gap-2">
-          <Icon name={status.icon} size={15} />
-          {status.text}
-        </span>
-      </div>
-    </div>
-  )
-})
-
+// Memoised, as PlanCard is: the playback re-renders the story on every tick.
 // A coil whose loops shrink until the line runs straight: x = a·θ − b·sin θ, y = −b·cos θ, with
 // b fading to nothing. It loops while b·dθ outruns a.
 const COIL = Array.from({ length: 321 }, (_, i) => {
@@ -126,15 +97,6 @@ const Headline = memo(function Headline() {
     </h1>
   )
 })
-
-function Backdrop({ className }: { className: string }) {
-  return (
-    <div aria-hidden="true" className={cn('absolute overflow-hidden bg-brand', className)}>
-      <div className="hero-glow absolute -inset-[10%]" />
-      <div className="hero-grid absolute inset-0" />
-    </div>
-  )
-}
 
 /** The hero and the scroll story: a conversation on the left, the week it changes pinned beside it. */
 export function Story() {

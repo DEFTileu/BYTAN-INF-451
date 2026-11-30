@@ -11,7 +11,7 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* The landing page's headline face. Only that page uses it, so no other screen downloads it. */
+/* The headline face of the public pages (landing, sign-in). The app itself never downloads it. */
 @font-face {
   font-family: 'Unbounded';
   font-style: normal;
