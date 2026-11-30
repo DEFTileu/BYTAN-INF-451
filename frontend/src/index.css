@@ -49,7 +49,23 @@
   --color-danger-bg: #fdecec;
   --color-danger-line: #f3c6c2;
 
-  /* Course tones: fill, stripe, text. Assigned by the order a course appears in the plan. */
+  /* Boot intro (features/boot-intro) — unchanged from the previous design. */
+  --color-intro-bg: #18042f;
+  --color-intro-fg: #f6f3fc;
+  --color-intro-line: #c7bbe2;
+  --color-intro-mark: #773ae2;
+  --color-intro-check: #26c2fa;
+  --color-intro-glow: #8839ef;
+  --color-intro-tip: #f1e9ff;
+  --color-intro-tip-mid: #b78cff;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Course tones: fill, stripe, text. Assigned by the order a course appears in the plan. `static`
+   because lib/tone.ts builds these names at run time, where Tailwind cannot see them in use. */
+@theme static {
   --color-c1-bg: #efe7fd;
   --color-c1: #773ae2;
   --color-c1-ink: #3b1a78;
@@ -65,19 +81,6 @@
   --color-c5-bg: #f1f0f5;
   --color-c5: #6b6778;
   --color-c5-ink: #17141f;
-
-  /* Boot intro (features/boot-intro) — unchanged from the previous design. */
-  --color-intro-bg: #18042f;
-  --color-intro-fg: #f6f3fc;
-  --color-intro-line: #c7bbe2;
-  --color-intro-mark: #773ae2;
-  --color-intro-check: #26c2fa;
-  --color-intro-glow: #8839ef;
-  --color-intro-tip: #f1e9ff;
-  --color-intro-tip-mid: #b78cff;
-
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 :root[data-theme='dark'] {
@@ -221,6 +224,72 @@ body {
 @keyframes draw {
   from {
     stroke-dashoffset: 1;
+  }
+}
+@keyframes bob {
+  50% {
+    transform: translateY(4px);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wipe-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes drift-out {
+  to {
+    opacity: 0.15;
+    transform: translateY(-32px);
+  }
+}
+
+.anim-bob {
+  animation: bob 1.6s ease-in-out infinite;
+}
+
+/* Landing page: motion scrubbed by the scroll position. A browser without scroll timelines, or a
+   visitor who asked for less motion, gets the same page standing still. */
+.scroll-progress {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .scroll-progress {
+      display: block;
+      animation: grow-x linear both;
+      animation-timeline: scroll(root);
+    }
+    .scroll-exit {
+      animation: drift-out linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+    .scroll-scene {
+      view-timeline-name: --scene;
+    }
+    .scroll-draw {
+      animation: wipe-in linear both;
+      animation-timeline: --scene;
+      animation-range: entry 25% entry 85%;
+    }
+    .scroll-pop {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pop-in linear both;
+      animation-timeline: --scene;
+      animation-range: entry 80% entry 100%;
+    }
   }
 }
 
