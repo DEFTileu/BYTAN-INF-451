@@ -15,7 +15,6 @@ import { usePlayback } from './usePlayback'
 /** The last tick of each step, the hero first: it has nothing to play. */
 const ENDS = [0, ...STEPS.map(stepEnd)]
 
-// Memoised, as PlanCard is: the playback re-renders the story on every tick.
 // A coil whose loops shrink until the line runs straight: x = a·θ − b·sin θ, y = −b·cos θ, with
 // b fading to nothing. It loops while b·dθ outruns a.
 const COIL = Array.from({ length: 321 }, (_, i) => {
@@ -41,6 +40,7 @@ const TANGLE = [
 
 const after = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
 
+// Memoised, as PlanCard is: the playback re-renders the story on every tick.
 const Headline = memo(function Headline() {
   return (
     <h1

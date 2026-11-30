@@ -31,7 +31,7 @@ const TABS: { id: Mode; label: string }[] = [
 
 const SDU_FACTS = [
   'You enter your password on SDU Platform. BYTAN never sees it.',
-  'Access is read-only: your study plan and transcript.',
+  'Access is read-only: your profile, study plan and transcript.',
   'Nothing is ever submitted to the registration portal for you.',
 ]
 
@@ -39,9 +39,13 @@ const SDU_FACTS = [
 const DEMO = [0, 3, 4, 5, 6]
 const DEMO_MS = 2800
 
-/** Cycles the sample week through `DEMO`; stands on the finished week for reduced motion. */
+/**
+ * Cycles the sample week through `DEMO`. Stands on the finished week for reduced motion, and below
+ * the desktop layout, where the week is not shown.
+ */
 function useDemoStep() {
-  const still = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const shown = useMediaQuery('(min-width: 1024px)')
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)') || !shown
   const [index, setIndex] = useState(0)
   useEffect(() => {
     if (still) return
