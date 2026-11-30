@@ -43,3 +43,23 @@ export function BrandMark({
     />
   )
 }
+
+/**
+ * The "BYTAN" wordmark beside the mark, drawn exactly as the boot intro draws its own
+ * (`.boot-intro-word` in BootIntro.css). The intro lands that word on this one and swaps them, so
+ * any difference in weight, tracking or line height shows as a snap. Size it with a `text-*` class.
+ */
+export function BrandWord({ className }: { className?: string }) {
+  return (
+    <span
+      data-bi="tWord"
+      // The size class comes first: after `leading-none`, tailwind-merge would drop the line height.
+      className={cn(
+        className,
+        "font-display leading-none font-normal tracking-[0.14em] [font-variation-settings:'opsz'_18]",
+      )}
+    >
+      BYTAN
+    </span>
+  )
+}

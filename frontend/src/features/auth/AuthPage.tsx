@@ -4,7 +4,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api/http'
 import { useSignIn, useSignInMethods } from '@/api/queries'
 import { Icon } from '@/components/icons/Icon'
-import { BrandMark } from '@/components/ui/BrandMark'
+import { BrandMark, BrandWord } from '@/components/ui/BrandMark'
 import { Button, Segmented } from '@/components/ui/primitives'
 import { clearNotice, readNotice } from '@/features/auth/notice'
 import { cn } from '@/lib/cn'
@@ -56,9 +56,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
           )}
         >
           <BrandMark data-bi="tMark" className="h-6" />
-          <span data-bi="tWord" className="font-display text-[21px] font-medium">
-            BYTAN
-          </span>
+          <BrandWord className="text-[21px]" />
         </Link>
         <div className="hidden max-w-[460px] flex-col gap-7 lg:flex">
           <h2 className="font-display text-[44px] leading-[1.1] font-medium">

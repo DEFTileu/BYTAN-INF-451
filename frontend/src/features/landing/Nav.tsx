@@ -1,4 +1,4 @@
-import { BrandMark } from '@/components/ui/BrandMark'
+import { BrandMark, BrandWord } from '@/components/ui/BrandMark'
 import { cn } from '@/lib/cn'
 
 import { FOCUS, StartLink } from './StartLink'
@@ -29,14 +29,7 @@ export function Nav() {
           )}
         >
           <BrandMark data-bi="tMark" className="h-[22px]" />
-          {/* Drawn exactly as the boot intro draws its wordmark (BootIntro.css), which lands here:
-              any difference shows as a snap when the two are swapped. */}
-          <span
-            data-bi="tWord"
-            className="font-display text-xl leading-none font-normal tracking-[0.14em] [font-variation-settings:'opsz'_18]"
-          >
-            BYTAN
-          </span>
+          <BrandWord className="text-xl" />
         </a>
         <nav aria-label="Main" className="hidden items-center gap-1 text-sm sm:flex">
           {LINKS.map((link) => (
