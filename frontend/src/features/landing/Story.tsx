@@ -231,6 +231,15 @@ function Headline() {
   )
 }
 
+function Backdrop({ className }: { className: string }) {
+  return (
+    <div aria-hidden="true" className={cn('absolute overflow-hidden bg-brand', className)}>
+      <div className="hero-glow absolute -inset-[10%]" />
+      <div className="hero-grid absolute inset-0" />
+    </div>
+  )
+}
+
 /** The hero and the scroll story: a conversation on the left, the week it changes pinned beside it. */
 export function Story() {
   // Below the desktop layout the plan card sits above the text, so the text is read lower down.
@@ -239,15 +248,14 @@ export function Story() {
 
   return (
     <section id="top" className="boot-wait relative bg-surface">
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-svh overflow-hidden bg-brand">
-        <div className="hero-glow absolute -inset-[10%]" />
-        <div className="hero-grid absolute inset-0" />
-      </div>
+      <Backdrop className="inset-x-0 top-0 hidden h-svh lg:block" />
       <div className="relative mx-auto grid max-w-[1200px] px-4 [--hero-fs:clamp(2.125rem,10.2vw,4rem)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-x-14 lg:[--hero-fs:clamp(3.5rem,7.1vw,5.5rem)]">
         <div
           data-step={0}
-          className="flex h-svh flex-col justify-center pt-16 text-intro-fg lg:col-start-1 lg:row-start-1 lg:justify-start lg:pt-32"
+          className="relative isolate flex min-h-svh flex-col justify-center pt-24 pb-10 text-intro-fg lg:col-start-1 lg:row-start-1 lg:h-svh lg:justify-start lg:pt-32 lg:pb-0"
         >
+          {/* Below the desktop layout the hero grows with its text, so its backdrop has to as well. */}
+          <Backdrop className="-inset-x-4 inset-y-0 -z-10 sm:-inset-x-6 lg:hidden" />
           <div className="scroll-exit flex flex-col">
             <Headline />
             <div className="mt-8 flex flex-col gap-6 lg:mt-10 lg:max-w-[30rem]">

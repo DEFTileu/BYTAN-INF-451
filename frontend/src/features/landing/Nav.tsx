@@ -29,7 +29,12 @@ export function Nav() {
           )}
         >
           <BrandMark data-bi="tMark" className="h-[22px]" />
-          <span data-bi="tWord" className="font-display text-xl font-medium">
+          {/* Drawn exactly as the boot intro draws its wordmark (BootIntro.css), which lands here:
+              any difference shows as a snap when the two are swapped. */}
+          <span
+            data-bi="tWord"
+            className="font-display text-xl leading-none font-normal tracking-[0.14em] [font-variation-settings:'opsz'_18]"
+          >
             BYTAN
           </span>
         </a>
