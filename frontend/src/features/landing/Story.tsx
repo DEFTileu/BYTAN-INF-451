@@ -218,19 +218,15 @@ export function Story() {
           </div>
         </div>
 
-        {/* Each empty box is one step's worth of scrolling, and a scroll comes to rest on it. The
-            panel stays pinned over them and plays the step the visitor has reached. */}
+        {/* Each empty box is one step's worth of scrolling. The panel stays pinned over them and
+            plays the step the visitor has reached. */}
         <div
           id="how"
           className="grid scroll-mt-[50svh] pt-8 lg:col-start-1 lg:row-start-2 lg:scroll-mt-[30svh] lg:pt-16"
         >
           <div className="[grid-area:1/1]">
             {STEPS.map((item, index) => (
-              <div
-                key={item.title}
-                data-step={index + 1}
-                className="h-[70svh] snap-start snap-always scroll-mt-[50svh] last:h-svh lg:scroll-mt-[30svh]"
-              />
+              <div key={item.title} data-step={index + 1} className="h-[70svh] last:h-svh" />
             ))}
           </div>
           <div className="sticky top-20 flex flex-col gap-5 self-start pb-2 [grid-area:1/1] max-sm:[@media(min-height:640px)]:top-[24.5rem] sm:pb-6 sm:max-lg:[@media(min-height:760px)]:top-[31rem] lg:top-[max(5.5rem,calc(50svh-15rem))]">
