@@ -203,7 +203,13 @@ def _inline(schema: dict[str, Any]) -> dict[str, Any]:
             if options and len(options) == 2 and {"type": "null"} in options:
                 rest = {k: v for k, v in node.items() if k != "anyOf"}
                 return walk({**next(o for o in options if o != {"type": "null"}), **rest})
-            return {k: walk(v) for k, v in node.items() if k not in ("title", "default")}
+            result = {}
+            for key, value in node.items():
+                if key == "properties":
+                    result[key] = {name: walk(field) for name, field in value.items()}
+                elif key not in ("title", "default"):
+                    result[key] = walk(value)
+            return result
         if isinstance(node, list):
             return [walk(v) for v in node]
         return node
@@ -445,14 +451,6 @@ def _plan_course(view: PlanView, code: str):
     return next((c for c in view.courses if c.code == code), None)
 
 
-def _course_status(ts: TurnState, view: PlanView, code: str) -> str:
-    pc = _plan_course(view, code)
-    if pc:
-        return pc.status
-    found = _lookup(ts, code)
-    return _status(found) if found else "no_data"
-
-
 def _refs(refs) -> list[dict[str, str]]:
     return [{"code": r.code, "title": r.title} for r in refs]
 
@@ -516,8 +514,8 @@ def _search_pool(ts: TurnState, view: PlanView, scope: str) -> dict[str, dict[st
 
 
 @tool(FindCoursesIn, "Find courses by code or title (titles are English). Use it to turn a name into a code, also for "
-                     "'add X'; never guess a code. When several courses match, ask the student with "
-                     "ask_question(purpose=clarify) and labels copied from the matches.")
+                     "'add X'; never guess a code. For ambiguous names, point to the server's course picker when the plan "
+                     "has not changed this turn.")
 def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
     view = ts.view or ts.current_view()
     pool = _search_pool(ts, view, args.scope)
@@ -530,8 +528,14 @@ def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
     planned = {c.code for c in view.courses}
     hits.sort(key=lambda c: (c["code"] not in planned, q not in c["code"].casefold(), c["code"]))
     source, out = f"c{len(ts.calls) + 1}", []
-    for c in hits[:8]:
-        status = _course_status(ts, view, c["code"])
+    shown = hits[:8]
+    statuses = {c.code: c.status for c in reversed(view.courses)}  # the first entry of a code wins
+    unplanned = [c["code"] for c in shown if c["code"] not in statuses]
+    if unplanned:
+        found = ts.service.courses(ts.term_id, unplanned)
+        statuses.update({code: _status(f) if f else "no_data" for code, f in found.items()})
+    for c in shown:
+        status = statuses[c["code"]]
         ts.facts.course(c["code"], source, title=c["title"], credits=c["credits"], verdict=VERDICT_OF_STATUS[status])
         out.append({**c, "in_plan": c["code"] in planned, "status": status})
     ts.matches = out
@@ -947,9 +951,8 @@ def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
 
 
 @tool(AskQuestionIn, "Ask the student to decide, with buttons. Pick a purpose; the server fills in the options "
-                     "(clarify is the only one where you give 2-4 short labels: copied from find_courses when the "
-                     "student's course name matches several, or the readings of a wish that could mean different "
-                     "constraints). choose_term: any wish to look at or plan another "
+                     "(only clarify takes 2-4 custom labels). After an ambiguous find_courses with no plan edits, "
+                     "the server supplies course choices. choose_term: any wish to look at or plan another "
                      "semester. Not needed for relax (after diagnostics) and pick_section (after get_sections of a "
                      "course in the plan): the server asks those itself.")
 def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:

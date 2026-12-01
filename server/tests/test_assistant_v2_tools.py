@@ -31,7 +31,11 @@ def test_there_are_fourteen_tools_with_flat_schemas():
     for entry in openai_tools():
         text = json.dumps(entry)
         assert "$ref" not in text and "$defs" not in text, "the provider needs one flat schema"
-        assert entry["function"]["parameters"]["type"] == "object"
+        function = entry["function"]
+        schema = function["parameters"]
+        assert schema["type"] == "object"
+        assert set(schema["properties"]) == set(TOOLS[function["name"]].model.model_fields)
+        assert set(schema.get("required", [])) <= schema["properties"].keys()
 
 
 def test_every_result_is_a_status_note_data_envelope(ts):

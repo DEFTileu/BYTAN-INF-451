@@ -209,9 +209,14 @@ class PlanService:
         return list_terms(data.rows, data.today or date.today(), _source(self.account))
 
     def view(self, term_id: str) -> PlanView:
+        view, _ = self.view_with_context(term_id)
+        return view
+
+    def view_with_context(self, term_id: str) -> tuple[PlanView, PlanContext]:
+        """The plan view and the context it was built against, from one read of the plan."""
         opened = self._open(term_id)
         self.db.commit()
-        return build_view(opened.state, opened.ctx, self._clock(), history=opened.history)
+        return build_view(opened.state, opened.ctx, self._clock(), history=opened.history), opened.ctx
 
     def electives(self, term_id: str, slot: str) -> ElectiveOptionsView:
         opened = self._open(term_id)
@@ -229,12 +234,16 @@ class PlanService:
         return opened.ctx
 
     def course(self, term_id: str, code: str) -> CourseFacts:
-        opened = self._open(term_id)
-        self.db.commit()
-        result = course_facts(opened.state, opened.ctx, code)
+        result = self.courses(term_id, [code])[code]
         if result is None:
             raise PlanError(404, "not_found", f"There is no course {code.upper()} in the data")
         return result
+
+    def courses(self, term_id: str, codes: list[str]) -> dict[str, CourseFacts | None]:
+        """`course` for several codes against one read of the plan; None for a code the data does not know."""
+        opened = self._open(term_id)
+        self.db.commit()
+        return {code: course_facts(opened.state, opened.ctx, code) for code in codes}
 
     def sections(self, term_id: str, code: str) -> CourseSections:
         opened = self._open(term_id)

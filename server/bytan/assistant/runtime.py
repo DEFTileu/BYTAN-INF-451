@@ -124,7 +124,9 @@ class TurnState:
         return view
 
     def current_view(self) -> PlanView:
-        return self.set_view(self.service.view(self.term_id))
+        view, ctx = self.service.view_with_context(self.term_id)
+        self._ctx.setdefault(self.term_id, ctx)
+        return self.set_view(view)
 
     def say(self, sentence: str, action: str | None = None) -> None:
         self.sentences.append(sentence)

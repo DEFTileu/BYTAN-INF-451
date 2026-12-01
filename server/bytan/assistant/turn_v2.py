@@ -14,6 +14,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,7 @@ from bytan.schemas import ApiError, PlanView
 
 log = logging.getLogger(__name__)
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system_v2.md").read_text()
+MODEL_TOOLS = openai_tools()
 
 
 # ---------- stored messages ----------
@@ -217,15 +219,15 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
                 env.db.add(user_row)
                 body = SendMessageV2(term_id=body.term_id, text=text)
         if body.text is not None:
-            provider = env.provider or (llm.stream_chat if settings().openrouter_key else None)
             await _in_thread(ts.current_view)
             ts.facts.absorb_text(text)
             done = fallback_v2.is_done(text)  # the «Готово» button, typed: no model, the same path as the click
-            fell_back = provider is None or done or offline_window_answer
+            fell_back = done or offline_window_answer or (env.provider is None and not settings().openrouter_key)
             if not fell_back:
                 path = "text"
-                async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
-                    yield event
+                async with (nullcontext(env.provider) if env.provider is not None else llm.turn_provider()) as provider:
+                    async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
+                        yield event
                 rounds = ts.rounds
                 answer = gate.text
                 fell_back = ts.fallback
@@ -326,7 +328,6 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
     state = context.render_state(ts, view, other)
     messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, *history,
                                       {"role": "user", "content": context.user_content(state, text)}]
-    tools = openai_tools()
     calls_made = 0
     errors: Counter = Counter()
     pending: list[dict[str, Any]] = []
@@ -335,7 +336,7 @@ async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], h
         ts.rounds += 1
         call_usage: dict[str, Any] = {}
         pending = []
-        stream = provider(messages, tools, session_id=ts.chat_id, temperature=cfg.assistant_temperature,
+        stream = provider(messages, MODEL_TOOLS, session_id=ts.chat_id, temperature=cfg.assistant_temperature,
                           max_tokens=cfg.assistant_max_tokens, usage_sink=call_usage)
         text_round = ""
         try:
