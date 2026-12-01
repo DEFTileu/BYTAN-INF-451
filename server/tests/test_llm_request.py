@@ -50,6 +50,25 @@ async def test_request_turns_thinking_off_and_keeps_data_private(openrouter):
 
 
 @pytest.mark.anyio
+async def test_model_rounds_share_a_client_until_the_turn_ends(openrouter, monkeypatch):
+    clients = []
+    create_client = llm.httpx.AsyncClient
+
+    def track(**kwargs):
+        client = create_client(**kwargs)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", track)
+    async with llm.turn_provider() as provider:
+        for _ in range(2):
+            parts = [part async for part in provider([], [], session_id="same-chat")]
+            assert [part["text"] for part in parts] == ["Hi ", "student"]
+        assert len(clients) == 1 and not clients[0].is_closed
+    assert clients[0].is_closed
+
+
+@pytest.mark.anyio
 async def test_usage_is_logged_without_content(openrouter, caplog):
     with caplog.at_level(logging.INFO, logger="bytan.assistant.llm"):
         await collect()

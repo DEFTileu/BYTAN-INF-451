@@ -4,6 +4,8 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, nullcontext
+from functools import partial
 from typing import Any
 
 import httpx
@@ -32,9 +34,17 @@ class LLMError(RuntimeError):
     pass
 
 
+@asynccontextmanager
+async def turn_provider():
+    """Reuse one connection pool for this student's model rounds, including retries."""
+    async with httpx.AsyncClient(timeout=60) as client:
+        yield partial(stream_chat, client=client)
+
+
 async def stream_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                       session_id: str | None = None, *, temperature: float | None = None,
-                      max_tokens: int | None = None, usage_sink: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
+                      client: httpx.AsyncClient | None = None, max_tokens: int | None = None,
+                      usage_sink: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
     """Yields {"type": "text", "text"} parts while streaming, then at most one
     {"type": "tool_calls", "calls": [{"id", "name", "arguments"}]} part. `session_id` (the chat id)
     keeps a chat on one provider so its prompt prefix stays cached. Logs usage, never content.
@@ -54,8 +64,8 @@ async def stream_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]
     headers = {"Authorization": f"Bearer {s.openrouter_key}"}
     calls: dict[int, dict[str, str]] = {}
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            async with client.stream("POST", URL, json=body, headers=headers) as response:
+        async with (nullcontext(client) if client is not None else httpx.AsyncClient(timeout=60)) as http:
+            async with http.stream("POST", URL, json=body, headers=headers) as response:
                 if response.status_code >= 400:
                     # Only the status and OpenRouter's error code: a provider's message can quote the request.
                     try:
