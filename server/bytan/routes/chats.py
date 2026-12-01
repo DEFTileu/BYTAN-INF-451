@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -171,9 +171,10 @@ async def _turn(ws: WebSocket, chat_id: str, who: tuple[str, str], body: SendMes
         return gone not in finished
 
 
-async def _pump_v2(ws: WebSocket, frames: AsyncIterator[Frame]) -> None:
-    async for frame in frames:
-        await ws.send_text(json.dumps(frame.model_dump(mode="json"), ensure_ascii=False))
+async def _pump_v2(ws: WebSocket, frames: AsyncGenerator[Frame, None]) -> None:
+    async with contextlib.aclosing(frames):
+        async for frame in frames:
+            await ws.send_text(json.dumps(frame.model_dump(mode="json"), ensure_ascii=False))
 
 
 def _authorize(db: Session, who: tuple[str, str], chat_id: str) -> AuthContext:

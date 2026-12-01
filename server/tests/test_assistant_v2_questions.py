@@ -82,6 +82,29 @@ def test_s25_several_matches_and_no_question_make_the_server_ask_which_course():
         assert PlanService(db, env.account, env.loader).view("s5").version == 0
 
 
+def test_server_picker_includes_every_course_in_a_short_elective_search():
+    with SessionLocal() as db:
+        env = make_env(db, provider=scripted(
+            {"calls": [{"name": "find_courses", "arguments": {"query": "HUM35"}}]},
+            {"text": "Choose a course."}))
+        frames = run_turn(env, make_chat(db, env), text="Add a HUM35 course")
+        q = events(frames, "question")[0]
+        assert [o["label"].split()[0] for o in q["options"]] == ["HUM351", "HUM352", "HUM353"]
+
+
+def test_explicit_choices_for_a_broad_search_survive_the_default_picker():
+    with SessionLocal() as db:
+        env = make_env(db, provider=scripted(
+            {"calls": [{"name": "find_courses", "arguments": {"query": "INF45"}}]},
+            {"calls": [{"name": "ask_question", "arguments": {
+                "purpose": "clarify", "title": "Which course?", "options": [
+                    {"label": "INF457 Cybersecurity Fundamentals"}, {"label": "INF458 Business Intelligence"}]}}]},
+            {"text": "Choose a course."}))
+        frames = run_turn(env, make_chat(db, env), text="Add an INF45 course")
+        q = events(frames, "question")[0]
+        assert [o["label"].split()[0] for o in q["options"]] == ["INF457", "INF458"]
+
+
 def test_s25_a_turn_that_changed_the_plan_gets_no_clarify():
     with SessionLocal() as db:
         env = make_env(db, provider=scripted(

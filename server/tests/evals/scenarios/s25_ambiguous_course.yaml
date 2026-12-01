@@ -4,10 +4,10 @@ turns:
   - text: "добавь математику"
     model:
       - calls: [{name: find_courses, arguments: {query: MAT, scope: all}}]
+      - calls: [{name: ask_question, arguments: {purpose: clarify, title: "Какую математику добавить?", options: [{label: "MAT351 Optimization Methods"}, {label: "MAT201 Probability and Statistics"}]}}]
       - text: "Нашёл несколько математических курсов, выбери нужный."
 expect:
-  tools_must: [find_courses]
-  tools_must_not: [ask_question]
+  tools_must: [find_courses]  # the clarify question may come from the model or from the server
   no_violations: true
   question: clarify
   plan: {version_unchanged: true}

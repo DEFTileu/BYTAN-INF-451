@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from contextlib import asynccontextmanager
 
 import pytest
 from fastapi.testclient import TestClient
@@ -257,3 +258,34 @@ def test_the_sidebar_line_of_a_chat_names_the_term_and_the_credits(signed_in, cl
     chat_id = new_chat(client)
     raw_turn(client, chat_id, {"term_id": "s5", "action": {"question_id": "greeting"}})
     assert client.get("/api/chats").json()[0]["meta"] == "Fall 2027 · Semester 5 · 14 cr"
+
+
+def test_send_failure_closes_the_model_client_before_returning(monkeypatch):
+    from bytan.assistant.contract import SendMessageV2
+    from tests.assistant_v2 import make_chat, make_env, scripted
+
+    closed = []
+
+    @asynccontextmanager
+    async def provider():
+        try:
+            yield scripted({"calls": [{"name": "get_academic_record", "arguments": {}}]})
+        finally:
+            closed.append(True)
+
+    class Disconnected:
+        async def send_text(self, frame):
+            raise WebSocketDisconnect()
+
+    monkeypatch.setattr(turn_v2, "settings", lambda: Settings(openrouter_key="test"))
+    monkeypatch.setattr(llm, "turn_provider", provider)
+
+    async def send(db):
+        env = make_env(db)
+        frames = turn_v2.run_turn_v2(env, make_chat(db, env), SendMessageV2(term_id="s5", text="my record"))
+        with pytest.raises(WebSocketDisconnect):
+            await chats._pump_v2(Disconnected(), frames)
+        assert closed == [True]
+
+    with SessionLocal() as db:
+        asyncio.run(send(db))

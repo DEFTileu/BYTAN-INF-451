@@ -514,8 +514,8 @@ def _search_pool(ts: TurnState, view: PlanView, scope: str) -> dict[str, dict[st
 
 
 @tool(FindCoursesIn, "Find courses by code or title (titles are English). Use it to turn a name into a code, also for "
-                     "'add X'; never guess a code. For ambiguous names, point to the server's course picker when the plan "
-                     "has not changed this turn.")
+                     "'add X'; never guess a code. The server picker suffices for 2–4 total matches if all fit the request and the plan is "
+                     "unchanged. Otherwise clarify with relevant labels from the results.")
 def find_courses(ts: TurnState, args: FindCoursesIn) -> ToolOut:
     view = ts.view or ts.current_view()
     pool = _search_pool(ts, view, args.scope)
@@ -951,8 +951,8 @@ def undo_last_change(ts: TurnState, args: Nothing) -> ToolOut:
 
 
 @tool(AskQuestionIn, "Ask the student to decide, with buttons. Pick a purpose; the server fills in the options "
-                     "(only clarify takes 2-4 custom labels). After an ambiguous find_courses with no plan edits, "
-                     "the server supplies course choices. choose_term: any wish to look at or plan another "
+                     "(only clarify takes 2-4 custom labels). Choose relevant labels from find_courses for a broad or mixed result. "
+                     "choose_term: any wish to look at or plan another "
                      "semester. Not needed for relax (after diagnostics) and pick_section (after get_sections of a "
                      "course in the plan): the server asks those itself.")
 def ask_question(ts: TurnState, args: AskQuestionIn) -> ToolOut:

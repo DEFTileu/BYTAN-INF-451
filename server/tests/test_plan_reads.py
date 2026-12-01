@@ -48,3 +48,16 @@ def test_find_courses_within_the_plan_reads_no_plan(plan_reads):
         plan_reads.clear()
         found = run_tool(ts, "find_courses", '{"query": "MAT351", "scope": "plan"}').data["matches"]
         assert [m["code"] for m in found] == ["MAT351"] and plan_reads == []
+
+
+def test_refreshing_the_view_after_reload_picks_up_new_seat_data(plan_reads):
+    with SessionLocal() as db:
+        ts = make_ts(db)
+        code, section = next((code, course.sections[0]) for code, course in ts.ctx().courses.items() if course.sections)
+        seats = 0 if section.seats_left else 1
+        ts.env.loader.seats[section.id] = seats
+        ts.reload()
+        plan_reads.clear()
+        ts.current_view()
+        assert ts.ctx().courses[code].sections[0].seats_left == seats
+        assert plan_reads == ["s5"]

@@ -13,8 +13,8 @@ import logging
 import time
 import uuid
 from collections import Counter
-from collections.abc import AsyncIterator, Callable
-from contextlib import nullcontext
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -142,15 +142,16 @@ def plan_event(ts: TurnState) -> dict[str, Any]:
 
 # ---------- the turn ----------
 
-async def run_turn_v2(env: Env, chat: ChatRow, body: SendMessageV2) -> AsyncIterator[Frame]:
+async def run_turn_v2(env: Env, chat: ChatRow, body: SendMessageV2) -> AsyncGenerator[Frame, None]:
     turn_id = uuid.uuid4().hex[:12]
     seq = 0
-    async for event, data in _turn(env, chat, body, turn_id):
-        seq += 1
-        yield Frame(event=event, turn_id=turn_id, seq=seq, data=data)
+    async with aclosing(_turn(env, chat, body, turn_id)) as turn:
+        async for event, data in turn:
+            seq += 1
+            yield Frame(event=event, turn_id=turn_id, seq=seq, data=data)
 
 
-async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> AsyncIterator[tuple[str, dict]]:
+async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> AsyncGenerator[tuple[str, dict], None]:
     started = time.monotonic()
     env.db.refresh(chat, attribute_names=["messages"])  # a long-lived session may hold a stale list
     messages = list(chat.messages)
@@ -226,8 +227,9 @@ async def _turn(env: Env, chat: ChatRow, body: SendMessageV2, turn_id: str) -> A
             if not fell_back:
                 path = "text"
                 async with (nullcontext(env.provider) if env.provider is not None else llm.turn_provider()) as provider:
-                    async for event in _model_turn(ts, gate, provider, history, ts.view, text, usage):
-                        yield event
+                    async with aclosing(_model_turn(ts, gate, provider, history, ts.view, text, usage)) as model_turn:
+                        async for event in model_turn:
+                            yield event
                 rounds = ts.rounds
                 answer = gate.text
                 fell_back = ts.fallback
@@ -319,7 +321,7 @@ RETRY_NOTE = ("[server: that answer was not shown. It stated something about {ki
 
 
 async def _model_turn(ts: TurnState, gate: Gate, provider: Callable[..., Any], history: list[dict[str, str]],
-                      view: PlanView, text: str, usage: Counter) -> AsyncIterator[tuple[str, dict]]:
+                      view: PlanView, text: str, usage: Counter) -> AsyncGenerator[tuple[str, dict], None]:
     """The model loop (§8.2): up to 5 rounds and 8 tool calls, the plan event after every change, the text
     sentence by sentence through the fact check. Leaves `ts.stopped` set when the answer ended early."""
     cfg = settings()
