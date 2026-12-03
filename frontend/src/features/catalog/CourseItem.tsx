@@ -38,8 +38,10 @@ function SectionRow({ section, t }: { section: Section; t: CatalogCopy }) {
           {section.slots.length === 0 && <span className="text-fg-muted">{t.timeUnknown}</span>}
           {section.slots.map((slot) => (
             <span key={`${slot.weekday}-${slot.start}`} className="tabular-nums">
-              <span title={t.days[slot.weekday]}>{t.daysShort[slot.weekday]}</span> {slot.start}–
-              {slot.end}
+              <abbr title={t.days[slot.weekday]} className="no-underline">
+                {t.daysShort[slot.weekday]}
+              </abbr>{' '}
+              {slot.start}–{slot.end}
               {slot.room && ` · ${slot.room}`}
             </span>
           ))}

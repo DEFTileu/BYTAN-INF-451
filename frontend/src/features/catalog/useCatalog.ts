@@ -10,6 +10,7 @@ export interface CatalogQuery {
   weekday: Weekday | null
   kind: Course['kind'] | null
   department: string | null
+  electiveGroup: string | null
 }
 
 export const NO_FILTERS: CatalogQuery = {
@@ -18,6 +19,7 @@ export const NO_FILTERS: CatalogQuery = {
   weekday: null,
   kind: null,
   department: null,
+  electiveGroup: null,
 }
 
 export const isFiltered = (query: CatalogQuery) =>
@@ -25,7 +27,8 @@ export const isFiltered = (query: CatalogQuery) =>
   query.credits !== null ||
   query.weekday !== null ||
   query.kind !== null ||
-  query.department !== null
+  query.department !== null ||
+  query.electiveGroup !== null
 
 /** The server filters: the page sends what was picked and shows what comes back. */
 export function useCatalog(query: CatalogQuery) {
@@ -39,6 +42,7 @@ export function useCatalog(query: CatalogQuery) {
       if (sent.weekday) params.set('weekday', sent.weekday)
       if (sent.kind) params.set('kind', sent.kind)
       if (sent.department) params.set('department', sent.department)
+      if (sent.electiveGroup) params.set('elective_group', sent.electiveGroup)
       const search = params.toString()
       return api<CatalogView>(search ? `/api/catalog?${search}` : '/api/catalog', { signal })
     },

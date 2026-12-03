@@ -189,9 +189,18 @@ export interface CatalogFilters {
   kinds: Course['kind'][]
   /** Empty for SDU accounts: SDU does not publish a department. */
   departments: string[]
+  /** The elective groups (study-plan slot groups) the electives belong to. */
+  elective_groups: string[]
 }
 
-/** The course catalog page: what the student can register for now, narrowed by the query. */
+/**
+ * What the list cannot show: `electives_not_listed` (the source lists no options for an open slot yet),
+ * `electives_unavailable` and `sections_unavailable` (they failed to load; asking again retries).
+ */
+export type CatalogNotice =
+  'electives_not_listed' | 'electives_unavailable' | 'sections_unavailable'
+
+/** The course catalog page: the courses of the semester the student is planning, narrowed by the query. */
 export interface CatalogView {
   /** The student's program; every course listed is on its study plan. Empty when unknown. */
   program: string
@@ -200,6 +209,7 @@ export interface CatalogView {
   /** By code; sections lecture, practice, lab, each by number. */
   courses: Course[]
   filters: CatalogFilters
+  notices: CatalogNotice[]
 }
 
 /** The UI localises by `reason_code` and `params`; `reason` is the English fallback. */

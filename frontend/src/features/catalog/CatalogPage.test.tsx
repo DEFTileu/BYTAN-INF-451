@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useRoutes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import type { CatalogFilters, Course, Me, Section, SectionKind, Weekday } from '@/api/types'
+import type {
+  CatalogFilters,
+  CatalogNotice,
+  Course,
+  Me,
+  Section,
+  SectionKind,
+  Weekday,
+} from '@/api/types'
 import { AuthContext } from '@/features/auth/authContext'
 import { ME } from '@/features/chat/fixtures'
 import { routes } from '@/routes'
@@ -55,9 +63,12 @@ const course = (
 })
 
 const COURSES: Course[] = [
-  course('HUM351', 'Ethics of Data', 3, 'elective', 'Humanities', [
-    section('HUM351-01N', 'lecture', 'mon', ['12:30', '13:20'], 35, { capacity: 40 }),
-  ]),
+  {
+    ...course('HUM351', 'Ethics of Data', 3, 'elective', 'Humanities', [
+      section('HUM351-01N', 'lecture', 'mon', ['12:30', '13:20'], 35, { capacity: 40 }),
+    ]),
+    elective_group: 'Humanities elective',
+  },
   course('INF352', 'Operating Systems', 5, 'mandatory', 'Computer Science', [
     section('INF352-01N', 'lecture', 'tue', ['13:30', '15:20'], 18),
     section('INF352-01P', 'practice', 'mon', ['14:30', '15:20'], 0, { instructor: 'B. Aidos' }),
@@ -75,6 +86,7 @@ const FILTERS: CatalogFilters = {
   weekdays: ['mon', 'tue'],
   kinds: ['mandatory', 'elective'],
   departments: ['Computer Science', 'Humanities', 'Mathematics'],
+  elective_groups: ['Humanities elective'],
 }
 
 /** A stand-in for GET /api/catalog. The real rules are the server's and are tested there. */
@@ -83,8 +95,17 @@ function start({
   filters = FILTERS,
   account = ME,
   failFirst = false,
-}: { courses?: Course[]; filters?: CatalogFilters; account?: Me; failFirst?: boolean } = {}) {
+  notices = [],
+}: {
+  courses?: Course[]
+  filters?: CatalogFilters
+  account?: Me
+  failFirst?: boolean
+  /** One entry per answer; the last one repeats. */
+  notices?: CatalogNotice[][]
+} = {}) {
   let failing = failFirst
+  const pending = [...notices]
   const asked: string[] = []
   vi.stubGlobal(
     'fetch',
@@ -103,6 +124,7 @@ function start({
           (!p.get('credits') || c.credits === Number(p.get('credits'))) &&
           (!p.get('kind') || c.kind === p.get('kind')) &&
           (!p.get('department') || c.department === p.get('department')) &&
+          (!p.get('elective_group') || c.elective_group === p.get('elective_group')) &&
           (!p.get('weekday') ||
             c.sections.some((s) => s.slots.some((slot) => slot.weekday === p.get('weekday')))),
       )
@@ -111,6 +133,7 @@ function start({
         total: courses.length,
         courses: found,
         filters,
+        notices: (pending.length > 1 ? pending.shift() : pending[0]) ?? [],
       })
     }),
   )
@@ -220,18 +243,63 @@ it('offers a department filter only when the data has departments', async () => 
   await waitFor(() => expect(asked.at(-1)).toBe('/api/catalog?department=Mathematics'))
 })
 
-it('shows no department filter for a source without departments', async () => {
-  start({ filters: { ...FILTERS, departments: [] } })
+it('shows no department or elective group filter for a source without them', async () => {
+  start({ filters: { ...FILTERS, departments: [], elective_groups: [] } })
   await card(/Operating Systems/)
   expect(screen.getByRole('combobox', { name: 'Day' })).toBeInTheDocument()
   expect(screen.queryByRole('combobox', { name: 'Department' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Elective group' })).not.toBeInTheDocument()
 })
 
-it('says when nothing is open for registration, without a filter to clear', async () => {
-  start({ courses: [], filters: { credits: [], weekdays: [], kinds: [], departments: [] } })
+it('filters by the elective group the data carries', async () => {
+  const { asked } = start()
+  await card(/Operating Systems/)
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Elective group' }),
+    'Humanities elective',
+  )
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 of 3 courses'))
+  expect(asked.at(-1)).toBe('/api/catalog?elective_group=Humanities+elective')
+  expect(screen.getByRole('article', { name: /Ethics of Data/ })).toBeInTheDocument()
+})
+
+it('says when part of the list failed to load and asks again on retry', async () => {
+  const { asked } = start({ notices: [['electives_unavailable', 'sections_unavailable'], []] })
+  await card(/Operating Systems/)
   expect(
-    await screen.findByText('No courses are open for registration right now'),
+    screen.getByText('Some elective options could not be loaded, so courses may be missing.'),
   ).toBeInTheDocument()
+  expect(
+    screen.getByText('Some sections could not be loaded, so times and seats may be missing.'),
+  ).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument())
+  expect(asked).toEqual(['/api/catalog', '/api/catalog'])
+})
+
+it('says when elective options are not listed yet, with nothing to retry', async () => {
+  start({ notices: [['electives_not_listed']] })
+  await card(/Operating Systems/)
+  expect(
+    screen.getByText(
+      'Elective options are not listed yet. They appear here when registration opens.',
+    ),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+})
+
+it('does not let the search grow past what the server accepts', async () => {
+  start()
+  await card(/Operating Systems/)
+  expect(screen.getByRole('searchbox')).toHaveAttribute('maxlength', '100')
+})
+
+it('says when there is nothing to list, without a filter to clear', async () => {
+  start({
+    courses: [],
+    filters: { credits: [], weekdays: [], kinds: [], departments: [], elective_groups: [] },
+  })
+  expect(await screen.findByText('No courses to show yet')).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent('0 courses')
   expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
 })

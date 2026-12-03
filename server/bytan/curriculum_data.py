@@ -19,3 +19,5 @@ class CurriculumData:
     seats_checked_at: datetime | None = None
     # The demo pins "today" so terms and labels do not drift with the calendar; None means the real date.
     today: date | None = None
+    # Courses whose sections could not be loaded this time; their `sections` are empty for that reason alone.
+    sections_unavailable: frozenset[str] = frozenset()

@@ -200,15 +200,23 @@ class CatalogFilters(BaseModel):
     weekdays: list[Weekday] = Field(description="Days on which at least one section meets, Monday first")
     kinds: list[Literal["mandatory", "elective"]]
     departments: list[str] = Field(description="Empty for SDU accounts: SDU does not publish a department")
+    elective_groups: list[str] = Field(description="The elective groups (study-plan slot groups) the electives belong to")
+
+
+CatalogNotice = Literal["electives_not_listed", "electives_unavailable", "sections_unavailable"]
 
 
 class CatalogView(BaseModel):
-    """The course catalog page: what the student can register for now, narrowed by the query."""
+    """The course catalog page: the courses of the semester the student is planning, narrowed by the query."""
 
     program: str = Field(description="The student's program; every course listed is on its study plan. Empty when unknown")
     total: int = Field(description="Courses offered before any filter")
     courses: list[Course] = Field(description="By code; sections lecture, practice, lab, each by number")
     filters: CatalogFilters
+    notices: list[CatalogNotice] = Field(
+        default_factory=list,
+        description="What the list cannot show: electives_not_listed (the source lists no options for an open slot "
+                    "yet), electives_unavailable and sections_unavailable (they failed to load; asking again retries)")
 
 
 # ---------- planning (deterministic domain) ----------

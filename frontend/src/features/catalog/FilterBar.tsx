@@ -77,7 +77,8 @@ export function FilterBar({
             value={query.q}
             onChange={(e) => onChange({ q: e.target.value })}
             placeholder={t.searchPlaceholder}
-            className="h-full w-full min-w-0 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-subtle"
+            maxLength={100}
+            className="h-full w-full min-w-0 bg-transparent text-base text-fg sm:text-[15px] outline-none placeholder:text-fg-subtle"
           />
         </span>
       </div>
@@ -113,6 +114,15 @@ export function FilterBar({
           value={query.department ?? ''}
           options={options.departments.map((d) => ({ value: d, label: d }))}
           onChange={(v) => onChange({ department: v || null })}
+        />
+      )}
+      {!!options?.elective_groups.length && (
+        <Choice
+          label={t.electiveGroup}
+          all={t.all}
+          value={query.electiveGroup ?? ''}
+          options={options.elective_groups.map((g) => ({ value: g, label: g }))}
+          onChange={(v) => onChange({ electiveGroup: v || null })}
         />
       )}
       {isFiltered(query) && (

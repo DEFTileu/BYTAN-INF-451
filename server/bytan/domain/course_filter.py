@@ -1,18 +1,20 @@
-"""The course catalog page: which courses are offered now, and which of them match the student's filters.
+"""The course catalog page: which courses the semester being planned offers, and which of them match the filters.
 
 Pure: curriculum data in, courses out. No database, no SDU call, no clock.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, get_args
 
 from bytan.domain.plan import slot_keys
-from bytan.domain.term import is_open_row
-from bytan.schemas import CatalogFilters, Course, CurriculumRow, ElectiveOption, Weekday
+from bytan.domain.term import default_semester, is_open_row, normalize_slot_rows
+from bytan.schemas import CatalogFilters, CatalogNotice, Course, CurriculumRow, ElectiveOption, Weekday
 
 CourseKind = Literal["mandatory", "elective"]
+Options = dict[tuple[int, str], list[ElectiveOption] | None]
 
 _DAY_ORDER = {day: i for i, day in enumerate(get_args(Weekday))}
 _SECTION_ORDER = {"lecture": 0, "practice": 1, "lab": 2}
@@ -28,21 +30,51 @@ class CourseQuery:
     weekday: Weekday | None = None
     kind: CourseKind | None = None
     department: str | None = None
+    elective_group: str | None = None
 
 
-def offered_courses(rows: list[CurriculumRow], courses: dict[str, Course],
-                    elective_options: dict[tuple[int, str], list[ElectiveOption] | None]) -> list[Course]:
-    """The courses a student can register for now, by code. A course is offered when the data source lists a
-    section for it, offers Choose on its study-plan row, or lists it as an available option of an open slot it
-    offers Choose on. Sections come back lecture, practice, lab, each by number; their slots Monday to Saturday."""
-    codes = {code for code, course in courses.items() if course.sections}
-    codes |= {r.code for r in rows if not r.is_slot and r.choosable and is_open_row(r)}
-    for semester in {r.semester for r in rows if r.is_slot}:
+def _open_slots(rows: list[CurriculumRow], term: int) -> Iterator[tuple[tuple[int, str], CurriculumRow]]:
+    """The open elective slots whose options belong in the catalog, by options key: those of the planned semester,
+    and those of any other semester the source offers Choose on."""
+    for semester in sorted({r.semester for r in rows if r.is_slot}):
         open_slots = [r for r in rows if r.semester == semester and r.is_slot and is_open_row(r)]
         for key, slot in slot_keys(open_slots).items():
-            if slot.choosable:
-                codes |= {o.code for o in elective_options.get((semester, key)) or [] if o.available}
+            if slot.choosable or semester == term:
+                yield (semester, key), slot
+
+
+def offered_courses(rows: list[CurriculumRow], courses: dict[str, Course], elective_options: Options) -> list[Course]:
+    """The courses of the semester the planner plans (`default_semester`), by code, whether or not registration is
+    open: its open and registered study-plan rows and the available options of its open slots. Next to them,
+    whatever else the source lets the student take now: a row or slot of another semester it offers Choose on, and
+    any course it lists sections for. Never a course the student has passed or is taking in another semester.
+    Sections come back lecture, practice, lab, each by number; their slots Monday to Saturday."""
+    rows = normalize_slot_rows(rows, courses)
+    term = default_semester(rows)
+    codes = {code for code, course in courses.items() if course.sections}
+    for r in rows:
+        if r.is_slot:
+            continue
+        if r.semester == term and (r.in_progress or is_open_row(r)) or r.choosable and is_open_row(r):
+            codes.add(r.code)
+    for key, _ in _open_slots(rows, term):
+        codes |= {o.code for o in elective_options.get(key) or [] if o.available}
+    codes -= {r.code for r in rows if not r.is_slot and (r.passed or r.in_progress and r.semester != term)}
     return [_ordered(courses[code]) for code in sorted(codes & courses.keys())]
+
+
+def catalog_notices(rows: list[CurriculumRow], courses: dict[str, Course], elective_options: Options,
+                    offered: list[Course], sections_unavailable: frozenset[str] = frozenset()) -> list[CatalogNotice]:
+    """What the list cannot show. Options that are None are missing: not listed yet when the source offers no Choose
+    on the slot, failed to load when it does. `sections_unavailable` are the courses whose sections failed to load."""
+    rows = normalize_slot_rows(rows, courses)
+    found: set[CatalogNotice] = set()
+    for key, slot in _open_slots(rows, default_semester(rows)):
+        if elective_options.get(key) is None:
+            found.add("electives_unavailable" if slot.choosable else "electives_not_listed")
+    if sections_unavailable & {c.code for c in offered}:
+        found.add("sections_unavailable")
+    return [notice for notice in get_args(CatalogNotice) if notice in found]
 
 
 def _ordered(course: Course) -> Course:
@@ -60,6 +92,8 @@ def matches(course: Course, query: CourseQuery) -> bool:
     if query.kind is not None and course.kind != query.kind:
         return False
     if query.department is not None and course.department.casefold() != query.department.strip().casefold():
+        return False
+    if query.elective_group is not None and (course.elective_group or "").casefold() != query.elective_group.strip().casefold():
         return False
     # A course meets on a weekday when any of its sections does: a section the student could pick is there.
     if query.weekday is not None and not any(slot.weekday == query.weekday
@@ -80,4 +114,5 @@ def filter_options(courses: list[Course]) -> CatalogFilters:
         weekdays=sorted(days, key=_DAY_ORDER.__getitem__),
         kinds=sorted({c.kind for c in courses}, key=_KIND_ORDER.__getitem__),
         departments=sorted({c.department for c in courses if c.department}),
+        elective_groups=sorted({c.elective_group for c in courses if c.elective_group}),
     )

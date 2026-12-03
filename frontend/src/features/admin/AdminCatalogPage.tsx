@@ -200,6 +200,7 @@ function CourseRow({
       announce(t.saved + ' · ' + updated.code)
       void qc.invalidateQueries({ queryKey: keys.courses })
       void qc.invalidateQueries({ queryKey: catalogKey })
+      void qc.invalidateQueries({ queryKey: ['catalog'] })
       void qc.invalidateQueries({ queryKey: ['plan'] })
       void qc.invalidateQueries({ queryKey: ['plan-course'] })
       void qc.invalidateQueries({ queryKey: ['plan-electives'] })

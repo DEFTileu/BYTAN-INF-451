@@ -1,4 +1,4 @@
-"""GET /api/catalog on the synthetic demo: the courses offered now, the filters, and their combinations."""
+"""GET /api/catalog on the synthetic demo: the planned semester's courses, the filters, and their combinations."""
 
 from bytan.db import CourseOverride, SessionLocal
 
@@ -40,7 +40,12 @@ def test_the_filter_options_are_the_values_the_offered_courses_have(signed_in):
         "weekdays": ["mon", "tue", "wed", "thu", "fri"],
         "kinds": ["mandatory", "elective"],
         "departments": ["Computer Science", "Humanities", "Mathematics"],
+        "elective_groups": ["Humanities elective", "Technical elective"],
     }
+
+
+def test_a_complete_list_carries_no_notice(signed_in):
+    assert signed_in.get("/api/catalog").json()["notices"] == []
 
 
 def test_filter_by_credits(signed_in):
@@ -54,6 +59,15 @@ def test_filter_by_weekday(signed_in):
 def test_filter_by_kind_and_department(signed_in):
     assert codes(signed_in.get("/api/catalog", params={"kind": "mandatory"})) == ["INF271", "INF351", "INF352", "MAT351"]
     assert codes(signed_in.get("/api/catalog", params={"department": "Mathematics"})) == ["MAT351"]
+
+
+def test_filter_by_elective_group(signed_in):
+    found = codes(signed_in.get("/api/catalog", params={"elective_group": "Humanities elective"}))
+    assert found == ["HUM351", "HUM352", "HUM353"]
+
+
+def test_a_blank_text_filter_is_no_filter(signed_in):
+    assert codes(signed_in.get("/api/catalog", params={"department": " ", "elective_group": "", "q": " "})) == OFFERED
 
 
 def test_filters_combine_with_the_text_search(signed_in):

@@ -1,6 +1,6 @@
-"""The catalog page's rules: which courses are offered now and which match the filters. No database, no SDU."""
+"""The catalog page's rules: which courses the planned semester offers and which match the filters. No database, no SDU."""
 
-from bytan.domain.course_filter import CourseQuery, filter_courses, filter_options, offered_courses
+from bytan.domain.course_filter import CourseQuery, catalog_notices, filter_courses, filter_options, offered_courses
 from bytan.schemas import Course, ElectiveOption
 from tests.planner_data import course, row, sec
 
@@ -31,11 +31,38 @@ def test_a_choosable_open_row_is_offered_while_its_sections_are_unavailable():
     assert codes(found) == ["CSS410"] and found[0].sections == []
 
 
-def test_passed_in_progress_and_later_rows_without_sections_are_not_offered():
-    rows = [row("MAT101", 1, grade="A"), row("INF301", 5, ip=True), row("INF451", 6),
-            row("OLD100", 2, grade="B", choosable=True)]
+def closed_year():
+    """Semesters 1 and 2 graded, semester 3 running: the planner plans semester 4."""
+    return [row("MAT101", 1, grade="A"), row("INF201", 2, grade="B"), row("INF301", 3, ip=True)]
+
+
+def test_outside_a_registration_window_the_planned_semester_is_listed_without_sections():
+    rows = closed_year() + [row("INF351", 4), row("INF352", 4), row("INF3XX", 4, kind="elective", slot=True),
+                            row("INF451", 5)]
+    courses = {r.code: course(r.code) for r in rows if not r.is_slot}
+    options = {(4, "INF3XX"): None}
+    found = offered_courses(rows, courses, options)
+    assert codes(found) == ["INF351", "INF352"] and all(c.sections == [] for c in found)
+    assert catalog_notices(rows, courses, options, found) == ["electives_not_listed"]
+
+
+def test_a_passed_course_and_one_taken_in_another_semester_are_not_offered_even_with_sections():
+    rows = closed_year() + [row("INF351", 4), row("OLD100", 2, grade="B", choosable=True)]
+    courses = {r.code: course(r.code, lecture(r.code)) for r in rows}
+    assert codes(offered_courses(rows, courses, {})) == ["INF351"]
+
+
+def test_a_course_already_registered_for_the_planned_semester_stays_listed():
+    rows = [row("MAT101", 1, grade="A"), row("INF201", 2, grade="B"),
+            row("INF301", 3, ip=True), row("INF302", 3, choosable=True)]
     courses = {r.code: course(r.code) for r in rows}
-    assert offered_courses(rows, courses, {}) == []
+    assert codes(offered_courses(rows, courses, {})) == ["INF301", "INF302"]
+
+
+def test_a_later_semester_is_offered_only_where_the_source_offers_choose():
+    rows = closed_year() + [row("INF351", 4, choosable=True), row("INF451", 5), row("INF452", 5, choosable=True)]
+    courses = {r.code: course(r.code) for r in rows}
+    assert codes(offered_courses(rows, courses, {})) == ["INF351", "INF452"]
 
 
 def test_available_options_of_a_choosable_open_slot_are_offered_and_the_slot_itself_is_not():
@@ -45,10 +72,13 @@ def test_available_options_of_a_choosable_open_slot_are_offered_and_the_slot_its
     assert codes(offered_courses(rows, courses, options)) == ["INF361"]
 
 
-def test_options_of_a_slot_the_portal_does_not_offer_yet_are_not_offered():
-    rows = [row("INF4XX", 6, kind="elective", slot=True)]
-    courses = {"INF456": course("INF456", kind="elective")}
-    assert offered_courses(rows, courses, {(6, "INF4XX"): [option("INF456")]}) == []
+def test_options_of_another_semesters_slot_the_source_does_not_offer_yet_are_not_offered():
+    rows = closed_year() + [row("INF351", 4), row("INF4XX", 6, kind="elective", slot=True)]
+    courses = {"INF351": course("INF351"), "INF456": course("INF456", kind="elective")}
+    options = {(6, "INF4XX"): [option("INF456")]}
+    found = offered_courses(rows, courses, options)
+    assert codes(found) == ["INF351"]
+    assert catalog_notices(rows, courses, {(6, "INF4XX"): None}, found) == []
 
 
 def test_options_of_a_filled_slot_are_not_offered():
@@ -59,15 +89,35 @@ def test_options_of_a_filled_slot_are_not_offered():
 
 def test_a_semester_that_repeats_a_slot_code_reads_each_slot_with_its_own_options():
     rows = [row("INF3XX", 5, kind="elective", slot=True, choosable=True),
-            row("INF3XX", 5, kind="elective", slot=True)]
+            row("INF3XX", 5, kind="elective", slot=True, choosable=True)]
     courses = {"INF361": course("INF361"), "INF372": course("INF372")}
-    options = {(5, "INF3XX"): [option("INF361")], (5, "INF3XX#2"): [option("INF372")]}
+    options = {(5, "INF3XX"): [option("INF361")], (5, "INF3XX#2"): [option("INF372", available=False)]}
     assert codes(offered_courses(rows, courses, options)) == ["INF361"]
 
 
-def test_options_that_failed_to_load_and_codes_without_a_course_record_are_skipped():
+def test_options_that_failed_to_load_and_codes_without_a_course_record_are_skipped_and_reported():
     rows = [row("INF3XX", 5, kind="elective", slot=True, choosable=True), row("GHOST1", 5, choosable=True)]
-    assert offered_courses(rows, {}, {(5, "INF3XX"): None}) == []
+    options = {(5, "INF3XX"): None}
+    assert offered_courses(rows, {}, options) == []
+    assert catalog_notices(rows, {}, options, []) == ["electives_unavailable"]
+
+
+def test_sections_that_failed_to_load_are_reported_for_offered_courses_only():
+    rows = closed_year() + [row("INF351", 4, choosable=True)]
+    courses = {r.code: course(r.code) for r in rows}
+    found = offered_courses(rows, courses, {})
+    assert catalog_notices(rows, courses, {}, found, frozenset({"INF351"})) == ["sections_unavailable"]
+    assert catalog_notices(rows, courses, {}, found, frozenset({"MAT101"})) == []
+
+
+def test_notices_come_in_a_fixed_order_and_once_each():
+    rows = closed_year() + [row("INF351", 4, choosable=True), row("INF3XX", 4, kind="elective", slot=True),
+                            row("HUM3XX", 4, kind="elective", slot=True), row("INF4XX", 5, kind="elective", slot=True, choosable=True)]
+    courses = {"INF351": course("INF351")}
+    options = {(4, "INF3XX"): None, (4, "HUM3XX"): None, (5, "INF4XX"): None}
+    found = offered_courses(rows, courses, options)
+    assert catalog_notices(rows, courses, options, found, frozenset({"INF351"})) == [
+        "electives_not_listed", "electives_unavailable", "sections_unavailable"]
 
 
 def test_offered_courses_come_by_code_with_sections_and_slots_in_reading_order():
@@ -124,6 +174,14 @@ def test_kind_and_department_filter_on_the_course_fields():
     assert codes(filter_courses(catalog(), CourseQuery(kind="elective"))) == ["HUM351", "CSS410"]
     assert codes(filter_courses(catalog(), CourseQuery(department=" mathematics "))) == ["MAT351"]
     assert filter_courses(catalog(), CourseQuery(department="Math")) == []
+
+
+def test_elective_group_filters_on_the_slot_group_a_course_belongs_to():
+    groups = [None, None, "Humanities electives", "Technical electives"]
+    grouped = [c.model_copy(update={"elective_group": g}) for c, g in zip(catalog(), groups)]
+    assert codes(filter_courses(grouped, CourseQuery(elective_group=" technical ELECTIVES "))) == ["CSS410"]
+    assert filter_options(grouped).elective_groups == ["Humanities electives", "Technical electives"]
+    assert filter_options(catalog()).elective_groups == []
 
 
 def test_filters_combine_with_and():

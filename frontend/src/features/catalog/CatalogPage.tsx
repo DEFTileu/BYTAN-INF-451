@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import type { CatalogView } from '@/api/types'
+import type { CatalogNotice, CatalogView } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
 import { Button } from '@/components/ui/primitives'
 import { useAuth } from '@/features/auth/useAuth'
+import { StatusLine } from '@/features/plan/StatusLine'
 
 import { CourseItem } from './CourseItem'
 import { FilterBar } from './FilterBar'
@@ -25,6 +26,45 @@ function Skeleton({ t }: { t: CatalogCopy }) {
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="anim-shimmer h-44 rounded-2xl" />
       ))}
+    </div>
+  )
+}
+
+/** What the list cannot show. A failed load can be asked for again; options not listed yet cannot. */
+function Notices({
+  notices,
+  onRetry,
+  t,
+}: {
+  notices: CatalogNotice[]
+  onRetry: () => void
+  t: CatalogCopy
+}) {
+  if (notices.length === 0) return null
+  const failed = notices.some((n) => n !== 'electives_not_listed')
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {notices.map((n) => (
+          <li key={n}>
+            {n === 'electives_not_listed' ? (
+              <StatusLine icon="wait" tone="muted">
+                {t.notices[n]}
+              </StatusLine>
+            ) : (
+              <StatusLine icon="alert" tone="warning">
+                {t.notices[n]}
+              </StatusLine>
+            )}
+          </li>
+        ))}
+      </ul>
+      {failed && (
+        <Button className="shrink-0 self-start max-sm:min-h-11 sm:self-auto" onClick={onRetry}>
+          <Icon name="retry" size={14} />
+          {t.retry}
+        </Button>
+      )}
     </div>
   )
 }
@@ -136,6 +176,9 @@ export function CatalogPage() {
               {t.retry}
             </Button>
           </div>
+        )}
+        {catalog.data && !catalog.isError && (
+          <Notices notices={catalog.data.notices} onRetry={() => void catalog.refetch()} t={t} />
         )}
         {catalog.data && !catalog.isError && (
           <Results
