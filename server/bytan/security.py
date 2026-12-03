@@ -236,5 +236,9 @@ def ticket_auth(db: Session, ticket: str, chat_id: str) -> AuthContext:
     return _context(db, claims)
 
 
+def is_admin(acc: Account) -> bool:
+    return acc.id in settings().admin_account_ids
+
+
 def current_account(auth: AuthContext = Depends(current_auth)) -> Account:
     return auth.account

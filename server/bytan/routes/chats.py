@@ -160,7 +160,8 @@ async def _turn(ws: WebSocket, chat_id: str, who: tuple[str, str], body: SendMes
             await ws.close()
             return False
         chat = db.get(ChatRow, chat_id)
-        ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=get_catalog(live), db=db, chat=chat)
+        cat = await run_in_threadpool(get_catalog, live, db)
+        ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=cat, db=db, chat=chat)
         pump = asyncio.create_task(_pump(ws, run_turn(ctx, chat, body.text, body.answer)))
         gone = asyncio.create_task(_until_disconnect(ws))
         finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)

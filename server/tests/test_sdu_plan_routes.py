@@ -120,3 +120,26 @@ def test_refresh_reaches_sdu_platform_with_refresh_true(plan, sdu):
     body = response.json()  # SeatRefresh: the fresh view plus the seats that changed
     assert body["view"]["seats_checked_at"] is not None
     assert isinstance(body["changed"], list)
+
+
+def test_admin_metadata_uses_own_live_catalog_and_electives(plan, sdu, monkeypatch):
+    from dataclasses import replace
+
+    from bytan import security
+    from bytan.config import settings
+
+    account_id = plan.get("/api/auth/me").json()["id"]
+    monkeypatch.setattr(security, "settings", lambda: replace(settings(), admin_account_ids=frozenset({account_id})))
+    courses = plan.get("/api/admin/courses").json()
+    assert all(set(c) == {"code", "title", "credits"} for c in courses)
+    assert {c["code"] for c in courses} == {"MAT161", "INF271", "INF281", "INF351", "INF361", "INF362", "INF371"}
+    assert not any("/sections/" in path for path, _ in sdu.requests)
+    assert plan.patch("/api/admin/courses/INF451", json={"title": "Demo only"}).status_code == 404
+    assert plan.patch("/api/admin/courses/INF361", json={"credits": 8}).json()["credits"] == 8
+    opts = plan.get("/api/plan/electives/INF3XX", params={"term": "s4"}).json()
+    assert next(c["credits"] for c in opts["ranked"] + opts["unavailable"] if c["code"] == "INF361") == 8
+    original = plan.get("/api/courses/INF351").json()
+    patched = plan.patch("/api/admin/courses/INF351", json={"title": "Edited databases"})
+    assert patched.json() == {"code": "INF351", "credits": 5, "title": "Edited databases"}
+    assert plan.get("/api/courses/INF351").json() == {**original, "title": "Edited databases"}
+    assert plan.get("/api/courses/INF361").status_code == 404  # option only in the semester planner
