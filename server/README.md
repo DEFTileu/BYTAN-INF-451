@@ -200,3 +200,31 @@ env -u DATABASE_URL <venv>/bin/python -m pytest -q -o addopts=""
 
 Settings: `server/.env.example`. In production `BYTAN_ENV=production` refuses to start with a
 development JWT secret, or with SDU configured and no `BYTAN_SDU_SESSION_KEY`.
+
+### Administrator access
+
+An operator provisions an existing account by adding its immutable BYTAN account ID
+(the `id` in its signed-in `GET /api/auth/me` response) to the comma-separated server
+setting `BYTAN_ADMIN_ACCOUNT_IDS` and restarting the API. Verify the intended account
+before granting access. An empty list grants no access. Remove an ID and restart to
+revoke access for existing sessions. Every `Me` response includes `is_admin: boolean`.
+
+| Method | Path | Request | Success response |
+|---|---|---|---|
+| GET | /api/admin/courses?q= | Optional code or title substring | Array of `{code, title, credits}` |
+| PATCH | /api/admin/courses/{code} | Title and/or credits | Updated `{code, title, credits}` |
+| GET | /api/admin/registration-window | | `{is_open: boolean}` |
+| PUT | /api/admin/registration-window | `{is_open: boolean}` | Stored value in the same shape |
+
+All four routes require a session (401) and administrator access (403). PATCH accepts an
+existing code (404 for unknown codes), a trimmed title of 1–200 characters and integer
+credits from 0 through 99. Empty edits, null values and unknown fields return 422.
+Only fields supplied in a PATCH override future source metadata. The SDU picker uses the
+administrator's own curriculum, including its elective options. Email accounts use both
+demo catalogs. Overrides apply across accounts wherever the course already appears.
+Transcript results, course membership, seats and sections come from their original sources.
+
+The BYTAN registration window defaults to open. Closing it makes the semester planner
+show its terms in preview mode. Reopening it restores live mode only for terms offered
+by the student's source. Students can keep planning in preview. Both settings are
+stored in BYTAN's PostgreSQL database. BYTAN never submits changes to SDU.

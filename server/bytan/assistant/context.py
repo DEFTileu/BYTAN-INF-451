@@ -49,7 +49,7 @@ def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
     grades = {r.code: r.grade for r in ctx.rows if r.grade and not r.in_progress}
     account = ts.env.account
     year = account.year or math.ceil(view.term.semester / 2)
-    earned = sum(r.credits for r in ctx.rows if r.passed)
+    earned = ctx.student.credits_earned
     seats = (f"seats refreshed {view.seats_checked_at:%H:%M} ({_ago(view.seats_checked_at, now)})"
              if view.seats_checked_at else "seats not refreshed")
     lines = [f'<state version="{view.version}" today="{ts.today().isoformat()}">',

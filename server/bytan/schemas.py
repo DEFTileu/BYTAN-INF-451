@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat"]
 SectionKind = Literal["lecture", "practice", "lab"]
@@ -19,7 +19,31 @@ class Credentials(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class AdminCourse(BaseModel):
+    code: str
+    title: str
+    credits: int
+
+
+class AdminCourseUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    credits: Annotated[int, Field(strict=True, ge=0, le=99)] | None = None
+
+    @model_validator(mode="after")
+    def require_edits(self):
+        if not self.model_fields_set or any(getattr(self, key) is None for key in self.model_fields_set):
+            raise ValueError("Supply a title or credits with a non-null value")
+        return self
+
+
+class RegistrationWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_open: bool = Field(strict=True)
+
+
 class Me(BaseModel):
+    is_admin: bool = False
     id: str
     email: str
     first_name: str = ""

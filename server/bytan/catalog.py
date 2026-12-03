@@ -60,6 +60,10 @@ class Student:
         return {r["code"]: r["grade"] for r in self.transcript if r.get("passed")}
 
     @property
+    def credits_earned(self) -> int:
+        return sum(r["credits"] for r in self.transcript if r.get("passed"))
+
+    @property
     def failed(self) -> set[str]:
         passed = self.passed
         return {r["code"] for r in self.transcript if not r.get("passed") and r["code"] not in passed}

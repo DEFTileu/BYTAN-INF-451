@@ -798,7 +798,7 @@ def _action_sections(session_id: str, token: str, code: str, action: Action, ref
                               lambda: _fetch_action_sections(code, action, token, False))
 
 
-def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False) -> CurriculumData:
+def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False, sections: bool = True) -> CurriculumData:
     """The signed-in SDU student's study plan for the semester planner: every row, the options of every open slot,
     and the sections of every choosable course and available option (at most 6 requests at a time).
 
@@ -839,7 +839,7 @@ def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False) ->
                     logger.warning("sections unavailable for %s: %s", code, exc)
                     return []
 
-            codes = [c for c in section_actions if c in courses]
+            codes = [c for c in section_actions if c in courses] if sections else []
             batches = list(pool.map(sections_of, codes))
     except _Rejected:
         _ended(db, auth, row)

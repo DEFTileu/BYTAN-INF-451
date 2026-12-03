@@ -49,6 +49,8 @@ def _origins() -> tuple[str, ...]:
 @dataclass(frozen=True)
 class Settings:
     db_url: str = _driver(os.getenv("BYTAN_DB_URL", DEFAULT_DB_URL))
+    admin_account_ids: frozenset[str] = frozenset(
+        value.strip() for value in os.getenv("BYTAN_ADMIN_ACCOUNT_IDS", "").split(",") if value.strip())
     allowed_origins: tuple[str, ...] = _origins()
     env: str = os.getenv("BYTAN_ENV", "development")  # development | test | production
 

@@ -9,13 +9,13 @@ from bytan.catalog import Student, catalog
 from bytan.db import Account, get_db
 from bytan.domain.grades import gpa, grade_point
 from bytan.schemas import Me, MeUpdate, Preferences, Profile, SemesterSummary, TranscriptRow
-from bytan.security import AuthContext, current_account, current_auth
+from bytan.security import AuthContext, current_account, current_auth, is_admin
 
 router = APIRouter(prefix="/api/me")
 
 
 def me_of(acc: Account) -> Me:
-    return Me.model_validate(acc, from_attributes=True)
+    return Me.model_validate(acc, from_attributes=True).model_copy(update={"is_admin": is_admin(acc)})
 
 
 def _history_rows(history: list[dict]) -> list[TranscriptRow]:
