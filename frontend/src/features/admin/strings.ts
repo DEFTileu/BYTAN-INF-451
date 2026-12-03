@@ -45,6 +45,7 @@ const en = {
   chatPlan: 'Chat plan',
   version: 'version',
   noSteps: 'No kept steps.',
+  noPlans: 'No plans yet.',
   noChats: 'No chats.',
   activity: 'Activity',
   noActivity: 'No activity yet.',
@@ -52,6 +53,8 @@ const en = {
   sentMessage: 'Sent a message',
   chat: 'Chat',
   notFound: 'This account no longer exists.',
+  backUsers: 'Back to users',
+  actor: { student: 'student', assistant: 'assistant', system: 'system' },
 }
 export type AdminCopy = typeof en
 
@@ -102,6 +105,7 @@ export const adminCopy: Record<Language, AdminCopy> = {
     chatPlan: 'План чата',
     version: 'версия',
     noSteps: 'Сохранённых шагов нет.',
+    noPlans: 'Планов пока нет.',
     noChats: 'Чатов нет.',
     activity: 'Действия',
     noActivity: 'Действий пока нет.',
@@ -109,6 +113,8 @@ export const adminCopy: Record<Language, AdminCopy> = {
     sentMessage: 'Отправил сообщение',
     chat: 'Чат',
     notFound: 'Этого аккаунта больше нет.',
+    backUsers: 'К пользователям',
+    actor: { student: 'студент', assistant: 'ассистент', system: 'система' },
   },
   kk: {
     admin: 'Әкімшілік',
@@ -155,6 +161,7 @@ export const adminCopy: Record<Language, AdminCopy> = {
     chatPlan: 'Чат жоспары',
     version: 'нұсқа',
     noSteps: 'Сақталған қадам жоқ.',
+    noPlans: 'Әзірге жоспар жоқ.',
     noChats: 'Чат жоқ.',
     activity: 'Әрекеттер',
     noActivity: 'Әзірге әрекет жоқ.',
@@ -162,5 +169,7 @@ export const adminCopy: Record<Language, AdminCopy> = {
     sentMessage: 'Хабар жіберді',
     chat: 'Чат',
     notFound: 'Бұл аккаунт енді жоқ.',
+    backUsers: 'Қолданушыларға оралу',
+    actor: { student: 'студент', assistant: 'ассистент', system: 'жүйе' },
   },
 }

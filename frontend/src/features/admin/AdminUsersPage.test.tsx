@@ -64,6 +64,8 @@ function start(access: 'admin' | 'student', path: string) {
       return json([USER])
     }
     if (pathname === '/api/admin/users/u1') return json(DETAIL)
+    if (pathname === '/api/admin/users/u2')
+      return json({ ...DETAIL, chats: [], plans: [], activity: [] })
     if (pathname.startsWith('/api/admin/users/'))
       return json({ error: 'not_found', message: 'Unknown' }, 404)
     return json([])
@@ -108,13 +110,25 @@ it('lists users after a failed read and opens a user with steps and activity, no
   expect(within(row).getByText('5')).toBeVisible()
   await user.click(screen.getByRole('link', { name: 'Aru S' }))
   expect(await screen.findByText('Semester plan · s5')).toBeVisible()
-  expect(screen.getByText(/INF351/)).toBeVisible()
-  expect(screen.getByText('Sent a message · Chat 2')).toBeVisible()
+  expect(screen.getByText('assistant: added INF351')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Back to users' })).toHaveAttribute(
+    'href',
+    '/admin/users',
+  )
+  expect(screen.getByText('Sent a message · Chat c2')).toBeVisible()
   expect(screen.getByText('Signed in')).toBeVisible()
-  expect(screen.getAllByText('Chat 1').length).toBe(1)
+  expect(screen.getByText('Chat c1')).toBeVisible()
+  expect(screen.queryByText('No plans yet.')).toBeNull()
 })
 
 it('says when the account is gone', async () => {
   start('admin', '/admin/users/gone')
   expect(await screen.findByText('This account no longer exists.')).toBeVisible()
+})
+
+it('shows empty chats, plans and activity', async () => {
+  start('admin', '/admin/users/u2')
+  expect(await screen.findByText('No plans yet.')).toBeVisible()
+  expect(screen.getByText('No chats.')).toBeVisible()
+  expect(screen.getByText('No activity yet.')).toBeVisible()
 })

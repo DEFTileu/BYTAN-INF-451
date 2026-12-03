@@ -1,7 +1,7 @@
 """Read-only view of accounts and what they did, from rows BYTAN already stores. Message text and chat titles
 (named after the first message) are not exposed."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, null, select
 from sqlalchemy.orm import Session
 
 from bytan.db import (Account, AuthSession, ChatPlanHistoryRow, ChatPlanRow, ChatRow, MessageRow,
@@ -60,13 +60,14 @@ def list_users(db: Session) -> list[AdminUser]:
     return _users(db)
 
 
-def _steps(db: Session, table, plan_id: str) -> list[LastStep]:
-    rows = db.scalars(select(table).where(table.plan_id == plan_id).order_by(table.id))
-    out = []
-    for row in rows:
+def _steps(db: Session, table, plan_ids: list[str]) -> dict[str, list[LastStep]]:
+    out: dict[str, list[LastStep]] = {plan_id: [] for plan_id in plan_ids}
+    rows = db.execute(select(table.plan_id, table.actor, table.summary)
+                      .where(table.plan_id.in_(plan_ids)).order_by(table.id))
+    for plan_id, actor, summary in rows:
         items = [StepItem.model_validate(x) if isinstance(x, dict) else StepItem(code="note", params={"text": str(x)})
-                 for x in row.summary or []]
-        out.append(LastStep(actor=row.actor, items=items, summary="; ".join(step_text(i) for i in items)))
+                 for x in summary or []]
+        out[plan_id].append(LastStep(actor=actor, items=items, summary="; ".join(step_text(i) for i in items)))
     return out
 
 
@@ -82,12 +83,15 @@ def user_detail(db: Session, account_id: str) -> AdminUserDetail:
     chats = [AdminChat(id=c.id, messages=sent.get(c.id, 0), updated_at=c.updated_at)
              for c in chat_rows]
 
-    plans = [AdminPlan(term_id=p.term_id, chat_id=None, version=p.version, updated_at=p.updated_at,
-                       steps=_steps(db, SemesterPlanHistoryRow, p.id))
-             for p in db.scalars(select(SemesterPlanRow).where(SemesterPlanRow.account_id == account_id))]
-    plans += [AdminPlan(term_id=p.term_id, chat_id=p.chat_id, version=p.version, updated_at=p.updated_at,
-                        steps=_steps(db, ChatPlanHistoryRow, p.id))
-              for p in db.scalars(select(ChatPlanRow).where(ChatPlanRow.chat_id.in_(chat_ids)))]
+    plans = []
+    for row_type, history, where in (
+            (SemesterPlanRow, SemesterPlanHistoryRow, SemesterPlanRow.account_id == account_id),
+            (ChatPlanRow, ChatPlanHistoryRow, ChatPlanRow.chat_id.in_(chat_ids))):
+        rows = db.execute(select(row_type.id, row_type.term_id, row_type.version, row_type.updated_at,
+                                 ChatPlanRow.chat_id if row_type is ChatPlanRow else null()).where(where)).all()
+        steps = _steps(db, history, [r.id for r in rows])
+        plans += [AdminPlan(term_id=term_id, chat_id=chat_id, version=version, updated_at=updated_at,
+                            steps=steps[plan_id]) for plan_id, term_id, version, updated_at, chat_id in rows]
     plans.sort(key=lambda p: p.updated_at, reverse=True)
 
     sign_ins = db.scalars(select(AuthSession.created_at).where(AuthSession.account_id == account_id)

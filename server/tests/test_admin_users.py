@@ -36,11 +36,16 @@ def test_list_and_detail_show_counts_steps_and_timeline_without_message_text(adm
     assert semester["term_id"] == "s5"
     assert semester["steps"] == [{"actor": "student", "items": [{"code": "remove", "params": {"code": "INF351"}}],
                                   "summary": semester["steps"][0]["summary"]}]
+    chat_plan = admin.get(f"{USERS}/{sid}").json()  # chat plans come back with their chat id
+    assert all(p["chat_id"] in (None, chat["id"]) for p in chat_plan["plans"])
     kinds = [a["kind"] for a in detail["activity"]]
     assert kinds.count("sign_in") == 1 and kinds.count("message") == 1
     assert next(a for a in detail["activity"] if a["kind"] == "message")["chat_id"] == chat["id"]
     assert "secret" not in str(detail)
 
 
-def test_unknown_user(admin):  # noqa: F811
+def test_unknown_user_and_user_without_activity(admin):  # noqa: F811
     assert admin.get(f"{USERS}/nope").status_code == 404
+    me = admin.get("/api/auth/me").json()
+    detail = admin.get(f"{USERS}/{me['id']}").json()
+    assert (detail["chats"], detail["plans"], [a["kind"] for a in detail["activity"]]) == ([], [], ["sign_in"])

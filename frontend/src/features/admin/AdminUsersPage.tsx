@@ -18,7 +18,7 @@ const fullName = (u: AdminUser) => [u.first_name, u.last_name].filter(Boolean).j
 
 export function AdminUsersPage() {
   return (
-    <AdminShell title={(t) => t.users} back="/admin">
+    <AdminShell title={(t) => t.users} back={{ to: '/admin', label: (t) => t.backAdmin }}>
       {(t, language) => <UserList t={t} language={language} />}
     </AdminShell>
   )
@@ -40,11 +40,21 @@ function UserList({ t, language }: { t: AdminCopy; language: Language }) {
         <table className="w-full min-w-[40rem] text-left text-sm">
           <thead className="bg-surface text-fg-muted">
             <tr>
-              <th className="p-3 font-medium">{t.user}</th>
-              <th className="p-3 font-medium">{t.lastActive}</th>
-              <th className="p-3 text-right font-medium">{t.chats}</th>
-              <th className="p-3 text-right font-medium">{t.messages}</th>
-              <th className="p-3 text-right font-medium">{t.planSteps}</th>
+              <th scope="col" className="p-3 font-medium">
+                {t.user}
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                {t.lastActive}
+              </th>
+              <th scope="col" className="p-3 text-right font-medium">
+                {t.chats}
+              </th>
+              <th scope="col" className="p-3 text-right font-medium">
+                {t.messages}
+              </th>
+              <th scope="col" className="p-3 text-right font-medium">
+                {t.planSteps}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -74,7 +84,7 @@ function UserList({ t, language }: { t: AdminCopy; language: Language }) {
 export function AdminUserPage() {
   const { id = '' } = useParams()
   return (
-    <AdminShell title={(t) => t.user} back="/admin/users">
+    <AdminShell title={(t) => t.user} back={{ to: '/admin/users', label: (t) => t.backUsers }}>
       {(t, language) => <UserDetail id={id} t={t} language={language} />}
     </AdminShell>
   )
@@ -94,10 +104,11 @@ function UserDetail({ id, t, language }: { id: string; t: AdminCopy; language: L
       <ReadError message={detail.error.message} retry={() => void detail.refetch()} t={t} />
     )
   const { user, chats, plans, activity } = detail.data
-  const p = STRINGS[language === 'ru' ? 'ru' : 'en']
-  // Chats are numbered oldest first, since their titles are hidden.
-  const chatNo = new Map(chats.map((c, i) => [c.id, chats.length - i]))
-  const chatName = (chatId: string | null) => t.chat + ' ' + (chatNo.get(chatId ?? '') ?? '?')
+  const plan = STRINGS[language === 'ru' ? 'ru' : 'en']
+  // The planner calls the student "you"; here the reader is the admin.
+  const p = { ...plan, undo: { ...plan.undo, actor: t.actor } }
+  // Titles are hidden, so a chat is named by the start of its id: stable across refreshes.
+  const chatName = (chatId: string | null) => t.chat + ' ' + (chatId ?? '').slice(0, 6)
   return (
     <>
       <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
@@ -146,9 +157,10 @@ function UserDetail({ id, t, language }: { id: string; t: AdminCopy; language: L
 
       <section>
         <h2 className="font-display text-xl font-medium">{t.plans}</h2>
+        {plans.length === 0 && <p className="mt-2 text-sm text-fg-muted">{t.noPlans}</p>}
         {plans.map((plan) => (
           <article
-            key={plan.chat_id ?? plan.term_id}
+            key={(plan.chat_id ?? 'semester') + ':' + plan.term_id}
             className="mt-3 rounded-xl border border-line p-4"
           >
             <h3 className="font-medium">

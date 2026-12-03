@@ -42,11 +42,11 @@ export function ReadError({
 /** Guards admin routes and renders the shared header; children get the account's copy. */
 export function AdminShell({
   title,
-  back = '/',
+  back = { to: '/', label: (t) => t.back },
   children,
 }: {
   title: (t: AdminCopy) => string
-  back?: string
+  back?: { to: string; label: (t: AdminCopy) => string }
   children: (t: AdminCopy, language: Language) => ReactNode
 }) {
   const { account, isLoading, accessCheckFailed } = useAuth()
@@ -76,8 +76,11 @@ export function AdminShell({
       className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-5 sm:px-8 sm:py-8"
     >
       <header>
-        <Link to={back} className="inline-flex min-h-11 items-center text-sm text-accent underline">
-          {back === '/' ? t.back : t.backAdmin}
+        <Link
+          to={back.to}
+          className="inline-flex min-h-11 items-center text-sm text-accent underline"
+        >
+          {back.label(t)}
         </Link>
         <h1 className="font-display text-3xl font-semibold">{title(t)}</h1>
       </header>
