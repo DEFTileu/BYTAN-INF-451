@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 
 import { api } from '@/api/http'
@@ -176,6 +176,7 @@ function CourseRow({
   const [draft, setDraft] = useState<AdminCourse | null>(null)
   const [credits, setCredits] = useState('')
   const [title, setTitle] = useState('')
+  const fieldId = useId()
   const row = useRef<HTMLLIElement>(null)
   function close() {
     setDraft(null)
@@ -194,6 +195,7 @@ function CourseRow({
       void qc.invalidateQueries({ queryKey: catalogKey })
       void qc.invalidateQueries({ queryKey: ['plan'] })
       void qc.invalidateQueries({ queryKey: ['plan-course'] })
+      void qc.invalidateQueries({ queryKey: ['plan-electives'] })
     },
   })
   const validTitle = !!title.trim() && Array.from(title.trim()).length <= 200
@@ -249,6 +251,7 @@ function CourseRow({
                 onChange={(e) => setTitle(e.target.value)}
                 className={inputStyle}
                 aria-invalid={!validTitle}
+                aria-describedby={!validTitle ? fieldId + '-title' : undefined}
               />
             </label>
             <label className="text-sm">
@@ -263,11 +266,20 @@ function CourseRow({
                 onChange={(e) => setCredits(e.target.value)}
                 className={inputStyle}
                 aria-invalid={!validCredits}
+                aria-describedby={!validCredits ? fieldId + '-credits' : undefined}
               />
             </label>
           </fieldset>
-          {!validTitle && <p role="alert">{t.titleHint}</p>}
-          {!validCredits && <p role="alert">{t.creditsHint}</p>}
+          {!validTitle && (
+            <p role="alert" id={fieldId + '-title'}>
+              {t.titleHint}
+            </p>
+          )}
+          {!validCredits && (
+            <p role="alert" id={fieldId + '-credits'}>
+              {t.creditsHint}
+            </p>
+          )}
           {update.isError && (
             <p role="alert" className="text-danger-ink">
               {update.error.message}

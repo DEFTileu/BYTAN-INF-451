@@ -99,11 +99,11 @@ describe('Готово', () => {
     expect(finalize()).toHaveFocus()
   })
 
-  it('on a preview term, is disabled because there are no sections', () => {
+  it('keeps the checklist disabled while the term is in preview', () => {
     renderPane('preview')
     expect(finalize()).toBeDisabled()
     expect(
-      within(footer()).getByText('Секции ещё не опубликованы, чеклист собрать нельзя'),
+      within(footer()).getByText('Чеклист можно собрать, когда откроется регистрация'),
     ).toBeInTheDocument()
   })
 
@@ -111,7 +111,7 @@ describe('Готово', () => {
     renderPane('preview')
     expect(within(footer()).getByText(/Исправьте: курс недоступен: INF372/)).toBeInTheDocument()
     expect(finalize()).toHaveAccessibleDescription(
-      expect.stringContaining('Секции ещё не опубликованы'),
+      expect.stringContaining('Чеклист можно собрать, когда откроется регистрация'),
     )
   })
 
@@ -124,9 +124,7 @@ describe('Готово', () => {
   it('says the same in English', () => {
     renderPane('preview-blocked', { language: 'en' })
     expect(
-      within(footer()).getByText(
-        'Sections are not published yet, so there is no checklist to build',
-      ),
+      within(footer()).getByText('You can build a checklist when registration opens'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Done: build the checklist' })).toBeDisabled()
   })

@@ -52,7 +52,7 @@ const ru = {
     label: (season: string, year: number, semester: number) =>
       `${season} ${year} · ${semester}-й семестр`,
     live: 'Регистрация открыта',
-    preview: 'Секции ещё не опубликованы',
+    preview: 'Регистрация на семестр закрыта',
     check: 'Проверить',
     demo: 'Демо-данные',
     checklist: 'Чеклист собран',
@@ -517,7 +517,7 @@ const ru = {
     warnings: (n: number) =>
       `${n} ${ruPlural(n, 'предупреждение', 'предупреждения', 'предупреждений')}`,
     blockedReason: (list: string) => `Исправьте: ${list}`,
-    previewReason: 'Секции ещё не опубликованы, чеклист собрать нельзя',
+    previewReason: 'Чеклист можно собрать, когда откроется регистрация',
     doneReason: 'Чеклист собран, план с тех пор не менялся',
     confirmTitle: 'Вы видели предупреждения?',
     confirm: 'Да, собрать чеклист',
@@ -542,7 +542,7 @@ const ru = {
     slot_skipped: 'слот пропущен',
     mandatory_excluded: 'обязательный курс убран',
     seats_unverified: 'места давно не проверялись',
-    preview_term: 'секции семестра ещё не опубликованы',
+    preview_term: 'регистрация на семестр закрыта',
   } as Record<IssueCode, string>,
 
   checklist: {
@@ -638,7 +638,7 @@ const en: Strings = {
     seasons: { fall: 'Fall', spring: 'Spring' },
     label: (season, year, semester) => `${season} ${year} · semester ${semester}`,
     live: 'Registration open',
-    preview: 'Sections not published yet',
+    preview: 'Registration closed for this semester',
     check: 'Check',
     demo: 'Demo data',
     checklist: 'Checklist built',
@@ -1086,7 +1086,7 @@ const en: Strings = {
     blocking: (n) => `${n} blocking ${enPlural(n, 'problem', 'problems')}`,
     warnings: (n) => `${n} ${enPlural(n, 'warning', 'warnings')}`,
     blockedReason: (list) => `Fix: ${list}`,
-    previewReason: 'Sections are not published yet, so there is no checklist to build',
+    previewReason: 'You can build a checklist when registration opens',
     doneReason: 'The checklist is built and the plan has not changed since',
     confirmTitle: 'Have you seen the warnings?',
     confirm: 'Yes, build the checklist',
@@ -1111,7 +1111,7 @@ const en: Strings = {
     slot_skipped: 'slot skipped',
     mandatory_excluded: 'required course removed',
     seats_unverified: 'seats not checked for a while',
-    preview_term: 'sections of this semester are not published yet',
+    preview_term: 'registration is closed for this semester',
   },
 
   checklist: {
