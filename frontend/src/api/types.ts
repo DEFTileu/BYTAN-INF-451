@@ -407,6 +407,7 @@ export type OpReason =
   | 'electives_unavailable'
   | 'not_an_option'
   | 'unknown_section'
+  | 'preview_term'
   | 'invalid_time'
   | 'unknown_alternative'
   | 'stale_proposal'

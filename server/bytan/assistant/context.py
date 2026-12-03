@@ -63,8 +63,8 @@ def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
     for c in view.courses:
         if c.code in chosen:
             s = chosen[c.code]
-            lines.append(f'  + slot {s.code} "{esc(s.group or "")}" · {s.credits} cr · chosen {c.code} {esc(c.title, 80)} · '
-                         f"{_status(c)}")
+            lines.append(f'  + slot {s.code} "{esc(s.group or "")}" · slot requirement: {s.credits} cr · '
+                         f"chosen {c.code} {esc(c.title, 80)} · {c.credits} cr · {_status(c)}")
         else:
             lines.append(f"  + {c.code} {esc(c.title, 80)} · {c.credits} cr · {c.source} · {_status(c)}")
     for s in view.slots:

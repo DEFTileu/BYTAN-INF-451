@@ -288,6 +288,9 @@ def _drop_pins(state: PlanState, ctx: PlanContext, code: str) -> None:
 
 
 def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult:
+    if not ctx.live and op.op in ("pin", "unpin"):
+        return _result(op, op.section_id.strip().upper(), "rejected", "preview_term",
+                       "Section pins can change when registration opens for this semester")
     entries = composition(state, ctx)
     in_plan = {e.code: e for e in entries}
     slots = plan_slots(ctx)

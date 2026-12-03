@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bytan import security
+from bytan.assistant.context import render_state
 from bytan.assistant.tools_v2 import run_tool
 from bytan.catalog import catalog
 from bytan.config import settings
@@ -88,6 +89,10 @@ def test_overrides_reach_planner_and_chat_without_changing_earned_credits(admin)
         ts = make_ts(db)
         assert run_tool(ts, "get_academic_record", "{}").data == baseline
         assert "Edited INF351" in str(run_tool(ts, "get_course", '{"code":"INF351"}').data)
+        assert run_tool(ts, "edit_plan", '{"electives":[{"slot":"INF3XX","code":"INF361"}]}').status == "ok"
+        state = render_state(ts, ts.current_view(), [])
+        line = next(line for line in state.splitlines() if "chosen INF361" in line)
+        assert "slot requirement: 4 cr" in line and "chosen INF361 Edited INF361 · 9 cr" in line
 
 
 def test_window_previews_and_restores_an_existing_plan(admin):
@@ -116,6 +121,10 @@ def test_preview_edits_rebuild_the_timetable_on_reopen(admin):
 
 
 def test_stale_live_controls_leave_the_saved_timetable_and_checklist_intact(admin):
+    initial = admin.get("/api/plan?term=s5").json()
+    saved_pin = "INF351-01N"
+    admin.post("/api/plan/ops?term=s5", json={
+        "expected_version": initial["version"], "ops": [{"op": "pin", "section_id": saved_pin}]}).raise_for_status()
     plan = admin.post("/api/plan/finalize?term=s5", json={"confirmed": True}).json()["view"]
     section = plan["final"]["rows"][0]["section_id"]
     admin.put("/api/plan/checklist?term=s5", json={"done": [section]}).raise_for_status()
@@ -125,8 +134,12 @@ def test_stale_live_controls_leave_the_saved_timetable_and_checklist_intact(admi
     result = admin.post("/api/plan/select?term=s5", json={"alternative_id": options[-1]["id"]}).json()
     assert result["results"][0]["status"] == "rejected" and result["view"]["term"]["mode"] == "preview"
     assert admin.put("/api/plan/checklist?term=s5", json={"done": []}).json()["final"] is None
+    stale = admin.post("/api/plan/ops?term=s5", json={"expected_version": plan["version"], "ops": [
+        {"op": "unpin", "section_id": saved_pin}, {"op": "pin", "section_id": "INF351-03N"}]}).json()
+    assert [r["reason"] for r in stale["results"]] == ["preview_term", "preview_term"]
 
     admin.put(WINDOW, json={"is_open": True}).raise_for_status()
     reopened = admin.get("/api/plan?term=s5").json()
     assert reopened["final"]["done"] == [section] and reopened["timetable"] == plan["timetable"]
     assert reopened["version"] == plan["version"]
+    assert reopened["pins"] == [saved_pin] and not reopened["final"]["outdated"]

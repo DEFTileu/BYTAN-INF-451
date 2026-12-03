@@ -434,7 +434,7 @@ OpName = Literal[
 OpReason = Literal[
     "already_in_plan", "not_in_curriculum", "already_passed", "in_progress", "not_eligible", "not_in_plan",
     "registered", "mandatory", "not_excluded", "unknown_slot", "electives_unavailable", "not_an_option",
-    "unknown_section", "invalid_time", "unknown_alternative", "stale_proposal", "unknown_proposal",
+    "unknown_section", "preview_term", "invalid_time", "unknown_alternative", "stale_proposal", "unknown_proposal",
     "student_only", "not_registered", "not_a_bundle", "option_unavailable", "provisional",
 ]
 
