@@ -1,5 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 
+import { Link } from 'react-router-dom'
+
+import { adminCopy } from '@/features/admin/strings'
 import { useUpdateMe } from '@/api/queries'
 import type { Language, Me, Profile, Theme } from '@/api/types'
 import { Icon } from '@/components/icons/Icon'
@@ -193,6 +196,14 @@ export function AccountPanel({
 }) {
   return (
     <div className="anim-rise flex flex-col gap-5">
+      {me.is_admin && (
+        <Link
+          to="/admin"
+          className="inline-flex min-h-11 items-center self-start font-medium text-accent underline"
+        >
+          {adminCopy[me.language].admin}
+        </Link>
+      )}
       <NameForm me={me} />
       <ThemeSetting />
       <LanguageSetting me={me} />

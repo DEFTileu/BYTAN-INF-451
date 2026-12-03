@@ -20,6 +20,7 @@ const SDU_ME: Me = {
   source: 'sdu',
   language: 'en',
   theme: 'system',
+  is_admin: false,
   synced_at: new Date(Date.now() - 3 * 3600_000).toISOString(),
 }
 
@@ -173,6 +174,16 @@ afterEach(() => {
 
 describe('ProfileDialog (desktop)', () => {
   beforeEach(() => viewport(true))
+
+  it.each([true, false])('shows the admin link when is_admin is %s', async (isAdmin) => {
+    fakeServer({ me: { ...SDU_ME, is_admin: isAdmin } })
+    const { user } = renderDialog({ initialTab: 'account' })
+    await loaded()
+    if (isAdmin) {
+      await user.click(screen.getByRole('link', { name: 'Administration' }))
+      expect(screen.getByTestId('path')).toHaveTextContent('/admin')
+    } else expect(screen.queryByRole('link', { name: 'Administration' })).toBeNull()
+  })
 
   it('is a modal dialog labelled by its title and shows the profile', async () => {
     fakeServer()

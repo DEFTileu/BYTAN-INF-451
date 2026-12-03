@@ -20,6 +20,7 @@ const SIGNED_IN: AuthContextValue = {
     source: 'email',
     language: 'en',
     theme: 'system',
+    is_admin: false,
     synced_at: null,
   },
   isLoading: false,

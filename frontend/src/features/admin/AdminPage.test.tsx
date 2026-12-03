@@ -1,0 +1,159 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useLocation, useRoutes } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import { ME, PROFILE } from '@/features/chat/fixtures'
+import { routes } from '@/routes'
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const failure = () => json({ error: 'unavailable', message: 'Catalog unavailable' }, 503)
+function start(access: 'admin' | 'student' | 'anonymous' = 'admin') {
+  let course = { code: 'MAT101', title: 'Algebra', credits: 5 }
+  let isOpen = true
+  const errors = new Set<string>()
+  const writes: unknown[] = []
+  const fetcher = vi.fn(async (raw: string, init: RequestInit) => {
+    const { pathname, searchParams } = new URL(raw, 'http://localhost')
+    const method = init.method ?? 'GET'
+    if (errors.delete(method + ' ' + pathname)) return failure()
+    if (pathname === '/api/auth/me')
+      return access === 'anonymous'
+        ? json({ error: 'unauthenticated' }, 401)
+        : json({ ...ME, is_admin: access === 'admin' })
+    if (pathname === '/api/admin/registration-window') {
+      if (method === 'PUT') isOpen = JSON.parse(String(init.body)).is_open
+      return json({ is_open: isOpen })
+    }
+    if (pathname === '/api/admin/courses') {
+      const search = (searchParams.get('q') ?? '').toLowerCase()
+      return json(
+        [course].filter((c) =>
+          [c.code, c.title].some((value) => value.toLowerCase().includes(search)),
+        ),
+      )
+    }
+    if (pathname === '/api/admin/courses/MAT101' && method === 'PATCH') {
+      const body = JSON.parse(String(init.body))
+      writes.push(body)
+      course = { ...course, ...body }
+      return json(course)
+    }
+    if (pathname === '/api/auth/methods') return json({ email: true, sdu: false })
+    if (pathname === '/api/me/profile') return json(PROFILE)
+    if (pathname === '/api/courses' || pathname === '/api/chats') return json([])
+    return json({}, 404)
+  })
+  vi.stubGlobal('fetch', fetcher)
+  function App() {
+    const path = useLocation().pathname
+    const page = useRoutes(routes)
+    return (
+      <>
+        <span data-testid="path">{path}</span>
+        {page}
+      </>
+    )
+  }
+  const mount = () =>
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/admin']}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+  return { mount, user: userEvent.setup(), errors, fetcher, writes }
+}
+afterEach(() => vi.unstubAllGlobals())
+
+it.each([
+  ['anonymous', '/login'],
+  ['student', '/'],
+] as const)('guards direct entry for %s', async (access, path) => {
+  const { mount, fetcher } = start(access)
+  mount()
+  await waitFor(() =>
+    expect(screen.getByTestId('path')).toHaveTextContent(new RegExp('^' + path + '$')),
+  )
+  expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/admin/'))).toBe(false)
+})
+
+it('recovers from an access check failure before requesting admin data', async () => {
+  const { mount, errors, user, fetcher } = start()
+  errors.add('GET /api/auth/me')
+  mount()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not verify')
+  expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/admin/'))).toBe(false)
+  await user.click(screen.getByText('Try again'))
+  expect(await screen.findByText('Algebra')).toBeVisible()
+})
+
+it('searches code and title and saves a validated edit only after explicit submission', async () => {
+  const { mount, user, writes, errors } = start()
+  mount()
+  const search = await screen.findByRole('searchbox')
+  await user.type(search, 'xyz')
+  expect(await screen.findByText(/No matches/)).toBeVisible()
+  for (const q of ['alg', 'mat101']) {
+    await user.clear(search)
+    await user.type(search, q)
+    expect(await screen.findByText('Algebra')).toBeVisible()
+  }
+  await user.click(screen.getByRole('button', { name: 'Edit MAT101' }))
+  const title = screen.getByLabelText('Course title')
+  const credits = screen.getByRole('spinbutton')
+  await user.clear(title)
+  expect(screen.getByText('Save changes')).toBeDisabled()
+  await user.type(title, ' Linear algebra ')
+  await user.clear(credits)
+  await user.type(credits, '100')
+  expect(screen.getByText('Save changes')).toBeDisabled()
+  await user.clear(credits)
+  await user.type(credits, '0')
+  expect(writes).toEqual([])
+  errors.add('PATCH /api/admin/courses/MAT101')
+  await user.click(screen.getByText('Save changes'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  expect(title).toHaveValue(' Linear algebra ')
+  await user.click(screen.getByText('Save changes'))
+  expect(await screen.findByRole('heading', { name: 'Linear algebra' })).toBeVisible()
+  expect(writes).toEqual([{ title: 'Linear algebra', credits: 0 }])
+})
+
+it('recovers window reads and writes and shows the confirmed state in both directions', async () => {
+  const { mount, errors, user } = start()
+  errors.add('GET /api/admin/registration-window')
+  mount()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  expect(screen.queryByText('Open')).toBeNull()
+  await user.click(screen.getByText('Try again'))
+  errors.add('PUT /api/admin/registration-window')
+  await user.click(await screen.findByText('Close window'))
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByText('Open')).toBeVisible()
+  await user.click(screen.getByText('Close window'))
+  expect(await screen.findByText('Closed')).toBeVisible()
+  await user.click(screen.getByText('Open window'))
+  expect(await screen.findByText('Open')).toBeVisible()
+})
+
+it('reports a failed catalog refetch following a confirmed save and retries it', async () => {
+  const { mount, errors, user, writes } = start()
+  mount()
+  await user.click(await screen.findByText('Edit'))
+  await user.clear(screen.getByRole('spinbutton'))
+  await user.type(screen.getByRole('spinbutton'), '7')
+  errors.add('GET /api/admin/courses')
+  await user.click(screen.getByText('Save changes'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  expect(writes).toEqual([{ credits: 7 }])
+  await user.click(screen.getByText('Try again'))
+  expect(await screen.findByText('Credits · 7')).toBeVisible()
+})
