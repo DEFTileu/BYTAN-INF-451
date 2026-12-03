@@ -72,6 +72,12 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
   const [source, setSource] = useState<SourceFilter>('all')
   const [activity, setActivity] = useState<ActivityFilter>('any')
   const [shown, setShown] = useState(PAGE)
+  const reset =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v)
+      setShown(PAGE)
+    }
   if (users.isPending) return <ListSkeleton label={t.loading} />
   if (users.isError)
     return (
@@ -122,14 +128,14 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
             type="search"
             placeholder={t.searchHint}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => reset(setSearch)(e.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
         </label>
         <Chips
           label={t.filterSource}
           value={source}
-          onChange={setSource}
+          onChange={reset(setSource)}
           items={[
             { id: 'all', label: t.all },
             { id: 'sdu', label: t.sdu },
@@ -139,7 +145,7 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
         <Chips
           label={t.filterActivity}
           value={activity}
-          onChange={setActivity}
+          onChange={reset(setActivity)}
           items={[
             { id: 'any', label: t.anyTime },
             { id: 'week', label: t.thisWeek },
@@ -150,7 +156,9 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
       <p className="text-[13px] text-fg-muted">{t.privacy}</p>
       {matches.length === 0 ? (
         <div role="status" className={cn(card, 'flex flex-col items-start gap-2 p-7')}>
-          <h2 className="font-display text-2xl font-medium">{t.noMatchUsers(search.trim())}</h2>
+          <h2 className="font-display text-2xl font-medium">
+            {q ? t.noMatchUsers(search.trim()) : t.noMatchFilters}
+          </h2>
           <p className="text-sm text-fg-2">{t.noMatchHint}</p>
           <button
             type="button"
@@ -161,7 +169,7 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
             }}
             className="press mt-1 min-h-10 rounded-[10px] border border-line-strong bg-surface px-3.5 text-[13px]"
           >
-            {t.clearSearch}
+            {q ? t.clearSearch : t.clearFilters}
           </button>
         </div>
       ) : (
@@ -247,8 +255,7 @@ function UserList({ t, language, now }: { t: AdminCopy; language: Language; now:
                     {displayName(u)}
                   </Link>
                   <span className="text-[13px] text-fg-muted">
-                    {u.messages} · {t.messages.toLowerCase()} · {u.plan_steps} ·{' '}
-                    {t.planSteps.toLowerCase()}
+                    {t.rowCounts(u.messages, u.plan_steps)}
                   </span>
                 </span>
                 <span className="flex flex-col items-end gap-1">
@@ -337,11 +344,12 @@ type Entry =
 
 /** Newest first; a run of messages on one day reads as one line. */
 function groupByDay(activity: AdminActivity[], language: Language) {
-  const days: { label: string; entries: Entry[] }[] = []
+  const days: { key: string; label: string; entries: Entry[] }[] = []
   for (const a of activity) {
-    const label = dayLabel(a.at, language)
+    const key = new Date(a.at).toDateString()
     let day = days.at(-1)
-    if (!day || day.label !== label) days.push((day = { label, entries: [] }))
+    if (!day || day.key !== key)
+      days.push((day = { key, label: dayLabel(a.at, language), entries: [] }))
     const last = day.entries.at(-1)
     if (a.kind === 'message' && last?.kind === 'message') {
       last.count++
@@ -472,7 +480,7 @@ function UserDetail({
           <h2 className="text-base font-semibold">{t.activity}</h2>
           {days.length === 0 && <p className="mt-2 text-sm text-fg-muted">{t.noActivity}</p>}
           {days.map((day) => (
-            <div key={day.label}>
+            <div key={day.key}>
               <h3 className="pt-4 pb-1.5 text-xs font-semibold text-fg-muted">{day.label}</h3>
               <ul>
                 {day.entries.map((e, i) => (

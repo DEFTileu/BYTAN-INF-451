@@ -96,10 +96,12 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/adm
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([
-  ['anonymous', '/login'],
-  ['student', '/'],
-] as const)('guards direct entry for %s', async (access, path) => {
-  const { mount, fetcher } = start(access)
+  ['anonymous', '/admin', '/login'],
+  ['student', '/admin', '/'],
+  ['anonymous', '/admin/catalog', '/login'],
+  ['student', '/admin/catalog', '/'],
+] as const)('guards direct entry for %s at %s', async (access, entry, path) => {
+  const { mount, fetcher } = start(access, entry)
   mount()
   await waitFor(() =>
     expect(screen.getByTestId('path')).toHaveTextContent(new RegExp('^' + path + '$')),

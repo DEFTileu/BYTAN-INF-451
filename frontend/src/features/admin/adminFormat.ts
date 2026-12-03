@@ -64,8 +64,11 @@ export function ago(iso: string, language: Language, now: Date) {
   return rtf.format(value, 'year')
 }
 
-export const dayLabel = (iso: string, language: Language) =>
-  new Date(iso).toLocaleDateString(language, { day: 'numeric', month: 'long' })
+export const dayLabel = (iso: string, language: Language) => {
+  const at = new Date(iso)
+  const year = at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return at.toLocaleDateString(language, { day: 'numeric', month: 'long', year })
+}
 
 export const clock = (iso: string, language: Language) =>
   new Date(iso).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
