@@ -113,3 +113,20 @@ def test_preview_edits_rebuild_the_timetable_on_reopen(admin):
     reopened = admin.get("/api/plan?term=s5").json()
     assert "INF351" in {c["code"] for c in reopened["excluded"]}
     assert not any(s.startswith("INF351-") for s in reopened["timetable"]["section_ids"])
+
+
+def test_stale_live_controls_leave_the_saved_timetable_and_checklist_intact(admin):
+    plan = admin.post("/api/plan/finalize?term=s5", json={"confirmed": True}).json()["view"]
+    section = plan["final"]["rows"][0]["section_id"]
+    admin.put("/api/plan/checklist?term=s5", json={"done": [section]}).raise_for_status()
+    options = admin.post("/api/plan/alternatives?term=s5").json()["alternatives"]
+    admin.put(WINDOW, json={"is_open": False}).raise_for_status()
+
+    result = admin.post("/api/plan/select?term=s5", json={"alternative_id": options[-1]["id"]}).json()
+    assert result["results"][0]["status"] == "rejected" and result["view"]["term"]["mode"] == "preview"
+    assert admin.put("/api/plan/checklist?term=s5", json={"done": []}).json()["final"] is None
+
+    admin.put(WINDOW, json={"is_open": True}).raise_for_status()
+    reopened = admin.get("/api/plan?term=s5").json()
+    assert reopened["final"]["done"] == [section] and reopened["timetable"] == plan["timetable"]
+    assert reopened["version"] == plan["version"]

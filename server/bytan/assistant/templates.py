@@ -46,7 +46,7 @@ KINDS = {"ru": dict(lecture="лекция", practice="практика", lab="л
 S: dict[str, dict[str, str]] = {
     "ru": {
         "brief_live": "{label}. Регистрация открыта.",
-        "brief_preview": "{label}. Это предпросмотр: секций ещё нет, расписание появится, когда откроется регистрация.",
+        "brief_preview": "{label}. Это предпросмотр. Расписание появится, когда откроется регистрация на семестр.",
         "brief_plan": "В плане курсов: {n}, всего {credits} кр (ориентир {limit}).",
         "brief_slots": "Осталось выбрать электив: {groups}.",
         "brief_retake": "{code} {title} не сдан ({grade}), его можно взять на пересдачу.",
@@ -152,7 +152,7 @@ S: dict[str, dict[str, str]] = {
         "issue_section_gone": "секции {ref} больше нет", "issue_pinned_full": "закреплённая секция {ref} заполнилась",
         "issue_registered_section_unknown": "неизвестна секция {ref}, на которую ты записан",
         "issue_final_outdated": "чеклист устарел", "issue_not_eligible": "{ref} недоступен по правилам",
-        "issue_timetable_conflict": "пересечение в расписании ({ref})", "issue_preview_term": "секций этого семестра ещё нет",
+        "issue_timetable_conflict": "пересечение в расписании ({ref})", "issue_preview_term": "регистрация на семестр закрыта",
         "p_free_day": "{day} свободна", "p_free_day_hard": "{day} свободна (жёстко)", "p_free_day_soft": "{day} свободна (желательно)",
         "p_earliest": "начало не раньше {time} ({mode})", "p_latest": "конец не позже {time} ({mode})",
         "p_hard": "жёстко", "p_soft": "желательно", "p_gaps_on": "меньше окон", "p_gaps_off": "окна не важны",
@@ -170,7 +170,7 @@ S: dict[str, dict[str, str]] = {
     },
     "en": {
         "brief_live": "{label}. Registration is open.",
-        "brief_preview": "{label}. This is a preview: there are no sections yet, the timetable appears when registration opens.",
+        "brief_preview": "{label}. This is a preview. The timetable appears when registration opens for this semester.",
         "brief_plan": "Courses in the plan: {n}, {credits} cr in total (guide {limit}).",
         "brief_slots": "Still to choose: {groups}.",
         "brief_retake": "{code} {title} is not passed ({grade}), you can take it again.",
@@ -276,7 +276,7 @@ S: dict[str, dict[str, str]] = {
         "issue_section_gone": "the section {ref} is gone", "issue_pinned_full": "the pinned section {ref} is full",
         "issue_registered_section_unknown": "the section you are registered in for {ref} is unknown",
         "issue_final_outdated": "the checklist is outdated", "issue_not_eligible": "{ref} is not allowed by the rules",
-        "issue_timetable_conflict": "a clash in the timetable ({ref})", "issue_preview_term": "this semester has no sections yet",
+        "issue_timetable_conflict": "a clash in the timetable ({ref})", "issue_preview_term": "registration is closed for this semester",
         "p_free_day": "{day} free", "p_free_day_hard": "{day} free (hard)", "p_free_day_soft": "{day} free (preferred)",
         "p_earliest": "start not before {time} ({mode})", "p_latest": "end not after {time} ({mode})",
         "p_hard": "hard", "p_soft": "preferred", "p_gaps_on": "fewer gaps", "p_gaps_off": "gaps do not matter",
@@ -294,7 +294,7 @@ S: dict[str, dict[str, str]] = {
     },
     "kk": {
         "brief_live": "{label}. Тіркеу ашық.",
-        "brief_preview": "{label}. Бұл алдын ала көрініс: секциялар әлі жоқ, кесте тіркеу ашылғанда пайда болады.",
+        "brief_preview": "{label}. Бұл алдын ала көрініс. Семестрге тіркелу ашылғанда сабақ кестесі көрсетіледі.",
         "brief_plan": "Жоспардағы курстар: {n}, барлығы {credits} кр (бағдар {limit}).",
         "brief_slots": "Таңдау керек: {groups}.",
         "brief_retake": "{code} {title} тапсырылмаған ({grade}), оны қайта тапсыруға болады.",
@@ -400,7 +400,7 @@ S: dict[str, dict[str, str]] = {
         "issue_section_gone": "{ref} секциясы енді жоқ", "issue_pinned_full": "бекітілген {ref} секциясы толды",
         "issue_registered_section_unknown": "{ref} бойынша тіркелген секция белгісіз",
         "issue_final_outdated": "чеклист ескірді", "issue_not_eligible": "{ref} ережелер бойынша қолжетімсіз",
-        "issue_timetable_conflict": "кестеде қайшылық ({ref})", "issue_preview_term": "бұл семестрде секциялар әлі жоқ",
+        "issue_timetable_conflict": "кестеде қайшылық ({ref})", "issue_preview_term": "бұл семестрге тіркелу жабық",
         "p_free_day": "{day} бос", "p_free_day_hard": "{day} бос (қатаң)", "p_free_day_soft": "{day} бос (қалау)",
         "p_earliest": "{time}-ден ерте емес бастау ({mode})", "p_latest": "{time}-ден кеш емес аяқтау ({mode})",
         "p_hard": "қатаң", "p_soft": "қалау", "p_gaps_on": "терезе аз", "p_gaps_off": "терезе маңызды емес",

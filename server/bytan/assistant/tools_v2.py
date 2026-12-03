@@ -831,8 +831,7 @@ def _alternatives(view: PlanView) -> list[dict[str, Any]]:
 def get_alternatives(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.set_view(ts.service.alternatives(ts.term_id))
     if view.timetable is None and not view.alternatives:
-        return ToolOut("insufficient_data", "There is no timetable to vary: this semester has no sections yet, or the "
-                                            "plan is empty.", view=view)
+        return ToolOut("insufficient_data", "No timetable is available for this plan.", view=view)
     data: dict[str, Any] = {"alternatives": _alternatives(view)}
     if not view.alternatives:
         data["diagnostics"] = _diagnostics(view) if view.diagnostics else None
@@ -861,7 +860,7 @@ def select_alternative(ts: TurnState, args: AlternativeIn) -> ToolOut:
 def refresh_seats(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.view or ts.current_view()
     if view.term.mode != "live":
-        return ToolOut("insufficient_data", "This semester is a preview: it has no sections, so there are no seats.")
+        return ToolOut("insufficient_data", "Seat checks are available when registration opens for this semester.")
     refreshed = ts.service.refresh_seats(ts.term_id)
     ts.reload()
     fresh = ts.set_view(refreshed.view)

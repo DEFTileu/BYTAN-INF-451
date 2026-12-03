@@ -303,7 +303,7 @@ class PlanService:
                turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
-        new, result = select_alternative(opened.state, alternative_id, self._clock())
+        new, result = select_alternative(opened.state, alternative_id, opened.ctx, self._clock())
         return self._step(opened, new, result, turn_id, actor, StepItem(code="select_alternative", params={"id": alternative_id}))
 
     def apply_repair(self, term_id: str, proposal_id: str, expected_version: int | None = None,
@@ -356,7 +356,7 @@ class PlanService:
     def set_checklist(self, term_id: str, done: list[str]) -> PlanView:
         """Ticks are a change of view: no history step and no new version (§4.4)."""
         opened = self._open(term_id)
-        new = set_done(opened.state, done)
+        new = set_done(opened.state, done) if opened.ctx.live else opened.state
         if new is not opened.state:
             self._save(opened, new, opened.history)
         self.db.commit()

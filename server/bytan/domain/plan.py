@@ -441,7 +441,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         return _set_preferences(state, op)
 
     if op.op == "dismiss_repair":
-        if state.repair is None or state.repair.id != op.proposal_id:
+        if not ctx.live or state.repair is None or state.repair.id != op.proposal_id:
             return _result(op, op.proposal_id, "rejected", "unknown_proposal", "That replacement is no longer offered")
         state.repair_dismissed = [*state.repair_dismissed, op.proposal_id][-10:]
         state.repair = None
@@ -616,10 +616,10 @@ def make_alternatives(state: PlanState, ctx: PlanContext, limit: int = 3) -> tup
     return new, outcome
 
 
-def select_alternative(state: PlanState, alternative_id: str, now: datetime) -> tuple[PlanState, OpResult]:
+def select_alternative(state: PlanState, alternative_id: str, ctx: PlanContext, now: datetime) -> tuple[PlanState, OpResult]:
     alt = next((a for a in state.alternatives if a.id == alternative_id), None)
     op = "select_alternative"
-    if alt is None:
+    if not ctx.live or alt is None:
         return state, _result(op, alternative_id, "rejected", "unknown_alternative", "That option is no longer offered")
     new = state.model_copy(deep=True)
     new.timetable = TimetableRef(section_ids=list(alt.section_ids), built_at=now)
@@ -637,7 +637,7 @@ def apply_repair(state: PlanState, proposal_id: str, ctx: PlanContext, now: date
     its other rows and their ticks (§4.4)."""
     op = "apply_repair"
     proposal = state.repair
-    if proposal is None or proposal.id != proposal_id or sorted(state.timetable.section_ids) != proposal.base_section_ids:
+    if not ctx.live or proposal is None or proposal.id != proposal_id or sorted(state.timetable.section_ids) != proposal.base_section_ids:
         return state, _result(op, proposal_id, "rejected", "stale_proposal", "The timetable changed since this proposal")
     new = state.model_copy(deep=True)
     new.timetable = TimetableRef(section_ids=list(proposal.section_ids), built_at=now)

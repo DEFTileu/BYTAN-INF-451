@@ -109,7 +109,7 @@ def window_text(w: Any) -> str:
 def _timetable(view: PlanView) -> str:
     tt = view.timetable
     if tt is None:
-        return "none (preview: no sections yet)" if view.term.mode == "preview" else "none yet"
+        return "none (preview: registration closed for this semester)" if view.term.mode == "preview" else "none yet"
     conflicts = sum(1 for i in view.issues if i.code == "timetable_conflict")
     out = ["incomplete (unplaced " + ", ".join(u.code for u in view.unplaced) + ")" if view.unplaced else "complete",
            f"{conflicts} conflicts", f"{tt.metrics.gaps} gaps", "days " + " ".join(tt.metrics.days)]

@@ -36,7 +36,7 @@ def finalize(state: PlanState, ctx: PlanContext, confirmed: bool, now: datetime)
     _check_term(state, ctx)
     if not ctx.live:
         issue = PlanIssue(code="preview_term", severity="blocking", ref=ctx.term.term_id,
-                          message="Sections of this semester are not published yet, so there is nothing to register for")
+                          message="The checklist is available when registration opens for this semester")
         return state, FinalizeResult(status="blocked", issues=[issue])
     view = build_view(state, ctx, now)
     blocking = [i for i in view.issues if i.code in BLOCKING]
