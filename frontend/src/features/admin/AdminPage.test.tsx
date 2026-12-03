@@ -9,8 +9,29 @@ import { ME, PROFILE } from '@/features/chat/fixtures'
 import { routes } from '@/routes'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const NOW = new Date()
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString()
+const person = (id: string, source: 'sdu' | 'email', messages: number, last: string | null) => ({
+  id,
+  email: id + '@example.com',
+  first_name: id === 'u1' ? 'Aru' : '',
+  last_name: id === 'u1' ? 'S' : '',
+  source,
+  program: 'CS',
+  year: 3,
+  created_at: '2026-11-01T09:00:00Z',
+  last_active_at: last,
+  chats: 2,
+  messages,
+  plan_steps: 4,
+})
+const USERS = [
+  person('u1', 'sdu', 30, hoursAgo(0.1)),
+  person('u2', 'email', 12, hoursAgo(24 * 20)),
+  person('u3', 'sdu', 0, null),
+]
 const failure = () => json({ error: 'unavailable', message: 'Catalog unavailable' }, 503)
-function start(access: 'admin' | 'student' | 'anonymous' = 'admin') {
+function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/admin/catalog') {
   let course = { code: 'MAT101', title: 'Algebra', credits: 5 }
   let isOpen = true
   const errors = new Set<string>()
@@ -41,6 +62,7 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin') {
       course = { ...course, ...body }
       return json(course)
     }
+    if (pathname === '/api/admin/users') return json(USERS)
     if (pathname === '/api/auth/methods') return json({ email: true, sdu: false })
     if (pathname === '/api/me/profile') return json(PROFILE)
     if (pathname === '/api/courses' || pathname === '/api/chats') return json([])
@@ -63,7 +85,7 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin') {
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <AuthProvider>
-          <MemoryRouter initialEntries={['/admin']}>
+          <MemoryRouter initialEntries={[path]}>
             <App />
           </MemoryRouter>
         </AuthProvider>
@@ -156,4 +178,20 @@ it('reports a failed catalog refetch following a confirmed save and retries it',
   expect(writes).toEqual([{ credits: 7 }])
   await user.click(screen.getByText('Try again'))
   expect(await screen.findByText('Credits · 7')).toBeVisible()
+})
+
+it('opens on an overview built from the user list', async () => {
+  const { mount } = start('admin', '/admin')
+  mount()
+  const totals = await screen.findByRole('region', { name: 'Students' })
+  expect(totals).toHaveTextContent('3')
+  expect(totals).toHaveTextContent('2 SDU · 1 email')
+  expect(totals).toHaveTextContent('42')
+  expect(screen.getByText('Registration window · Open')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/admin/catalog')
+  expect(screen.getAllByRole('link', { name: 'Aru S' })[0]).toHaveAttribute(
+    'href',
+    '/admin/users/u1',
+  )
+  expect(screen.queryByRole('link', { name: 'u3@example.com' })).toBeNull()
 })

@@ -1,5 +1,6 @@
 import { Navigate, useParams, type RouteObject } from 'react-router-dom'
 
+import { AdminCatalogPage } from '@/features/admin/AdminCatalogPage'
 import { AdminPage } from '@/features/admin/AdminPage'
 import { AdminUserPage, AdminUsersPage } from '@/features/admin/AdminUsersPage'
 import { AuthPage } from '@/features/auth/AuthPage'
@@ -45,6 +46,7 @@ function SignedOut({ children }: { children: React.ReactNode }) {
 
 export const routes: RouteObject[] = [
   { path: '/admin', element: <AdminPage /> },
+  { path: '/admin/catalog', element: <AdminCatalogPage /> },
   { path: '/admin/users', element: <AdminUsersPage /> },
   { path: '/admin/users/:id', element: <AdminUserPage /> },
   { path: '/', element: <Home /> },

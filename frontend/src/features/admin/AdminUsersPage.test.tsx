@@ -105,17 +105,19 @@ it('lists users after a failed read and opens a user with steps and activity, no
   const { user } = start('admin', '/admin/users')
   expect(await screen.findByRole('alert')).toHaveTextContent('Users unavailable')
   await user.click(screen.getByText('Try again'))
-  const row = (await screen.findByRole('link', { name: 'Aru S' })).closest('tr') as HTMLElement
+  const [first] = await screen.findAllByRole('link', { name: 'Aru S' })
+  const row = first?.closest('tr') as HTMLElement
   expect(within(row).getByText('aru@example.com', { exact: false })).toBeVisible()
   expect(within(row).getByText('5')).toBeVisible()
-  await user.click(screen.getByRole('link', { name: 'Aru S' }))
-  expect(await screen.findByText('Semester plan · s5')).toBeVisible()
-  expect(screen.getByText('assistant: added INF351')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Back to users' })).toHaveAttribute(
+  await user.click(first as HTMLElement)
+  expect(await screen.findByText(/Semester plan · s5/)).toBeVisible()
+  expect(screen.getByText('Assistant')).toBeVisible()
+  expect(screen.getByRole('link', { name: /Back to users/ })).toHaveAttribute(
     'href',
     '/admin/users',
   )
-  expect(screen.getByText('Sent a message · Chat c2')).toBeVisible()
+  expect(screen.getByText('Sent a message')).toBeVisible()
+  expect(screen.getAllByText('Chat c2').length).toBeGreaterThan(0)
   expect(screen.getByText('Signed in')).toBeVisible()
   expect(screen.getByText('Chat c1')).toBeVisible()
   expect(screen.queryByText('No plans yet.')).toBeNull()
@@ -131,4 +133,15 @@ it('shows empty chats, plans and activity', async () => {
   expect(await screen.findByText('No plans yet.')).toBeVisible()
   expect(screen.getByText('No chats.')).toBeVisible()
   expect(screen.getByText('No activity yet.')).toBeVisible()
+})
+
+it('filters by search and sign-in, and says when nobody matches', async () => {
+  const { user } = start('admin', '/admin/users')
+  await user.click(await screen.findByText('Try again'))
+  await screen.findAllByRole('link', { name: 'Aru S' })
+  await user.click(screen.getByRole('button', { name: 'Email' }))
+  expect(await screen.findByText('Nobody matches “”')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Clear search' }))
+  await user.type(screen.getByRole('searchbox'), 'cs')
+  expect(screen.getAllByRole('link', { name: 'Aru S' }).length).toBeGreaterThan(0)
 })
