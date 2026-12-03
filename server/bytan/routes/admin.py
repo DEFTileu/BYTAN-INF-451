@@ -1,11 +1,12 @@
-"""Manage BYTAN course metadata and the registration window."""
+"""Manage BYTAN course metadata and the registration window, and read accounts and their activity."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from bytan.admin_catalog import registration_open, search_courses, set_registration_open, update_course
+from bytan.admin_users import list_users, user_detail
 from bytan.db import get_db
-from bytan.schemas import AdminCourse, AdminCourseUpdate, RegistrationWindow
+from bytan.schemas import AdminCourse, AdminCourseUpdate, AdminUser, AdminUserDetail, RegistrationWindow
 from bytan.security import AuthContext, current_auth, fail, is_admin
 
 
@@ -38,3 +39,13 @@ def window(db: Session = Depends(get_db)) -> RegistrationWindow:
 def set_window(body: RegistrationWindow, db: Session = Depends(get_db)) -> RegistrationWindow:
     set_registration_open(db, body.is_open)
     return body
+
+
+@router.get("/users", operation_id="adminListUsers")
+def users(db: Session = Depends(get_db)) -> list[AdminUser]:
+    return list_users(db)
+
+
+@router.get("/users/{account_id}", operation_id="adminGetUser")
+def user(account_id: str, db: Session = Depends(get_db)) -> AdminUserDetail:
+    return user_detail(db, account_id)

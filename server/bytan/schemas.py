@@ -42,6 +42,49 @@ class RegistrationWindow(BaseModel):
     is_open: bool = Field(strict=True)
 
 
+class AdminUser(BaseModel):
+    id: str
+    email: str
+    first_name: str
+    last_name: str
+    source: Literal["email", "sdu"]
+    program: str
+    year: Optional[int]
+    created_at: datetime
+    last_active_at: Optional[datetime] = Field(description="Latest sign-in refresh, sent message or plan save")
+    chats: int
+    messages: int = Field(description="Messages the student sent")
+    plan_steps: int = Field(description="Undo-log steps kept, at most 20 per plan")
+
+
+class AdminChat(BaseModel):
+    """Titles are left out: BYTAN names a chat after the student's first message."""
+    id: str
+    messages: int = Field(description="Messages the student sent")
+    updated_at: datetime
+
+
+class AdminPlan(BaseModel):
+    term_id: str
+    chat_id: Optional[str] = Field(description="Set for a chat's own plan, null for the semester plan")
+    version: int
+    updated_at: datetime
+    steps: list[LastStep] = Field(description="Kept undo-log steps, oldest first")
+
+
+class AdminActivity(BaseModel):
+    kind: Literal["sign_in", "message"]
+    at: datetime
+    chat_id: Optional[str] = None
+
+
+class AdminUserDetail(BaseModel):
+    user: AdminUser
+    chats: list[AdminChat]
+    plans: list[AdminPlan]
+    activity: list[AdminActivity] = Field(description="Newest first, at most 100")
+
+
 class Me(BaseModel):
     is_admin: bool = False
     id: str

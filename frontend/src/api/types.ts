@@ -22,6 +22,56 @@ export interface RegistrationWindow {
   is_open: boolean
 }
 
+export interface AdminUser {
+  id: string
+  email: string
+  first_name: string
+  last_name: string
+  source: 'email' | 'sdu'
+  program: string
+  year: number | null
+  created_at: string
+  /** Latest sign-in refresh, sent message or plan save. */
+  last_active_at: string | null
+  chats: number
+  /** Messages the student sent. */
+  messages: number
+  /** Undo-log steps kept, at most 20 per plan. */
+  plan_steps: number
+}
+
+/** Titles are left out: BYTAN names a chat after the student's first message. */
+export interface AdminChat {
+  id: string
+  /** Messages the student sent. */
+  messages: number
+  updated_at: string
+}
+
+export interface AdminPlan {
+  term_id: string
+  /** Set for a chat's own plan, null for the semester plan. */
+  chat_id: string | null
+  version: number
+  updated_at: string
+  /** Kept undo-log steps, oldest first. */
+  steps: LastStep[]
+}
+
+export interface AdminActivity {
+  kind: 'sign_in' | 'message'
+  at: string
+  chat_id: string | null
+}
+
+export interface AdminUserDetail {
+  user: AdminUser
+  chats: AdminChat[]
+  plans: AdminPlan[]
+  /** Newest first, at most 100. */
+  activity: AdminActivity[]
+}
+
 export interface Me {
   is_admin: boolean
   id: string

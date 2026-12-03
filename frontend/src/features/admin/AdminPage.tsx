@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 
 import { api } from '@/api/http'
 import { planKeys } from '@/api/plan'
 import { keys } from '@/api/queries'
-import type { AdminCourse, AdminCourseUpdate, RegistrationWindow } from '@/api/types'
+import type { AdminCourse, AdminCourseUpdate, Language, RegistrationWindow } from '@/api/types'
 import { Button, Tag } from '@/components/ui/primitives'
 import { ME_KEY } from '@/features/auth/AuthProvider'
 import { useAuth } from '@/features/auth/useAuth'
@@ -18,7 +18,15 @@ const catalogKey = ['admin-courses'] as const
 const windowKey = ['admin-window'] as const
 const windowPath = '/api/admin/registration-window'
 
-function ReadError({ message, retry, t }: { message: string; retry: () => void; t: AdminCopy }) {
+export function ReadError({
+  message,
+  retry,
+  t,
+}: {
+  message: string
+  retry: () => void
+  t: AdminCopy
+}) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p role="alert" className="text-danger-ink">
@@ -31,7 +39,16 @@ function ReadError({ message, retry, t }: { message: string; retry: () => void; 
   )
 }
 
-export function AdminPage() {
+/** Guards admin routes and renders the shared header; children get the account's copy. */
+export function AdminShell({
+  title,
+  back = '/',
+  children,
+}: {
+  title: (t: AdminCopy) => string
+  back?: string
+  children: (t: AdminCopy, language: Language) => ReactNode
+}) {
   const { account, isLoading, accessCheckFailed } = useAuth()
   const qc = useQueryClient()
   const t = adminCopy[account?.language ?? 'en']
@@ -59,14 +76,32 @@ export function AdminPage() {
       className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-5 sm:px-8 sm:py-8"
     >
       <header>
-        <Link to="/" className="inline-flex min-h-11 items-center text-sm text-accent underline">
-          {t.back}
+        <Link to={back} className="inline-flex min-h-11 items-center text-sm text-accent underline">
+          {back === '/' ? t.back : t.backAdmin}
         </Link>
-        <h1 className="font-display text-3xl font-semibold">{t.admin}</h1>
+        <h1 className="font-display text-3xl font-semibold">{title(t)}</h1>
       </header>
-      <WindowPanel t={t} />
-      <CatalogPanel t={t} />
+      {children(t, account.language)}
     </main>
+  )
+}
+
+export function AdminPage() {
+  return (
+    <AdminShell title={(t) => t.admin}>
+      {(t) => (
+        <>
+          <Link
+            to="/admin/users"
+            className="inline-flex min-h-11 items-center text-accent underline"
+          >
+            {t.users}
+          </Link>
+          <WindowPanel t={t} />
+          <CatalogPanel t={t} />
+        </>
+      )}
+    </AdminShell>
   )
 }
 
