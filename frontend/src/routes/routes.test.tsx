@@ -47,6 +47,11 @@ describe('chat URLs', () => {
     await waitFor(() => expect(path()).toBe('/login'))
   })
 
+  it('keeps the course catalog behind sign-in', async () => {
+    const path = landAt('/catalog')
+    await waitFor(() => expect(path()).toBe('/login'))
+  })
+
   it('sends any other single segment home', async () => {
     const path = landAt('/pricing')
     await waitFor(() => expect(path()).toBe('/'))

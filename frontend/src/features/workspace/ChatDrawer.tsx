@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 
 import { Button, IconButton } from '@/components/ui/primitives'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -68,6 +69,13 @@ export function ChatDrawer({
           <Icon name="newChat" size={16} />
           {words.newChat}
         </Button>
+        <Link
+          to="/catalog"
+          className="press -my-1 flex h-11 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+        >
+          <Icon name="cap" size={16} />
+          {words.catalog}
+        </Link>
         <ChatList
           chats={chats}
           activeId={activeId}

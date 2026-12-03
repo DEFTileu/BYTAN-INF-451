@@ -117,6 +117,7 @@ const ru = {
     resizePlan: 'Ширина плана',
     openChats: 'Открыть чаты',
     closeChats: 'Закрыть чаты',
+    catalog: 'Каталог курсов',
   },
   tabs: {
     label: 'Раздел',
@@ -295,6 +296,7 @@ const en: ChatStrings = {
     resizePlan: 'Plan width',
     openChats: 'Open chats',
     closeChats: 'Close chats',
+    catalog: 'Course catalog',
   },
   tabs: { label: 'View', chat: 'Chat', plan: 'Plan', open: (n) => `${n} open` },
   empty: {
