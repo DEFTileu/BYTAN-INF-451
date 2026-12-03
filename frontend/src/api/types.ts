@@ -181,6 +181,27 @@ export interface Course {
   links_known?: boolean
 }
 
+/** The values the offered courses have. A list is empty when the data carries nothing to filter by. */
+export interface CatalogFilters {
+  credits: number[]
+  /** Days on which at least one section meets, Monday first. */
+  weekdays: Weekday[]
+  kinds: Course['kind'][]
+  /** Empty for SDU accounts: SDU does not publish a department. */
+  departments: string[]
+}
+
+/** The course catalog page: what the student can register for now, narrowed by the query. */
+export interface CatalogView {
+  /** The student's program; every course listed is on its study plan. Empty when unknown. */
+  program: string
+  /** Courses offered before any filter. */
+  total: number
+  /** By code; sections lecture, practice, lab, each by number. */
+  courses: Course[]
+  filters: CatalogFilters
+}
+
 /** The UI localises by `reason_code` and `params`; `reason` is the English fallback. */
 export type ReasonCode =
   | 'open'

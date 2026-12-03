@@ -54,13 +54,14 @@ server/
       conflicts.py     find_conflicts(sections)
       timetable.py     build_variants(courses, prefs) -> top 3 Variants
       recommend.py     recommend(student, catalog)
+      course_filter.py offered_courses, filter_courses, filter_options: the catalog page's rules
     assistant/
       tools.py         13 tools; each returns (status, note, card|None) and calls domain
       llm.py           OpenRouter streaming client (httpx), tool-calling
       agent.py         run_turn(...) -> async iterator of SSE events
       fallback.py      keyword intents (en/ru/kk) -> tool sequence + templated text
     routes/
-      auth.py  me.py  courses.py  plan.py  chats.py  sdu.py
+      auth.py  me.py  courses.py  catalog.py  plan.py  chats.py  sdu.py
   tests/
 ```
 
@@ -83,6 +84,7 @@ server/
 | PUT | /api/me/preferences | Preferences | Preferences |
 | GET | /api/courses?q= | | Course[] (with sections) |
 | GET | /api/courses/{code} | | Course, 404 |
+| GET | /api/catalog?q=&credits=&weekday=&kind=&department= | | CatalogView: the courses offered now, filtered (see below) |
 | POST | /api/plan/check | PlanCheckRequest | PlanCheck |
 | POST | /api/plan/build | BuildRequest | BuildResult |
 | GET | /api/recommendations | | Recommendation[] |
@@ -124,6 +126,19 @@ that day, summed over all biased days and capped at 2 for the whole timetable. S
 a free day (4) or an early start (3). A change to the wishes the timetable is scored on (free days, times, day windows,
 gaps, instructors; not `interests`) rebuilds the timetable fresh, without the repair penalty of 5 per moved section;
 pins and an up-to-date checklist still hold. Every other op keeps the placed sections where they are.
+
+Course catalog page. `GET /api/catalog` reads the same curriculum data as the semester plan (the student's SDU
+study plan, or `demo_v2.json` for email accounts) and answers `CatalogView`: `{program, total, courses: Course[],
+filters: {credits, weekdays, kinds, departments}}`. A course is offered now when the source lists a section for it,
+offers Choose on its study-plan row, or lists it as an available option of an open slot it offers Choose on; the rule
+and the filters are `domain/course_filter.py`. Courses come by code, their sections lecture, practice, lab by number,
+slots Monday to Saturday. Every query parameter is optional and they combine with AND: `q` is part of a code or title
+(case-insensitive, as in `/api/courses?q=`), `credits` an exact number, `weekday` (`mon`..`sat`) keeps courses with at
+least one section meeting that day, `kind` is `mandatory` or `elective`, `department` an exact name (case-insensitive).
+An unknown value is a 422 `invalid`; nothing matching is an empty `courses`, not an error. `total` and `filters`
+describe the offered courses before any filter, so the page can say "3 of 11" and offer only values that exist.
+`filters.departments` is empty for SDU accounts (SDU publishes no department). There is no program filter: a `Course`
+has no program, and the list is already the study plan of the student's own program, named in `program`.
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.

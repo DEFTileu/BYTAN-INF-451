@@ -193,6 +193,24 @@ class Course(BaseModel):
     links_known: bool = Field(default=False, description="True when lectures list their children; False allows any lecture x practice x lab")
 
 
+class CatalogFilters(BaseModel):
+    """The values the offered courses have. A list is empty when the data carries nothing to filter by."""
+
+    credits: list[int]
+    weekdays: list[Weekday] = Field(description="Days on which at least one section meets, Monday first")
+    kinds: list[Literal["mandatory", "elective"]]
+    departments: list[str] = Field(description="Empty for SDU accounts: SDU does not publish a department")
+
+
+class CatalogView(BaseModel):
+    """The course catalog page: what the student can register for now, narrowed by the query."""
+
+    program: str = Field(description="The student's program; every course listed is on its study plan. Empty when unknown")
+    total: int = Field(description="Courses offered before any filter")
+    courses: list[Course] = Field(description="By code; sections lecture, practice, lab, each by number")
+    filters: CatalogFilters
+
+
 # ---------- planning (deterministic domain) ----------
 
 ReasonCode = Literal[
