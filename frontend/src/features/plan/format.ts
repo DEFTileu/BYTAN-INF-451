@@ -261,7 +261,7 @@ export function signalText(s: Signal, t: Strings): string {
 }
 
 /** One change of a step in words, or null for a code this build does not know. */
-function stepItemText(item: StepItem, t: Strings): string | null {
+export function stepItemText(item: StepItem, t: Strings): string | null {
   const build: ((p: Record<string, string>) => string) | undefined = t.undo.items[item.code]
   return build?.(item.params) || null
 }

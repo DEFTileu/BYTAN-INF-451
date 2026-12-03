@@ -1,305 +1,234 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { api } from '@/api/http'
-import { planKeys } from '@/api/plan'
-import { keys } from '@/api/queries'
-import type { AdminCourse, AdminCourseUpdate, RegistrationWindow } from '@/api/types'
-import { Button, Tag } from '@/components/ui/primitives'
-import { ME_KEY } from '@/features/auth/AuthProvider'
-import { useAuth } from '@/features/auth/useAuth'
+import type { AdminUser, Language, RegistrationWindow } from '@/api/types'
+import { cn } from '@/lib/cn'
 
-import { adminCopy, type AdminCopy } from './strings'
+import { AdminShell, Avatar, ReadError, SourceTag, card, eyebrow } from './AdminShell'
+import { fetchUsers, usersKey, windowKey, windowPath } from './adminQueries'
+import { activeThisWeek, ago, bucket, displayName, type Bucket } from './adminFormat'
+import type { AdminCopy } from './strings'
 
-const inputStyle =
-  'h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-fg focus:border-accent'
-const catalogKey = ['admin-courses'] as const
-const windowKey = ['admin-window'] as const
-const windowPath = '/api/admin/registration-window'
-
-function ReadError({ message, retry, t }: { message: string; retry: () => void; t: AdminCopy }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p role="alert" className="text-danger-ink">
-        {message}
-      </p>
-      <Button size="lg" onClick={retry}>
-        {t.retry}
-      </Button>
-    </div>
-  )
-}
+const BUCKETS: { id: Bucket; fill: string }[] = [
+  { id: 'today', fill: 'bg-accent' },
+  { id: 'week', fill: 'bg-accent/65' },
+  { id: 'month', fill: 'bg-accent-soft' },
+  { id: 'older', fill: 'bg-line-strong' },
+  { id: 'never', fill: 'bg-line' },
+]
 
 export function AdminPage() {
-  const { account, isLoading, accessCheckFailed } = useAuth()
-  const qc = useQueryClient()
-  const t = adminCopy[account?.language ?? 'en']
-  if (isLoading)
-    return (
-      <main className="p-6" role="status">
-        {t.checking}
-      </main>
-    )
-  if (accessCheckFailed)
-    return (
-      <main className="p-6">
-        <ReadError
-          message={t.authError}
-          retry={() => void qc.invalidateQueries({ queryKey: ME_KEY })}
-          t={t}
-        />
-      </main>
-    )
-  if (!account) return <Navigate to="/login" replace />
-  if (!account.is_admin) return <Navigate to="/" replace />
+  const [now] = useState(() => new Date())
   return (
-    <main
-      lang={account.language}
-      className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-5 sm:px-8 sm:py-8"
+    <AdminShell
+      title={(t) => t.today}
+      kicker={(_, language) =>
+        now.toLocaleDateString(language, { weekday: 'long', day: 'numeric', month: 'long' })
+      }
     >
-      <header>
-        <Link to="/" className="inline-flex min-h-11 items-center text-sm text-accent underline">
-          {t.back}
-        </Link>
-        <h1 className="font-display text-3xl font-semibold">{t.admin}</h1>
-      </header>
-      <WindowPanel t={t} />
-      <CatalogPanel t={t} />
-    </main>
+      {(t, language) => <Overview t={t} language={language} now={now} />}
+    </AdminShell>
   )
 }
 
-function WindowPanel({ t }: { t: AdminCopy }) {
-  const qc = useQueryClient()
-  const state = useQuery({
+function Overview({ t, language, now }: { t: AdminCopy; language: Language; now: Date }) {
+  const users = useQuery({ queryKey: usersKey, queryFn: fetchUsers })
+  const regWindow = useQuery({
     queryKey: windowKey,
     queryFn: ({ signal }) => api<RegistrationWindow>(windowPath, { signal }),
   })
-  const change = useMutation({
-    mutationFn: (body: RegistrationWindow) =>
-      api<RegistrationWindow>(windowPath, { method: 'PUT', body }),
-    onSuccess: async (result) => {
-      await qc.cancelQueries({ queryKey: windowKey })
-      qc.setQueryData(windowKey, result)
-      void qc.invalidateQueries({ queryKey: ['plan'] })
-      void qc.invalidateQueries({ queryKey: planKeys.terms })
-    },
-  })
   return (
-    <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
-      <h2 className="font-display text-xl font-medium">{t.window}</h2>
-      <p className="my-3 text-sm text-fg-muted">{t.effect}</p>
-      {state.isPending && <p role="status">{t.loading}</p>}
-      {state.isError && (
-        <ReadError message={state.error.message} t={t} retry={() => void state.refetch()} />
-      )}
-      {state.isSuccess && (
-        <div className="flex flex-wrap items-center gap-3">
-          <span role="status">
-            <Tag>{state.data.is_open ? t.open : t.closed}</Tag>
+    <>
+      {regWindow.isSuccess && (
+        <div
+          className={cn(
+            card,
+            'flex flex-wrap items-center gap-3 self-start rounded-full py-1.5 pr-1.5 pl-4',
+          )}
+        >
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'h-2 w-2 rounded-full',
+                regWindow.data.is_open ? 'bg-success' : 'bg-fg-faint',
+              )}
+            />
+            {t.window} · {regWindow.data.is_open ? t.open : t.closed}
           </span>
-          <Button
-            size="lg"
-            disabled={change.isPending}
-            onClick={() => change.mutate({ is_open: !state.data.is_open })}
+          <Link
+            to="/admin/catalog"
+            className="press inline-flex min-h-9 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-ink-fg"
           >
-            {change.isPending ? t.saving : state.data.is_open ? t.closeWindow : t.openWindow}
-          </Button>
+            {t.manage}
+          </Link>
         </div>
       )}
-      {change.isError && (
-        <p role="alert" className="mt-2 text-danger-ink">
-          {change.error.message}
-        </p>
+      {users.isPending && <p role="status">{t.loading}</p>}
+      {users.isError && (
+        <ReadError message={users.error.message} retry={() => void users.refetch()} t={t} />
       )}
-    </section>
+      {users.isSuccess && <Numbers users={users.data} t={t} language={language} now={now} />}
+    </>
   )
 }
 
-function CatalogPanel({ t }: { t: AdminCopy }) {
-  const [search, setSearch] = useState('')
-  const [notice, setNotice] = useState('')
-  const q = search.trim()
-  const courses = useQuery({
-    queryKey: [...catalogKey, q],
-    queryFn: ({ signal }) =>
-      api<AdminCourse[]>('/api/admin/courses?' + new URLSearchParams({ q }), { signal }),
-  })
-  return (
-    <section>
-      <h2 className="font-display text-xl font-medium">{t.catalog}</h2>
-      <p className="my-2 text-sm text-fg-muted">{t.scope}</p>
-      <label className="my-4 block text-sm font-medium">
-        {t.search}
-        <input
-          type="search"
-          className={inputStyle + ' mt-1'}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            setNotice('')
-          }}
-        />
-      </label>
-      <p role="status" className="text-sm text-fg-muted">
-        {notice}
-      </p>
-      {courses.isPending && <p role="status">{t.loading}</p>}
-      {courses.isError && (
-        <ReadError message={courses.error.message} retry={() => void courses.refetch()} t={t} />
-      )}
-      {courses.isSuccess &&
-        (courses.data.length === 0 ? (
-          <p role="status">{q ? t.noMatch : t.empty}</p>
-        ) : (
-          <ul className="divide-y divide-line border-y border-line">
-            {courses.data.map((course) => (
-              <CourseRow key={course.code} course={course} t={t} announce={setNotice} />
-            ))}
-          </ul>
-        ))}
-    </section>
-  )
-}
-
-function CourseRow({
-  course,
+function Numbers({
+  users,
   t,
-  announce,
+  language,
+  now,
 }: {
-  course: AdminCourse
+  users: AdminUser[]
   t: AdminCopy
-  announce: (message: string) => void
+  language: Language
+  now: Date
 }) {
-  const qc = useQueryClient()
-  const [draft, setDraft] = useState<AdminCourse | null>(null)
-  const [credits, setCredits] = useState('')
-  const [title, setTitle] = useState('')
-  const fieldId = useId()
-  const row = useRef<HTMLLIElement>(null)
-  function close() {
-    setDraft(null)
-    requestAnimationFrame(() => row.current?.querySelector('button')?.focus())
-  }
-  const update = useMutation({
-    mutationFn: (body: AdminCourseUpdate) =>
-      api<AdminCourse>('/api/admin/courses/' + encodeURIComponent(course.code), {
-        method: 'PATCH',
-        body,
-      }),
-    onSuccess: (updated) => {
-      close()
-      announce(t.saved + ' · ' + updated.code)
-      void qc.invalidateQueries({ queryKey: keys.courses })
-      void qc.invalidateQueries({ queryKey: catalogKey })
-      void qc.invalidateQueries({ queryKey: ['plan'] })
-      void qc.invalidateQueries({ queryKey: ['plan-course'] })
-      void qc.invalidateQueries({ queryKey: ['plan-electives'] })
-    },
-  })
-  const validTitle = !!title.trim() && Array.from(title.trim()).length <= 200
-  const validCredits =
-    credits !== '' &&
-    Number.isInteger(Number(credits)) &&
-    Number(credits) >= 0 &&
-    Number(credits) <= 99
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!draft || !validTitle || !validCredits || update.isPending) return
-    const body: AdminCourseUpdate = {}
-    if (title.trim() !== draft.title) body.title = title.trim()
-    if (Number(credits) !== draft.credits) body.credits = Number(credits)
-    if (Object.keys(body).length) update.mutate(body)
-    else close()
-  }
+  const total = users.length
+  const sdu = users.filter((u) => u.source === 'sdu').length
+  const week = users.filter((u) => activeThisWeek(u.last_active_at, now)).length
+  const sum = (key: 'messages' | 'chats' | 'plan_steps') =>
+    users.reduce((acc, u) => acc + u[key], 0)
+  const counts = Object.fromEntries(BUCKETS.map((b) => [b.id, 0])) as Record<Bucket, number>
+  for (const u of users) counts[bucket(u.last_active_at, now)]++
+  const top = [...users]
+    .filter((u) => u.messages > 0)
+    .sort((a, b) => b.messages - a.messages)
+    .slice(0, 5)
+  const recent = users
+    .filter((u) => u.last_active_at)
+    .sort((a, b) => (b.last_active_at ?? '').localeCompare(a.last_active_at ?? ''))
+    .slice(0, 5)
+  const fmt = (n: number) => n.toLocaleString(language)
   return (
-    <li ref={row} className="py-3">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <span className="font-mono text-xs text-fg-muted">{course.code}</span>
-          <h3 className="break-words font-medium">{course.title}</h3>
-          <p className="text-sm text-fg-muted">
-            {t.credits} · {course.credits}
-          </p>
-        </div>
-        {!draft && (
-          <Button
-            size="lg"
-            aria-label={t.edit + ' ' + course.code}
-            onClick={() => {
-              announce('')
-              update.reset()
-              setTitle(course.title)
-              setCredits(String(course.credits))
-              setDraft(course)
-            }}
-          >
-            {t.edit}
-          </Button>
-        )}
-      </div>
-      {draft && (
-        <form onSubmit={submit} className="mt-3 space-y-3">
-          <fieldset disabled={update.isPending} className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-            <label className="text-sm">
-              {t.title}
-              <input
-                autoFocus
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className={inputStyle}
-                aria-invalid={!validTitle}
-                aria-describedby={!validTitle ? fieldId + '-title' : undefined}
-              />
-            </label>
-            <label className="text-sm">
-              {t.credits}
-              <input
-                required
-                type="number"
-                min={0}
-                max={99}
-                step={1}
-                value={credits}
-                onChange={(e) => setCredits(e.target.value)}
-                className={inputStyle}
-                aria-invalid={!validCredits}
-                aria-describedby={!validCredits ? fieldId + '-credits' : undefined}
-              />
-            </label>
-          </fieldset>
-          {!validTitle && (
-            <p role="alert" id={fieldId + '-title'}>
-              {t.titleHint}
-            </p>
+    <>
+      <section aria-label={t.students} className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        <Tile dark label={t.students} value={fmt(total)} sub={t.sourceSplit(sdu, total - sdu)} />
+        <Tile
+          label={t.activeWeek}
+          value={fmt(week)}
+          sub={t.shareOf(total ? Math.round((week / total) * 100) : 0)}
+        />
+        <Tile label={t.messages} value={fmt(sum('messages'))} sub={t.acrossChats(sum('chats'))} />
+        <Tile label={t.planSteps} value={fmt(sum('plan_steps'))} sub={t.keptSteps} />
+      </section>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <section className={cn(card, 'flex flex-col gap-4 p-6')}>
+          <h2 className="text-base font-semibold">{t.lastSeenTitle}</h2>
+          {total > 0 && (
+            <div aria-hidden="true" className="flex h-10 gap-[3px] overflow-hidden rounded-[10px]">
+              {BUCKETS.filter((b) => counts[b.id]).map((b) => (
+                <span key={b.id} className={b.fill} style={{ flex: counts[b.id] }} />
+              ))}
+            </div>
           )}
-          {!validCredits && (
-            <p role="alert" id={fieldId + '-credits'}>
-              {t.creditsHint}
-            </p>
-          )}
-          {update.isError && (
-            <p role="alert" className="text-danger-ink">
-              {update.error.message}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="lg"
-              variant="primary"
-              type="submit"
-              disabled={!validTitle || !validCredits || update.isPending}
-            >
-              {update.isPending ? t.saving : t.save}
-            </Button>
-            <Button size="lg" disabled={update.isPending} onClick={close}>
-              {t.cancel}
-            </Button>
+          <dl className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+            {BUCKETS.map((b) => (
+              <div key={b.id} className="flex flex-col-reverse">
+                <dt className="flex items-center gap-1.5 text-[13px] text-fg-muted">
+                  <span aria-hidden="true" className={cn('h-2 w-2 rounded-sm', b.fill)} />
+                  {t.bucket[b.id]}
+                </dt>
+                <dd className="text-xl font-semibold tabular-nums">{counts[b.id]}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section className={cn(card, 'flex flex-col p-6')}>
+          <div className="mb-2 flex items-baseline">
+            <h2 className="text-base font-semibold">{t.mostMessages}</h2>
+            <Link to="/admin/users" className="ml-auto text-[13px] text-accent-ink">
+              {t.allUsers} →
+            </Link>
           </div>
-        </form>
+          {top.length === 0 && <p className="text-sm text-fg-muted">{t.noActivity}</p>}
+          <ol>
+            {top.map((u) => (
+              <li
+                key={u.id}
+                className="flex items-center gap-3 border-t border-line-2 py-2.5 text-sm first:border-0"
+              >
+                <Avatar user={u} size={32} />
+                <Link
+                  to={'/admin/users/' + u.id}
+                  className="min-w-0 flex-1 truncate hover:text-accent-ink"
+                >
+                  {displayName(u)}
+                </Link>
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-20 overflow-hidden rounded-full bg-line-2"
+                >
+                  <span
+                    className="block h-full bg-accent"
+                    style={{ width: `${(u.messages / (top[0]?.messages ?? 1)) * 100}%` }}
+                  />
+                </span>
+                <span className="w-10 text-right font-mono text-[13px]">{u.messages}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+      <section className={cn(card, 'flex flex-col p-6')}>
+        <div className="mb-2 flex flex-wrap items-baseline gap-2">
+          <h2 className="text-base font-semibold">{t.recent}</h2>
+          <span className="ml-auto text-[13px] text-fg-muted">{t.recentHint}</span>
+        </div>
+        {recent.length === 0 && <p className="text-sm text-fg-muted">{t.noActivity}</p>}
+        <ul>
+          {recent.map((u) => (
+            <li
+              key={u.id}
+              className="flex flex-wrap items-center gap-3 border-t border-line-2 py-2.5 text-sm first:border-0"
+            >
+              <Avatar user={u} size={32} />
+              <Link
+                to={'/admin/users/' + u.id}
+                className="min-w-0 flex-1 truncate font-medium hover:text-accent-ink"
+              >
+                {displayName(u)}
+              </Link>
+              <SourceTag source={u.source} t={t} />
+              <span className="hidden w-56 truncate text-[13px] text-fg-muted md:block">
+                {[u.program, u.year !== null ? t.yearN(u.year) : ''].filter(Boolean).join(' · ')}
+              </span>
+              <span className="w-28 text-right text-[13px] text-fg-muted">
+                {ago(u.last_active_at as string, language, now)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  )
+}
+
+function Tile({
+  label,
+  value,
+  sub,
+  dark = false,
+}: {
+  label: string
+  value: string
+  sub: string
+  dark?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-1.5 rounded-2xl border p-5',
+        dark ? 'border-brand bg-brand text-intro-fg' : 'border-line bg-surface',
       )}
-    </li>
+    >
+      <span className={cn(eyebrow, dark && 'text-intro-line')}>{label}</span>
+      <span className="font-display text-4xl leading-none font-medium tabular-nums md:text-5xl">
+        {value}
+      </span>
+      <span className={cn('text-[13px]', dark ? 'text-intro-line' : 'text-fg-muted')}>{sub}</span>
+    </div>
   )
 }
