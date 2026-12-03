@@ -1,5 +1,6 @@
 import { Navigate, useParams, type RouteObject } from 'react-router-dom'
 
+import { AdminPage } from '@/features/admin/AdminPage'
 import { AuthPage } from '@/features/auth/AuthPage'
 import { useAuth } from '@/features/auth/useAuth'
 import { LandingPage } from '@/features/landing/LandingPage'
@@ -42,6 +43,7 @@ function SignedOut({ children }: { children: React.ReactNode }) {
 }
 
 export const routes: RouteObject[] = [
+  { path: '/admin', element: <AdminPage /> },
   { path: '/', element: <Home /> },
   // Dev builds only; Vite drops the branch and the page from the production bundle.
   ...(import.meta.env.DEV

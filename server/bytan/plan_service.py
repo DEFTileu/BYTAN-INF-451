@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from bytan.admin_catalog import Overrides, apply_metadata, metadata_overrides, registration_open
 from bytan.catalog import Student
 from bytan.config import settings
 from bytan.db import Account, ChatPlanHistoryRow, ChatPlanRow, ChatRow, SemesterPlanHistoryRow, SemesterPlanRow
@@ -102,7 +103,7 @@ def student_from(data: CurriculumData, account) -> Student:
     """The Student the rules need, built from the curriculum rows: a transcript of results (passed or failed;
     'IP' is not a result) and the codes taken right now."""
     rows = normalize_slot_rows(data.rows, data.courses)
-    transcript = [{"code": r.code, "grade": r.grade, "passed": r.passed}
+    transcript = [{"code": r.code, "grade": r.grade, "passed": r.passed, "credits": r.credits}
                   for r in rows if r.grade and not r.in_progress and r.grade.strip().upper() != "IP"]
     return Student(program=data.program or account.program, year=account.year, credit_limit=account.credit_limit,
                    transcript=transcript, in_progress=sorted({r.code for r in rows if r.in_progress}))
@@ -112,17 +113,24 @@ def _source(account) -> str:
     return "sdu" if getattr(account, "source", "") == "sdu" else "demo"
 
 
-def context_from(data: CurriculumData, account, term_id: str) -> PlanContext:
+def context_from(data: CurriculumData, account, term_id: str, *,
+                 overrides: Overrides | None = None, window_open: bool = True) -> PlanContext:
     """The domain context of one term: its Term (mode is per term), the requirements of that semester, the
     student and the data the plan is read against. `account` supplies the credit guide and the program."""
     semester = semester_of(term_id)
     today = data.today or date.today()
     student = student_from(data, account)
     rows = normalize_slot_rows(data.rows, data.courses)
-    term = make_term(semester, rows, today, _source(account))
+    term = make_term(semester, rows, today, _source(account), window_open=window_open)
+    courses, options = data.courses, data.elective_options
+    if overrides:
+        rows = [apply_metadata(row, overrides) for row in rows]
+        courses = {code: apply_metadata(course, overrides) for code, course in courses.items()}
+        options = {key: [apply_metadata(o, overrides) for o in group] if group is not None else None
+                   for key, group in options.items()}
     return PlanContext(
-        term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=data.courses,
-        student=student, credit_limit=account.credit_limit, elective_options=data.elective_options,
+        term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=courses,
+        student=student, credit_limit=account.credit_limit, elective_options=options,
         seats_checked_at=data.seats_checked_at, today=today,
     )
 
@@ -206,7 +214,7 @@ class PlanService:
 
     def terms(self) -> TermList:
         data = self._load(False)
-        return list_terms(data.rows, data.today or date.today(), _source(self.account))
+        return list_terms(data.rows, data.today or date.today(), _source(self.account), window_open=registration_open(self.db))
 
     def view(self, term_id: str) -> PlanView:
         view, _ = self.view_with_context(term_id)
@@ -295,7 +303,7 @@ class PlanService:
                turn_id: str | None = None, actor: Actor = "student") -> PlanOpsResult:
         opened = self._open(term_id)
         self._expect(opened, expected_version)
-        new, result = select_alternative(opened.state, alternative_id, self._clock())
+        new, result = select_alternative(opened.state, alternative_id, opened.ctx, self._clock())
         return self._step(opened, new, result, turn_id, actor, StepItem(code="select_alternative", params={"id": alternative_id}))
 
     def apply_repair(self, term_id: str, proposal_id: str, expected_version: int | None = None,
@@ -348,7 +356,7 @@ class PlanService:
     def set_checklist(self, term_id: str, done: list[str]) -> PlanView:
         """Ticks are a change of view: no history step and no new version (§4.4)."""
         opened = self._open(term_id)
-        new = set_done(opened.state, done)
+        new = set_done(opened.state, done) if opened.ctx.live else opened.state
         if new is not opened.state:
             self._save(opened, new, opened.history)
         self.db.commit()
@@ -365,7 +373,8 @@ class PlanService:
         listed = list_terms(data.rows, data.today or date.today(), _source(self.account))
         if term_id not in {t.term_id for t in listed.terms}:
             raise PlanError(404, "unknown_term", f"{term_id} is not a semester you can plan now")
-        ctx = context_from(data, self.account, term_id)
+        ctx = context_from(data, self.account, term_id, overrides=metadata_overrides(self.db, data.courses),
+                           window_open=registration_open(self.db))
         now = self._clock()
         row = self._row(term_id)
         if row is None:

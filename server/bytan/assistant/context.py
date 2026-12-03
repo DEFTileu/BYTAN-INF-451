@@ -49,7 +49,7 @@ def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
     grades = {r.code: r.grade for r in ctx.rows if r.grade and not r.in_progress}
     account = ts.env.account
     year = account.year or math.ceil(view.term.semester / 2)
-    earned = sum(r.credits for r in ctx.rows if r.passed)
+    earned = ctx.student.credits_earned
     seats = (f"seats refreshed {view.seats_checked_at:%H:%M} ({_ago(view.seats_checked_at, now)})"
              if view.seats_checked_at else "seats not refreshed")
     lines = [f'<state version="{view.version}" today="{ts.today().isoformat()}">',
@@ -63,8 +63,8 @@ def render_state(ts: TurnState, view: PlanView, other_terms: list[str]) -> str:
     for c in view.courses:
         if c.code in chosen:
             s = chosen[c.code]
-            lines.append(f'  + slot {s.code} "{esc(s.group or "")}" · {s.credits} cr · chosen {c.code} {esc(c.title, 80)} · '
-                         f"{_status(c)}")
+            lines.append(f'  + slot {s.code} "{esc(s.group or "")}" · slot requirement: {s.credits} cr · '
+                         f"chosen {c.code} {esc(c.title, 80)} · {c.credits} cr · {_status(c)}")
         else:
             lines.append(f"  + {c.code} {esc(c.title, 80)} · {c.credits} cr · {c.source} · {_status(c)}")
     for s in view.slots:
@@ -109,7 +109,7 @@ def window_text(w: Any) -> str:
 def _timetable(view: PlanView) -> str:
     tt = view.timetable
     if tt is None:
-        return "none (preview: no sections yet)" if view.term.mode == "preview" else "none yet"
+        return "none (preview: registration closed for this semester)" if view.term.mode == "preview" else "none yet"
     conflicts = sum(1 for i in view.issues if i.code == "timetable_conflict")
     out = ["incomplete (unplaced " + ", ".join(u.code for u in view.unplaced) + ")" if view.unplaced else "complete",
            f"{conflicts} conflicts", f"{tt.metrics.gaps} gaps", "days " + " ".join(tt.metrics.days)]

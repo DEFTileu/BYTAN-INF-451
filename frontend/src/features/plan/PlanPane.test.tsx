@@ -27,7 +27,7 @@ describe('header', () => {
 
   it('offers Проверить on a preview term, which re-asks for that term', async () => {
     const { actions } = renderPane('preview')
-    expect(screen.getByText('Секции ещё не опубликованы')).toBeInTheDocument()
+    expect(screen.getByText('Регистрация на семестр закрыта')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Проверить' }))
     expect(actions.onSelectTerm).toHaveBeenCalledWith('s6')
   })

@@ -461,18 +461,18 @@ def _refs(refs) -> list[dict[str, str]]:
                "and current courses. No per-course grades.")
 def get_academic_record(ts: TurnState, args: Nothing) -> ToolOut:
     ctx = ts.ctx()
-    graded = [r for r in ctx.rows if r.grade and not r.in_progress]
+    graded = ctx.student.transcript
     if not graded:
         return ToolOut("insufficient_data", "The study plan has no results yet, so there is no record to show.")
     source = f"c{len(ts.calls) + 1}"
-    earned = sum(r.credits for r in ctx.rows if r.passed)
+    earned = ctx.student.credits_earned
     titles = {r.code: r.title for r in ctx.rows}
     failed = sorted(ctx.student.failed - {r.code for r in ctx.rows if r.in_progress})
     current = sorted(r.code for r in ctx.rows if r.in_progress)
     year = ts.env.account.year or math.ceil(next_semester(ctx.rows) / 2)
     record = {"program": ctx.student.program, "year": year,
               "semesters_closed": last_final_semester(ctx.rows), "credits_earned": earned,
-              "gpa": gpa((r.grade, r.credits) for r in graded), "failed": failed, "in_progress": current}
+              "gpa": gpa((r["grade"], r["credits"]) for r in graded), "failed": failed, "in_progress": current}
     ts.facts.credits(earned, source)
     for code in failed + current:
         ts.facts.course(code, source, title=titles.get(code))
@@ -831,8 +831,7 @@ def _alternatives(view: PlanView) -> list[dict[str, Any]]:
 def get_alternatives(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.set_view(ts.service.alternatives(ts.term_id))
     if view.timetable is None and not view.alternatives:
-        return ToolOut("insufficient_data", "There is no timetable to vary: this semester has no sections yet, or the "
-                                            "plan is empty.", view=view)
+        return ToolOut("insufficient_data", "No timetable is available for this plan.", view=view)
     data: dict[str, Any] = {"alternatives": _alternatives(view)}
     if not view.alternatives:
         data["diagnostics"] = _diagnostics(view) if view.diagnostics else None
@@ -861,7 +860,7 @@ def select_alternative(ts: TurnState, args: AlternativeIn) -> ToolOut:
 def refresh_seats(ts: TurnState, args: Nothing) -> ToolOut:
     view = ts.view or ts.current_view()
     if view.term.mode != "live":
-        return ToolOut("insufficient_data", "This semester is a preview: it has no sections, so there are no seats.")
+        return ToolOut("insufficient_data", "Seat checks are available when registration opens for this semester.")
     refreshed = ts.service.refresh_seats(ts.term_id)
     ts.reload()
     fresh = ts.set_view(refreshed.view)

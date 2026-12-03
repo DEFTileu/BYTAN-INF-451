@@ -40,6 +40,7 @@ from bytan.schemas import (
     DayWindowPref,
     PlanPreferences,
     PlanSlot,
+    FinalSnapshot,
     PlanView,
     Preferences,
     PrereqRef,
@@ -287,6 +288,9 @@ def _drop_pins(state: PlanState, ctx: PlanContext, code: str) -> None:
 
 
 def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult:
+    if not ctx.live and op.op in ("pin", "unpin"):
+        return _result(op, op.section_id.strip().upper(), "rejected", "preview_term",
+                       "Section pins can change when registration opens for this semester")
     entries = composition(state, ctx)
     in_plan = {e.code: e for e in entries}
     slots = plan_slots(ctx)
@@ -440,7 +444,7 @@ def _apply_one(state: PlanState, op, ctx: PlanContext, actor: Actor) -> OpResult
         return _set_preferences(state, op)
 
     if op.op == "dismiss_repair":
-        if state.repair is None or state.repair.id != op.proposal_id:
+        if not ctx.live or state.repair is None or state.repair.id != op.proposal_id:
             return _result(op, op.proposal_id, "rejected", "unknown_proposal", "That replacement is no longer offered")
         state.repair_dismissed = [*state.repair_dismissed, op.proposal_id][-10:]
         state.repair = None
@@ -586,6 +590,7 @@ def rebuild(state: PlanState, ctx: PlanContext, now: datetime, sticky: bool = Tr
     asked for a different timetable, so staying put must not win. Pins and an up-to-date checklist still hold.
     """
     if not ctx.live:
+        state.timetable.built_at = None  # Rebuild around preview edits when this term becomes live again.
         return None
     current = state.timetable.section_ids
     outcome = build_v2(plan_courses(state, ctx), state.preferences, registered=state.registered,
@@ -614,10 +619,10 @@ def make_alternatives(state: PlanState, ctx: PlanContext, limit: int = 3) -> tup
     return new, outcome
 
 
-def select_alternative(state: PlanState, alternative_id: str, now: datetime) -> tuple[PlanState, OpResult]:
+def select_alternative(state: PlanState, alternative_id: str, ctx: PlanContext, now: datetime) -> tuple[PlanState, OpResult]:
     alt = next((a for a in state.alternatives if a.id == alternative_id), None)
     op = "select_alternative"
-    if alt is None:
+    if not ctx.live or alt is None:
         return state, _result(op, alternative_id, "rejected", "unknown_alternative", "That option is no longer offered")
     new = state.model_copy(deep=True)
     new.timetable = TimetableRef(section_ids=list(alt.section_ids), built_at=now)
@@ -635,7 +640,7 @@ def apply_repair(state: PlanState, proposal_id: str, ctx: PlanContext, now: date
     its other rows and their ticks (§4.4)."""
     op = "apply_repair"
     proposal = state.repair
-    if proposal is None or proposal.id != proposal_id or sorted(state.timetable.section_ids) != proposal.base_section_ids:
+    if not ctx.live or proposal is None or proposal.id != proposal_id or sorted(state.timetable.section_ids) != proposal.base_section_ids:
         return state, _result(op, proposal_id, "rejected", "stale_proposal", "The timetable changed since this proposal")
     new = state.model_copy(deep=True)
     new.timetable = TimetableRef(section_ids=list(proposal.section_ids), built_at=now)
@@ -986,15 +991,15 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
     if state.final and state.final.outdated:
         issues.append(_issue("final_outdated", None, "The plan changed after the checklist was made"))
 
-    stage = _stage(plan_slot_views, state)
+    stage = _stage(plan_slot_views, state.final if ctx.live else None)
     last = history[-1] if history else None
     view = PlanView(
         term=ctx.term, seats_checked_at=ctx.seats_checked_at, credits=credits, credit_limit=ctx.credit_limit,
         courses=courses, slots=plan_slot_views, candidates=_candidates(ctx, planned, refs, state), excluded=excluded,
         pins=list(state.pins), registered={c: [s.id for s in secs] for c, secs in sorted(state.registered.items())},
         preferences=state.preferences, interests=state.interests, timetable=timetable, unplaced=unplaced,
-        search_complete=search_complete, diagnostics=diagnostics, alternatives=state.alternatives, issues=issues,
-        stage=stage, next_actions=[], repair=state.repair, final=state.final,
+        search_complete=search_complete, diagnostics=diagnostics, alternatives=state.alternatives if ctx.live else [], issues=issues,
+        stage=stage, next_actions=[], repair=state.repair if ctx.live else None, final=state.final if ctx.live else None,
         can_undo=bool(history), last_step=LastStep(actor=last.actor, items=last.summary, summary="; ".join(step_text(i) for i in last.summary)) if last else None,
         version=state.version,
     )
@@ -1002,11 +1007,11 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
     return view
 
 
-def _stage(slots: list[PlanSlot], state: PlanState) -> str:
+def _stage(slots: list[PlanSlot], final: FinalSnapshot | None) -> str:
     # Another semester's slot is listed only once it has a choice, so an empty one here is always this semester's.
     if any(not s.choice and not s.skipped for s in slots):
         return "courses"
-    if state.final and not state.final.outdated:
+    if final and not final.outdated:
         return "final"
     return "timetable"
 

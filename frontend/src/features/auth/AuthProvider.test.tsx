@@ -17,6 +17,7 @@ const ME = {
   source: 'email',
   language: 'en',
   theme: 'system',
+  is_admin: false,
   synced_at: null,
 }
 

@@ -342,10 +342,10 @@ def test_selecting_an_alternative_after_done_outdates_the_checklist():
     state = _finalized(ctx)
     state, _ = make_alternatives(state, ctx)
     other = next(a for a in state.alternatives if sorted(a.section_ids) != sorted(state.timetable.section_ids))
-    new, result = select_alternative(state, other.id, NOW)
+    new, result = select_alternative(state, other.id, ctx, NOW)
     assert result.status == "applied" and new.final.outdated
     assert new.timetable.section_ids == other.section_ids
-    assert select_alternative(state, "Z", NOW)[1].reason == "unknown_alternative"
+    assert select_alternative(state, "Z", ctx, NOW)[1].reason == "unknown_alternative"
 
 
 def test_accepted_replacement_updates_the_snapshot_keeps_other_ticks_and_moves_the_pin():
@@ -585,7 +585,7 @@ def test_alternatives_from_before_a_registration_cannot_bring_its_sections_back(
     synced = sync_registered(state, context(rows=rows), NOW)
     assert synced.alternatives == []
     # Even an alternative that survived elsewhere (e.g. a concurrent client) cannot re-add them.
-    chosen, result = select_alternative(synced.model_copy(update={"alternatives": stale}), stale[1].id, NOW)
+    chosen, result = select_alternative(synced.model_copy(update={"alternatives": stale}), stale[1].id, ctx, NOW)
     assert result.status == "applied"
     assert not any(i.startswith("INF351-") for i in chosen.timetable.section_ids)
 

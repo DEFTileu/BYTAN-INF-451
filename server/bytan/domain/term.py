@@ -117,26 +117,27 @@ def term_id(semester: int) -> str:
 
 
 def make_term(semester: int, rows: list[CurriculumRow], today: date, source: Literal["sdu", "demo"],
-              default: int | None = None) -> Term:
+              default: int | None = None, *, window_open: bool = True) -> Term:
     default = default_semester(rows) if default is None else default
     season, year = season_of(semester), _year(semester, default, today)
-    live = any(r.semester == semester and r.choosable for r in rows)
+    live = window_open and any(r.semester == semester and r.choosable for r in rows)
     return Term(
         term_id=term_id(semester), semester=semester, season=season, year=year,
         label=f"{'Fall' if season == 'fall' else 'Spring'} {year} · Semester {semester}",
         year_of_study=math.ceil(semester / 2), mode="live" if live else "preview", source=source,
-        is_default=semester == default, in_window=semester in window_semesters(rows),
+        is_default=semester == default, in_window=window_open and semester in window_semesters(rows),
     )
 
 
-def list_terms(rows: list[CurriculumRow], today: date, source: Literal["sdu", "demo"]) -> TermList:
+def list_terms(rows: list[CurriculumRow], today: date, source: Literal["sdu", "demo"],
+               *, window_open: bool = True) -> TermList:
     """The window's semesters, the default one and the one after it."""
     default = default_semester(rows)
     last_in_plan = max((r.semester for r in rows), default=default)
     wanted = set(window_semesters(rows)) | {default}
     if default + 1 <= max(last_in_plan, default):
         wanted.add(default + 1)
-    terms = [make_term(s, rows, today, source, default) for s in sorted(wanted)]
+    terms = [make_term(s, rows, today, source, default, window_open=window_open) for s in sorted(wanted)]
     return TermList(terms=terms, default_term_id=term_id(default))
 
 

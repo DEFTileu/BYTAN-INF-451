@@ -10,7 +10,20 @@ export interface Credentials {
   password: string
 }
 
+export interface AdminCourse {
+  code: string
+  title: string
+  credits: number
+}
+
+export type AdminCourseUpdate = Partial<Pick<AdminCourse, 'title' | 'credits'>>
+
+export interface RegistrationWindow {
+  is_open: boolean
+}
+
 export interface Me {
+  is_admin: boolean
   id: string
   email: string
   first_name: string
@@ -394,6 +407,7 @@ export type OpReason =
   | 'electives_unavailable'
   | 'not_an_option'
   | 'unknown_section'
+  | 'preview_term'
   | 'invalid_time'
   | 'unknown_alternative'
   | 'stale_proposal'

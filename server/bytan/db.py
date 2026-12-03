@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
@@ -45,6 +45,20 @@ class Account(Base):
     preferences: Mapped[dict] = mapped_column(Json, default=dict)
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CourseOverride(Base):
+    __tablename__ = "course_overrides"
+    code: Mapped[str] = mapped_column(String, primary_key=True)
+    title: Mapped[str | None] = mapped_column(String(200))
+    credits: Mapped[int | None] = mapped_column(Integer)
+
+
+class RegistrationSetting(Base):
+    __tablename__ = "registration_window"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_registration_window_singleton"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    is_open: Mapped[bool] = mapped_column(Boolean)
 
 
 class AuthSession(Base):

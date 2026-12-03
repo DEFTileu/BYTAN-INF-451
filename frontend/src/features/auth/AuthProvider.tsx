@@ -10,7 +10,7 @@ export const ME_KEY = ['me'] as const
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ME_KEY,
     queryFn: async () => {
       try {
@@ -35,7 +35,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <AuthContext.Provider value={{ account: data, isLoading, isAuthenticated: !!data }}>
+    <AuthContext.Provider
+      value={{ account: data, accessCheckFailed: isError, isLoading, isAuthenticated: !!data }}
+    >
       {children}
     </AuthContext.Provider>
   )
