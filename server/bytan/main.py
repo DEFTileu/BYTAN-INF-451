@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from bytan.config import settings
 
-ROUTERS = ["auth", "me", "courses", "plan", "chats", "sdu", "admin"]
+ROUTERS = ["auth", "me", "courses", "catalog", "plan", "chats", "sdu", "admin"]
 
 
 @asynccontextmanager

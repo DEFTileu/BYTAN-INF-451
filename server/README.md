@@ -54,13 +54,14 @@ server/
       conflicts.py     find_conflicts(sections)
       timetable.py     build_variants(courses, prefs) -> top 3 Variants
       recommend.py     recommend(student, catalog)
+      course_filter.py offered_courses, catalog_notices, filter_courses, filter_options: the catalog page's rules
     assistant/
       tools.py         13 tools; each returns (status, note, card|None) and calls domain
       llm.py           OpenRouter streaming client (httpx), tool-calling
       agent.py         run_turn(...) -> async iterator of SSE events
       fallback.py      keyword intents (en/ru/kk) -> tool sequence + templated text
     routes/
-      auth.py  me.py  courses.py  plan.py  chats.py  sdu.py
+      auth.py  me.py  courses.py  catalog.py  plan.py  chats.py  sdu.py
   tests/
 ```
 
@@ -83,6 +84,7 @@ server/
 | PUT | /api/me/preferences | Preferences | Preferences |
 | GET | /api/courses?q= | | Course[] (with sections) |
 | GET | /api/courses/{code} | | Course, 404 |
+| GET | /api/catalog?q=&credits=&weekday=&kind=&department=&elective_group= | | CatalogView: the courses of the planned semester, filtered (see below) |
 | POST | /api/plan/check | PlanCheckRequest | PlanCheck |
 | POST | /api/plan/build | BuildRequest | BuildResult |
 | GET | /api/recommendations | | Recommendation[] |
@@ -124,6 +126,27 @@ that day, summed over all biased days and capped at 2 for the whole timetable. S
 a free day (4) or an early start (3). A change to the wishes the timetable is scored on (free days, times, day windows,
 gaps, instructors; not `interests`) rebuilds the timetable fresh, without the repair penalty of 5 per moved section;
 pins and an up-to-date checklist still hold. Every other op keeps the placed sections where they are.
+
+Course catalog page. `GET /api/catalog` reads the same curriculum data as the semester plan (the student's SDU
+study plan, or `demo_v2.json` for email accounts) and answers `CatalogView`: `{program, total, courses: Course[],
+filters: {credits, weekdays, kinds, departments, elective_groups}, notices}`. It lists the courses of the semester the
+planner plans (`default_semester`), whether or not registration is open: its open and registered study-plan rows and
+the available options of its open slots. Next to them comes whatever else the source lets the student take now: a row
+or slot of another semester it offers Choose on, and any course it lists sections for. A course the student has passed
+or is taking in another semester is never listed. The BYTAN registration window (admin) does not change the list. The
+rule and the filters are `domain/course_filter.py`. Courses come by code, their sections lecture, practice, lab by
+number, slots Monday to Saturday; before SDU opens registration they come without sections. Every query parameter is
+optional and they combine with AND: `q` is part of a code or title (case-insensitive, at most 100 characters),
+`credits` an exact number (0-99), `weekday` (`mon`..`sat`) keeps courses with at least one section meeting that day,
+`kind` is `mandatory` or `elective`, `department` and `elective_group` are exact names (case-insensitive, at most 120
+characters; blank means not set). An unknown or out-of-range value is a 422 `invalid`; nothing matching is an empty
+`courses`, not an error. `total` and `filters` describe the listed courses before any filter, so the page can say
+"3 of 11" and offer only values that exist. `filters.departments` is empty for SDU accounts (SDU publishes no
+department); `filters.elective_groups` are the slot groups of the electives. There is no program filter: a `Course`
+has no program, and the list is already the study plan of the student's own program, named in `program`. `notices`
+says what the list cannot show: `electives_not_listed` (the source lists no options for an open slot yet),
+`electives_unavailable` and `sections_unavailable` (a call to the source failed; these are not cached, so asking again
+retries).
 
 New email accounts are seeded with the demo student from `demo.json` (`student`: program, year,
 credit limit, transcript, study plan) so every screen has data without SDU.

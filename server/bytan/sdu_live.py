@@ -805,9 +805,11 @@ def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False, se
     refresh=True sends refresh=true to sdu-platform for the course list (once per 15 minutes per student) and for
     each course's sections (once per minute per course); inside those windows the last forced result is reused.
     Error handling is load()'s: a dead token ends the session (401), an unreachable SDU is a 502, and a course whose
-    sections or a slot whose options fail alone is left without them, uncached.
+    sections or a slot whose options fail alone is left without them, uncached; such courses are named in
+    `sections_unavailable`.
     """
     row, token = _open_session(db, auth)
+    failed: set[str] = set()
     try:
         cur, relisted = _curriculum(row.id, token, refresh)
         courses = cur.courses
@@ -837,6 +839,7 @@ def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False, se
                     return _action_sections(row.id, token, code, section_actions[code], refresh)
                 except _Unavailable as exc:
                     logger.warning("sections unavailable for %s: %s", code, exc)
+                    failed.add(code)
                     return []
 
             codes = [c for c in section_actions if c in courses] if sections else []
@@ -850,4 +853,5 @@ def load_curriculum(db: Session, auth: AuthContext, *, refresh: bool = False, se
         courses[code].links_known = _linked(found)
     return CurriculumData(
         program=cur.program, rows=[e.row for e in cur.entries], courses=courses, elective_options=options,
-        seats_checked_at=max((s.fetched_at for c in courses.values() for s in c.sections if s.forced), default=None))
+        seats_checked_at=max((s.fetched_at for c in courses.values() for s in c.sections if s.forced), default=None),
+        sections_unavailable=frozenset(failed))

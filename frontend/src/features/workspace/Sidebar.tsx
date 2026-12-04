@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Button, IconButton } from '@/components/ui/primitives'
@@ -129,6 +130,14 @@ export function Sidebar({
         >
           <Icon name="chats" size={18} />
         </IconButton>
+        <Link
+          to="/catalog"
+          aria-label={words.catalog}
+          title={words.catalog}
+          className="press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-fg-muted hover:bg-muted hover:text-fg"
+        >
+          <Icon name="cap" size={18} />
+        </Link>
         <IconButton
           label={words.expand}
           aria-expanded={false}
@@ -176,6 +185,13 @@ export function Sidebar({
           <Icon name="newChat" size={16} />
           {words.newChat}
         </Button>
+        <Link
+          to="/catalog"
+          className="press -my-2 flex h-10 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+        >
+          <Icon name="cap" size={16} />
+          {words.catalog}
+        </Link>
         <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
           <Icon name="search" size={16} />
           <span className="sr-only">{words.searchChats}</span>

@@ -78,6 +78,7 @@ class CurriculumData(Protocol):
     elective_options: dict[tuple[int, str], list[ElectiveOption] | None]
     seats_checked_at: datetime | None
     today: date | None
+    sections_unavailable: frozenset[str]
 
 
 # Loads the account's curriculum data; `refresh=True` forces seats and the course list past every cache.
