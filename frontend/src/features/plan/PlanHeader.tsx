@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton, Select, Tag } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
-import { CREDIT_BAR_MAX, lastStepText, minutesAgo, termLabel } from './format'
+import { CREDIT_BAR_MAX, minutesAgo, stepSubjectsText, termLabel } from './format'
 import { usePlan } from './PlanContext'
 import { StatusLine } from './StatusLine'
 import { TONE_BOX, TOUCH } from './tone'
@@ -14,6 +14,7 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
   const { t, view, actions, now, compact } = usePlan()
   const selectId = useId()
   const preview = view.term.mode === 'preview'
+  const undone = view.can_undo && view.last_step ? stepSubjectsText(view.last_step, view, t) : ''
   const list = terms?.terms.some((x) => x.term_id === view.term.term_id)
     ? terms.terms
     : [view.term, ...(terms?.terms ?? [])]
@@ -76,10 +77,10 @@ export function PlanHeader({ terms }: { terms: TermList | null }) {
           <Icon name="back" size={14} />
           <span className="truncate">
             {view.can_undo ? t.undo.button : t.undo.none}
-            {view.can_undo && view.last_step && (
+            {undone && (
               <>
                 {' · '}
-                <span className="font-normal">{lastStepText(view.last_step, t)}</span>
+                <span className="font-normal">{undone}</span>
               </>
             )}
           </span>

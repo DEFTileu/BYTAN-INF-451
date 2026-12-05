@@ -73,44 +73,50 @@ describe('header', () => {
 
   it('undoes with the label of the last step', async () => {
     const { actions } = renderPane('midway')
-    expect(screen.getByText('ассистент: добавлен INF271')).toBeInTheDocument()
+    expect(
+      screen.getByText('INF271 Operating Systems', { selector: 'button span' }),
+    ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^Отменить/ }))
     expect(actions.onUndo).toHaveBeenCalled()
   })
 
-  it('names who took the last step, in the chosen language', () => {
-    renderPane('over-limit')
-    expect(screen.getByText('вы: слот INF3XX: INF361')).toBeInTheDocument()
+  it('names only the code and subject of the last step on the undo button', () => {
+    renderPane('midway')
+    expect(
+      screen.getByRole('button', { name: 'Отменить · INF271 Operating Systems' }),
+    ).toBeInTheDocument()
   })
 
-  it('writes the step label in English', () => {
-    renderPane('midway', { language: 'en' })
-    expect(screen.getByText('assistant: added INF271')).toBeInTheDocument()
-  })
-
-  it('words every change of a step, a few at a time', () => {
-    const items = ['INF271', 'INF272', 'INF273', 'INF274', 'INF275'].map((code) => ({
+  it('names a few subjects of a step, each once, and counts the rest', () => {
+    const items = ['X1', 'X1', 'X2', 'X3', 'X4', 'X5'].map((code) => ({
       code: 'add' as const,
       params: { code },
     }))
     renderPane('midway', {}, { last_step: { actor: 'assistant', items, summary: '+5' } })
+    expect(screen.getByRole('button', { name: 'Отменить · X1, X2, X3, и ещё 2' })).toBeEnabled()
+  })
+
+  it('takes the subject of a pin from its section', () => {
+    const items = [{ code: 'pin' as const, params: { section: 'INF271-01N' } }]
+    renderPane('midway', {}, { last_step: { actor: 'student', items, summary: 'pin' } })
     expect(
-      screen.getByText('ассистент: добавлен INF271; добавлен INF272; добавлен INF273; и ещё 2'),
+      screen.getByRole('button', { name: 'Отменить · INF271 Operating Systems' }),
     ).toBeInTheDocument()
   })
 
-  it('falls back to the English summary for a step it cannot word', () => {
-    const items = [{ code: 'from_the_future' as never, params: {} }]
-    renderPane('midway', {}, { last_step: { actor: 'student', items, summary: 'fri free' } })
-    expect(screen.getByText('вы: fri free')).toBeInTheDocument()
-    renderPane('midway', {}, { last_step: { actor: 'system', items: [], summary: 'sync' } })
-    expect(screen.getByText('система: sync')).toBeInTheDocument()
+  it('says only "Undo" for a step about no subject', () => {
+    const items = [{ code: 'set_preferences' as const, params: {} }]
+    renderPane(
+      'midway',
+      { language: 'en' },
+      { last_step: { actor: 'student', items, summary: 'fri free' } },
+    )
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
   })
 
   it('can_undo decides: a last step with nothing to undo leaves the button off', () => {
     renderPane('midway', {}, { can_undo: false })
     expect(screen.getByRole('button', { name: 'Нечего отменять' })).toBeDisabled()
-    expect(screen.queryByText('ассистент: добавлен INF271')).not.toBeInTheDocument()
   })
 
   it('disables undo and says why when there is nothing to undo', () => {
@@ -402,10 +408,9 @@ describe('course groups', () => {
     expect(screen.queryByRole('button', { name: 'Вернуть HUM201 в план' })).not.toBeInTheDocument()
     await userEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('Kazakh Language')).toBeInTheDocument()
-    expect(
-      within(screen.getByText('Kazakh Language').closest('li') as HTMLElement).getByText('3 кр'),
-    ).toBeInTheDocument()
+    const row = screen.getByRole('button', { name: 'Вернуть HUM201 в план' }).closest('li')
+    expect(within(row as HTMLElement).getByText('Kazakh Language')).toBeInTheDocument()
+    expect(within(row as HTMLElement).getByText('3 кр')).toBeInTheDocument()
     expect(screen.getByText('обязательный курс убран')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Вернуть HUM201 в план' }))
     expect(actions.onOp).toHaveBeenCalledWith({ op: 'restore', code: 'HUM201' })
