@@ -21,6 +21,7 @@ const SIGNED_IN: AuthContextValue = {
     language: 'en',
     theme: 'system',
     is_admin: false,
+    demo_data: true,
     synced_at: null,
   },
   isLoading: false,

@@ -97,14 +97,17 @@ afterEach(() => {
 })
 
 describe('WorkspacePage', () => {
-  it('identifies sample data for demo accounts but not SDU accounts', () => {
+  it('identifies sample data for demo accounts and SDU accounts in demo mode, but not live SDU accounts', () => {
     renderAt('/')
     expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
     cleanup()
-    renderAt('/', { ...ME, source: 'sdu' })
+    renderAt('/', { ...ME, source: 'sdu', demo_data: false })
     expect(
       screen.queryByText(/Demo data.*sample courses and student profile/i),
     ).not.toBeInTheDocument()
+    cleanup()
+    renderAt('/', { ...ME, source: 'sdu', demo_data: true })
+    expect(screen.getByText(/Demo data.*sample courses and student profile/i)).toBeInTheDocument()
   })
 
   it('shows the demo notice on mobile', () => {

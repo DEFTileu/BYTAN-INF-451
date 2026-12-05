@@ -7,6 +7,7 @@ import type { AdminUser, Language, RegistrationWindow } from '@/api/types'
 import { cn } from '@/lib/cn'
 
 import { AdminShell, Avatar, ReadError, SourceTag, card, eyebrow } from './AdminShell'
+import { DemoDataPill } from './DemoDataControl'
 import { fetchUsers, usersKey, windowKey, windowPath } from './adminQueries'
 import { activeThisWeek, ago, bucket, displayName, type Bucket } from './adminFormat'
 import type { AdminCopy } from './strings'
@@ -41,31 +42,34 @@ function Overview({ t, language, now }: { t: AdminCopy; language: Language; now:
   })
   return (
     <>
-      {regWindow.isSuccess && (
-        <div
-          className={cn(
-            card,
-            'flex flex-wrap items-center gap-3 self-start rounded-full py-1.5 pr-1.5 pl-4',
-          )}
-        >
-          <span className="flex items-center gap-2 text-sm font-medium">
-            <span
-              aria-hidden="true"
-              className={cn(
-                'h-2 w-2 rounded-full',
-                regWindow.data.is_open ? 'bg-success' : 'bg-fg-faint',
-              )}
-            />
-            {t.window} · {regWindow.data.is_open ? t.open : t.closed}
-          </span>
-          <Link
-            to="/admin/catalog"
-            className="press inline-flex min-h-9 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-ink-fg"
+      <div className="flex flex-wrap items-start gap-3">
+        {regWindow.isSuccess && (
+          <div
+            className={cn(
+              card,
+              'flex flex-wrap items-center gap-3 self-start rounded-full py-1.5 pr-1.5 pl-4',
+            )}
           >
-            {t.manage}
-          </Link>
-        </div>
-      )}
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  regWindow.data.is_open ? 'bg-success' : 'bg-fg-faint',
+                )}
+              />
+              {t.window} · {regWindow.data.is_open ? t.open : t.closed}
+            </span>
+            <Link
+              to="/admin/catalog"
+              className="press inline-flex min-h-9 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-ink-fg"
+            >
+              {t.manage}
+            </Link>
+          </div>
+        )}
+        <DemoDataPill t={t} />
+      </div>
       {users.isPending && <p role="status">{t.loading}</p>}
       {users.isError && (
         <ReadError message={users.error.message} retry={() => void users.refetch()} t={t} />

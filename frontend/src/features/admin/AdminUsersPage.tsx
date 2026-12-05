@@ -529,10 +529,18 @@ function UserDetail({
             <h2 className="text-base font-semibold">{t.plans}</h2>
             {plans.length === 0 && <p className="mt-2 text-sm text-fg-muted">{t.noPlans}</p>}
             {plans.map((plan) => (
-              <article key={(plan.chat_id ?? 'semester') + ':' + plan.term_id} className="mt-3">
+              <article
+                key={(plan.chat_id ?? 'semester') + ':' + plan.term_id + (plan.demo ? ':demo' : '')}
+                className="mt-3"
+              >
                 <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-medium">
                   {plan.chat_id ? `${t.chatPlan} · ${chatName(plan.chat_id)}` : t.semesterPlan} ·{' '}
                   {plan.term_id}
+                  {plan.demo && (
+                    <span className="rounded-md bg-warning-bg px-1.5 py-0.5 text-xs font-semibold text-warning">
+                      {t.demoData}
+                    </span>
+                  )}
                   <span className="ml-auto text-[13px] font-normal text-fg-muted">
                     {t.version} {plan.version} · {when(plan.updated_at, language, t)}
                   </span>

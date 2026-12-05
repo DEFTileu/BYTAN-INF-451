@@ -12,6 +12,7 @@ export const ME: Me = {
   language: 'en',
   theme: 'system',
   is_admin: false,
+  demo_data: true,
   synced_at: null,
 }
 
