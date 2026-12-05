@@ -1,5 +1,7 @@
 # BYTAN frontend
 
+For the current `server/` API integration, local commands, and Vercel production deployment (`bytan.javazhan.tech`), see [`HANDOFF.md`](../HANDOFF.md).
+
 React 19 + TypeScript + Vite. Conventions:
 [`.claude/skills/react-frontend/SKILL.md`](../.claude/skills/react-frontend/SKILL.md) and
 [`docs/design-system.md`](../docs/design-system.md).
