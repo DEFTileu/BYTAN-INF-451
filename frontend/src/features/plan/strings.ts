@@ -74,11 +74,6 @@ const ru = {
   undo: {
     button: 'Отменить',
     none: 'Нечего отменять',
-    actor: { student: 'вы', assistant: 'ассистент', system: 'система' } as Record<
-      'student' | 'assistant' | 'system',
-      string
-    >,
-    step: (actor: string, summary: string) => `${actor}: ${summary}`,
     items: {
       add: (p) => `добавлен ${p.code}`,
       remove: (p) => `убран ${p.code}`,
@@ -660,8 +655,6 @@ const en: Strings = {
   undo: {
     button: 'Undo',
     none: 'Nothing to undo',
-    actor: { student: 'you', assistant: 'assistant', system: 'system' },
-    step: (actor, summary) => `${actor}: ${summary}`,
     items: {
       add: (p) => `added ${p.code}`,
       remove: (p) => `removed ${p.code}`,

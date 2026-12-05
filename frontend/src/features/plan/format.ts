@@ -266,18 +266,22 @@ export function stepItemText(item: StepItem, t: Strings): string | null {
   return build?.(item.params) || null
 }
 
-const STEP_ITEMS_SHOWN = 3
+const STEP_SUBJECTS_SHOWN = 3
 
-/** "ассистент: добавлен INF271": who took the step and what it did; the English summary stands in for a step this build cannot word. */
-export function lastStepText(step: LastStep, t: Strings): string {
-  const words = step.items.map((item) => stepItemText(item, t))
-  const known = words.length > 0 && words.every((w) => w !== null)
-  const shown = known ? words.slice(0, STEP_ITEMS_SHOWN).join('; ') : step.summary
-  const more =
-    known && words.length > STEP_ITEMS_SHOWN
-      ? `; ${t.undo.more(words.length - STEP_ITEMS_SHOWN)}`
-      : ''
-  return t.undo.step(t.undo.actor[step.actor], shown + more)
+/** "INF271 Operating Systems": the courses a step touched; empty for a step about no course (preferences, a slot). */
+export function stepSubjectsText(step: LastStep, view: PlanView, t: Strings): string {
+  const codes = step.items.flatMap(({ params }) => {
+    // A pin names only a section, and a section id starts with its course code.
+    const code = params.code ?? params.section?.split('-')[0]
+    return code ? [code] : []
+  })
+  // The code goes first so it survives when the button truncates a long title.
+  const names = [...new Set(codes)].map((code) =>
+    [code, courseTitle(view, code)].filter(Boolean).join(' '),
+  )
+  const shown = names.slice(0, STEP_SUBJECTS_SHOWN).join(', ')
+  const hidden = names.length - STEP_SUBJECTS_SHOWN
+  return hidden > 0 ? `${shown}, ${t.undo.more(hidden)}` : shown
 }
 
 /** "пн 10:30–12:20, ср 13:30–15:20": when a section meets. */
