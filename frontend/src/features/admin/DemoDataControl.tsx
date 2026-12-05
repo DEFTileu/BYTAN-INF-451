@@ -9,11 +9,13 @@ function ToggleSwitch({
   disabled,
   label,
   onToggle,
+  compact = false,
 }: {
   checked: boolean
   disabled: boolean
   label: string
   onToggle: () => void
+  compact?: boolean
 }) {
   return (
     <button
@@ -23,7 +25,10 @@ function ToggleSwitch({
       aria-label={label}
       disabled={disabled}
       onClick={onToggle}
-      className="press inline-flex min-h-11 min-w-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+      className={cn(
+        'press inline-flex min-w-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60',
+        compact ? 'min-h-9' : 'min-h-11',
+      )}
     >
       <span
         aria-hidden="true"
@@ -48,8 +53,15 @@ export function DemoDataPill({ t }: { t: AdminCopy }) {
   const { state, change } = useDemoDataMode()
   if (state.isPending) {
     return (
-      <div className={cn(card, 'flex items-center gap-2 rounded-full px-4 py-2 text-sm text-fg-muted')}>
-        <span role="status">{t.loading}</span>
+      <div
+        className={cn(
+          card,
+          'flex items-center gap-2 self-start rounded-full px-4 py-1.5 text-sm text-fg-muted',
+        )}
+      >
+        <span role="status" className="inline-flex min-h-9 items-center">
+          {t.loading}
+        </span>
       </div>
     )
   }
@@ -77,6 +89,7 @@ export function DemoDataPill({ t }: { t: AdminCopy }) {
           {t.demoData} · {change.isPending ? t.saving : enabled ? t.demoDataOn : t.demoDataOff}
         </span>
         <ToggleSwitch
+          compact
           checked={enabled}
           disabled={change.isPending}
           label={t.demoDataToggleLabel}
