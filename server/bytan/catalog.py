@@ -77,6 +77,15 @@ class Student:
         return cls(account.program, account.year, account.credit_limit, account.interests or [],
                    account.study_plan or [], account.transcript or [])
 
+    @classmethod
+    def demo(cls) -> "Student":
+        seed = demo_student()
+        return cls(
+            seed["program"], seed["year"], seed["credit_limit"],
+            list(seed.get("interests", [])), list(seed.get("study_plan", [])),
+            [dict(r) for r in seed.get("transcript", [])],
+        )
+
     def transcript_rows(self, cat: "Catalog") -> list[TranscriptRow]:
         rows = []
         for r in self.transcript:

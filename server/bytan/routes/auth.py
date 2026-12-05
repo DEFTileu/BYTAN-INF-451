@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from bytan.admin_catalog import demo_data_enabled
 from bytan.catalog import demo_student
 from bytan.config import settings
 from bytan.db import Account, get_db
@@ -57,7 +58,7 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
         db.rollback()
         fail(409, "email_taken", "An account with this email already exists")
     start_session(response, db, account)
-    return me_of(account)
+    return me_of(account, demo_data=demo_data_enabled(db))
 
 
 @router.post("/login")
@@ -68,7 +69,7 @@ def login(body: Credentials, response: Response, db: Session = Depends(get_db)) 
     if not verify_password(body.password, stored) or account is None:
         fail(401, "bad_credentials", "Email or password is wrong")
     start_session(response, db, account)
-    return me_of(account)
+    return me_of(account, demo_data=demo_data_enabled(db))
 
 
 @router.post("/logout", status_code=204)
@@ -99,5 +100,5 @@ def logout_all(auth: AuthContext = Depends(current_auth), db: Session = Depends(
 
 
 @router.get("/me")
-def me(acc: Account = Depends(current_account)) -> Me:
-    return me_of(acc)
+def me(acc: Account = Depends(current_account), db: Session = Depends(get_db)) -> Me:
+    return me_of(acc, demo_data=demo_data_enabled(db))

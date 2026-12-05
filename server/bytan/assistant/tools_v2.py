@@ -469,7 +469,7 @@ def get_academic_record(ts: TurnState, args: Nothing) -> ToolOut:
     titles = {r.code: r.title for r in ctx.rows}
     failed = sorted(ctx.student.failed - {r.code for r in ctx.rows if r.in_progress})
     current = sorted(r.code for r in ctx.rows if r.in_progress)
-    year = ts.env.account.year or math.ceil(next_semester(ctx.rows) / 2)
+    year = ctx.student.year or math.ceil(next_semester(ctx.rows) / 2)
     record = {"program": ctx.student.program, "year": year,
               "semesters_closed": last_final_semester(ctx.rows), "credits_earned": earned,
               "gpa": gpa((r["grade"], r["credits"]) for r in graded), "failed": failed, "in_progress": current}

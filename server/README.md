@@ -238,6 +238,8 @@ revoke access for existing sessions. Every `Me` response includes `is_admin: boo
 | PATCH | /api/admin/courses/{code} | Title and/or credits | Updated `{code, title, credits}` |
 | GET | /api/admin/registration-window | | `{is_open: boolean}` |
 | PUT | /api/admin/registration-window | `{is_open: boolean}` | Stored value in the same shape |
+| GET | /api/admin/demo-data | | `{enabled: boolean}` |
+| PUT | /api/admin/demo-data | `{enabled: boolean}` | Stored value in the same shape |
 | GET | /api/admin/users | | Array of `AdminUser`, newest account first |
 | GET | /api/admin/users/{id} | | `AdminUserDetail` (404 for an unknown ID) |
 
@@ -251,8 +253,17 @@ Transcript results, course membership, seats and sections come from their origin
 
 The BYTAN registration window defaults to open. Closing it makes the semester planner
 show its terms in preview mode. Reopening it restores live mode only for terms offered
-by the student's source. Students can keep planning in preview. Both settings are
-stored in BYTAN's PostgreSQL database. BYTAN never submits changes to SDU.
+by the student's source. Students can keep planning in preview.
+
+The global demo-data feature toggle (`GET/PUT /api/admin/demo-data`) defaults to off.
+When enabled, every account (including SDU accounts) reads BYTAN's demo catalog, profile,
+semester curriculum, and assistant data without calling SDU Platform. Every `Me` response
+includes `demo_data: boolean` (always `true` for email accounts, and `true` for SDU
+accounts while the toggle is enabled). Demo-mode semester and chat plans for SDU accounts
+are isolated in separate rows (`demo = true`) and SDU account preferences and studies are
+not mutated while demo mode is active, so turning the toggle off restores each SDU
+student's real plan and SDU data unchanged. All admin settings are stored in BYTAN's
+PostgreSQL database. BYTAN never submits changes to SDU.
 
 The user routes are read-only and use rows BYTAN already stores; nothing extra is tracked.
 `AdminUser` is `{id, email, first_name, last_name, source, program, year, created_at,
@@ -260,7 +271,8 @@ last_active_at, chats, messages, plan_steps}`: `messages` counts messages the st
 `plan_steps` counts kept undo-log steps (at most 20 per plan), and `last_active_at` is the latest
 session refresh, sent message or plan save, or null. `AdminUserDetail` is `{user, chats, plans,
 activity}`: `chats` is `[{id, messages, updated_at}]`, newest first; `plans` is `[{term_id,
-chat_id, version, updated_at, steps}]` where `chat_id` is null for the semester plan and `steps`
+chat_id, demo, version, updated_at, steps}]` where `chat_id` is null for the semester plan,
+`demo` is `true` for SDU demo-mode plans, and `steps`
 are `LastStep` objects, oldest first; `activity` is up to 100 `{kind: "sign_in" | "message", at,
 chat_id}` entries, newest first. Undo-log rows are rewritten on every plan save, so steps carry no
 time of their own. Message text, chat titles (BYTAN names a chat after its first message),

@@ -3,10 +3,12 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from bytan.admin_catalog import registration_open, search_courses, set_registration_open, update_course
+from bytan.admin_catalog import (
+    demo_data_enabled, registration_open, search_courses, set_demo_data_enabled, set_registration_open, update_course,
+)
 from bytan.admin_users import list_users, user_detail
 from bytan.db import get_db
-from bytan.schemas import AdminCourse, AdminCourseUpdate, AdminUser, AdminUserDetail, RegistrationWindow
+from bytan.schemas import AdminCourse, AdminCourseUpdate, AdminUser, AdminUserDetail, DemoDataMode, RegistrationWindow
 from bytan.security import AuthContext, current_auth, fail, is_admin
 
 
@@ -38,6 +40,17 @@ def window(db: Session = Depends(get_db)) -> RegistrationWindow:
 @router.put("/registration-window", operation_id="adminSetRegistrationWindow")
 def set_window(body: RegistrationWindow, db: Session = Depends(get_db)) -> RegistrationWindow:
     set_registration_open(db, body.is_open)
+    return body
+
+
+@router.get("/demo-data", operation_id="adminGetDemoData")
+def demo_data(db: Session = Depends(get_db)) -> DemoDataMode:
+    return DemoDataMode(enabled=demo_data_enabled(db))
+
+
+@router.put("/demo-data", operation_id="adminSetDemoData")
+def set_demo_data(body: DemoDataMode, db: Session = Depends(get_db)) -> DemoDataMode:
+    set_demo_data_enabled(db, body.enabled)
     return body
 
 

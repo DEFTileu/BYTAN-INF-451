@@ -11,14 +11,14 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from bytan.admin_catalog import Overrides, apply_metadata, metadata_overrides, registration_open
-from bytan.catalog import Student
+from bytan.admin_catalog import Overrides, apply_metadata, demo_data_enabled, metadata_overrides, registration_open
+from bytan.catalog import Student, demo_student
 from bytan.config import settings
 from bytan.db import Account, ChatPlanHistoryRow, ChatPlanRow, ChatRow, SemesterPlanHistoryRow, SemesterPlanRow
 from bytan.domain import timetable as timetable_module
@@ -100,13 +100,16 @@ def semester_of(term_id: str) -> int:
     return int(match.group(1))
 
 
-def student_from(data: CurriculumData, account) -> Student:
+def student_from(data: CurriculumData, account, *, demo: bool = False) -> Student:
     """The Student the rules need, built from the curriculum rows: a transcript of results (passed or failed;
     'IP' is not a result) and the codes taken right now."""
     rows = normalize_slot_rows(data.rows, data.courses)
     transcript = [{"code": r.code, "grade": r.grade, "passed": r.passed, "credits": r.credits}
                   for r in rows if r.grade and not r.in_progress and r.grade.strip().upper() != "IP"]
-    return Student(program=data.program or account.program, year=account.year, credit_limit=account.credit_limit,
+    seed = demo_student() if demo else None
+    year = seed["year"] if seed else account.year
+    credit_limit = seed["credit_limit"] if seed else account.credit_limit
+    return Student(program=data.program or account.program, year=year, credit_limit=credit_limit,
                    transcript=transcript, in_progress=sorted({r.code for r in rows if r.in_progress}))
 
 
@@ -115,14 +118,15 @@ def _source(account) -> str:
 
 
 def context_from(data: CurriculumData, account, term_id: str, *,
-                 overrides: Overrides | None = None, window_open: bool = True) -> PlanContext:
+                 overrides: Overrides | None = None, window_open: bool = True,
+                 source: Literal["sdu", "demo"] | None = None, demo: bool = False) -> PlanContext:
     """The domain context of one term: its Term (mode is per term), the requirements of that semester, the
     student and the data the plan is read against. `account` supplies the credit guide and the program."""
     semester = semester_of(term_id)
     today = data.today or date.today()
-    student = student_from(data, account)
+    student = student_from(data, account, demo=demo)
     rows = normalize_slot_rows(data.rows, data.courses)
-    term = make_term(semester, rows, today, _source(account), window_open=window_open)
+    term = make_term(semester, rows, today, source or _source(account), window_open=window_open)
     courses, options = data.courses, data.elective_options
     if overrides:
         rows = [apply_metadata(row, overrides) for row in rows]
@@ -131,7 +135,7 @@ def context_from(data: CurriculumData, account, term_id: str, *,
                    for key, group in options.items()}
     return PlanContext(
         term=term, req=requirements(rows, semester, student.transcript), rows=rows, courses=courses,
-        student=student, credit_limit=account.credit_limit, elective_options=options,
+        student=student, credit_limit=student.credit_limit, elective_options=options,
         seats_checked_at=data.seats_checked_at, today=today,
     )
 
@@ -202,20 +206,24 @@ class _Open:
     ctx: PlanContext
     state: PlanState
     history: list[HistoryStep]
+    demo: bool = False
 
 
 class PlanService:
     def __init__(self, db: Session, account: Account, load: CurriculumLoader,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), *, chat_id: str | None = None):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), *,
+                 chat_id: str | None = None, demo_override: bool | None = None):
         self.db, self.account, self._load, self._clock = db, account, load, clock
         self.chat_id = chat_id
         self._history_table = ChatPlanHistoryRow if chat_id is not None else SemesterPlanHistoryRow
+        self._demo = (account.source == "sdu" and demo_data_enabled(db)) if demo_override is None else demo_override
+        self._source_kind: Literal["sdu", "demo"] = "demo" if (self._demo or account.source != "sdu") else "sdu"
 
     # ---------- reading ----------
 
     def terms(self) -> TermList:
         data = self._load(False)
-        return list_terms(data.rows, data.today or date.today(), _source(self.account), window_open=registration_open(self.db))
+        return list_terms(data.rows, data.today or date.today(), self._source_kind, window_open=registration_open(self.db))
 
     def view(self, term_id: str) -> PlanView:
         view, _ = self.view_with_context(term_id)
@@ -276,7 +284,8 @@ class PlanService:
                 applied = [describe_op(op, before) for op, r in zip(ops, out.results, strict=True) if r.status == "applied"]
                 history = record(history, opened.state, turn_id or uuid.uuid4().hex, actor, applied)
             self._save(opened, out.state, history)
-            if self.chat_id is None and any(r.status == "applied" and r.op == "set_preferences" for r in out.results):
+            if (self.chat_id is None and not opened.demo
+                    and any(r.status == "applied" and r.op == "set_preferences" for r in out.results)):
                 self._remember_preferences(out.state)
         self.db.commit()
         view = build_view(out.state, opened.ctx, now, out.build, history)
@@ -371,22 +380,24 @@ class PlanService:
         except ValueError as error:
             raise PlanError(404, "unknown_term", str(error)) from error
         data = self._load(refresh)
-        listed = list_terms(data.rows, data.today or date.today(), _source(self.account))
+        demo = self._demo
+        source = self._source_kind
+        listed = list_terms(data.rows, data.today or date.today(), source)
         if term_id not in {t.term_id for t in listed.terms}:
             raise PlanError(404, "unknown_term", f"{term_id} is not a semester you can plan now")
         ctx = context_from(data, self.account, term_id, overrides=metadata_overrides(self.db, data.courses),
-                           window_open=registration_open(self.db))
+                           window_open=registration_open(self.db), source=source, demo=demo)
         now = self._clock()
         row = self._row(term_id)
         if row is None:
             state = PlanState(term_id=term_id)
-            if self.chat_id is None:
+            if self.chat_id is None and not demo:
                 state.preferences = from_v1(Preferences.model_validate(self.account.preferences or {}))
             rebuild(state, ctx, now)
             row = self._create(state)
         state = PlanState.model_validate(row.state)
         history = self._history(row)
-        opened = _Open(row, ctx, state, history)
+        opened = _Open(row, ctx, state, history, demo=demo)
         # What the portal says comes first: a course that turned 'IP' joins `registered` (a fact, no history step),
         # and a plan opened as a preview gets its timetable once its sections exist.
         synced = sync_registered(state, ctx, now)
@@ -402,12 +413,14 @@ class PlanService:
     def _row(self, term_id: str) -> SemesterPlanRow | ChatPlanRow | None:
         if self.chat_id is not None:
             return self.db.scalars(select(ChatPlanRow).where(
-                ChatPlanRow.chat_id == self.chat_id, ChatPlanRow.term_id == term_id).with_for_update()).first()
+                ChatPlanRow.chat_id == self.chat_id, ChatPlanRow.term_id == term_id,
+                ChatPlanRow.demo.is_(self._demo)).with_for_update()).first()
         return self.db.scalars(select(SemesterPlanRow).where(
-            SemesterPlanRow.account_id == self.account.id, SemesterPlanRow.term_id == term_id).with_for_update()).first()
+            SemesterPlanRow.account_id == self.account.id, SemesterPlanRow.term_id == term_id,
+            SemesterPlanRow.demo.is_(self._demo)).with_for_update()).first()
 
     def _create(self, state: PlanState) -> SemesterPlanRow | ChatPlanRow:
-        data = dict(term_id=state.term_id, state=state.model_dump(mode="json"), version=state.version)
+        data = dict(term_id=state.term_id, demo=self._demo, state=state.model_dump(mode="json"), version=state.version)
         row = (ChatPlanRow(chat_id=self.chat_id, **data) if self.chat_id is not None
                else SemesterPlanRow(account_id=self.account.id, **data))
         self.db.add(row)

@@ -61,6 +61,12 @@ class RegistrationSetting(Base):
     is_open: Mapped[bool] = mapped_column(Boolean)
 
 
+class FeatureFlag(Base):
+    __tablename__ = "feature_flags"
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
 class AuthSession(Base):
     """One signed-in device. The access JWT carries its id as `sid`; the refresh token rotates."""
 
@@ -131,6 +137,7 @@ class MessageRow(Base):
 class PlanRecord:
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     term_id: Mapped[str] = mapped_column(String(8), doc="'s' + curriculum semester, e.g. s5")
+    demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     state: Mapped[dict] = mapped_column(Json, default=dict)
     version: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -141,7 +148,7 @@ class SemesterPlanRow(PlanRecord, Base):
     """Legacy account-owned semester plan."""
 
     __tablename__ = "semester_plans"
-    __table_args__ = (UniqueConstraint("account_id", "term_id", name="uq_semester_plans_account_term"),)
+    __table_args__ = (UniqueConstraint("account_id", "term_id", "demo", name="uq_semester_plans_account_term"),)
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
 
 
@@ -149,7 +156,7 @@ class ChatPlanRow(PlanRecord, Base):
     """One independent plan per chat and semester."""
 
     __tablename__ = "chat_plans"
-    __table_args__ = (UniqueConstraint("chat_id", "term_id", name="uq_chat_plans_chat_term"),)
+    __table_args__ = (UniqueConstraint("chat_id", "term_id", "demo", name="uq_chat_plans_chat_term"),)
     chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
 
 

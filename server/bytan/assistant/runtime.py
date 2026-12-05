@@ -36,6 +36,7 @@ class Env:
     loader: CurriculumLoader
     provider: Callable[..., Any] | None = None  # llm.stream_chat's shape; None means the real client
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    demo_override: bool = False
 
 
 @dataclass
@@ -70,7 +71,8 @@ class TurnState:
         self.env, self.term_id, self.lang, self.chat_id = env, term_id, lang, chat_id
         self.turn_id = turn_id or uuid.uuid4().hex[:12]
         self.service = PlanService(env.db, env.account, env.loader, env.clock,
-                                   chat_id=chat_id if isolated_plan else None)
+                                   chat_id=chat_id if isolated_plan else None,
+                                   demo_override=env.demo_override)
         self.facts = Facts()
         self.view: PlanView | None = None
         self.version_start: int | None = None

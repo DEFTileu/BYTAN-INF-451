@@ -35,6 +35,13 @@ class Ctx:
     cat: Catalog
     db: Session
     chat: Any = None  # ChatRow; its latest variants feed detect_conflicts
+    demo_data: bool | None = None
+    demo_override: bool = False
+    preferences_override: Preferences | None = None
+
+    @property
+    def uses_demo(self) -> bool:
+        return self.account.source != "sdu" if self.demo_data is None else self.demo_data
 
 
 @dataclass
@@ -207,6 +214,8 @@ def _conflict_note(n: int) -> str:
 
 
 def _prefs(ctx: Ctx) -> Preferences:
+    if ctx.demo_override:
+        return ctx.preferences_override or Preferences()
     return Preferences(**(ctx.account.preferences or {}))
 
 
@@ -232,14 +241,14 @@ def get_student_context(ctx: Ctx) -> ToolResult:
         "study_plan": s.study_plan, "planned_credits": sum(c.credits for c in courses),
         "passed_courses": len(s.passed),
         **({"plan_status": "demo_draft_not_registered", "scenario": "before an upcoming semester"}
-           if ctx.account.source == "email" else {})})
+           if ctx.uses_demo else {})})
 
 
 @tool("Eligible courses: demo accounts include draft plan courses; SDU accounts exclude planned courses. "
       "`unknown` lists courses whose prerequisites SDU does not publish; check those in the SDU portal.",
       _schema(), transcript=True)
 def get_available_courses(ctx: Ctx) -> ToolResult:
-    checks = _open_checks(ctx, include_planned=ctx.account.source == "email")
+    checks = _open_checks(ctx, include_planned=ctx.uses_demo)
     codes = [c.code for c in checks if c.eligible is True]
     unknown = [c.code for c in checks if c.eligible is None]
     note = f"{len(codes)} eligible" + (f", {len(unknown)} prerequisites unknown" if unknown else "")
@@ -325,7 +334,7 @@ def recommend_courses(ctx: Ctx, limit: int = 5) -> ToolResult:
         return ToolResult("ok", "no matches", data={"codes": []})
     data = {"items": [i.model_dump(mode="json") for i in items],
             "credit_limit": ctx.student.credit_limit}
-    if ctx.account.source != "email":
+    if not ctx.uses_demo:
         data["credits_after"] = sum(c.credits for c in _plan_courses(ctx)) + items[0].credits
     card = Card(kind="recommend", data=data)
     section_ids = [s for i in items if (s := _first_open(ctx, i.code))]
@@ -394,8 +403,11 @@ def update_preferences(ctx: Ctx, earliest_start: str | None = None, free_days: l
     if free_days is not None:
         current["free_days"] = free_days
     prefs = Preferences(**current)
-    ctx.account.preferences = prefs.model_dump(mode="json")
-    ctx.db.commit()
+    if ctx.demo_override:
+        ctx.preferences_override = prefs
+    else:
+        ctx.account.preferences = prefs.model_dump(mode="json")
+        ctx.db.commit()
     parts = []
     if prefs.earliest_start:
         parts.append(f"from {prefs.earliest_start}")
