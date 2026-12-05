@@ -87,11 +87,11 @@ def user_detail(db: Session, account_id: str) -> AdminUserDetail:
     for row_type, history, where in (
             (SemesterPlanRow, SemesterPlanHistoryRow, SemesterPlanRow.account_id == account_id),
             (ChatPlanRow, ChatPlanHistoryRow, ChatPlanRow.chat_id.in_(chat_ids))):
-        rows = db.execute(select(row_type.id, row_type.term_id, row_type.version, row_type.updated_at,
+        rows = db.execute(select(row_type.id, row_type.term_id, row_type.demo, row_type.version, row_type.updated_at,
                                  ChatPlanRow.chat_id if row_type is ChatPlanRow else null()).where(where)).all()
         steps = _steps(db, history, [r.id for r in rows])
-        plans += [AdminPlan(term_id=term_id, chat_id=chat_id, version=version, updated_at=updated_at,
-                            steps=steps[plan_id]) for plan_id, term_id, version, updated_at, chat_id in rows]
+        plans += [AdminPlan(term_id=term_id, chat_id=chat_id, demo=demo, version=version, updated_at=updated_at,
+                            steps=steps[plan_id]) for plan_id, term_id, demo, version, updated_at, chat_id in rows]
     plans.sort(key=lambda p: p.updated_at, reverse=True)
 
     sign_ins = db.scalars(select(AuthSession.created_at).where(AuthSession.account_id == account_id)

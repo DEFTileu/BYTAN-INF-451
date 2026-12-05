@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
 import { AdminShell, ReadError, card, eyebrow } from './AdminShell'
-import { windowKey, windowPath } from './adminQueries'
+import { DemoDataPanel } from './DemoDataControl'
+import { adminCatalogKey as catalogKey, windowKey, windowPath } from './adminQueries'
 import type { AdminCopy } from './strings'
 
 const inputStyle =
   'h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-surface px-3 text-fg focus:border-accent'
-const catalogKey = ['admin-courses'] as const
 
 export function AdminCatalogPage() {
   return (
@@ -22,6 +22,7 @@ export function AdminCatalogPage() {
       {(t) => (
         <>
           <WindowPanel t={t} />
+          <DemoDataPanel t={t} />
           <CatalogPanel t={t} />
         </>
       )}

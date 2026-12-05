@@ -93,7 +93,7 @@ async def _llm_turn(turn: Turn, text: str, answer: dict | None,
                     history: list[tuple[str, str]]) -> AsyncIterator[tuple[str, dict]]:
     user = text if not answer else f"{text}\n(answered: {json.dumps(answer, ensure_ascii=False)})"
     system_prompt = SYSTEM_PROMPT
-    if turn.ctx.account.source == "email":
+    if turn.ctx.uses_demo:
         system_prompt += (
             "\nIn this demo scenario, plan for an upcoming semester without claiming an actual date. "
             "Study-plan courses and credits are drafts, not enrolled or registered places. Include "

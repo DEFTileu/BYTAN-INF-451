@@ -69,9 +69,14 @@ export function usePlanView(term: string | undefined, chatId?: string) {
     },
     structuralSharing: (previous, incoming) => {
       // Compare at the cache write: a socket frame may arrive after queryFn returns.
+      // Only guard version regressions within the same data source (switching SDU <-> demo resets versions).
       const current = previous as PlanView | undefined
       const next = incoming as PlanView
-      return current && current.version > next.version ? current : replaceEqualDeep(current, next)
+      return current &&
+        current.term.source === next.term.source &&
+        current.version > next.version
+        ? current
+        : replaceEqualDeep(current, next)
     },
     enabled: !!term,
   })
@@ -114,7 +119,7 @@ export function storePlanView(qc: QueryClient, view: PlanView, chatId?: string) 
   const term = view.term.term_id
   const key = planKeys.view(term, chatId)
   const current = qc.getQueryData<PlanView>(key)
-  if (current && current.version > view.version) return
+  if (current && current.term.source === view.term.source && current.version > view.version) return
   qc.setQueryData(key, view)
   resetPinPreviews(qc, view, chatId)
   for (const key of [planKeys.electivesOf, planKeys.sectionsOf, planKeys.factsOf]) {

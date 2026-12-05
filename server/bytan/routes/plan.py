@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from bytan import sdu_live
+from bytan.admin_catalog import demo_data_enabled
 from bytan.catalog import Catalog, Student
 from bytan.data_source import get_catalog, get_student
 from bytan.db import Account, ChatRow, get_db
@@ -49,9 +50,14 @@ def check_plan(body: PlanCheckRequest, student: Student = Depends(get_student),
     return check_selection(body.section_ids, cat, student)
 
 
+def demo_mode(db: Session = Depends(get_db)) -> bool:
+    """Single per-request read of the admin demo-data flag shared by loader and PlanService."""
+    return demo_data_enabled(db)
+
+
 @router.post("/plan/build", response_model=BuildResult)
 def build_plan(body: BuildRequest, account: Account = Depends(current_account),
-               cat: Catalog = Depends(get_catalog)):
+               cat: Catalog = Depends(get_catalog), demo: bool = Depends(demo_mode)):
     courses = []
     for code in body.course_codes:
         course = cat.get(code)
@@ -59,7 +65,8 @@ def build_plan(body: BuildRequest, account: Account = Depends(current_account),
             error = ApiError(error="not_found", message=f"There is no course {code.upper()} in the catalog.")
             return JSONResponse(status_code=404, content=error.model_dump())
         courses.append(course)
-    prefs = body.preferences or Preferences.model_validate(account.preferences or {})
+    default_prefs = Preferences() if (demo and account.source == "sdu") else Preferences.model_validate(account.preferences or {})
+    prefs = body.preferences or default_prefs
     return build_variants(courses, prefs)
 
 
@@ -71,11 +78,12 @@ def recommendations(student: Student = Depends(get_student),
 
 # ---------- the semester plan (spec §7.3) ----------
 
-def curriculum_loader(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db)) -> CurriculumLoader:
-    """The student's curriculum data: the SDU adapter for SDU accounts, the demo for the others. Both are
-    looked up by name so this route works as soon as the module that provides them is there; until then the
-    plan routes answer 503 and nothing else changes."""
-    if auth.account.source == "sdu":
+def curriculum_loader(auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db),
+                      demo: bool = Depends(demo_mode)) -> CurriculumLoader:
+    """The student's curriculum data: the SDU adapter for SDU accounts, the demo for the others (or when the
+    admin demo-data toggle is on). Both are looked up by name so this route works as soon as the module that
+    provides them is there; until then the plan routes answer 503 and nothing else changes."""
+    if auth.account.source == "sdu" and not demo:
         load = getattr(sdu_live, "load_curriculum", None)
         if load:
             return lambda refresh: load(db, auth, refresh=refresh)
@@ -102,8 +110,9 @@ def scope_plan_to_chat(chat_id: str, request: Request, auth: AuthContext = Depen
 
 
 def plan_service(request: Request, auth: AuthContext = Depends(current_auth), db: Session = Depends(get_db),
-                 load: CurriculumLoader = Depends(curriculum_loader)) -> PlanService:
-    return PlanService(db, auth.account, load, chat_id=getattr(request.state, "plan_chat_id", None))
+                 load: CurriculumLoader = Depends(curriculum_loader), demo: bool = Depends(demo_mode)) -> PlanService:
+    return PlanService(db, auth.account, load, chat_id=getattr(request.state, "plan_chat_id", None),
+                       demo_override=(auth.account.source == "sdu" and demo))
 
 
 @contextmanager

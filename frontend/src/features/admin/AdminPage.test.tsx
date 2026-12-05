@@ -4,8 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useRoutes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { planKeys, storePlanView } from '@/api/plan'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ME, PROFILE } from '@/features/chat/fixtures'
+import { fixtureView } from '@/features/plan/fixtures'
 import { routes } from '@/routes'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -34,6 +36,7 @@ const failure = () => json({ error: 'unavailable', message: 'Catalog unavailable
 function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/admin/catalog') {
   let course = { code: 'MAT101', title: 'Algebra', credits: 5 }
   let isOpen = true
+  let demoEnabled = false
   const errors = new Set<string>()
   const writes: unknown[] = []
   const fetcher = vi.fn(async (raw: string, init: RequestInit) => {
@@ -47,6 +50,10 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/adm
     if (pathname === '/api/admin/registration-window') {
       if (method === 'PUT') isOpen = JSON.parse(String(init.body)).is_open
       return json({ is_open: isOpen })
+    }
+    if (pathname === '/api/admin/demo-data') {
+      if (method === 'PUT') demoEnabled = JSON.parse(String(init.body)).enabled
+      return json({ enabled: demoEnabled })
     }
     if (pathname === '/api/admin/courses') {
       const search = (searchParams.get('q') ?? '').toLowerCase()
@@ -79,11 +86,10 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/adm
       </>
     )
   }
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const mount = () =>
     render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={qc}>
         <AuthProvider>
           <MemoryRouter initialEntries={[path]}>
             <App />
@@ -91,7 +97,7 @@ function start(access: 'admin' | 'student' | 'anonymous' = 'admin', path = '/adm
         </AuthProvider>
       </QueryClientProvider>,
     )
-  return { mount, user: userEvent.setup(), errors, fetcher, writes }
+  return { mount, qc, user: userEvent.setup(), errors, fetcher, writes }
 }
 afterEach(() => vi.unstubAllGlobals())
 
@@ -190,10 +196,74 @@ it('opens on an overview built from the user list', async () => {
   expect(totals).toHaveTextContent('2 SDU · 1 email')
   expect(totals).toHaveTextContent('42')
   expect(screen.getByText('Registration window · Open')).toBeVisible()
+  expect(screen.getByText('Demo data · Off')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/admin/catalog')
   expect(screen.getAllByRole('link', { name: 'Aru S' })[0]).toHaveAttribute(
     'href',
     '/admin/users/u1',
   )
   expect(screen.queryByRole('link', { name: 'u3@example.com' })).toBeNull()
+})
+
+it('toggles demo data for all accounts on the overview with error recovery', async () => {
+  const { mount, errors, user } = start('admin', '/admin')
+  errors.add('GET /api/admin/demo-data')
+  mount()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  await user.click(screen.getByText('Try again'))
+  const toggle = await screen.findByRole('switch', { name: 'Enable demo data for all accounts' })
+  expect(toggle).toHaveAttribute('aria-checked', 'false')
+  errors.add('PUT /api/admin/demo-data')
+  await user.click(toggle)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await user.click(toggle)
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+  expect(screen.getByText('Demo data · On')).toBeVisible()
+  await user.click(toggle)
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+  expect(screen.getByText('Demo data · Off')).toBeVisible()
+})
+
+it('toggles demo data on the catalog page with error recovery, refreshes courses, and clears cached plans', async () => {
+  const { mount, qc, user, errors, fetcher } = start('admin', '/admin/catalog')
+  const base = fixtureView('midway')
+  const sduView = { ...base, version: 5, term: { ...base.term, term_id: 's5', source: 'sdu' as const } }
+  qc.setQueryData(planKeys.view('s5'), sduView)
+  qc.setQueryData(planKeys.terms, { default_term_id: 's5', terms: [sduView.term] })
+  errors.add('GET /api/admin/demo-data')
+  mount()
+  expect(await screen.findByText('Algebra')).toBeVisible()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  await user.click(screen.getByText('Try again'))
+  const toggle = await screen.findByRole('switch', { name: 'Enable demo data for all accounts' })
+  errors.add('PUT /api/admin/demo-data')
+  await user.click(toggle)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Catalog unavailable')
+  expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+  const courseCallsBefore = fetcher.mock.calls.filter(([url]) =>
+    url.startsWith('/api/admin/courses'),
+  ).length
+  await user.click(toggle)
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+  expect(qc.getQueryData(planKeys.view('s5'))).toBeUndefined()
+  expect(qc.getQueryData(planKeys.terms)).toBeUndefined()
+  await waitFor(() => {
+    const courseCallsAfter = fetcher.mock.calls.filter(([url]) =>
+      url.startsWith('/api/admin/courses'),
+    ).length
+    expect(courseCallsAfter).toBeGreaterThan(courseCallsBefore)
+  })
+})
+
+it('storePlanView replaces a higher-version SDU plan when the data source switches to demo', () => {
+  const qc = new QueryClient()
+  const base = fixtureView('midway')
+  const live = { ...base, version: 5, term: { ...base.term, term_id: 's5', source: 'sdu' as const } }
+  const demo = { ...base, version: 0, term: { ...base.term, term_id: 's5', source: 'demo' as const } }
+  storePlanView(qc, live)
+  expect(qc.getQueryData(planKeys.view('s5'))).toEqual(live)
+  storePlanView(qc, demo)
+  expect(qc.getQueryData(planKeys.view('s5'))).toEqual(demo)
 })

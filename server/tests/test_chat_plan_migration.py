@@ -20,10 +20,11 @@ def test_upgrade_preserves_legacy_chats_plans_and_undo_history():
                 INSERT INTO chats (id, account_id, title, meta, variants, updated_at)
                 VALUES ('legacy-chat', :account_id, 'Existing chat', '', '[]', now())
             """), {"account_id": account.id})
-            plan = SemesterPlanRow(account_id=account.id, term_id="s5", state={"term_id": "s5"}, version=1)
-            db.add(plan)
-            db.flush()
-            plan_id = plan.id
+            plan_id = "legacy-plan"
+            db.execute(text("""
+                INSERT INTO semester_plans (id, account_id, term_id, state, version, created_at, updated_at)
+                VALUES (:id, :account_id, 's5', '{"term_id": "s5"}', 1, now(), now())
+            """), {"id": plan_id, "account_id": account.id})
             db.add(SemesterPlanHistoryRow(plan_id=plan_id, turn_id="old-turn", version=0, actor="student",
                                          state={"term_id": "s5"}, summary=[]))
             db.commit()

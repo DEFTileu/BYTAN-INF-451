@@ -21,6 +21,7 @@ const SDU_ME: Me = {
   language: 'en',
   theme: 'system',
   is_admin: false,
+  demo_data: false,
   synced_at: new Date(Date.now() - 3 * 3600_000).toISOString(),
 }
 
@@ -299,6 +300,19 @@ describe('ProfileDialog (desktop)', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your changes')
+  })
+
+  it('shows demo data source in overview and studies for an SDU account when administrator demo mode is on', async () => {
+    fakeServer({ me: { ...SDU_ME, demo_data: true } })
+    const { user } = renderDialog()
+    await loaded()
+
+    expect(screen.getByText('Demo data · enabled by administrator')).toBeInTheDocument()
+    expect(screen.queryByText(/SDU Platform/i)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Studies' }))
+    expect(screen.getByText('Demo data · enabled by administrator')).toBeInTheDocument()
+    expect(screen.queryByText('From SDU Platform')).not.toBeInTheDocument()
   })
 })
 

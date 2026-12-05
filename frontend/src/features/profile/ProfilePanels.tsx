@@ -30,7 +30,7 @@ const DL =
 export function ProfileOverview({ profile }: { profile: Profile }) {
   const { me, transcript } = profile
   const name = displayName(me)
-  const fromSdu = me.source === 'sdu'
+  const fromSdu = me.source === 'sdu' && !me.demo_data
   const graded = transcript.filter((row) => !row.in_progress)
   const passed = graded.filter((row) => row.passed).length
   return (
@@ -65,6 +65,8 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
               <span aria-hidden="true" className="size-2 rounded-full bg-success" />
               SDU Platform · {me.synced_at ? `synced ${syncedAgo(me.synced_at)}` : 'not synced yet'}
             </>
+          ) : me.source === 'sdu' ? (
+            'Demo data · enabled by administrator'
           ) : (
             'Demo data · email account'
           )}
@@ -240,7 +242,9 @@ export function StudiesForm({ me }: { me: Me }) {
           <dt className="text-fg-muted">Year</dt>
           <dd>{me.year ?? '—'}</dd>
         </dl>
-        <p className="text-[13px] text-fg-muted">From SDU Platform</p>
+        <p className="text-[13px] text-fg-muted">
+          {me.demo_data ? 'Demo data · enabled by administrator' : 'From SDU Platform'}
+        </p>
       </section>
     )
   }

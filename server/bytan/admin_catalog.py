@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from bytan import sdu_live
 from bytan.catalog import catalog
-from bytan.db import CourseOverride, RegistrationSetting
+from bytan.db import CourseOverride, FeatureFlag, RegistrationSetting
 from bytan.demo_v2 import load_demo
 from bytan.schemas import AdminCourse, AdminCourseUpdate, Course, CurriculumRow, ElectiveOption
 from bytan.security import AuthContext, fail
@@ -28,8 +28,25 @@ def apply_metadata(course: CourseRecord, overrides: Overrides) -> CourseRecord:
     return course.model_copy(update=edits) if edits else course
 
 
+DEMO_DATA_FLAG = "demo_data"
+
+
+def demo_data_enabled(db: Session) -> bool:
+    return bool(db.scalar(select(FeatureFlag.enabled).where(FeatureFlag.name == DEMO_DATA_FLAG)))
+
+
+def set_demo_data_enabled(db: Session, enabled: bool) -> None:
+    stmt = insert(FeatureFlag).values(name=DEMO_DATA_FLAG, enabled=enabled)
+    db.execute(stmt.on_conflict_do_update(index_elements=[FeatureFlag.name], set_={"enabled": enabled}))
+    db.commit()
+
+
+def uses_demo_data(db: Session, account) -> bool:
+    return getattr(account, "source", "") != "sdu" or demo_data_enabled(db)
+
+
 def admin_courses(db: Session, auth: AuthContext) -> dict[str, AdminCourse]:
-    if auth.account.source == "sdu":
+    if not uses_demo_data(db, auth.account):
         legacy = sdu_live.load(db, auth, sections=False).catalog
         courses = {**legacy.courses, **sdu_live.load_curriculum(db, auth, sections=False).courses}
     else:

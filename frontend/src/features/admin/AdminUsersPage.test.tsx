@@ -34,6 +34,7 @@ const DETAIL: AdminUserDetail = {
     {
       term_id: 's5',
       chat_id: null,
+      demo: false,
       version: 3,
       updated_at: '2026-12-01T08:00:00Z',
       steps: [

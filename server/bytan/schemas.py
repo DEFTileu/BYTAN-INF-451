@@ -42,6 +42,11 @@ class RegistrationWindow(BaseModel):
     is_open: bool = Field(strict=True)
 
 
+class DemoDataMode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = Field(strict=True)
+
+
 class AdminUser(BaseModel):
     id: str
     email: str
@@ -67,6 +72,7 @@ class AdminChat(BaseModel):
 class AdminPlan(BaseModel):
     term_id: str
     chat_id: Optional[str] = Field(description="Set for a chat's own plan, null for the semester plan")
+    demo: bool = False
     version: int
     updated_at: datetime
     steps: list[LastStep] = Field(description="Kept undo-log steps, oldest first")
@@ -87,6 +93,7 @@ class AdminUserDetail(BaseModel):
 
 class Me(BaseModel):
     is_admin: bool = False
+    demo_data: bool = False
     id: str
     email: str
     first_name: str = ""

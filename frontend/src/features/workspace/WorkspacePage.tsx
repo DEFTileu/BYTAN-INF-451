@@ -261,7 +261,7 @@ export function WorkspacePage() {
     />
   )
 
-  const demoNotice = me?.source === 'email' && (
+  const demoNotice = (me?.demo_data || me?.source === 'email') && (
     <p className="border-b border-line bg-bg px-4 py-2 text-xs text-fg-muted">
       Demo data · You are planning with sample courses and student profile data.
     </p>

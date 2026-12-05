@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from bytan import sdu_live
+from bytan.admin_catalog import demo_data_enabled
 from bytan.assistant.agent import message_of, run_turn, save_variant
 from bytan.assistant.contract import Frame, SendMessageV2
 from bytan.assistant.runtime import Env
@@ -134,9 +135,12 @@ def _load(db: Session, who: tuple[str, str], chat_id: str) -> tuple[AuthContext,
     return auth, live_data(auth, db)  # may call SDU
 
 
-def v2_loader(auth: AuthContext, db: Session):
+def _default_v2_loader(auth: AuthContext, db: Session):
     """The curriculum data of the signed-in account for the v2 agent; the same source the plan routes use."""
-    return curriculum_loader(auth, db)
+    return curriculum_loader(auth, db, demo=demo_data_enabled(db))
+
+
+v2_loader = _default_v2_loader
 
 
 async def _until_disconnect(ws: WebSocket) -> None:
@@ -161,7 +165,8 @@ async def _turn(ws: WebSocket, chat_id: str, who: tuple[str, str], body: SendMes
             return False
         chat = db.get(ChatRow, chat_id)
         cat = await run_in_threadpool(get_catalog, live, db)
-        ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=cat, db=db, chat=chat)
+        ctx = Ctx(account=auth.account, student=get_student(auth, live), cat=cat, db=db, chat=chat,
+                  demo_data=(live is None), demo_override=(live is None and auth.account.source == "sdu"))
         pump = asyncio.create_task(_pump(ws, run_turn(ctx, chat, body.text, body.answer)))
         gone = asyncio.create_task(_until_disconnect(ws))
         finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)
@@ -194,7 +199,9 @@ async def _turn_v2(ws: WebSocket, chat_id: str, who: tuple[str, str], body: Send
             await ws.close()
             return False
         chat = db.get(ChatRow, chat_id)
-        env = Env(db=db, account=auth.account, loader=v2_loader(auth, db))
+        demo = await run_in_threadpool(demo_data_enabled, db)
+        loader = curriculum_loader(auth, db, demo=demo) if v2_loader is _default_v2_loader else v2_loader(auth, db)
+        env = Env(db=db, account=auth.account, loader=loader, demo_override=(auth.account.source == "sdu" and demo))
         pump = asyncio.create_task(_pump_v2(ws, run_turn_v2(env, chat, body)))
         gone = asyncio.create_task(_until_disconnect(ws))
         finished, _ = await asyncio.wait({pump, gone}, return_when=asyncio.FIRST_COMPLETED)

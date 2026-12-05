@@ -109,6 +109,13 @@ const en = {
   courses: 'Courses',
   windowOpenTitle: 'Open for students',
   windowClosedTitle: 'Closed: planner shows a preview',
+  demoData: 'Demo data',
+  demoDataTitle: 'Demo data for all accounts',
+  demoDataOn: 'On',
+  demoDataOff: 'Off',
+  demoDataEffect:
+    'When on, every account (including SDU accounts) receives BYTAN’s demo courses, profile and planner data. Real SDU plans stay saved and return when turned off.',
+  demoDataToggleLabel: 'Enable demo data for all accounts',
 }
 export type AdminCopy = typeof en
 
@@ -223,6 +230,13 @@ export const adminCopy: Record<Language, AdminCopy> = {
     courses: 'Курсы',
     windowOpenTitle: 'Открыто для студентов',
     windowClosedTitle: 'Закрыто: планировщик в предпросмотре',
+    demoData: 'Демо-данные',
+    demoDataTitle: 'Демо-данные для всех аккаунтов',
+    demoDataOn: 'Вкл',
+    demoDataOff: 'Выкл',
+    demoDataEffect:
+      'Когда включено, все аккаунты (включая SDU) получают демо-курсы, профиль и данные планировщика. Реальные планы SDU сохраняются и вернутся после выключения.',
+    demoDataToggleLabel: 'Включить демо-данные для всех аккаунтов',
   },
   kk: {
     admin: 'Әкімшілік',
@@ -332,5 +346,12 @@ export const adminCopy: Record<Language, AdminCopy> = {
     courses: 'Курстар',
     windowOpenTitle: 'Студенттерге ашық',
     windowClosedTitle: 'Жабық: жоспарлағыш алдын ала қарау режимінде',
+    demoData: 'Демо деректер',
+    demoDataTitle: 'Барлық аккаунт үшін демо деректер',
+    demoDataOn: 'Қосулы',
+    demoDataOff: 'Өшірулі',
+    demoDataEffect:
+      'Қосылғанда барлық аккаунттар (SDU аккаунттарын қоса) BYTAN демо курстарын, профилін және жоспарлағыш деректерін алады. Нақты SDU жоспарлары сақталып, өшіргенде қайта оралады.',
+    demoDataToggleLabel: 'Барлық аккаунт үшін демо деректерді қосу',
   },
 }

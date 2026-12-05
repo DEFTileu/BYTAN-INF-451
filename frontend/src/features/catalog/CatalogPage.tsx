@@ -148,7 +148,9 @@ export function CatalogPage() {
             {t.title}
           </h1>
           <p className="max-w-[62ch] text-fg-muted">{t.subtitle}</p>
-          {account?.source === 'email' && <p className="text-xs text-fg-muted">{t.demo}</p>}
+          {(account?.demo_data || account?.source === 'email') && (
+            <p className="text-xs text-fg-muted">{t.demo}</p>
+          )}
         </header>
         <FilterBar
           query={query}

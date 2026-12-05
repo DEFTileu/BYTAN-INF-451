@@ -22,6 +22,10 @@ export interface RegistrationWindow {
   is_open: boolean
 }
 
+export interface DemoDataMode {
+  enabled: boolean
+}
+
 export interface AdminUser {
   id: string
   email: string
@@ -52,6 +56,7 @@ export interface AdminPlan {
   term_id: string
   /** Set for a chat's own plan, null for the semester plan. */
   chat_id: string | null
+  demo: boolean
   version: number
   updated_at: string
   /** Kept undo-log steps, oldest first. */
@@ -74,6 +79,7 @@ export interface AdminUserDetail {
 
 export interface Me {
   is_admin: boolean
+  demo_data: boolean
   id: string
   email: string
   first_name: string
