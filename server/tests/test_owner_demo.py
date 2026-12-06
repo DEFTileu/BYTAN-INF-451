@@ -92,3 +92,17 @@ def test_the_owners_twelve_sections_keep_their_real_times_and_have_free_seats(ow
             assert 0 <= s.seats_left <= s.capacity, s.id
     assert owner.courses["CSS280"].links_known is False
     assert owner.courses["INF451"].links_known is True
+
+
+def test_elective_3_has_a_locked_option_while_elective_2_stays_open(owner):
+    with SessionLocal() as db:
+        service = PlanService(db, make_account(db), lambda refresh: demo_v2.load_demo())
+        e2 = service.electives("s5", "INF3XX")
+        e3 = service.electives("s5", "XXXXXX")
+    assert set(o.code for o in e2.ranked) == {"INF347", "CSS216", "INF304", "INF316"}
+    assert e2.unavailable == []
+    assert [o.code for o in e3.unavailable] == ["CSS365"]
+    locked = e3.unavailable[0]
+    assert locked.eligible is False
+    assert locked.reason_code == "missing_prereq"
+    assert locked.params == {"missing": "INF347"}
