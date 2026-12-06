@@ -1204,6 +1204,7 @@
      "title": "Ethical Hacking and Penetration Testing",
      "credits": 3,
      "ects": 5,
+     "req": "INF 347",
      "available": true,
      "sections": [
       {
