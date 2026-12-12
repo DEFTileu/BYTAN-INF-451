@@ -37,6 +37,11 @@ const ru: TourStrings = {
       body: 'Каждый чат — отдельный план семестра. Начните здесь.',
     },
     {
+      target: 'chats menu',
+      title: 'Ваши чаты',
+      body: 'Все чаты сохраняются в меню слева, их можно искать. К любому плану можно вернуться в один клик.',
+    },
+    {
       target: 'composer',
       title: 'Спросите своими словами',
       body: 'Например: «Собери расписание без пар в пятницу» или «Почему INF451 закрыт?». Ассистент объясняет, а решают проверяемые правила.',
@@ -74,6 +79,11 @@ const ru: TourStrings = {
       body: 'Все курсы с пререквизитами, без чата. Он в меню.',
     },
     {
+      target: 'profile menu',
+      title: 'Профиль',
+      body: 'Ваши данные, транскрипт с оценками, язык, тема и выход из аккаунта.',
+    },
+    {
       target: 'tour menu',
       title: 'Вернуться к подсказкам',
       body: 'Знакомство всегда можно открыть снова: «Как пользоваться» в меню.',
@@ -96,6 +106,11 @@ const en: TourStrings = {
       target: 'new-chat',
       title: 'New chat',
       body: 'Each chat is a separate semester plan. Start here.',
+    },
+    {
+      target: 'chats menu',
+      title: 'Your chats',
+      body: 'Every chat is saved in the menu on the left, with search. Go back to any plan in one click.',
     },
     {
       target: 'composer',
@@ -133,6 +148,11 @@ const en: TourStrings = {
       target: 'catalog menu',
       title: 'Course catalog',
       body: 'Every course with its prerequisites, no chat needed. It is in the menu.',
+    },
+    {
+      target: 'profile menu',
+      title: 'Profile',
+      body: 'Your details, transcript with grades, language, theme and sign out.',
     },
     {
       target: 'tour menu',

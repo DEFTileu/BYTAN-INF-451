@@ -16,6 +16,7 @@ export function ProfileChip({ me, onOpen }: { me: Me | null | undefined; onOpen:
   const meta = me ? [me.program, me.year ? `year ${me.year}` : ''].filter(Boolean).join(' · ') : ''
   return (
     <button
+      data-tour="profile"
       type="button"
       onClick={onOpen}
       className="press flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-2 text-left hover:border-accent-soft"
@@ -38,6 +39,7 @@ export function ProfileChip({ me, onOpen }: { me: Me | null | undefined; onOpen:
 export function AvatarButton({ me, onOpen }: { me: Me | null | undefined; onOpen: () => void }) {
   return (
     <button
+      data-tour="profile"
       type="button"
       onClick={onOpen}
       aria-label="Profile and settings"

@@ -128,6 +128,7 @@ export function Sidebar({
         </IconButton>
         <IconButton
           label={words.recentChats}
+          data-tour="chats"
           onClick={(event) => toggleFromButton(event, 'recent')}
           className="rounded-xl"
         >

@@ -16,7 +16,11 @@ export function ChatList({
   words?: typeof CHAT.en.sidebar
 }) {
   return (
-    <nav aria-label={words.recentChats} className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+    <nav
+      data-tour="chats"
+      aria-label={words.recentChats}
+      className="flex min-h-0 flex-col gap-1 overflow-y-auto"
+    >
       <span className="px-3 pb-1 text-[13px] font-medium text-fg-subtle">{words.recent}</span>
       {chats.length === 0 && <span className="px-3 text-[13px] text-fg-muted">{emptyText}</span>}
       {chats.map((c) => {
