@@ -180,6 +180,24 @@ interface Flight {
   markFrom: DOMRect
   wordFrom: DOMRect
   wordColor: [from: string, to: string] | null
+  /** Font size, weight and letter spacing (em) of the intro's word, then of the lockup's. */
+  wordType: { from: Typeset; to: Typeset } | null
+}
+
+interface Typeset {
+  size: number
+  weight: number
+  spacing: number
+}
+
+function typesetOf(el: Styled): Typeset {
+  const cs = window.getComputedStyle(el)
+  const size = parseFloat(cs.fontSize) || 1
+  return {
+    size,
+    weight: Number(cs.fontWeight) || 400,
+    spacing: (parseFloat(cs.letterSpacing) || 0) / size,
+  }
 }
 
 export function runBootIntro(overlay: HTMLElement, opts: BootIntroOptions = {}): BootIntroControl {
@@ -478,6 +496,7 @@ export function runBootIntro(overlay: HTMLElement, opts: BootIntroOptions = {}):
       }))
 
       let wordColor: Flight['wordColor'] = null
+      const wordType = word ? { from: typesetOf($.word), to: typesetOf(word) } : null
       if (word) {
         const from = window.getComputedStyle($.word).color
         const to = window.getComputedStyle(word).color
@@ -485,7 +504,7 @@ export function runBootIntro(overlay: HTMLElement, opts: BootIntroOptions = {}):
       }
 
       // Recorded before anything is touched, so whatever happens next `release` can undo it.
-      flight = { mark, word, layers, slots: order.length, markFrom, wordFrom, wordColor }
+      flight = { mark, word, layers, slots: order.length, markFrom, wordFrom, wordColor, wordType }
 
       // The engine sets these every frame. An element's own transition (the collapsed rail's mark
       // has one on opacity) would chase those values and turn the swap into a visible fade.
@@ -522,14 +541,21 @@ export function runBootIntro(overlay: HTMLElement, opts: BootIntroOptions = {}):
         'transform',
         `translate(${(m.left - fl.markFrom.left) * f}px,${(m.top - fl.markFrom.top) * f}px) scale(${lerp(1, ms, f)})`,
       )
-      if (fl.word && fl.wordFrom.height > 0) {
+      if (fl.word && fl.wordType && fl.wordFrom.height > 0) {
         const d = fl.word.getBoundingClientRect()
-        const ws = d.height / fl.wordFrom.height
+        const { from, to } = fl.wordType
+        // By font size, not box height: the lockup's line box is taller than its letters. The
+        // letters then land centred in that box, and weight and tracking turn into the lockup's,
+        // so the swap at the end changes nothing on screen.
+        const ws = to.size / from.size
+        const top = d.top + (d.height - fl.wordFrom.height * ws) / 2
         st(
           $.word,
           'transform',
-          `translate(${(d.left - fl.wordFrom.left) * fw}px,${(d.top - fl.wordFrom.top) * fw}px) scale(${lerp(1, ws, fw)})`,
+          `translate(${(d.left - fl.wordFrom.left) * fw}px,${(top - fl.wordFrom.top) * fw}px) scale(${lerp(1, ws, fw)})`,
         )
+        $.word.style.fontWeight = String(lerp(from.weight, to.weight, fw))
+        $.word.style.letterSpacing = `${lerp(from.spacing, to.spacing, fw)}em`
         // The overlay is dark in both themes; the lockup's ink is the theme's. Follow the plate.
         if (fl.wordColor) {
           $.word.style.color = `color-mix(in srgb, ${fl.wordColor[1]} ${veil * 100}%, ${fl.wordColor[0]})`
