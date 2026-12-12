@@ -66,7 +66,7 @@ describe('save the timetable as an image', () => {
     const svg = String(vi.mocked(raster.svgToPng).mock.calls[0]?.[0])
     expect(svg).toContain('24 credits · 4 courses')
     expect(svg).toContain('INF361: not in the timetable, no section fits your conditions')
-    expect(svg).toContain('INF271: not in the timetable, no room without a clash')
+    expect(svg).toContain('INF271: not in the timetable, no room without a conflict')
   })
 
   it('downloads a PNG', async () => {
@@ -96,7 +96,7 @@ describe('save the timetable as an image', () => {
       { issues: [{ code: 'timetable_conflict', severity: 'blocking', ref: null, message: 'x' }] },
     )
     expect(screen.getByRole('button', { name: 'Save image' })).toHaveAccessibleDescription(
-      'The timetable has a clash',
+      'The timetable has a conflict',
     )
   })
 

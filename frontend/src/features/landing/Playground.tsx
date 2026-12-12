@@ -50,7 +50,7 @@ export function Playground() {
           </h2>
           <p className="max-w-[32rem] text-fg-2 sm:text-[17px]">
             Switch a wish on and the same eight classes find new slots. In BYTAN you type a wish or
-            tap it, and every variant it offers is free of clashes.
+            tap it, and every variant it offers is free of conflicts.
           </p>
           <div className="flex flex-wrap gap-2.5">
             <Wish on={freeFriday} onChange={setFreeFriday}>

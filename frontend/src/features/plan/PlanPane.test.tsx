@@ -316,7 +316,7 @@ describe('course groups', () => {
       sections: { INF351: { status: 'ready', data: COURSE_SECTIONS.INF351 } },
     })
     await userEvent.click(screen.getByRole('button', { name: 'Поправить секцию INF351' }))
-    expect(screen.getAllByText('пересекается с остальным расписанием')).toHaveLength(2)
+    expect(screen.getAllByText('конфликт с остальным расписанием')).toHaveLength(2)
     expect(screen.getAllByRole('radio')[2]).toBeEnabled()
   })
 
@@ -352,7 +352,7 @@ describe('course groups', () => {
   it('a registered course with no known section says clashes are not checked', () => {
     renderPane('add-drop')
     expect(document.getElementById('plan-course-MAT271')).toHaveTextContent(
-      'пересечения с этим курсом не проверяются',
+      'конфликты с этим курсом не проверяются',
     )
   })
 

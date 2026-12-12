@@ -16,6 +16,7 @@ const common = {
   onNewChat: noop,
   onOpenChat: noop,
   onOpenProfile: noop,
+  onTour: noop,
 }
 
 it.each([false, true])('links to the course catalog (collapsed: %s)', (collapsed) => {

@@ -127,7 +127,7 @@ export function Story() {
                 className="hero-rise text-[17px] text-intro-line sm:text-[19px]"
               >
                 BYTAN reads your SDU record, explains why a course is locked and builds a timetable
-                with no clashes. You register in the SDU portal yourself.
+                with no conflicts. You register in the SDU portal yourself.
               </p>
               <div
                 style={after(550)}

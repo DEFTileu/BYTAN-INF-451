@@ -55,6 +55,7 @@ function renderAt(path: string, account = ME) {
 
 beforeEach(() => {
   window.localStorage.clear()
+  window.localStorage.setItem('bytan.tourSeen', '1')
   // Desktop layout: the sidebar and the timetable pane are both on screen.
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>

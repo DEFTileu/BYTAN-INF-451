@@ -18,6 +18,7 @@ interface ChatDrawerProps {
   onNewChat: () => void
   onOpenChat: (id: string) => void
   onOpenProfile: () => void
+  onTour: () => void
   words?: typeof CHAT.en.sidebar
 }
 
@@ -31,6 +32,7 @@ export function ChatDrawer({
   onNewChat,
   onOpenChat,
   onOpenProfile,
+  onTour,
   words = CHAT.en.sidebar,
 }: ChatDrawerProps) {
   useEffect(() => {
@@ -69,13 +71,23 @@ export function ChatDrawer({
           <Icon name="newChat" size={16} />
           {words.newChat}
         </Button>
-        <Link
-          to="/catalog"
-          className="press -my-1 flex h-11 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
-        >
-          <Icon name="cap" size={16} />
-          {words.catalog}
-        </Link>
+        <div className="-my-1 flex flex-col">
+          <Link
+            to="/catalog"
+            className="press flex h-11 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+          >
+            <Icon name="cap" size={16} />
+            {words.catalog}
+          </Link>
+          <button
+            type="button"
+            onClick={onTour}
+            className="press flex h-11 cursor-pointer items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+          >
+            <Icon name="help" size={16} />
+            {words.tour}
+          </button>
+        </div>
         <ChatList
           chats={chats}
           activeId={activeId}

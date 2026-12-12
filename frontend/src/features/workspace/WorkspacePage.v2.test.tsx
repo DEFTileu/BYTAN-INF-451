@@ -132,6 +132,7 @@ const media = (desktop: boolean) =>
 
 beforeEach(() => {
   window.localStorage.clear()
+  window.localStorage.setItem('bytan.tourSeen', '1')
   scrolled.length = 0
   window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
     scrolled.push(this.id)
