@@ -45,6 +45,7 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
   // After the page has committed, so the targets are in the DOM to be checked.
   useLayoutEffect(() => {
     setSteps(t.steps.filter((s) => !s.optional || findTarget(s.target)))
+    setIndex(0)
   }, [t])
 
   useLayoutEffect(() => {
@@ -111,6 +112,7 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
       <div
         ref={card}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => {
