@@ -1,10 +1,12 @@
 import type { Lang } from '@/features/plan/types'
 
 export interface TourStep {
-  /** The `data-tour` value of the element to point at; none, or not on screen, centres the card. */
+  /** `data-tour` values (or ids) to point at, first on screen wins; none on screen centres the card. */
   target?: string
   title: string
   body: string
+  /** Left out when its target is not on screen, instead of being centred. */
+  optional?: boolean
   /** Term and meaning pairs, shown as a short glossary under the body. */
   terms?: [string, string][]
 }
@@ -42,15 +44,17 @@ const ru: TourStrings = {
     {
       target: 'plan',
       title: 'План семестра',
-      body: 'Справа появятся ваши курсы: обязательные, элективы и то, что можно добавить. Нажмите на курс, чтобы увидеть, почему он открыт или закрыт.',
+      body: 'В плане — ваши курсы: обязательные, элективы и то, что можно добавить. Он открывается вместе с чатом. Нажмите на курс, чтобы увидеть, почему он открыт или закрыт.',
     },
     {
       target: 'plan-timetable',
+      optional: true,
       title: 'Расписание',
       body: 'BYTAN сам собирает неделю без конфликтов. Если две пары стоят в одно время, они подсвечиваются красным.',
     },
     {
       target: 'finalize',
+      optional: true,
       title: 'Чеклист регистрации',
       body: 'Когда план готов, соберите чеклист: какие секции выбрать в портале SDU и в каком порядке.',
     },
@@ -65,14 +69,14 @@ const ru: TourStrings = {
       ],
     },
     {
-      target: 'catalog',
+      target: 'catalog menu',
       title: 'Каталог курсов',
-      body: 'Все курсы с пререквизитами, без чата.',
+      body: 'Все курсы с пререквизитами, без чата. Он в меню.',
     },
     {
-      target: 'tour',
+      target: 'tour menu',
       title: 'Вернуться к подсказкам',
-      body: 'Это знакомство всегда можно открыть снова здесь.',
+      body: 'Знакомство всегда можно открыть снова: «Как пользоваться» в меню.',
     },
   ],
 }
@@ -101,15 +105,17 @@ const en: TourStrings = {
     {
       target: 'plan',
       title: 'Semester plan',
-      body: 'Your courses appear on the right: required, electives and what you can add. Click a course to see why it is open or locked.',
+      body: 'The plan holds your courses: required, electives and what you can add. It opens with a chat. Click a course to see why it is open or locked.',
     },
     {
       target: 'plan-timetable',
+      optional: true,
       title: 'Timetable',
       body: 'BYTAN builds a week with no conflicts. If two classes land at the same time, they turn red.',
     },
     {
       target: 'finalize',
+      optional: true,
       title: 'Registration checklist',
       body: 'When the plan is ready, build the checklist: which sections to pick in the SDU portal and in what order.',
     },
@@ -124,14 +130,14 @@ const en: TourStrings = {
       ],
     },
     {
-      target: 'catalog',
+      target: 'catalog menu',
       title: 'Course catalog',
-      body: 'Every course with its prerequisites, no chat needed.',
+      body: 'Every course with its prerequisites, no chat needed. It is in the menu.',
     },
     {
-      target: 'tour',
+      target: 'tour menu',
       title: 'Come back any time',
-      body: 'Open this tour again from here.',
+      body: 'Open this tour again with "How to use" in the menu.',
     },
   ],
 }

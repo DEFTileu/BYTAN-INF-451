@@ -5,17 +5,11 @@ import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton } from '@/components/ui/primitives'
 import type { Lang } from '@/features/plan/types'
 import { keepFocusInside } from '@/lib/keepFocusInside'
-import { TOUR } from './strings'
+import { findTarget } from './findTarget'
+import { TOUR, type TourStep } from './strings'
 
 const GAP = 12
 const MARGIN = 12
-
-/** The visible element for a step; the collapsed sidebar keeps an inert copy of each control. */
-function findTarget(name: string | undefined): HTMLElement | null {
-  if (!name) return null
-  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${name}"], #${name}`)
-  return [...all].find((el) => !el.closest('[inert]') && el.getClientRects().length > 0) ?? null
-}
 
 interface Place {
   hole: DOMRect | null
@@ -26,8 +20,8 @@ interface Place {
 function place(hole: DOMRect | null, card: { width: number; height: number }): Place {
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const clampX = (x: number) => Math.min(Math.max(x, MARGIN), vw - card.width - MARGIN)
-  const clampY = (y: number) => Math.min(Math.max(y, MARGIN), vh - card.height - MARGIN)
+  const clampX = (x: number) => Math.max(MARGIN, Math.min(x, vw - card.width - MARGIN))
+  const clampY = (y: number) => Math.max(MARGIN, Math.min(y, vh - card.height - MARGIN))
   if (!hole)
     return { hole, top: clampY((vh - card.height) / 2), left: clampX((vw - card.width) / 2) }
   // A narrow target (the sidebar) takes the card beside it; a wide one (the composer) above or below.
@@ -40,12 +34,18 @@ function place(hole: DOMRect | null, card: { width: number; height: number }): P
 
 export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => void }) {
   const t = TOUR[lang]
+  const [steps, setSteps] = useState<TourStep[]>([])
   const [index, setIndex] = useState(0)
   const [where, setWhere] = useState<Place | null>(null)
   const card = useRef<HTMLDivElement>(null)
   const titleId = useId()
-  const step = t.steps[index]
-  const last = index === t.steps.length - 1
+  const step = steps[index]
+  const last = index === steps.length - 1
+
+  // After the page has committed, so the targets are in the DOM to be checked.
+  useLayoutEffect(() => {
+    setSteps(t.steps.filter((s) => !s.optional || findTarget(s.target)))
+  }, [t])
 
   useLayoutEffect(() => {
     const target = findTarget(step?.target)
@@ -57,20 +57,42 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
       setWhere(place(rect, { width: box.offsetWidth, height: box.offsetHeight }))
     }
     measure()
+    // The plan pane can still be loading or resizing under its step.
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    if (target) watch?.observe(target)
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
     return () => {
+      watch?.disconnect()
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
   }, [step])
 
-  useEffect(() => card.current?.querySelector<HTMLElement>('[data-primary]')?.focus(), [index])
+  useEffect(() => card.current?.querySelector<HTMLElement>('[data-primary]')?.focus(), [step])
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      opener?.focus()
+    }
+  }, [onClose])
 
   if (!step) return null
   const hole = where?.hole
   return (
-    <div className="fixed inset-0 z-50">
+    <div
+      className="fixed inset-0 z-50"
+      // A click on the dimmed page must not take focus out of the card.
+      onMouseDown={(e) => {
+        if (!card.current?.contains(e.target as Node)) e.preventDefault()
+      }}
+    >
       {hole ? (
         <div
           aria-hidden="true"
@@ -92,10 +114,9 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose()
-          else if (e.key === 'Tab' && card.current) keepFocusInside(e, card.current)
+          if (e.key === 'Tab' && card.current) keepFocusInside(e, card.current)
         }}
-        className="fixed flex w-[min(340px,calc(100vw-24px))] flex-col gap-3 rounded-2xl border border-line bg-surface p-5 text-fg shadow-xl"
+        className="fixed flex max-h-[calc(100dvh-24px)] w-[min(340px,calc(100vw-24px))] flex-col gap-3 overflow-y-auto rounded-2xl border border-line bg-surface p-5 text-fg shadow-xl"
         // Hidden for the first frame, until it has been measured and placed.
         style={{
           top: where?.top ?? 0,
@@ -106,8 +127,8 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
         <IconButton label={t.close} size={36} onClick={onClose} className="absolute top-2 right-2">
           <Icon name="close" size={16} />
         </IconButton>
-        {!step.target && index === 0 && (
-          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-brand">
+        {index === 0 && (
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-brand">
             <BrandMark className="h-8" />
           </span>
         )}
@@ -126,9 +147,7 @@ export function OnboardingTour({ lang, onClose }: { lang: Lang; onClose: () => v
           </dl>
         )}
         <div className="mt-1 flex items-center gap-2">
-          <span className="mr-auto text-xs text-fg-subtle">
-            {t.count(index + 1, t.steps.length)}
-          </span>
+          <span className="mr-auto text-xs text-fg-subtle">{t.count(index + 1, steps.length)}</span>
           {index > 0 && (
             <Button size="sm" onClick={() => setIndex(index - 1)}>
               {t.back}

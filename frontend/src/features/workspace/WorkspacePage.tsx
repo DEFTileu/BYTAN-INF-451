@@ -349,7 +349,7 @@ export function WorkspacePage() {
   return (
     <div className="flex h-dvh flex-col bg-surface text-fg">
       <header className="flex items-center gap-2 px-2 pt-2 pb-1">
-        <IconButton label={words.openChats} onClick={() => setDrawerOpen(true)}>
+        <IconButton label={words.openChats} data-tour="menu" onClick={() => setDrawerOpen(true)}>
           <Icon name="menu" size={20} />
         </IconButton>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -367,7 +367,7 @@ export function WorkspacePage() {
       {demoNotice}
       {createError}
       {pane && (
-        <div className="px-4 pt-1 pb-2">
+        <div data-tour="plan" className="px-4 pt-1 pb-2">
           <Segmented<MobileTab>
             role="tablist"
             label={plannerV2 ? v2.tabs.label : 'View'}

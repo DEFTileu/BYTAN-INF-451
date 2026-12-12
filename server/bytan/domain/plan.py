@@ -919,7 +919,7 @@ def build_view(state: PlanState, ctx: PlanContext, now: datetime, outcome: Build
             issues.append(_issue("no_sections", e.code, f"{e.code} has no sections to build a timetable from"))
         if e.source == "registered" and e.code not in state.registered:
             issues.append(_issue("registered_section_unknown", e.code,
-                                 f"BYTAN does not know which {e.code} section you are in, so clashes with it are not checked"))
+                                 f"BYTAN does not know which {e.code} section you are in, so conflicts with it are not checked"))
 
     plan_slot_views = []
     for key, ref in refs.items():

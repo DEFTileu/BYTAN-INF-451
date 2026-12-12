@@ -144,7 +144,7 @@ def answer(plan: Plan, results: dict[str, ToolResult]) -> str:
         text = f"I suggest {names}. {reason}".strip()
         check = results.get("check_selection")
         if check and check.card and check.card.kind == "conflict":
-            text += f" Taken together they clash ({check.note})."
+            text += f" Taken together they conflict ({check.note})."
         return text
 
     if plan.intent == "details":
