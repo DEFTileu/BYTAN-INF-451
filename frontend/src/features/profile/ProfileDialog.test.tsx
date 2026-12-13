@@ -267,6 +267,19 @@ describe('ProfileDialog (desktop)', () => {
     )
   })
 
+  it('switches its own text to the language the student picks', async () => {
+    const server = fakeServer()
+    const { user } = renderDialog({ initialTab: 'account' })
+    await loaded()
+
+    await user.click(screen.getByRole('radio', { name: 'Русский' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Ваш профиль' })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Язык' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Транскрипт' })).toBeInTheDocument()
+    expect(server.patches()).toEqual([expect.objectContaining({ body: { language: 'ru' } })])
+  })
+
   it('saves the year of study from the Studies tab for an email account', async () => {
     const server = fakeServer({ me: { ...SDU_ME, source: 'email' } })
     const { user } = renderDialog({ initialTab: 'studies' })

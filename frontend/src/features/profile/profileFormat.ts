@@ -14,9 +14,9 @@ export function initials(me: Me): string {
 }
 
 /** "3 hours ago", "today": the sync time as the student would say it. */
-export function syncedAgo(iso: string, now = Date.now()): string {
+export function syncedAgo(iso: string, lang = 'en', now = Date.now()): string {
   const seconds = Math.max(0, (now - new Date(iso).getTime()) / 1000)
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' })
   if (seconds < 3600) return rtf.format(-Math.max(1, Math.floor(seconds / 60)), 'minute')
   if (seconds < 86400) return rtf.format(-Math.floor(seconds / 3600), 'hour')
   return rtf.format(-Math.floor(seconds / 86400), 'day')
