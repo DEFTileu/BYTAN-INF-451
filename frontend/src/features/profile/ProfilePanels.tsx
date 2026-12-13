@@ -220,7 +220,7 @@ export function StudiesForm({ me, t }: { me: Me; t: ProfileCopy }) {
   if (me.source === 'sdu') {
     return (
       <section className="flex flex-col gap-4">
-        <h3 className="text-[16px] font-semibold">Studies</h3>
+        <h3 className="text-[16px] font-semibold">{t.studies}</h3>
         <dl className={DL}>
           <dt className="text-fg-muted">{t.program}</dt>
           <dd>{me.program || '—'}</dd>
@@ -239,7 +239,7 @@ export function StudiesForm({ me, t }: { me: Me; t: ProfileCopy }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-[16px] font-semibold">Studies</h3>
+      <h3 className="text-[16px] font-semibold">{t.studies}</h3>
       <form onSubmit={saveProgram} className="flex flex-col gap-4">
         <Field id={`${ids}-program`} label={t.program}>
           <input

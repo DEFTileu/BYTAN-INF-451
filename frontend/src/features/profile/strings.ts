@@ -122,7 +122,7 @@ export const profileCopy: Record<Language, ProfileCopy> = {
     saveChanges: 'Сохранить',
     saveFailed: 'Не удалось сохранить. Попробуйте ещё раз.',
     theme: 'Тема',
-    themes: { system: 'Как в системе', light: 'Светлая', dark: 'Тёмная' },
+    themes: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' },
     language: 'Язык',
   },
   kk: {
@@ -172,7 +172,7 @@ export const profileCopy: Record<Language, ProfileCopy> = {
     saveChanges: 'Сақтау',
     saveFailed: 'Сақтау мүмкін болмады. Қайталап көріңіз.',
     theme: 'Тақырып',
-    themes: { system: 'Жүйедегідей', light: 'Ашық', dark: 'Қараңғы' },
+    themes: { system: 'Жүйелік', light: 'Ашық', dark: 'Қараңғы' },
     language: 'Тіл',
   },
 }
