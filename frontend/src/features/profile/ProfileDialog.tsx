@@ -11,21 +11,18 @@ import { useNavigate } from 'react-router-dom'
 import { useProfile, useSignOut } from '@/api/queries'
 import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton } from '@/components/ui/primitives'
+import { useAuth } from '@/features/auth/useAuth'
 import { cn } from '@/lib/cn'
 import { keepFocusInside } from '@/lib/keepFocusInside'
 
 import { AccountPanel, ProfileOverview, StudiesForm, TranscriptPanel } from './ProfilePanels'
+import { profileCopy, type ProfileCopy } from './strings'
 
 export type ProfileTab = 'profile' | 'transcript' | 'account' | 'studies'
 
-const TABS: { id: ProfileTab; label: string }[] = [
-  { id: 'profile', label: 'Profile' },
-  { id: 'transcript', label: 'Transcript' },
-  { id: 'account', label: 'Account' },
-  { id: 'studies', label: 'Studies' },
-]
+const TABS: ProfileTab[] = ['profile', 'transcript', 'account', 'studies']
 // Phone has no Studies tab; its Account tab carries the Studies fields instead.
-const PHONE_TABS = TABS.filter((tab) => tab.id !== 'studies')
+const PHONE_TABS = TABS.filter((tab) => tab !== 'studies')
 
 const DESKTOP_QUERY = '(min-width: 768px)'
 
@@ -58,11 +55,13 @@ function ProfileDialogBody({
   const desktop = useIsDesktop()
   const tabs = desktop ? TABS : PHONE_TABS
   const [requested, setTab] = useState<ProfileTab>(initialTab)
-  const tab = tabs.some((item) => item.id === requested) ? requested : 'account'
+  const tab = tabs.includes(requested) ? requested : 'account'
 
   const profile = useProfile()
   const signOut = useSignOut()
   const navigate = useNavigate()
+  const { account } = useAuth()
+  const t = profileCopy[account?.language ?? 'en']
 
   // Focus returns to whatever opened the dialog (the profile chip or avatar) when it unmounts.
   useEffect(() => {
@@ -89,7 +88,7 @@ function ProfileDialogBody({
   }
 
   const data = profile.data
-  const tablist = <TabRail items={tabs} active={tab} onSelect={setTab} vertical={desktop} />
+  const tablist = <TabRail items={tabs} t={t} active={tab} onSelect={setTab} vertical={desktop} />
   const panel = (
     <div
       role="tabpanel"
@@ -102,29 +101,30 @@ function ProfileDialogBody({
     >
       {signOut.isError && (
         <p role="alert" className="text-[13px] text-danger-ink">
-          Could not sign out. Try again.
+          {t.signOutFailed}
         </p>
       )}
-      {profile.isPending && <p className="text-fg-muted">Loading your profile…</p>}
+      {profile.isPending && <p className="text-fg-muted">{t.loading}</p>}
       {profile.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-[14px] text-danger-ink">
-          Your profile could not be loaded.
+          {t.loadFailed}
           <Button size="sm" onClick={() => void profile.refetch()}>
-            Try again
+            {t.retry}
           </Button>
         </div>
       )}
-      {data && tab === 'profile' && <ProfileOverview profile={data} />}
-      {data && tab === 'transcript' && <TranscriptPanel profile={data} />}
+      {data && tab === 'profile' && <ProfileOverview profile={data} t={t} />}
+      {data && tab === 'transcript' && <TranscriptPanel profile={data} t={t} />}
       {data && tab === 'account' && (
         <AccountPanel
           me={data.me}
+          t={t}
           showStudies={!desktop}
           onSignOut={desktop ? undefined : handleSignOut}
           signingOut={signOut.isPending}
         />
       )}
-      {data && tab === 'studies' && <StudiesForm me={data.me} />}
+      {data && tab === 'studies' && <StudiesForm me={data.me} t={t} />}
     </div>
   )
 
@@ -154,7 +154,7 @@ function ProfileDialogBody({
           <>
             <div className="flex w-[200px] shrink-0 flex-col gap-1 border-r border-line-2 bg-surface-2 px-3 py-5">
               <h2 id={titleId} className="mb-3 px-3 font-display text-[18px] font-medium">
-                Your profile
+                {t.title}
               </h2>
               {tablist}
               <button
@@ -164,12 +164,12 @@ function ProfileDialogBody({
                 className="press mt-auto flex h-10 items-center gap-2 rounded-[10px] px-3 text-[14px] text-danger-ink hover:bg-danger-bg disabled:opacity-50"
               >
                 <Icon name="signOut" size={16} />
-                Sign out
+                {t.signOut}
               </button>
             </div>
             <div className="flex min-w-0 flex-1 flex-col px-7 py-6">
               <div className="-mt-2 -mr-3 flex justify-end">
-                <IconButton label="Close" size={40} onClick={onClose}>
+                <IconButton label={t.close} size={40} onClick={onClose}>
                   <Icon name="close" size={18} />
                 </IconButton>
               </div>
@@ -179,11 +179,11 @@ function ProfileDialogBody({
         ) : (
           <>
             <header className="flex items-center gap-1 p-2">
-              <IconButton label="Back" size={40} onClick={onClose}>
+              <IconButton label={t.back} size={40} onClick={onClose}>
                 <Icon name="back" size={20} />
               </IconButton>
               <h2 id={titleId} className="font-display text-[18px] font-medium">
-                Your profile
+                {t.title}
               </h2>
             </header>
             <div className="px-4">{tablist}</div>
@@ -197,20 +197,19 @@ function ProfileDialogBody({
 
 function TabRail({
   items,
+  t,
   active,
   onSelect,
   vertical,
 }: {
-  items: { id: ProfileTab; label: string }[]
+  items: ProfileTab[]
+  t: ProfileCopy
   active: ProfileTab
   onSelect: (tab: ProfileTab) => void
   vertical: boolean
 }) {
   const listRef = useRef<HTMLDivElement>(null)
-  const index = Math.max(
-    0,
-    items.findIndex((item) => item.id === active),
-  )
+  const index = Math.max(0, items.indexOf(active))
   const last = items.length - 1
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -224,7 +223,7 @@ function TabRail({
     const target = items[next]
     if (!target) return
     event.preventDefault()
-    onSelect(target.id)
+    onSelect(target)
     listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
   }
 
@@ -237,7 +236,7 @@ function TabRail({
     <div
       ref={listRef}
       role="tablist"
-      aria-label="Profile sections"
+      aria-label={t.sections}
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       onKeyDown={onKeyDown}
       className={cn('relative flex', vertical ? 'flex-col gap-1' : 'rounded-xl bg-muted p-1')}
@@ -253,17 +252,17 @@ function TabRail({
         style={pillStyle}
       />
       {items.map((item) => {
-        const on = item.id === active
+        const on = item === active
         return (
           <button
-            key={item.id}
-            id={`profile-tab-${item.id}`}
+            key={item}
+            id={`profile-tab-${item}`}
             type="button"
             role="tab"
             aria-selected={on}
             aria-controls="profile-panel"
             tabIndex={on ? 0 : -1}
-            onClick={() => onSelect(item.id)}
+            onClick={() => onSelect(item)}
             className={cn(
               'press relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
               vertical
@@ -272,7 +271,7 @@ function TabRail({
               on ? 'font-medium text-fg' : 'text-fg-muted hover:text-fg',
             )}
           >
-            {item.label}
+            {t.tabs[item]}
           </button>
         )
       })}

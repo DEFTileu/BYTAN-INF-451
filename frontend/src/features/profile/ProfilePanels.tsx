@@ -11,23 +11,20 @@ import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/cn'
 
 import { bySemester, displayName, initials, retakeCodes, syncedAgo } from './profileFormat'
+import type { ProfileCopy } from './strings'
 
 const LANGUAGES: { id: Language; label: string }[] = [
   { id: 'en', label: 'English' },
   { id: 'ru', label: 'Русский' },
   { id: 'kk', label: 'Қазақша' },
 ]
-const THEMES: { id: Theme; label: string }[] = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-]
+const THEMES: Theme[] = ['system', 'light', 'dark']
 const INPUT =
   'h-11 w-full rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] text-fg outline-none focus:border-accent'
 const DL =
   'grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-3 text-[15px] md:grid-cols-[160px_minmax(0,1fr)]'
 
-export function ProfileOverview({ profile }: { profile: Profile }) {
+export function ProfileOverview({ profile, t }: { profile: Profile; t: ProfileCopy }) {
   const { me, transcript } = profile
   const name = displayName(me)
   const fromSdu = me.source === 'sdu' && !me.demo_data
@@ -48,35 +45,29 @@ export function ProfileOverview({ profile }: { profile: Profile }) {
         </div>
       </div>
       <dl className={DL}>
-        <dt className="text-fg-muted">Program</dt>
+        <dt className="text-fg-muted">{t.program}</dt>
         <dd>{me.program || '—'}</dd>
-        <dt className="text-fg-muted">Year</dt>
+        <dt className="text-fg-muted">{t.year}</dt>
         <dd>{me.year ?? '—'}</dd>
-        <dt className="text-fg-muted">Credit limit</dt>
-        <dd>{me.credit_limit} per semester</dd>
-        <dt className="text-fg-muted">Passed courses</dt>
-        <dd>
-          {passed} of {graded.length} taken
-        </dd>
-        <dt className="text-fg-muted">Data source</dt>
+        <dt className="text-fg-muted">{t.creditLimit}</dt>
+        <dd>{t.perSemester(me.credit_limit)}</dd>
+        <dt className="text-fg-muted">{t.passedCourses}</dt>
+        <dd>{t.passedOf(passed, graded.length)}</dd>
+        <dt className="text-fg-muted">{t.dataSource}</dt>
         <dd className="flex items-center gap-2">
           {fromSdu ? (
             <>
               <span aria-hidden="true" className="size-2 rounded-full bg-success" />
-              SDU Platform · {me.synced_at ? `synced ${syncedAgo(me.synced_at)}` : 'not synced yet'}
+              {me.synced_at ? t.synced(syncedAgo(me.synced_at, me.language)) : t.notSynced}
             </>
           ) : me.source === 'sdu' ? (
-            'Demo data · enabled by administrator'
+            t.demoAdmin
           ) : (
-            'Demo data · email account'
+            t.demoEmail
           )}
         </dd>
       </dl>
-      {fromSdu && (
-        <p className="rounded-xl bg-bg p-4 text-[13px] text-fg-muted">
-          BYTAN reads your SDU data. It never changes your registration
-        </p>
-      )}
+      {fromSdu && <p className="rounded-xl bg-bg p-4 text-[13px] text-fg-muted">{t.readsOnly}</p>}
     </div>
   )
 }
@@ -90,29 +81,29 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-export function TranscriptPanel({ profile }: { profile: Profile }) {
+export function TranscriptPanel({ profile, t }: { profile: Profile; t: ProfileCopy }) {
   const retakes = retakeCodes(profile.transcript, profile.study_plan)
   const graded = profile.transcript.filter((row) => !row.in_progress)
   const passed = graded.filter((row) => row.passed).length
   const summaries = new Map((profile.semesters ?? []).map((s) => [s.semester, s]))
   return (
     <div className="anim-rise flex flex-col gap-4">
-      <h3 className="text-[16px] font-semibold">Transcript</h3>
+      <h3 className="text-[16px] font-semibold">{t.transcript}</h3>
       {profile.transcript.length === 0 ? (
-        <p className="text-fg-muted">No courses on your transcript yet.</p>
+        <p className="text-fg-muted">{t.noTranscript}</p>
       ) : (
         <>
           <dl className="grid grid-cols-3 gap-3 rounded-xl border border-line bg-surface p-4">
             <Stat
-              label="GPA (estimate)"
+              label={t.gpaEstimate}
               value={profile.gpa != null ? profile.gpa.toFixed(2) : '—'}
             />
-            <Stat label="Credits earned" value={profile.credits_earned ?? '—'} />
-            <Stat label="Courses passed" value={`${passed} / ${graded.length}`} />
+            <Stat label={t.creditsEarned} value={profile.credits_earned ?? '—'} />
+            <Stat label={t.coursesPassed} value={`${passed} / ${graded.length}`} />
           </dl>
           {bySemester(profile.transcript).map(({ semester, rows }) => {
             const summary = summaries.get(semester)
-            const title = semester == null ? 'Other courses' : `Semester ${semester}`
+            const title = semester == null ? t.otherCourses : t.semester(semester)
             return (
               <section
                 key={semester ?? 'other'}
@@ -123,7 +114,7 @@ export function TranscriptPanel({ profile }: { profile: Profile }) {
                   <span className="font-medium text-fg-2">{title}</span>
                   {summary && (
                     <span className="text-fg-muted">
-                      {summary.credits_earned} credits
+                      {t.credits(summary.credits_earned)}
                       {summary.gpa != null && ` · GPA ${summary.gpa.toFixed(2)}`}
                     </span>
                   )}
@@ -140,14 +131,14 @@ export function TranscriptPanel({ profile }: { profile: Profile }) {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{row.title}</span>
                         <span className="block text-[12px] text-fg-muted">
-                          {row.credits} credits
+                          {t.credits(row.credits)}
                           {row.ects != null && ` · ${row.ects} ECTS`}
-                          {row.kind === 'elective' && ' · elective'}
+                          {row.kind === 'elective' && ` · ${t.elective}`}
                         </span>
                       </span>
                       {row.in_progress ? (
                         <span className="shrink-0 rounded-full bg-bg px-2.5 py-1 text-[12px] text-fg-muted">
-                          In progress
+                          {t.inProgress}
                         </span>
                       ) : (
                         <span className="flex w-12 shrink-0 flex-col items-end">
@@ -167,29 +158,23 @@ export function TranscriptPanel({ profile }: { profile: Profile }) {
               </section>
             )
           })}
-          <p className="text-[12px] text-fg-muted">
-            GPA is estimated from letter grades on the 4.0 scale. SDU&apos;s official GPA may
-            differ.
-          </p>
+          <p className="text-[12px] text-fg-muted">{t.gpaNote}</p>
         </>
       )}
-      {retakes.length > 0 && (
-        <p className="text-[13px] text-fg-muted">
-          {retakes.join(', ')} {retakes.length === 1 ? 'is' : 'are'} in your plan as{' '}
-          {retakes.length === 1 ? 'a retake' : 'retakes'}
-        </p>
-      )}
+      {retakes.length > 0 && <p className="text-[13px] text-fg-muted">{t.retakes(retakes)}</p>}
     </div>
   )
 }
 
 export function AccountPanel({
   me,
+  t,
   showStudies,
   onSignOut,
   signingOut,
 }: {
   me: Me
+  t: ProfileCopy
   /** Phone has three tabs, so Studies lives here rather than in a tab of its own. */
   showStudies: boolean
   /** Phone only: desktop signs out from the rail. */
@@ -206,10 +191,10 @@ export function AccountPanel({
           {adminCopy[me.language].admin}
         </Link>
       )}
-      <NameForm me={me} />
-      <ThemeSetting />
-      <LanguageSetting me={me} />
-      {showStudies && <StudiesForm me={me} />}
+      <NameForm me={me} t={t} />
+      <ThemeSetting t={t} />
+      <LanguageSetting me={me} t={t} />
+      {showStudies && <StudiesForm me={me} t={t} />}
       {onSignOut && (
         <Button
           variant="danger"
@@ -219,14 +204,14 @@ export function AccountPanel({
           onClick={onSignOut}
         >
           <Icon name="signOut" size={16} />
-          Sign out
+          {t.signOut}
         </Button>
       )}
     </div>
   )
 }
 
-export function StudiesForm({ me }: { me: Me }) {
+export function StudiesForm({ me, t }: { me: Me; t: ProfileCopy }) {
   const update = useUpdateMe()
   const ids = useId()
   const [program, setProgram] = useState(me.program)
@@ -235,16 +220,14 @@ export function StudiesForm({ me }: { me: Me }) {
   if (me.source === 'sdu') {
     return (
       <section className="flex flex-col gap-4">
-        <h3 className="text-[16px] font-semibold">Studies</h3>
+        <h3 className="text-[16px] font-semibold">{t.studies}</h3>
         <dl className={DL}>
-          <dt className="text-fg-muted">Program</dt>
+          <dt className="text-fg-muted">{t.program}</dt>
           <dd>{me.program || '—'}</dd>
-          <dt className="text-fg-muted">Year</dt>
+          <dt className="text-fg-muted">{t.year}</dt>
           <dd>{me.year ?? '—'}</dd>
         </dl>
-        <p className="text-[13px] text-fg-muted">
-          {me.demo_data ? 'Demo data · enabled by administrator' : 'From SDU Platform'}
-        </p>
+        <p className="text-[13px] text-fg-muted">{me.demo_data ? t.demoAdmin : t.fromSdu}</p>
       </section>
     )
   }
@@ -256,9 +239,9 @@ export function StudiesForm({ me }: { me: Me }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-[16px] font-semibold">Studies</h3>
+      <h3 className="text-[16px] font-semibold">{t.studies}</h3>
       <form onSubmit={saveProgram} className="flex flex-col gap-4">
-        <Field id={`${ids}-program`} label="Program">
+        <Field id={`${ids}-program`} label={t.program}>
           <input
             id={`${ids}-program`}
             className={INPUT}
@@ -267,7 +250,7 @@ export function StudiesForm({ me }: { me: Me }) {
             onBlur={() => saveProgram()}
           />
         </Field>
-        <Field id={`${ids}-year`} label="Year of study">
+        <Field id={`${ids}-year`} label={t.yearOfStudy}>
           <select
             id={`${ids}-year`}
             className={INPUT}
@@ -276,7 +259,7 @@ export function StudiesForm({ me }: { me: Me }) {
           >
             {me.year === null && (
               <option value="" disabled>
-                Not set
+                {t.notSet}
               </option>
             )}
             {[1, 2, 3, 4, 5, 6].map((year) => (
@@ -286,16 +269,14 @@ export function StudiesForm({ me }: { me: Me }) {
             ))}
           </select>
         </Field>
-        <p className="text-[13px] text-fg-muted">
-          BYTAN treats these as your own statement, not as verified records
-        </p>
-        <SaveError failed={update.isError} />
+        <p className="text-[13px] text-fg-muted">{t.selfStated}</p>
+        <SaveError failed={update.isError} t={t} />
       </form>
     </section>
   )
 }
 
-function NameForm({ me }: { me: Me }) {
+function NameForm({ me, t }: { me: Me; t: ProfileCopy }) {
   const update = useUpdateMe()
   const ids = useId()
   const [first, setFirst] = useState(me.first_name)
@@ -315,7 +296,7 @@ function NameForm({ me }: { me: Me }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3">
-        <Field id={`${ids}-first`} label="First name">
+        <Field id={`${ids}-first`} label={t.firstName}>
           <input
             id={`${ids}-first`}
             className={INPUT}
@@ -327,7 +308,7 @@ function NameForm({ me }: { me: Me }) {
             }}
           />
         </Field>
-        <Field id={`${ids}-last`} label="Last name">
+        <Field id={`${ids}-last`} label={t.lastName}>
           <input
             id={`${ids}-last`}
             className={INPUT}
@@ -347,19 +328,19 @@ function NameForm({ me }: { me: Me }) {
             className="anim-pulse-once flex items-center gap-1.5 text-[13px] text-success"
           >
             <Icon name="check" size={16} />
-            Saved
+            {t.saved}
           </span>
         )}
         <Button type="submit" variant="ink" disabled={!changed || update.isPending}>
-          Save changes
+          {t.saveChanges}
         </Button>
       </div>
-      <SaveError failed={update.isError} />
+      <SaveError failed={update.isError} t={t} />
     </form>
   )
 }
 
-function ThemeSetting() {
+function ThemeSetting({ t }: { t: ProfileCopy }) {
   const { preference, setPreference } = useTheme()
   const update = useUpdateMe()
   // Applied at once from the local store; the account copy follows so the choice survives a new device.
@@ -369,35 +350,35 @@ function ThemeSetting() {
   }
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[13px] font-medium">Theme</span>
+      <span className="text-[13px] font-medium">{t.theme}</span>
       <Segmented
-        items={THEMES}
+        items={THEMES.map((id) => ({ id, label: t.themes[id] }))}
         value={preference}
         onChange={choose}
-        label="Theme"
+        label={t.theme}
         className="max-w-[320px]"
       />
-      <SaveError failed={update.isError} />
+      <SaveError failed={update.isError} t={t} />
     </div>
   )
 }
 
-function LanguageSetting({ me }: { me: Me }) {
+function LanguageSetting({ me, t }: { me: Me; t: ProfileCopy }) {
   const update = useUpdateMe()
   // Show the picked language while it saves, so the control does not lag behind the click.
   const shown =
     update.isPending && update.variables?.language ? update.variables.language : me.language
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[13px] font-medium">Assistant language</span>
+      <span className="text-[13px] font-medium">{t.language}</span>
       <Segmented
         items={LANGUAGES}
         value={shown}
         onChange={(language) => update.mutate({ language })}
-        label="Assistant language"
+        label={t.language}
         className="max-w-[320px]"
       />
-      <SaveError failed={update.isError} />
+      <SaveError failed={update.isError} t={t} />
     </div>
   )
 }
@@ -413,11 +394,11 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   )
 }
 
-function SaveError({ failed }: { failed: boolean }) {
+function SaveError({ failed, t }: { failed: boolean; t: ProfileCopy }) {
   if (!failed) return null
   return (
     <p role="alert" className="text-[13px] text-danger-ink">
-      Could not save your changes. Try again.
+      {t.saveFailed}
     </p>
   )
 }

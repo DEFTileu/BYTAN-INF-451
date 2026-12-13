@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Profile } from '@/api/types'
 import { PROFILE } from '@/features/chat/fixtures'
 import { TranscriptPanel } from './ProfilePanels'
+import { profileCopy } from './strings'
 
 const profile: Profile = {
   ...PROFILE,
@@ -59,7 +60,7 @@ const profile: Profile = {
 
 describe('TranscriptPanel', () => {
   it('shows totals, then each semester with its credits, GPA and rows', () => {
-    render(<TranscriptPanel profile={profile} />)
+    render(<TranscriptPanel profile={profile} t={profileCopy.en} />)
 
     expect(screen.getByText('2.05')).toBeInTheDocument()
     expect(screen.getByText('2 / 3')).toBeInTheDocument()
