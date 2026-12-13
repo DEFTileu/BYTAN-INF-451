@@ -39,7 +39,7 @@ const ru: TourStrings = {
     {
       target: 'chats menu',
       title: 'Ваши чаты',
-      body: 'Все чаты сохраняются в меню слева, их можно искать. К любому плану можно вернуться в один клик.',
+      body: 'Все чаты сохраняются в меню. Нажмите на чат, чтобы вернуться к его плану.',
     },
     {
       target: 'composer',
@@ -110,7 +110,7 @@ const en: TourStrings = {
     {
       target: 'chats menu',
       title: 'Your chats',
-      body: 'Every chat is saved in the menu on the left, with search. Go back to any plan in one click.',
+      body: 'Every chat is saved in the menu. Open one to go back to its plan.',
     },
     {
       target: 'composer',
