@@ -23,6 +23,7 @@ interface SidebarProps {
   onNewChat: () => void
   onOpenChat: (id: string) => void
   onOpenProfile: () => void
+  onTour: () => void
   /** The v2 chat's strings in the student's language; English without the flag. */
   words?: typeof CHAT.en.sidebar
   /** Full width in px. */
@@ -46,6 +47,7 @@ export function Sidebar({
   onNewChat,
   onOpenChat,
   onOpenProfile,
+  onTour,
   words = CHAT.en.sidebar,
 }: SidebarProps) {
   const [query, setQuery] = useState('')
@@ -111,6 +113,7 @@ export function Sidebar({
         <span aria-hidden="true" className="my-1 h-px w-8 bg-line" />
         <IconButton
           label={words.newChat}
+          data-tour="new-chat"
           onClick={onNewChat}
           className="rounded-xl bg-ink text-ink-fg hover:bg-ink hover:opacity-90 hover:text-ink-fg"
         >
@@ -125,6 +128,7 @@ export function Sidebar({
         </IconButton>
         <IconButton
           label={words.recentChats}
+          data-tour="chats"
           onClick={(event) => toggleFromButton(event, 'recent')}
           className="rounded-xl"
         >
@@ -132,12 +136,16 @@ export function Sidebar({
         </IconButton>
         <Link
           to="/catalog"
+          data-tour="catalog"
           aria-label={words.catalog}
           title={words.catalog}
           className="press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-fg-muted hover:bg-muted hover:text-fg"
         >
           <Icon name="cap" size={18} />
         </Link>
+        <IconButton label={words.tour} data-tour="tour" onClick={onTour} className="rounded-xl">
+          <Icon name="help" size={18} />
+        </IconButton>
         <IconButton
           label={words.expand}
           aria-expanded={false}
@@ -181,17 +189,29 @@ export function Sidebar({
             <Icon name="panelClose" size={18} />
           </IconButton>
         </div>
-        <Button variant="ink" size="lg" onClick={onNewChat} className="w-full">
+        <Button variant="ink" size="lg" data-tour="new-chat" onClick={onNewChat} className="w-full">
           <Icon name="newChat" size={16} />
           {words.newChat}
         </Button>
-        <Link
-          to="/catalog"
-          className="press -my-2 flex h-10 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
-        >
-          <Icon name="cap" size={16} />
-          {words.catalog}
-        </Link>
+        <div className="-my-2 flex flex-col">
+          <Link
+            to="/catalog"
+            data-tour="catalog"
+            className="press flex h-10 items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+          >
+            <Icon name="cap" size={16} />
+            {words.catalog}
+          </Link>
+          <button
+            type="button"
+            data-tour="tour"
+            onClick={onTour}
+            className="press flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] px-3 font-medium text-fg-2 hover:bg-muted hover:text-fg"
+          >
+            <Icon name="help" size={16} />
+            {words.tour}
+          </button>
+        </div>
         <label className="relative flex h-10 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-fg-subtle focus-within:border-accent-soft">
           <Icon name="search" size={16} />
           <span className="sr-only">{words.searchChats}</span>

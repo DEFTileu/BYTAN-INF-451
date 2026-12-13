@@ -9,7 +9,7 @@ const SOLVED = 'bg-success-bg text-success'
 export const BY_HAND: Status = {
   icon: 'alert',
   look: PROBLEM,
-  text: 'One clash, one locked course',
+  text: 'One conflict, one locked course',
 }
 
 export type Step = {
@@ -45,20 +45,20 @@ export const STEPS: Step[] = [
     title: 'Change the plan in a sentence',
     you: 'Swap it for Probability then.',
     bytan: 'Done. MAT 271 takes its place: the lecture on Thursday, the practice on Wednesday.',
-    status: { icon: 'alert', look: PROBLEM, text: 'One clash left on Tuesday' },
+    status: { icon: 'alert', look: PROBLEM, text: 'One conflict left on Tuesday' },
   },
   {
-    title: 'Let it find the clashes',
-    you: 'Build me a timetable without clashes.',
+    title: 'Let it find the conflicts',
+    you: 'Build me a timetable without conflicts.',
     bytan:
       'Databases and Computer Networks both sat on Tuesday at 10:30. I moved the Networks lecture to Thursday. Nothing overlaps now.',
-    status: { icon: 'check', look: SOLVED, text: 'No clashes' },
+    status: { icon: 'check', look: SOLVED, text: 'No conflicts' },
   },
   {
     title: 'Say what kind of week you want',
     you: 'Keep Friday free. Nothing before 10:30.',
     bytan: 'Done. Friday is empty and every day starts at 10:30 or later.',
-    status: { icon: 'check', look: SOLVED, text: 'No clashes, Friday free, first class 10:30' },
+    status: { icon: 'check', look: SOLVED, text: 'No conflicts, Friday free, first class 10:30' },
   },
   {
     title: 'Save it, then register yourself',

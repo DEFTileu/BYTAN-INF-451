@@ -45,9 +45,9 @@ export function LandingPage() {
           <h2 className={HEADING}>Fixed rules decide. The assistant explains.</h2>
           <div className="flex flex-col gap-6">
             <p className="max-w-[34rem] text-fg-2 sm:text-[17px]">
-              Whether you can take a course and whether two sections clash is computed by rules you
-              can check. A language model never guesses it, and BYTAN never submits a registration
-              for you.
+              Whether you can take a course and whether two sections conflict is computed by rules
+              you can check. A language model never guesses it, and BYTAN never submits a
+              registration for you.
             </p>
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {PROMISES.map((promise) => (

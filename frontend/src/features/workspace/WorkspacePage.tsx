@@ -11,6 +11,8 @@ import { useAuth } from '@/features/auth/useAuth'
 import { ChatView } from '@/features/chat/ChatView'
 import { ChatViewV2 } from '@/features/chat/v2/ChatViewV2'
 import { CHAT } from '@/features/chat/v2/strings'
+import { OnboardingTour } from '@/features/onboarding/OnboardingTour'
+import { useOnboarding } from '@/features/onboarding/useOnboarding'
 import { useChatStream } from '@/features/chat/useChatStream'
 import { usePaneWidth } from './usePaneWidth'
 import { splitIssues, termLabel } from '@/features/plan/format'
@@ -66,6 +68,7 @@ export function WorkspacePage() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat')
   const creation = useStartChat(() => setMobileTab('chat'))
+  const tour = useOnboarding()
   // A pick belongs to one chat: variant ids are not unique across chats.
   const [picked, setPicked] = useState<{ chatId: string | undefined; id: string } | null>(null)
 
@@ -267,7 +270,12 @@ export function WorkspacePage() {
     </p>
   )
 
-  const profileDialog = <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+  const overlays = (
+    <>
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+      {tour.open && <OnboardingTour lang={plannerV2 ? planner.lang : 'en'} onClose={tour.finish} />}
+    </>
+  )
   const openProfile = () => setProfileOpen(true)
 
   if (desktop) {
@@ -282,6 +290,7 @@ export function WorkspacePage() {
           onNewChat={goNew}
           onOpenChat={openChat}
           onOpenProfile={openProfile}
+          onTour={tour.start}
           words={words}
           width={left.width}
           resizing={dragging}
@@ -312,6 +321,7 @@ export function WorkspacePage() {
         </main>
         {pane && (
           <div
+            data-tour="plan"
             className="relative flex min-h-0 min-w-0 flex-col border-l border-line bg-surface-2"
             style={{ flex: `0 1 ${right.width}px` }}
           >
@@ -328,7 +338,7 @@ export function WorkspacePage() {
             <div className="min-h-0 flex-1 overflow-y-auto">{pane}</div>
           </div>
         )}
-        {profileDialog}
+        {overlays}
       </div>
     )
   }
@@ -339,7 +349,7 @@ export function WorkspacePage() {
   return (
     <div className="flex h-dvh flex-col bg-surface text-fg">
       <header className="flex items-center gap-2 px-2 pt-2 pb-1">
-        <IconButton label={words.openChats} onClick={() => setDrawerOpen(true)}>
+        <IconButton label={words.openChats} data-tour="menu" onClick={() => setDrawerOpen(true)}>
           <Icon name="menu" size={20} />
         </IconButton>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -350,14 +360,14 @@ export function WorkspacePage() {
             </span>
           )}
         </div>
-        <IconButton label={words.newChat} onClick={goNew}>
+        <IconButton label={words.newChat} data-tour="new-chat" onClick={goNew}>
           <Icon name="newChat" size={20} />
         </IconButton>
       </header>
       {demoNotice}
       {createError}
       {pane && (
-        <div className="px-4 pt-1 pb-2">
+        <div data-tour="plan" className="px-4 pt-1 pb-2">
           <Segmented<MobileTab>
             role="tablist"
             label={plannerV2 ? v2.tabs.label : 'View'}
@@ -414,9 +424,13 @@ export function WorkspacePage() {
           setDrawerOpen(false)
           openProfile()
         }}
+        onTour={() => {
+          setDrawerOpen(false)
+          tour.start()
+        }}
         words={words}
       />
-      {profileDialog}
+      {overlays}
     </div>
   )
 }

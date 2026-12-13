@@ -118,6 +118,7 @@ const ru = {
     openChats: 'Открыть чаты',
     closeChats: 'Закрыть чаты',
     catalog: 'Каталог курсов',
+    tour: 'Как пользоваться',
   },
   tabs: {
     label: 'Раздел',
@@ -297,6 +298,7 @@ const en: ChatStrings = {
     openChats: 'Open chats',
     closeChats: 'Close chats',
     catalog: 'Course catalog',
+    tour: 'How to use',
   },
   tabs: { label: 'View', chat: 'Chat', plan: 'Plan', open: (n) => `${n} open` },
   empty: {

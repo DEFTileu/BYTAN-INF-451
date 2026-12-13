@@ -159,7 +159,7 @@ describe('the summary under the options', () => {
       preview: preview({ status: 'ready', data: result({ view }) }),
     })
     expect(
-      panel().getByText('MAT271 не встанет в расписание: не находится места без пересечений'),
+      panel().getByText('MAT271 не встанет в расписание: не находится места без конфликтов'),
     ).toBeInTheDocument()
     await userEvent.click(panel().getByRole('button', PIN))
     expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
@@ -175,7 +175,7 @@ describe('the summary under the options', () => {
       ],
     }
     await open({ preview: preview({ status: 'ready', data: result({ view }) }) })
-    expect(panel().getByText('пересечение в расписании: INF351')).toBeInTheDocument()
+    expect(panel().getByText('конфликт в расписании: INF351')).toBeInTheDocument()
     expect(panel().getByText('закреплённая секция заполнилась: INF351-03P')).toBeInTheDocument()
     expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
   })
@@ -294,6 +294,6 @@ describe('what counts as a problem the pin brings', () => {
       { issues: [issue('timetable_conflict', 'INF361-01P')] },
     )
     expect(panel().getByRole('button', PIN)).toHaveAttribute('aria-disabled', 'true')
-    expect(panel().getByText('пересечение в расписании: INF351-03P')).toBeInTheDocument()
+    expect(panel().getByText('конфликт в расписании: INF351-03P')).toBeInTheDocument()
   })
 })

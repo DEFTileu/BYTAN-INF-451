@@ -90,7 +90,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
         </Link>
         <div className="flex max-w-[540px] flex-col gap-6">
           <h2 className="font-landing text-[24px] leading-[1.1] font-semibold tracking-[-0.04em] sm:text-[32px] lg:text-[40px]">
-            Your semester, without the clashes.
+            Your semester, without the conflicts.
           </h2>
           <div className="relative hidden lg:block">
             <div className="absolute -inset-6 -z-10 rounded-[48px] bg-intro-glow/30 blur-3xl" />

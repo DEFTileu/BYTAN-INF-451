@@ -52,7 +52,7 @@ export function FinalizeBar({ onOpenChecklist }: { onOpenChecklist: () => void }
 
   return (
     <>
-      <footer className={cn(FOOTER, compact ? 'px-4 pb-6' : 'px-5')}>
+      <footer data-tour="finalize" className={cn(FOOTER, compact ? 'px-4 pb-6' : 'px-5')}>
         <div id={statusId} className="flex min-w-0 flex-1 flex-col text-xs">
           {preview ? (
             <>

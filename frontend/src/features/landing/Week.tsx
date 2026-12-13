@@ -87,7 +87,7 @@ export function Week({ layout }: { layout: Layout }) {
                 {clash || locked ? (
                   <span className="flex items-center gap-0.5 font-medium">
                     <Icon name={locked ? 'lock' : 'alert'} size={11} />
-                    {locked ? 'Locked' : 'Clash'}
+                    {locked ? 'Locked' : 'Conflict'}
                   </span>
                 ) : (
                   len > 1 && <span className="hidden truncate opacity-80 lg:block">{title}</span>

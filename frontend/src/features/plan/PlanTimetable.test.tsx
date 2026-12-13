@@ -104,7 +104,7 @@ describe('timetable', () => {
     expect(
       list.getByText(/ни одна секция не подходит под ваши условия · мешает: пт свободна/),
     ).toBeInTheDocument()
-    expect(list.getByText(/пересекается с MAT271, INF351/)).toBeInTheDocument()
+    expect(list.getByText(/конфликт с MAT271, INF351/)).toBeInTheDocument()
   })
 
   it('offers each concession as a button that goes through onOp', async () => {

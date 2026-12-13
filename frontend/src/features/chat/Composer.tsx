@@ -57,6 +57,7 @@ export function Composer({
   return (
     <div className="mx-auto w-full max-w-[800px] px-4 pb-5 sm:px-8">
       <form
+        data-tour="composer"
         onSubmit={submit}
         className="flex items-end gap-2 rounded-2xl border border-line-strong bg-surface p-1.5 pl-4 shadow-sm"
       >
