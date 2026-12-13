@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { useProfile, useSignOut } from '@/api/queries'
 import { Icon } from '@/components/icons/Icon'
 import { Button, IconButton } from '@/components/ui/primitives'
+import { useAuth } from '@/features/auth/useAuth'
 import { cn } from '@/lib/cn'
 import { keepFocusInside } from '@/lib/keepFocusInside'
 
@@ -59,7 +60,8 @@ function ProfileDialogBody({
   const profile = useProfile()
   const signOut = useSignOut()
   const navigate = useNavigate()
-  const t = profileCopy[profile.data?.me.language ?? 'en']
+  const { account } = useAuth()
+  const t = profileCopy[account?.language ?? 'en']
 
   // Focus returns to whatever opened the dialog (the profile chip or avatar) when it unmounts.
   useEffect(() => {

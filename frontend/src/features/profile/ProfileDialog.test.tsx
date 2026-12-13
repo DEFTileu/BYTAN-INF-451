@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Me, Profile, TranscriptRow } from '@/api/types'
+import { AuthProvider } from '@/features/auth/AuthProvider'
 
 import { ProfileDialog, type ProfileTab } from './ProfileDialog'
 
@@ -53,6 +54,7 @@ function fakeServer({
       const method = init.method ?? 'GET'
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
       calls.push({ method, url, body })
+      if (url === '/api/auth/me') return json(me)
       if (url === '/api/me/profile') {
         const profile: Profile = {
           me,
@@ -144,15 +146,17 @@ function renderDialog({
   const user = userEvent.setup()
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/chat/1']}>
-        <Routes>
-          <Route
-            path="/chat/:id"
-            element={<Harness initialTab={initialTab} onClose={onClose} startOpen={startOpen} />}
-          />
-          <Route path="*" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/chat/1']}>
+          <Routes>
+            <Route
+              path="/chat/:id"
+              element={<Harness initialTab={initialTab} onClose={onClose} startOpen={startOpen} />}
+            />
+            <Route path="*" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
     </QueryClientProvider>,
   )
   return { user, onClose }
@@ -276,7 +280,8 @@ describe('ProfileDialog (desktop)', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Ваш профиль' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'Язык' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Транскрипт' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Учёба' }))
+    expect(screen.getByRole('heading', { name: 'Учёба' })).toBeInTheDocument()
     expect(server.patches()).toEqual([expect.objectContaining({ body: { language: 'ru' } })])
   })
 
