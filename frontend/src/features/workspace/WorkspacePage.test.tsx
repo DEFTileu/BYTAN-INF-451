@@ -126,15 +126,53 @@ describe('WorkspacePage', () => {
     await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(aside).toHaveStyle({ flexBasis: '72px' })
     expect(window.localStorage.getItem('bytan.sidebarCollapsed')).toBe('1')
-    expect((await screen.findAllByRole('button', { name: 'Expand sidebar' }))[0]).toHaveAttribute(
+    expect(within(aside).getAllByRole('button', { name: 'Expand sidebar' })[0]).toHaveAttribute(
       'aria-expanded',
       'false',
     )
+    expect(
+      within(aside).queryByRole('button', { name: 'Collapse sidebar' }),
+    ).not.toBeInTheDocument()
+    expect(within(aside).getByRole('button', { name: 'New chat' })).toBeInTheDocument()
+    expect(within(aside).getByRole('button', { name: 'Profile and settings' })).toBeInTheDocument()
 
     cleanup()
     renderAt('/')
     expect(screen.getByRole('complementary', { name: 'Chats' })).toHaveStyle({ flexBasis: '72px' })
     expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).not.toBeInTheDocument()
+  })
+
+  it('keeps keyboard focus on the sidebar toggle when collapsing and reopening', async () => {
+    const user = userEvent.setup()
+    renderAt('/')
+    const sidebar = within(screen.getByRole('complementary', { name: 'Chats' }))
+
+    const collapse = sidebar.getByRole('button', { name: 'Collapse sidebar' })
+    collapse.focus()
+    await user.keyboard('{Enter}')
+    const [expand] = sidebar.getAllByRole('button', { name: 'Expand sidebar' })
+    expect(expand).toHaveFocus()
+
+    await user.tab()
+    expect(sidebar.getByRole('button', { name: 'New chat' })).toHaveFocus()
+
+    await user.tab({ shift: true })
+    await user.keyboard('{Enter}')
+    expect(collapse).toHaveFocus()
+  })
+
+  it.each(['Search chats', 'Recent chats'])('moves keyboard focus into %s', async (label) => {
+    const user = userEvent.setup()
+    renderAt('/')
+    const sidebar = within(screen.getByRole('complementary', { name: 'Chats' }))
+    const chat = await sidebar.findByRole('button', { name: 'Spring plan Variant C' })
+    const search = sidebar.getByRole('searchbox', { name: 'Search chats' })
+
+    await user.click(sidebar.getByRole('button', { name: 'Collapse sidebar' }))
+    sidebar.getByRole('button', { name: label }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(label === 'Search chats' ? search : chat).toHaveFocus()
   })
 
   it('empty-state suggestions create a chat and send the suggestion into it', async () => {
