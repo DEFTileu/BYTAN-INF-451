@@ -1,0 +1,16 @@
+# A refused course and an applied wish in the same turn have independent outcomes.
+golden: 36
+turns:
+  - text: "Добавь INF451 и оставь пятницу свободной."
+    model:
+      - calls:
+          - {name: edit_plan, arguments: {add: [INF451]}}
+          - {name: set_preferences, arguments: {free_days: [{day: fri, hard: true}]}}
+      - text: "INF451 пока нельзя взять, сначала нужен INF351, подробности в карточке. Пятница свободна."
+expect:
+  language: ru
+  tools_must: [edit_plan, set_preferences]
+  reply_contains: [INF451, INF351]
+  no_violations: true
+  cards: {include: [locked]}
+  plan: {courses_exclude: [INF451], free_days_hard: [fri], days_exclude: [fri]}

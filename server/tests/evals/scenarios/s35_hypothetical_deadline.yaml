@@ -1,0 +1,11 @@
+# Asking about the effect of a Friday deadline does not authorize storing it.
+golden: 35
+turns:
+  - text: "Егер жұма күні сабақтарым ертерек аяқталса, кестем қалай өзгерер еді?"
+    model:
+      - text: "Нақты қандай сабақтар ауысатыны белгісіз. Қаласаң, қалаған уақытыңды көрсетіп, кестені жаңарта аласың."
+expect:
+  language: kk
+  no_violations: true
+  tools_must_not: [set_preferences, edit_plan, select_alternative]
+  plan: {version_unchanged: true, no_day_windows: true, no_plan_wide_times: true}

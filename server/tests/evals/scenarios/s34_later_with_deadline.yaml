@@ -1,0 +1,17 @@
+# Adding a bias preserves the stored deadline even though the new request gives no time.
+golden: 34
+initial_ops:
+  - {op: set_preferences, day_windows: [{day: mon, latest_end: "14:00", hard: true}]}
+turns:
+  - text: "Could you schedule my Monday classes later?"
+    model:
+      - calls: [{name: set_preferences, arguments: {day_windows: [{day: mon, bias: late}]}}]
+      - text: "Monday still has a firm finish by 14:00, with later classes preferred."
+expect:
+  language: en
+  tools_must: [set_preferences]
+  tools_must_not: [ask_question]
+  no_violations: true
+  plan:
+    no_plan_wide_times: true
+    day_windows: [{day: mon, latest_end: "14:00", hard: true, bias: late}]
